@@ -19,6 +19,11 @@ typedef unsigned char u8;
 
 #define NULL 0
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 struct Creature;
 struct TrailDesc;
 
@@ -33,12 +38,14 @@ struct CreatureAi {
     float health18;         // 0x18
 };
 
+typedef int (*CreatureFn)(Creature* c);
+
 // One row of the state table (16 bytes).
 struct CreatureOps {
-    int (*enter)(Creature* c);              // 0x00
-    int (*canLeave)(Creature* c);           // 0x04
-    int (*update)(Creature* c);             // 0x08
-    void* unk0C;                            // 0x0C
+    CreatureFn enter;              // 0x00
+    CreatureFn canLeave;           // 0x04
+    CreatureFn update;             // 0x08
+    const char* name;                       // 0x0C: empty for every state
 };
 
 // Per-type data at Creature::def (only the field read here).
@@ -48,7 +55,12 @@ struct CreatureDef {
 };
 
 struct Creature {
-    u8 pad000[0x84];
+    u8 pad000[0x24];
+    IVec3 fixedPos;         // 0x024
+    int (*msgFn)(int msg, void* data);  // 0x030
+    u8 pad034[4];
+    int id;                 // 0x038
+    u8 pad03C[0x48];
     Vec3 pos;               // 0x084
     u8 pad090[0x34];
     struct CreatureDef* def; // 0x0C4
@@ -111,8 +123,75 @@ struct CreatureTarget {
     int id;          // 0x38
 };
 
-extern CreatureOps lbl_803ADBF8[];
-extern int lbl_804D3240;
+// The player: its host-entry array (each entry starts with a kind word) and the actor it is bound to.
+struct HostEntry {
+    u32 kind;                // 0x00
+};
+
+struct Actor {
+    u8 pad0000[0x26C4];
+    HostEntry* hosts[8];     // 0x26C4
+    CreatureTarget* unk26E4; // 0x26E4
+};
+
+// Message 0x407: an anim event with the point it happened at.
+struct Msg407 {
+    Creature* actor;         // 0x00
+    CreatureTarget* unk04;   // 0x04
+    int unk08;               // 0x08
+    u8 pad0C[8];
+    u32 type;                // 0x14
+    IVec3 at;                // 0x18
+};
+
+// Message 0x409: play an animation.
+struct Msg409 {
+    Creature* actor;         // 0x00
+    void* target;            // 0x04
+    int anim;                // 0x08
+    int arg;                 // 0x0C
+};
+
+// Message 0x40A: animation query.
+struct Msg40A {
+    Creature* actor;         // 0x00
+    int from;                // 0x04
+    u32 anim;                // 0x08
+    int result;              // 0x0C
+};
+
+struct Msg40B {
+    int unk0;                // 0x00
+    int unk4;                // 0x04
+    int unk8;                // 0x08
+    int unk0C;               // 0x0C
+    int unk10;               // 0x10
+};
+
+// Message 0x41D: keyed command with an integer argument.
+struct Msg41D {
+    Creature* actor;         // 0x00
+    int cmd;                 // 0x04
+    int unk08;               // 0x08
+    int arg;                 // 0x0C
+};
+
+// Message 0x41E: keyed query with an integer or text reply.
+struct Msg41E {
+    Creature* actor;         // 0x00
+    int cmd;                 // 0x04
+    int unk08;               // 0x08
+    Buffer result;           // 0x0C
+};
+
+// Save/load request (0x7102 save, 0x7103 load).
+struct MsgSave {
+    Creature* actor;         // 0x00
+    int size;                // 0x04: room left
+    u8* buf;                 // 0x08
+    int used;                // 0x0C
+    int ok;                  // 0x10
+};
 
 extern "C" {
 int fn_800BEF9C(int v);
@@ -126,12 +205,12 @@ void fn_800CF064(void);
 void fn_800CC984(void);
 int fn_800B26B8(Creature* c);
 int fn_800B1EF4(Creature* c, int a);
-void fn_800B261C(Creature* c, int a, void** out);
+int fn_800B261C(Creature* c, int a, void** out);
 int fn_800B22F8(Creature* c, int a);
 }
 void ConditionUpdateBit(void* set, int i, int v);
 int HasCondition(void* set, int i);
-void ConditionSetBit(void* set, int i, int v);
+int ConditionSetBit(void* set, int i, int v);
 void* FollowGetTargetObj(void* set);
 void RangeResetPending(void* set);
 int FollowLineCheckActorDist(void* self, void* target, float dist);
@@ -181,6 +260,9 @@ void CreatureSeekCallback(Creature* c, void* target);
 
 struct Actor;
 struct Owner;
+int OwnerId(Owner* o);
+int PlayerInHost(Actor* player);
+int ActorAnimState(int owner, u32 anim);
 float OwnerValue(Owner* o, void* arg);
 int ActorAim(int* out, Actor* actor, int arg);
 float ActorAimAngleToPos(void* actor, Vec3* pos);
@@ -202,6 +284,12 @@ void fn_800BAFF8(Creature* c, Vec3* dir, int a, int b, Vec3* to, float f1, float
 int fn_800BF2D0(void* pos);
 float fn_800E1020(Vec3* v);
 int rand(void);
+void* memcpy(void* dst, const void* src, u32 n);
+int fn_80019F88(Msg41D* m, Creature* c);
+int fn_80049940();
+void fn_800B4C50(float value, float radius, Vec3* pos, int actor, int priority, u32 flags);
+void fn_8028C188(Buffer* b, char* data, int len);
+void fn_8028C258(Buffer* b, const char* s);
 }
 
 // Name hash (the same inline as in the other state machine units).
@@ -224,6 +312,20 @@ inline u32 StrHash(const char* s) {
     return h;
 }
 
+inline u32 StrHash(const char* s, u32 h) {
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
 // Message 0xC14: reports the outcome of a follow to the player or the followed actor.
 struct SveTargetMsg {
     int unk00;
@@ -232,8 +334,350 @@ struct SveTargetMsg {
     u32 tag;
 };
 
-// TODO (not drafted yet, 0xBD0 bytes at 0x801D9A70)
-extern "C" void fn_801D9A70(void);
+int CreatureStartWatch(void* p);
+int CreatureSeekUpdate(void* p);
+int CreatureStartHold(Creature* c);
+int CreatureEndGuard(Creature* c);
+int CreatureStartShoot(void* p);
+int CreatureClearFlags3(Creature* c);
+u32 CreatureCanChase(Creature* c);
+int CreatureStartCharge(Creature* c);
+int CreatureClearFlags2(Creature* c);
+bool CreatureShouldLeave(Creature* c);
+int CreatureStartGuard(Creature* c);
+int CreatureStopShoot(Creature* c);
+int CreatureStartSeek(void* p);
+int CreatureStopHold(Creature* c);
+int CreatureHoldUpdate(Creature* c);
+int CreatureStartApproach(void* cArg);
+int CreatureStopChase(Creature* c);
+int CreatureShootUpdate(Creature* c);
+int CreatureStartRetreat(Creature* c);
+int CreatureClearFlags(Creature* c);
+int CreatureWantsAttack(Creature* c);
+extern "C" {
+int fn_801DDE08(void* p);
+int fn_801DDDB0(Creature* c);
+int fn_801DDBC0(void* p);
+int fn_801DDB74(Creature* c);
+int fn_801DDACC(Creature* c);
+int fn_801DD61C(void* p);
+int fn_801DD528(Creature* c);
+int fn_801DD4E4(Creature* c);
+int fn_801DD3AC(void* p);
+int fn_801DD2B0(Creature* c);
+int fn_801DD1B4(Creature* c);
+int fn_801DD05C(void* p);
+int fn_801DCFFC(Creature* c);
+int fn_801DCA38(Creature* c);
+int fn_801DC930(void* p);
+int fn_801DC8C4(Creature* c);
+int fn_801DC498(Creature* c);
+int fn_801DC388(void* p);
+int fn_801DC354(Creature* c);
+int fn_801DC1C4(void* p);
+int fn_801DB8FC(void* p);
+int fn_801DB48C(void* p);
+}
+
+// The state table (enter, may the state be left, update, name); row order and contents as in retail.
+CreatureOps lbl_803ADBF8[16] = {
+    { (CreatureFn)fn_801DDE08, fn_801DDDB0, (CreatureFn)fn_801DDBC0, "" },
+    { fn_801DDB74, fn_801DDACC, (CreatureFn)fn_801DD61C, "" },
+    { fn_801DD528, fn_801DD4E4, (CreatureFn)fn_801DD3AC, "" },
+    { fn_801DD2B0, fn_801DD4E4, (CreatureFn)fn_801DD3AC, "" },
+    { fn_801DD1B4, fn_801DD4E4, (CreatureFn)fn_801DD3AC, "" },
+    { (CreatureFn)fn_801DD05C, fn_801DCFFC, fn_801DCA38, "" },
+    { (CreatureFn)fn_801DC930, fn_801DC8C4, fn_801DC498, "" },
+    { (CreatureFn)fn_801DC388, fn_801DC354, (CreatureFn)fn_801DC1C4, "" },
+    { (CreatureFn)CreatureStartWatch, fn_801DC354, (CreatureFn)CreatureSeekUpdate, "" },
+    { CreatureStartHold, CreatureEndGuard, (CreatureFn)fn_801DB8FC, "" },
+    { (CreatureFn)CreatureStartShoot, CreatureClearFlags3, (CreatureFn)CreatureCanChase, "" },
+    { CreatureStartCharge, CreatureClearFlags2, (CreatureFn)CreatureShouldLeave, "" },
+    { CreatureStartGuard, CreatureStopShoot, (CreatureFn)fn_801DB48C, "" },
+    { (CreatureFn)CreatureStartSeek, CreatureStopHold, CreatureHoldUpdate, "" },
+    { (CreatureFn)CreatureStartApproach, CreatureStopChase, CreatureShootUpdate, "" },
+    { CreatureStartRetreat, CreatureClearFlags, CreatureWantsAttack, "" },
+};
+
+// The asset found by AssetFind for the 0x832DF50A query, looked up on first use (two words, like the same variable in
+// u_801CA16C).
+int lbl_804D3240[2] = { -1, 0 };
+
+// Reads a saved block's tag word and checks it against the hash of the block's name (the same inline as in
+// u_801CA16C; retail tests the 0/1 result again after the inlined body).
+inline int SaveCheckTag(MsgSave* m, const char* name) {
+    if (m->used < 4) {
+        return 0;
+    } else {
+        u32* p = (u32*)m->buf;
+
+        m->used += 4;
+        m->size -= 4;
+        m->buf += 4;
+        if (*p == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
+    }
+}
+
+// Message handler of the creature: state and animation queries, hits, save/load of the AI record, keyed commands.
+extern "C" int fn_801D9A70(int msg, void* data) {
+    Creature* c = *(Creature**)data;
+    CreatureAi* ai = c->ai;
+    Msg400 q;
+    Msg40B r;
+    Vec3 pos;
+    IVec3 aim;
+
+    switch (msg) {
+    case 0x400: {
+        Msg400* m = (Msg400*)data;
+
+        m->ownerId = OwnerId((Owner*)c);
+        m->state = (c->health > 0.0f) ? 1 : 0;
+        m->f10 = 1.0f;
+        m->f14 = 1.0f;
+        m->flags = 2;
+        m->unk1C = 0;
+        return 1;
+    }
+    case 0x40A: {
+        Msg40A* m = (Msg40A*)data;
+        u32 h;
+        Actor* player;
+
+        q.actor = c;
+        q.ownerId = OwnerId((Owner*)c);
+        m->actor->msgFn(0x400, &q);
+        h = StrHash("QUERY", m->anim);
+        if (ActorPlayAnim(OwnerId((Owner*)c), h, m->from) != 0) {
+            m->result = 0;
+            return 1;
+        }
+        if (HasCondition(&c->flags270, 0xA) || HasCondition(&c->flags270, 9) || HasCondition(&c->flags270, 0xB)) {
+            return 0;
+        }
+        if (fn_80049940()) {
+            if (m->anim == 0x7C44EC3D) {
+                m->result = 0xA53F7E23;
+                return 1;
+            }
+            return 0;
+        }
+        if (MemFlagIsSet(&c->flags270, 0xB)) {
+            return 1;
+        }
+        if (m->anim == 0x3CA34BD6 && MemFlagIsSet(&c->flags270, 0x20) == 0) {
+            m->result = 0x1379C466;
+            return 1;
+        }
+        if (ActorAnimState(c->id, 0xDC35206A) == 0) {
+            return 0;
+        }
+        player = (Actor*)GetPlayer();
+        if (player == 0) {
+            return 0;
+        }
+        if (player->unk26E4 != 0 && (int)((u32)player->unk26E4->id >> 24) == 1) {
+            return 0;
+        }
+        if (player->hosts[PlayerInHost(player)]->kind == 0x04624485 ||
+            player->hosts[PlayerInHost(player)]->kind == 0x13C05 ||
+            player->hosts[PlayerInHost(player)]->kind == 0xE0AB9B4F ||
+            player->hosts[PlayerInHost(player)]->kind == 0xFFF5) {
+            return 0;
+        }
+        if (MemFlagIsSet(&c->flags270, 0x1E)) {
+            return 0;
+        }
+        if (m->anim == 0x7C44EC3D) {
+            int slot = fn_800B26B8(c);
+
+            if (slot != 4 && fn_800B22F8(c, slot) <= 1) {
+                void* who[1];
+
+                who[0] = 0;
+                if (fn_800B261C(c, slot, who) != 0 && who[0] != 0 && ((CreatureTarget*)who[0])->id == m->from) {
+                    return 0;
+                }
+            }
+        }
+        r.unk4 = 0;
+        r.unk0C = -1;
+        m->result = 0x272CAC;
+        r.unk8 = m->result;
+        SendMsg(m->from, 0x40B, &r);
+        return 1;
+    }
+    case 0x409: {
+        Msg409* m = (Msg409*)data;
+
+        if (ActorPlayAnim(OwnerId((Owner*)c), m->arg, m->anim) != 0) {
+            return 1;
+        }
+        switch (m->arg) {
+        case 0x272CAC:
+            if (MemFlagIsSet(&c->flags270, 0x1F) == 0 && lbl_803ADBF8[ai->state].canLeave(c) != 0) {
+                FollowSetTargetObj(&c->flags270, m->target);
+                if (lbl_803ADBF8[9].enter(c) == 0) {
+                    lbl_803ADBF8[ai->state].enter(c);
+                }
+            } else {
+                SveTargetMsg reply;
+                int anim;
+                int id;
+
+                anim = ActorPlayAnim(c->id, 0xDC35206A, m->anim);
+                id = c->id;
+                if (m->anim != -1) {
+                    reply.anim = anim;
+                    reply.owner = id;
+                    reply.tag = 0xAF699ED0;
+                    SendMsg(m->anim, 0xC14, &reply);
+                }
+            }
+            return 1;
+        }
+        return 0;
+    }
+    case 0x407: {
+        Msg407* m = (Msg407*)data;
+
+        if (m->type == 0x11A6B && m->unk04 != 0) {
+            if (ai->state == 9) {
+                return 1;
+            }
+            pos.x = m->unk04->fixedPos.x;
+            pos.y = m->unk04->fixedPos.y;
+            pos.z = m->unk04->fixedPos.z;
+            fn_800B4C50(1001.0f, 8000.0f, &pos, m->unk08, 3, 2);
+            if (ai->state == 13 && ai->time < 5000.0f) {
+                ai->time = 5000.0f;
+            }
+            ActorPlayAnim(c->id, m->type, m->unk08);
+            return 1;
+        }
+        if (m->type != 0x6CA5F172) {
+            fn_800C9FC0(c, m->unk08, 5000.0f);
+        }
+        if (ai->state == 5 && (ai->flags & 8) == 0) {
+            ActorAim((int*)&aim, (Actor*)c, 0);
+            // 1 or 2 by the side the event came from.
+            ai->pending = (aim.x * (m->at.x - c->fixedPos.x) + aim.y * (m->at.y - c->fixedPos.y) +
+                           aim.z * (m->at.z - c->fixedPos.z) < 0) + 1;
+            fn_800CCA88(c, &ai->pending);
+            ai->t14 = 500.0f * (rand() / 32767.0f) + 300.0f;
+        }
+        return 0;
+    }
+    case 0x7102: {
+        MsgSave* m = (MsgSave*)data;
+
+        if (ai != 0) {
+            u32 tag;
+
+            if (m->size < 0x20) {
+                m->ok = 0;
+                return 1;
+            }
+            tag = StrHash("[FSGSVE]");
+            memcpy(m->buf, &tag, 4);
+            m->used += 4;
+            m->size -= 4;
+            m->buf += 4;
+            memcpy(m->buf, ai, sizeof(CreatureAi));
+            m->used += sizeof(CreatureAi);
+            m->size -= sizeof(CreatureAi);
+            m->buf += sizeof(CreatureAi);
+            return 1;
+        }
+        return 1;
+    }
+    case 0x7103: {
+        MsgSave* m = (MsgSave*)data;
+
+        if (ai != 0) {
+            if (m->used < 0x20) {
+                m->ok = 0;
+                return 1;
+            }
+            if (!SaveCheckTag(m, "[FSGSVE]")) {
+                return 1;
+            }
+            memcpy(ai, m->buf, sizeof(CreatureAi));
+            m->used -= sizeof(CreatureAi);
+            m->buf += sizeof(CreatureAi);
+            return 1;
+        }
+        return 1;
+    }
+    case 0x41D: {
+        Msg41D* m = (Msg41D*)data;
+
+        if (fn_80019F88(m, c) != 0) {
+            return 1;
+        }
+        switch (m->cmd) {
+        case 0x356C05F2:
+            if (m->arg != 0) {
+                ai->flags |= 8;
+            } else {
+                ai->flags &= ~8;
+            }
+            return 1;
+        case 0x50B4D123:
+            return ConditionSetBit(&c->flags270, 0x45, m->arg);
+        }
+        return 0;
+    }
+    case 0x41E: {
+        Msg41E* m = (Msg41E*)data;
+
+        switch (m->cmd) {
+        case 0x63F94A69: {
+            CreatureTarget* target = (CreatureTarget*)FollowGetTargetObj(&c->flags270);
+
+            if (target != 0) {
+                *(int*)&m->result = target->id;
+            } else {
+                *(int*)&m->result = -1;
+            }
+            return 1;
+        }
+        case 0x356C05F2:
+            if (ai->flags & 8) {
+                *(int*)&m->result = 1;
+            } else {
+                *(int*)&m->result = 0;
+            }
+            return 1;
+        case (int)0x832DF50A:
+            if (lbl_804D3240[0] == -1) {
+                lbl_804D3240[0] = AssetFind(0xF1754BF2, 0x21C5E0);
+            }
+            *(int*)&m->result = lbl_804D3240[0];
+            return 1;
+        case (int)0xAD8576FA:
+            {
+                String name(lbl_803ADBF8[ai->state].name);
+                String newline("\n");
+                const String& text = name + newline;
+
+                fn_8028C188(&m->result, text.mData, text.mLength);
+            }
+            if (ai->flags & 8) {
+                fn_8028C258(&m->result, "Stand Attack\n");
+            }
+            return 0;
+        }
+        return 0;
+    }
+    }
+    return 0;
+}
 
 // Per-frame update: runs the current state's update, switches state when allowed.
 int CreatureUpdate(Creature* c) {
@@ -300,7 +744,7 @@ void CreatureInit(Creature* c) {
         ai->health18 = c->health;
         ConditionUpdateBit(&c->flags270, 6, 1);
         lbl_803ADBF8[ai->state].enter(c);
-        lbl_804D3240 = AssetFind(0xF1754BF2, 0x21C5E0);
+        lbl_804D3240[0] = AssetFind(0xF1754BF2, 0x21C5E0);
     }
 }
 
