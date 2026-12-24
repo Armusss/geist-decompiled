@@ -1268,12 +1268,13 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
         HudClearView(&lbl_8046E37C, 10000.0f);
         fn_80168988(owner->unk64, 0xFF, owner->unk1418, owner->unk12C);
     }
+    int tex;
     int gun;
     QueryGet(&gun, owner->id, 0xDFF3097A);
     unsigned long kind = fn_800F8AF4(gun);
     if (!(owner->unk7B4 & 0x01000000) || (kind != 0x920FC8EF && kind != 0x42732F0B)) {
         float angles[4] = { 0.0f, 0.5f, 0.75f, 0.25f };
-        int tex = SplineAssetResolve(lbl_803A7B58, 2, 0);
+        tex = SplineAssetResolve(lbl_803A7B58, 2, 0);
         HudLayout l;
         fn_8013EB40(0xE85604FC, &l);
         int y[4];
@@ -1338,7 +1339,7 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
     if (PlayerInHost((Actor*)owner) && owner->unk26C8->unk12C == 0xB1F00260) {
         HudLayout l;
         fn_8013EB40(0xE4456B0D, &l);
-        int tex = AssetFind(0xF2E2BEB8, 0x5F755FD2);
+        tex = AssetFind(0xF2E2BEB8, 0x5F755FD2);
         fn_8016A3D0(0x13, 0xFF, -1, 0, 0);
         GhostShotDrawSprite(tex, l.x, l.y, l.w, l.h, l.r, l.g, l.b, l.a, 1.0f, 1.0f, 1.0f, owner->unk2680);
     }
@@ -1349,14 +1350,14 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
     if (owner->unk2794 != 0 && fn_802A1D04() == 0 && locked == 0) {
         HudLayout l;
         fn_8013EB40(0x1CA56C29, &l);
-        int tex = AssetFind(0xF2E2BEB8, 0x26107976);
+        tex = AssetFind(0xF2E2BEB8, 0x26107976);
         fn_8016A3D0(0x14, 0xFF, -1, 0, 0);
         GhostShotDrawSprite(tex, l.x, l.y, l.w, l.h, l.r, l.g, l.b, (int)(220.0f * owner->unk27A0) + 0x20, 1.0f, 1.0f,
                             1.0f, owner->unk27A0);
         fn_8013EB40(0x6E565A9C, &l);
         TextBegin();
         TextSetSize(10);
-        DebugTextPos(l.x - l.w / 2, l.y + l.h / 2 + 5, 2);
+        DebugTextPos(l.x - l.w / 2, l.y + (l.h / 2 + 5), 2);
         TextSetColor(0xFF, 0xFF, 0, 0xFF);
         TextSetAlign(1);
         DebugText("Release:");
@@ -2561,16 +2562,13 @@ static inline void HudLightsInit(ModelLights* lights, const Vec3* dir) {
     lights->light[0].color[2] = 1.0f;
     lights->light[0].color[3] = 1.0f;
     lights->light[0].unk38 = -0x20;
-    lights->light[0].dir.x = dir->x;
-    lights->light[0].dir.y = dir->y;
-    lights->light[0].dir.z = dir->z;
+    lights->specDir.x = lights->light[0].dir.x = dir->x;
+    lights->specDir.y = lights->light[0].dir.y = dir->y;
+    lights->specDir.z = lights->light[0].dir.z = dir->z;
     lights->light[0].origin.x = 0.0f;
     lights->light[0].origin.y = 0.0f;
     lights->light[0].origin.z = 0.0f;
     lights->light[0].range = 16384.0f;
-    lights->specDir.x = dir->x;
-    lights->specDir.y = dir->y;
-    lights->specDir.z = dir->z;
 }
 
 // Animates a HUD model and draws it in the HUD's own view.
@@ -2769,8 +2767,8 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
                 // The two face each other: turn the model around.
                 Mtx34 turn;
                 Vec3 angles;
-                angles.x = 0.0f;
                 angles.y = 0.0f;
+                angles.x = 0.0f;
                 angles.z = 180.0f;
                 MtxSetEuler(&turn, &angles);
                 fn_8009FC6C(&m, &m, &turn);
@@ -2896,10 +2894,10 @@ extern float lbl_804D2F9C;   // 500.0f
 // Places the sixth HUD view from the stored angles, following the owner's yaw.
 extern "C" void fn_8016A158(Vec3* rotation, HudElem* e) {
     Vec3 angles;
+    Vec3 dir = { 0.0f, 1.0f, 0.0f };
     angles.z = 359.0f * (float)(lbl_803A7BFC[2] + 0x800) / 4096.0f;
     angles.x = -359.0f * (float)(lbl_803A7BFC[0] + 0x800) / 4096.0f;
     angles.y = -359.0f * (float)(lbl_803A7BFC[1] + 0x800) / 4096.0f;
-    Vec3 dir = { 0.0f, 1.0f, 0.0f };
     if (lbl_804D4ED8 != 2 && rotation != 0) {
         if (lbl_804D4ED8 != 1) {
             float d = rotation->z - e->yaw;
@@ -2908,7 +2906,8 @@ extern "C" void fn_8016A158(Vec3* rotation, HudElem* e) {
             } else if (d < -179.0f) {
                 d += 360.0f;
             }
-            e->yaw += d * lbl_804D4EE4;
+            d *= lbl_804D4EE4;
+            e->yaw += d;
             angles.z += e->yaw;
             if (e->yaw > 179.0f) {
                 e->yaw -= 360.0f;
