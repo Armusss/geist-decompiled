@@ -604,16 +604,19 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
     float y = axis->y;
     float z = axis->z;
     float k = lbl_804D6ABC - c;
+    float xs = x * s;
+    float ys = y * s;
+    float zs = z * s;
 
     m->m[0] = k * (x * x) + c;
     m->m[4] = k * (y * y) + c;
     m->m[8] = k * (z * z) + c;
-    m->m[3] = k * (x * y) + z * s;
-    m->m[1] = k * (x * y) - z * s;
-    m->m[6] = k * (x * z) - y * s;
-    m->m[2] = k * (x * z) + y * s;
-    m->m[7] = k * (y * z) + x * s;
-    m->m[5] = k * (y * z) - x * s;
+    m->m[3] = k * (x * y) + zs;
+    m->m[1] = k * (x * y) - zs;
+    m->m[6] = k * (x * z) - ys;
+    m->m[2] = k * (x * z) + ys;
+    m->m[7] = k * (y * z) + xs;
+    m->m[5] = k * (y * z) - xs;
     m->m[9] = lbl_804D6AB4;
     m->m[10] = lbl_804D6AB4;
     m->m[11] = lbl_804D6AB4;
@@ -701,9 +704,6 @@ void MtxGetEuler(Vec3* angles, Mtx34* mtx)
 extern "C" void fn_8009FC6C(Mtx34* dst, const Mtx34* a, const Mtx34* b)
 {
     Mtx34 out;
-    float tx = dst->m[9];
-    float ty = dst->m[10];
-    float tz = dst->m[11];
 
     out.m[0] = a->m[0] * b->m[0] + a->m[1] * b->m[3] + a->m[2] * b->m[6];
     out.m[1] = a->m[0] * b->m[1] + a->m[1] * b->m[4] + a->m[2] * b->m[7];
@@ -714,6 +714,9 @@ extern "C" void fn_8009FC6C(Mtx34* dst, const Mtx34* a, const Mtx34* b)
     out.m[6] = a->m[6] * b->m[0] + a->m[7] * b->m[3] + a->m[8] * b->m[6];
     out.m[7] = a->m[6] * b->m[1] + a->m[7] * b->m[4] + a->m[8] * b->m[7];
     out.m[8] = a->m[6] * b->m[2] + a->m[7] * b->m[5] + a->m[8] * b->m[8];
+    float tx = dst->m[9];
+    float ty = dst->m[10];
+    float tz = dst->m[11];
     *dst = out;
     dst->m[9] = tx;
     dst->m[10] = ty;
@@ -1068,13 +1071,13 @@ void BoneWorldMatrix(Mtx34* m, Bone* bone, float* pos)
     float z = q[2];
     float w = q[3];
     float xx = x * x;
-    float yy = y * y;
-    float zz = z * z;
     float xy = x * y;
     float xz = x * z;
     float xw = x * w;
+    float yy = y * y;
     float yz = y * z;
     float yw = y * w;
+    float zz = z * z;
     float zw = z * w;
 
     m->m[0] = -(lbl_804D6ADC * (yy + zz) - lbl_804D6AD8);
@@ -1228,13 +1231,13 @@ void BoneGetMatrix(Mtx34* m, void* qv)
     float z = q[2];
     float w = q[3];
     float xx = x * x;
-    float yy = y * y;
-    float zz = z * z;
     float xy = x * y;
     float xz = x * z;
     float xw = x * w;
+    float yy = y * y;
     float yz = y * z;
     float yw = y * w;
+    float zz = z * z;
     float zw = z * w;
 
     m->m[0] = -(lbl_804D6ADC * (yy + zz) - lbl_804D6AD8);
