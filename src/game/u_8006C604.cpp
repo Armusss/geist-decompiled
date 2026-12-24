@@ -1592,21 +1592,18 @@ extern "C" int lbl_804D4524;   // number of contacts
 extern "C" int lbl_804D4528;   // number of contacts of the previous iteration
 extern "C" int lbl_804D4534;
 
-// Player collision work area (0x80420048, 0x3828 bytes). Retail addresses every part from one base
-// register (e.g. lfs f0,0x380c(r29)), so it is one object; field names are guesses from their use.
-struct PlayerCollisionState {
-    Plane contacts[0x100];       // 0x0000
-    int contactHit[0x100];       // 0x1000: set on contacts that block each other
-    Plane prevContacts[0x100];   // 0x1400
-    int prevContactHit[0x100];   // 0x2400
-    float contactDepth[0x100];   // 0x2800: distance from the origin of the move to the contact
-    Vec3 contactPoint[0x100];    // 0x2C00
-    Vec3 motion;                 // 0x3800
-    Vec3 prevMotion;             // 0x380C
-    Vec3 origin;                 // 0x3818
-    u8 pad3824[4];
-};
-extern "C" PlayerCollisionState lbl_80420048;
+// Player collision work area, .bss 0x80420048-0x8042386C in this order. Separate variables: retail keeps one
+// base register for the section and a pointer of its own to each part (addi r21,r22,0x380c; stfs f4,0x4(r21)).
+// The names are guesses from their use.
+static Plane sContacts[0x100];         // 0x80420048
+static int sContactHit[0x100];         // 0x80421048: set on contacts that block each other
+static Plane sPrevContacts[0x100];     // 0x80421448
+static int sPrevContactHit[0x100];     // 0x80422448
+static float sContactDepth[0x100];     // 0x80422848: distance from the origin of the move to the contact
+static Vec3 sContactPoint[0x100];      // 0x80422C48
+static Vec3 sMotion;                   // 0x80423848
+static Vec3 sPrevMotion;               // 0x80423854
+static Vec3 sMoveOrigin;               // 0x80423860
 
 extern "C" Vec3 lbl_80394A28;   // sum of the contact normals
 
@@ -1675,9 +1672,16 @@ static inline float VecDot(const Vec3* a, const Vec3* b)
     return a->x * b->x + a->y * b->y + a->z * b->z;
 }
 
+// Dot product with a vector given by its parts. Inline: retail loads and multiplies the constants of the up
+// vector (0, 0, 1), which a plain expression would fold away.
+static inline float VecDotXyz(float x, float y, float z, const Vec3* v)
+{
+    return x * v->x + y * v->y + z * v->z;
+}
+
 // Tells whether two points are closer than the square root of `limit`. Inline: retail turns the compare
 // into a 0/1 value (mfcr, srwi.) before testing it.
-static inline bool PointsNear(const Vec3* a, const Vec3* b, float limit)
+static inline int PointsNear(const Vec3* a, const Vec3* b, float limit)
 {
     float x = a->x - b->x;
     float y = a->y - b->y;
@@ -1701,7 +1705,6 @@ struct CollisionResult
 void PlayerCollisionMove(void* owner, float* motion)
 {
     u8* p = (u8*)owner;
-    PlayerCollisionState* state = &lbl_80420048;
     Vec3 up = {0.0f, 0.0f, 1.0f};
     IVec3 raw;
     Vec3 ref0;
@@ -1758,9 +1761,9 @@ void PlayerCollisionMove(void* owner, float* motion)
                     &ref2.x, &ref2.x);
 
     accX = accY = accZ = 0.0f;
-    state->motion.x = motion[0];
-    state->motion.y = motion[1];
-    state->motion.z = motion[2];
+    sMotion.x = motion[0];
+    sMotion.y = motion[1];
+    sMotion.z = motion[2];
     iter = 0;
     slide = 0;
 
@@ -1781,15 +1784,15 @@ void PlayerCollisionMove(void* owner, float* motion)
         if (lbl_804D4518 != 0)
         {
             DebugPrintf("\tCollision Test from:   %f %f %f\n", pos.x, pos.y, pos.z);
-            DebugPrintf("\tCollision Test motion: %f %f %f\n", state->motion.x, state->motion.y,
-                        state->motion.z);
+            DebugPrintf("\tCollision Test motion: %f %f %f\n", sMotion.x, sMotion.y,
+                        sMotion.z);
         }
 
         *(float*)(p + 0x14e8) = 0.0f;
-        state->prevMotion = state->motion;
-        state->origin = pos;
+        sPrevMotion = sMotion;
+        sMoveOrigin = pos;
 
-        if (fn_8001ACD4(p, &pos.x, &ref0.x, &ref1.x, &ref2.x, &state->motion.x, 0x10000000,
+        if (fn_8001ACD4(p, &pos.x, &ref0.x, &ref1.x, &ref2.x, &sMotion.x, 0x10000000,
                         PlayerCollisionCallback, &contact) != 0)
         {
             if (*(void**)(p + 0x828) != 0)
@@ -1830,14 +1833,14 @@ void PlayerCollisionMove(void* owner, float* motion)
                 if (lbl_804D4518 != 0)
                     DebugPrintf("\tPartial MotionVectorResult: %.2f %.2f %.2f\n", accX, accY, accZ);
 
-                state->motion.x -= accX;
-                state->motion.y -= accY;
-                state->motion.z -= accZ;
+                sMotion.x -= accX;
+                sMotion.y -= accY;
+                sMotion.z -= accZ;
                 pos.x += accX;
                 pos.y += accY;
                 pos.z += accZ;
                 prev = contact.point;
-                VecNormalizeC(&nrm, &state->motion);
+                VecNormalizeC(&nrm, &sMotion);
 
                 for (i = 0; i < lbl_804D4524; i++)
                 {
@@ -1845,16 +1848,16 @@ void PlayerCollisionMove(void* owner, float* motion)
 
                     if (!(*(u32*)(p + 0x7b4) & 0x40000) && !(*(u32*)(p + 0x7b4) & 0x8000000))
                     {
-                        hit.n.x = state->contacts[i].n.x;
-                        hit.n.y = state->contacts[i].n.y;
+                        hit.n.x = sContacts[i].n.x;
+                        hit.n.y = sContacts[i].n.y;
                         hit.n.z = 0.0f;
                         hit.d = 0.0f;
                     }
                     else
                     {
-                        hit.n.x = state->contacts[i].n.x;
-                        hit.n.y = state->contacts[i].n.y;
-                        hit.n.z = state->contacts[i].n.z;
+                        hit.n.x = sContacts[i].n.x;
+                        hit.n.y = sContacts[i].n.y;
+                        hit.n.z = sContacts[i].n.z;
                         hit.d = 0.0f;
                     }
 
@@ -1903,12 +1906,12 @@ void PlayerCollisionMove(void* owner, float* motion)
 
                             if (lbl_804D4518 != 0)
                             {
-                                DebugPrintf("\tClosest dist: %.2f\n", state->contactDepth[i]);
-                                DebugPrintf("\t\tCol Point: %f %f %f\n", state->contactPoint[i].x,
-                                            state->contactPoint[i].y, state->contactPoint[i].z);
+                                DebugPrintf("\tClosest dist: %.2f\n", sContactDepth[i]);
+                                DebugPrintf("\t\tCol Point: %f %f %f\n", sContactPoint[i].x,
+                                            sContactPoint[i].y, sContactPoint[i].z);
                             }
 
-                            if (state->contactDepth[i] < radius)
+                            if (sContactDepth[i] < radius)
                             {
                                 Vec3 corr;
                                 float push;
@@ -1922,14 +1925,14 @@ void PlayerCollisionMove(void* owner, float* motion)
                                     ActorAim(&side.x, (Actor*)p, 1);   // result unused in retail too
                                 }
 
-                                corr.x = pos.x - state->contactPoint[i].x;
-                                corr.y = pos.y - state->contactPoint[i].y;
-                                corr.z = pos.z - state->contactPoint[i].z;
+                                corr.x = pos.x - sContactPoint[i].x;
+                                corr.y = pos.y - sContactPoint[i].y;
+                                corr.z = pos.z - sContactPoint[i].z;
                                 if (!(*(u32*)(p + 0x7b4) & 0x40000) && !(*(u32*)(p + 0x7b4) & 0x8000000))
                                     corr.z = 0.0f;
 
                                 push = 0.05f * (Max(radius, *(float*)(*(int*)(p + 0x738) + 0x6c)) -
-                                                state->contactDepth[i]);
+                                                sContactDepth[i]);
                                 least = Min(0.05f * *(float*)(*(int*)(p + 0x738) + 0x6c), 5.0f);
                                 if ((*(u32*)(p + 0x7b4) & 0x40000) || (*(u32*)(p + 0x7b4) & 0x8000000))
                                     amount = Max(push, 2.0f * least);
@@ -1939,12 +1942,12 @@ void PlayerCollisionMove(void* owner, float* motion)
                                     amount = 0.0f;
 
                                 if (((*(u32*)(p + 0x7b4) & 0x40000) || (*(u32*)(p + 0x7b4) & 0x8000000)) &&
-                                    state->contactPoint[i].z < pos.z - 0.75f * ref2.z)
+                                    sContactPoint[i].z < pos.z - 0.75f * ref2.z)
                                     corr.z = 0.0f;
 
                                 amount = Min(amount,
                                              1.0f + (Max(radius, *(float*)(*(int*)(p + 0x738) + 0x6c)) -
-                                                     state->contactDepth[i]));
+                                                     sContactDepth[i]));
 
                                 if (lbl_804D4518 != 0)
                                 {
@@ -1965,8 +1968,8 @@ void PlayerCollisionMove(void* owner, float* motion)
                 }
 
                 ActorGetMatrix(&mtx, (Actor*)p);
-                fn_800A0030(&tmpVec, &mtx, &state->motion);
-                VecNormalizeC(&normMotion, &state->motion);
+                fn_800A0030(&tmpVec, &mtx, &sMotion);
+                VecNormalizeC(&normMotion, &sMotion);
 
                 {
                     float dot = VecDot(&nrm, &normMotion);
@@ -1976,20 +1979,20 @@ void PlayerCollisionMove(void* owner, float* motion)
                         dot = 0.01f;
 
                     len = fn_800E1020(&tmpVec.x);
-                    state->motion.x = dot * (len * nrm.x);
-                    state->motion.y = dot * (len * nrm.y);
-                    state->motion.z = dot * (len * nrm.z);
+                    sMotion.x = dot * (len * nrm.x);
+                    sMotion.y = dot * (len * nrm.y);
+                    sMotion.z = dot * (len * nrm.z);
                 }
 
                 if (lbl_804D4518 != 0)
-                    DebugPrintf("\tSlide Vector: %.2f %.2f %.2f\n", state->motion.x, state->motion.y,
-                                state->motion.z);
+                    DebugPrintf("\tSlide Vector: %.2f %.2f %.2f\n", sMotion.x, sMotion.y,
+                                sMotion.z);
             }
             else
             {
-                state->motion.x = 0.0f;
-                state->motion.y = 0.0f;
-                state->motion.z = 0.0f;
+                sMotion.x = 0.0f;
+                sMotion.y = 0.0f;
+                sMotion.z = 0.0f;
             }
 
             touching = 1;
@@ -1997,12 +2000,12 @@ void PlayerCollisionMove(void* owner, float* motion)
         else
         {
             touching = 0;
-            accX += state->motion.x;
-            accY += state->motion.y;
-            accZ += state->motion.z;
-            state->motion.x = 0.0f;
-            state->motion.y = 0.0f;
-            state->motion.z = 0.0f;
+            accX += sMotion.x;
+            accY += sMotion.y;
+            accZ += sMotion.z;
+            sMotion.x = 0.0f;
+            sMotion.y = 0.0f;
+            sMotion.z = 0.0f;
 
             if (fn_800E1020(motion) < 1.0f)
                 accX = accY = 0.0f;
@@ -2010,11 +2013,11 @@ void PlayerCollisionMove(void* owner, float* motion)
 
         for (i = 0; i < lbl_804D4524; i++)
         {
-            state->prevContacts[i].n.x = state->contacts[i].n.x;
-            state->prevContacts[i].n.y = state->contacts[i].n.y;
-            state->prevContacts[i].n.z = state->contacts[i].n.z;
-            state->prevContactHit[i] = state->contactHit[i];
-            state->contactHit[i] = 0;
+            sPrevContacts[i].n.x = sContacts[i].n.x;
+            sPrevContacts[i].n.y = sContacts[i].n.y;
+            sPrevContacts[i].n.z = sContacts[i].n.z;
+            sPrevContactHit[i] = sContactHit[i];
+            sContactHit[i] = 0;
         }
 
         lbl_804D4528 = lbl_804D4524;
@@ -2026,13 +2029,13 @@ void PlayerCollisionMove(void* owner, float* motion)
 
         if (lbl_804D4518 != 0)
             DebugPrintf("\tEnd iteration\n");
-    } while ((0.0f != state->motion.x || 0.0f != state->motion.y) && iter <= 5);
+    } while ((0.0f != sMotion.x || 0.0f != sMotion.y) && iter <= 5);
 
     for (i = 0; i < 0x100; i++)
     {
-        state->prevContacts[i].n.x = 0.0f;
-        state->prevContacts[i].n.y = 0.0f;
-        state->prevContacts[i].n.z = 0.0f;
+        sPrevContacts[i].n.x = 0.0f;
+        sPrevContacts[i].n.y = 0.0f;
+        sPrevContacts[i].n.z = 0.0f;
     }
     lbl_804D4528 = 0;
 
@@ -2167,7 +2170,7 @@ static inline void PlayerTrackClosest(u8* p, const CollisionContact* contact)
         Vec3 d;
         float len;
 
-        VecSub(&d, &contact->point, &lbl_80420048.origin);
+        VecSub(&d, &contact->point, &sMoveOrigin);
         d.z = 0.0f;
         len = fn_800E1020(&d.x);
         if (len < *(float*)(p + 0x6BC))
@@ -2206,12 +2209,12 @@ static inline void PlayerAddNormal(const CollisionContact* contact)
 struct CollisionQuery
 {
     Actor* owner;
-    u32 id;
+    int id;
     int field_08;
     int valid;
     int field_10;
     int field_14;
-    u32 mask;
+    int mask;
     int field_1C;
 };
 
@@ -2222,6 +2225,20 @@ struct CollisionQueryTarget
     u8 pad[0x30];
     CollisionQueryFn handler;
 };
+
+// Asks an actor for a value by its hash. Inline: retail reads the receiver before the message is constructed.
+static inline int ActorQueryInt(int to, u32 hash, int* reply)
+{
+    QueryMsg msg;
+    int found;
+
+    *(int*)&msg.result = 0;
+    msg.hash = hash;
+    msg.unk8 = 0;
+    found = SendMsg(to, 0x41E, &msg);
+    *reply = *(int*)&msg.result;
+    return found;
+}
 
 // Collision callback installed in the level collision query (fn_8001ACD4).
 // It receives one candidate contact and decides whether the contact blocks the
@@ -2234,7 +2251,6 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
 {
     CollisionContact* contact = (CollisionContact*)contactData;
     CollisionResult* out = (CollisionResult*)outData;
-    PlayerCollisionState* state = &lbl_80420048;
     u8* p = (u8*)fn_80049914();
     CollisionQuery hit;
     CollisionQuery player;
@@ -2251,7 +2267,7 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
     int known;
     int i;
 
-    VecNormalizeC(&dir, &state->prevMotion);
+    VecNormalizeC(&dir, &sPrevMotion);
 
     if (*(int*)(p + 0x634) == 0 || *(int*)(p + 0x634) == 4 || *(int*)(p + 0x634) == 3)
     {
@@ -2270,7 +2286,7 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
     VecNormalizeC(&vec, &vec);
 
     if (((*(u32*)(p + 0x7B4) & 0x40000) || (*(u32*)(p + 0x7B4) & 0x8000000)) &&
-        0.0f * dir.x + 0.0f * dir.y + 1.0f * dir.z < -0.94f && VecDot(&vec, &dir) < 0.0f &&
+        VecDotXyz(0.0f, 0.0f, 1.0f, &dir) < -0.94f && VecDot(&vec, &dir) < 0.0f &&
         contact->actor != 0 &&
         height > 0.85f * (*(float*)(*(int*)(p + 0x738) + 0x70) + *(float*)(*(int*)(p + 0x738) + 0x6c)) +
                      *(float*)(p + 0x684))
@@ -2314,15 +2330,14 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
     acc.y = 0.0f;
     acc.z = 0.0f;
 
-    if (fn_800E1020(&state->prevMotion.x) > 1.5f &&
-        0.0f * state->prevMotion.x + 0.0f * state->prevMotion.y + 1.0f * state->prevMotion.z < 0.98f &&
-        height < 1.5f)
+    if (fn_800E1020(&sPrevMotion.x) > 1.5f &&
+        VecDotXyz(0.0f, 0.0f, 1.0f, &sPrevMotion) < 0.98f && height < 1.5f)
         contact->point.z = contact->stop.z;
 
     if (!(*(u32*)(p + 0x7B4) & 0x40000) && !(*(u32*)(p + 0x7B4) & 0x8000000))
     {
-        float slope = Max(fwdX * contact->normal.x + fwdY * contact->normal.y + fwdZ * contact->normal.z,
-                          0.0f * contact->normal.x + 0.0f * contact->normal.y + 1.0f * contact->normal.z);
+        float slope = Max(VecDotXyz(fwdX, fwdY, fwdZ, &contact->normal),
+                          VecDotXyz(0.0f, 0.0f, 1.0f, &contact->normal));
 
         if (!(*(u32*)(p + 0x678) & 0x200))
         {
@@ -2352,10 +2367,10 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
 
     for (i = 0; i < lbl_804D4528; i++)
     {
-        if (VecIsNear(&state->prevContacts[i].n, &contact->normal) ||
-            VecDot(&state->prevContacts[i].n, &contact->normal) > 0.9984f)
+        if (VecIsNear(&sPrevContacts[i].n, &contact->normal) ||
+            VecDot(&sPrevContacts[i].n, &contact->normal) > 0.9984f)
         {
-            VecNormalizeC(&nrm, &state->motion);
+            VecNormalizeC(&nrm, &sMotion);
 
             flat = contact->normal;
             if (!(*(u32*)(p + 0x7B4) & 0x40000) && !(*(u32*)(p + 0x7B4) & 0x8000000))
@@ -2375,7 +2390,7 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
             dot = VecDot(&nrm, &flat);
             if (dot < -0.707f)
             {
-                lbl_80394A34 = state->origin;
+                lbl_80394A34 = sMoveOrigin;
                 PlayerWriteContact(out, &acc);
                 PlayerTrackClosest(p, contact);
                 if (lbl_804D4518 != 0)
@@ -2386,9 +2401,9 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
                 return 1;
             }
 
-            if (state->prevContactHit[i] != 0 && dot < 0.08f)
+            if (sPrevContactHit[i] != 0 && dot < 0.08f)
             {
-                lbl_80394A34 = state->origin;
+                lbl_80394A34 = sMoveOrigin;
                 PlayerWriteContact(out, &acc);
                 PlayerTrackClosest(p, contact);
                 if (lbl_804D4518 != 0)
@@ -2419,30 +2434,20 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
         if (hit.valid == 0)
             return 0;
 
-        if (hit.id == *(u32*)(p + 0x27F4) || hit.id == (u32)fn_80212730())
+        if ((u32)hit.id == *(u32*)(p + 0x27F4) || hit.id == fn_80212730())
             return 0;
 
-        switch ((int)(hit.id >> 24))
+        switch ((int)((u32)hit.id >> 24))
         {
         case 0x13:
         {
-            int obj = fn_800A3990(hit.id);
+            u8* obj = (u8*)fn_800A3990(hit.id);
 
             if (!(player.mask & 2) && !(hit.mask & 2))
             {
-                int found;
                 int reply;
 
-                {
-                    QueryMsg msg;
-
-                    *(int*)&msg.result = 0;
-                    msg.hash = 0x365F2878;
-                    msg.unk8 = 0;
-                    found = SendMsg(hit.id, 0x41E, &msg);
-                    reply = *(int*)&msg.result;
-                }
-                if (found != 0 && reply == 1)
+                if (ActorQueryInt(hit.id, 0x365F2878, &reply) != 0 && reply == 1)
                     return 0;
             }
             else
@@ -2455,7 +2460,7 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
 
             if (!(player.mask & hit.mask))
                 return 0;
-            if (HasCondition((u8*)obj + 0x270, 0xB) != 0 || HasCondition((u8*)obj + 0x270, 0xA) != 0)
+            if (HasCondition(obj + 0x270, 0xB) != 0 || HasCondition(obj + 0x270, 0xA) != 0)
                 return 0;
             break;
         }
@@ -2482,7 +2487,7 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
     known = 0;
     for (i = 0; i < lbl_804D4524; i++)
     {
-        if (VecDot(&state->contacts[i].n, &contact->normal) > 0.98f)
+        if (VecDot(&sContacts[i].n, &contact->normal) > 0.98f)
         {
             known = 1;
             break;
@@ -2491,26 +2496,28 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
 
     if (known == 0 && lbl_804D4524 < 0x100)
     {
+        Plane* plane = &sContacts[lbl_804D4524];
+        Vec3* point = &sContactPoint[lbl_804D4524];
         Vec3 d;
 
-        state->contacts[lbl_804D4524].n.x = contact->normal.x;
-        state->contacts[lbl_804D4524].n.y = contact->normal.y;
-        state->contacts[lbl_804D4524].n.z = contact->normal.z;
-        state->contacts[lbl_804D4524].d = -VecDot(&contact->normal, &contact->point);
-        state->contactPoint[lbl_804D4524].x = contact->point.x;
-        state->contactPoint[lbl_804D4524].y = contact->point.y;
-        state->contactPoint[lbl_804D4524].z = contact->point.z;
-        VecSub(&d, &contact->point, &state->origin);
-        state->contactDepth[lbl_804D4524] = fn_800E1020(&d.x);
+        plane->n.x = contact->normal.x;
+        plane->n.y = contact->normal.y;
+        plane->n.z = contact->normal.z;
+        plane->d = -VecDot(&contact->normal, &contact->point);
+        point->x = contact->point.x;
+        point->y = contact->point.y;
+        point->z = contact->point.z;
+        VecSub(&d, &contact->point, &sMoveOrigin);
+        sContactDepth[lbl_804D4524] = fn_800E1020(&d.x);
 
         for (i = 0; i < lbl_804D4524; i++)
         {
             // facing planes, or a new contact in front of an earlier plane
-            if (VecDot(&state->contacts[i].n, &contact->normal) < 0.08f ||
-                state->contacts[i].d + VecDot(&state->contacts[i].n, &contact->point) > 1.1920929e-7f)
+            if (VecDot(&sContacts[i].n, &contact->normal) < 0.08f ||
+                sContacts[i].d + VecDot(&sContacts[i].n, &contact->point) > 1.1920929e-7f)
             {
-                state->contactHit[i] = 1;
-                state->contactHit[lbl_804D4524] = 1;
+                sContactHit[i] = 1;
+                sContactHit[lbl_804D4524] = 1;
             }
         }
         lbl_804D4524++;
@@ -5524,7 +5531,6 @@ extern "C" void fn_80077330(void* owner, void* spawn)
 {
     u8* p = (u8*)owner;
     u8* s = (u8*)spawn;
-    PlayerCollisionState* state = &lbl_80420048;
     IVec3 pos;
     int i;
     int j;
@@ -5537,7 +5543,7 @@ extern "C" void fn_80077330(void* owner, void* spawn)
     *(float*)(p + 0x684) = *(int*)(s + 0x4C);
     pos = *(IVec3*)(p + 0x24);
     *(float*)(p + 0x620) = 0.0f;
-    *(float*)(p + 0x610) = *(float*)(p + 0x614) = fn_8001F0DC(p, &pos, 0, 0, 0, 0, 0, 0);
+    *(float*)(p + 0x614) = *(float*)(p + 0x610) = fn_8001F0DC(p, &pos, 0, 0, 0, 0, 0, 0);
     *(int*)(p + 0x638) = 1;
     *(IVec3*)(p + 0x694) = *(IVec3*)(p + 0x24);
     *(float*)(p + 0x650) = 0.0f;
@@ -5557,11 +5563,11 @@ extern "C" void fn_80077330(void* owner, void* spawn)
 
     for (i = 0; i < 0x100; i++) {
         for (j = 0; j < 4; j++) {
-            (&state->contacts[i].n.x)[j] = 0.0f;
-            (&state->prevContacts[i].n.x)[j] = 0.0f;
+            (&sContacts[i].n.x)[j] = 0.0f;
+            (&sPrevContacts[i].n.x)[j] = 0.0f;
         }
-        state->contactHit[i] = 0;
-        state->prevContactHit[i] = 0;
+        sContactHit[i] = 0;
+        sPrevContactHit[i] = 0;
     }
 
     lbl_804D452C = FxFind("ghostwind");
