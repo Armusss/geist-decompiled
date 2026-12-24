@@ -2334,37 +2334,30 @@ String BehName(unsigned long id);
 const char* TalkName(int kind);
 void* OLTFindValueByKey(unsigned long table, unsigned long key);
 
+// Appends a text to a buffer. Retail destroys the temporaries of `a + "\n"` only after the fn_8028C188 call in
+// fn_800AD314, so the call takes the sum inside one full expression: an inline with a String reference.
+static inline void BufferAppend(Buffer* b, const String& s) {
+    fn_8028C188(b, s.mData, s.mLength);
+}
+
 // The weapon data fn_800EB21C returns, as far as it is read here.
 struct ActorWeaponDef {
     int unk00;       // 0x00
     int ammo;        // 0x04: item that counts the shots left
 };
 
-// Name of a slot's or an opinion's state. Retail expands the same chain twice in fn_800AD314.
-static inline const char* ActorStateName(int state) {
-    return state == 0   ? "Panic"
-           : state == 1 ? "Threatened"
-           : state == 2 ? "Alarmed"
-           : state == 3 ? "Suspicious"
-           : state == 4 ? "Normal"
-                        : "ERROR ";
-}
-
 // Debug text of a character (query 0xAD8576FA): appends one block per debug switch that is on.
 extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
     Buffer* out = &msg->result;
+    int i;
     String text;
 
     if (fn_800BA7FC(0) != 0) {
         fn_8028BF80(&text, "%d / %d\n", (int)actor->health, ((OwnerInfo*)actor->info)->maxHealth);
-        fn_8028C188(out, text.mData, text.mLength);
+        BufferAppend(out, text);
     }
     if (fn_800BA7FC(1) != 0) {
-        String name(fn_801BD74C(actor->type));
-        String newline("\n");
-        const String& line = name + newline;
-
-        fn_8028C188(out, line.mData, line.mLength);
+        BufferAppend(out, fn_801BD74C(actor->type) + "\n");
     }
     if (fn_800BA7FC(2) != 0) {
         if (actor->typeHandler != 0) {
@@ -2372,16 +2365,12 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
         }
     }
     if (fn_800BA7FC(3) != 0) {
-        String name(fn_801BE974(actor->behType));
-        String newline("\n");
-        const String& line = name + newline;
-
-        fn_8028C188(out, line.mData, line.mLength);
+        BufferAppend(out, fn_801BE974(actor->behType) + "\n");
     }
     if (fn_800BA7FC(4) != 0) {
         fn_8028BF80(&text, "Anim: %i, %i, %i\n", fn_8008EBE0(actor->unkD4, 0), fn_8008EBE0(actor->unkD4, 1),
                     fn_8008EBE0(actor->unkD4, 2));
-        fn_8028C188(out, text.mData, text.mLength);
+        BufferAppend(out, text);
     }
     if (fn_800BA7FC(5) != 0) {
         if (actor->behHandler != 0) {
@@ -2389,11 +2378,7 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
         }
     }
     if (fn_800BA7FC(6) != 0) {
-        String name(BehName(((OwnerInfo*)actor->info)->behName));
-        String newline("\n");
-        const String& line = name + newline;
-
-        fn_8028C188(out, line.mData, line.mLength);
+        BufferAppend(out, BehName(((OwnerInfo*)actor->info)->behName) + "\n");
     }
     if (fn_800BA7FC(7) != 0) {
         const char* states[] = {
@@ -2408,7 +2393,7 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
         ActorWeaponDef* weapon = (ActorWeaponDef*)fn_800EB21C(actor->unk8F0);
 
         fn_8028BF80(&text, "Ammo Count: %d\n", fn_800F7D28(actor->unk8EC, weapon->ammo));
-        fn_8028C188(out, text.mData, text.mLength);
+        BufferAppend(out, text);
     }
     if (fn_800BA7FC(0xa) != 0) {
         fn_8028C258(out, "Script Controlled: ");
@@ -2418,11 +2403,11 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
     if (fn_800BA7FC(0xb) != 0) {
         if ((actor->slots[1].flags & 1) && (actor->slots[1].flags & 0x10)) {
             fn_8028BF80(&text, "Attack: %08x\n", actor->slots[1].target);
-            fn_8028C188(out, text.mData, text.mLength);
+            BufferAppend(out, text);
         }
         if (actor->unk220 == 2 && actor->script != 0) {
             fn_8028BF80(&text, "Script: %08x\n", actor->script->id);
-            fn_8028C188(out, text.mData, text.mLength);
+            BufferAppend(out, text);
         }
     }
     if (fn_800BA7FC(0xc) != 0) {
@@ -2433,18 +2418,17 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
             fn_8028C258(out, "Enemy\n");
         } else {
             fn_8028BF80(&text, "0x%08x\n", actor->team);
-            fn_8028C188(out, text.mData, text.mLength);
+            BufferAppend(out, text);
         }
     }
     if (fn_800BA7FC(0x14) != 0) {
         int lod;
-        int model = fn_800AFD48(actor, &lod, 0);
 
-        fn_8028BF80(&text, "LOD: %d (%d)\n", lod, (unsigned short)model);
-        fn_8028C188(out, text.mData, text.mLength);
+        fn_8028BF80(&text, "LOD: %d (%d)\n", lod, (unsigned short)fn_800AFD48(actor, &lod, 0));
+        BufferAppend(out, text);
     }
     if (fn_800BA7FC(0xd) != 0) {
-        for (int i = 0; i < 4; i++) {
+        for (i = 0; i < 4; i++) {
             int state = actor->slots[i].state;
 
             if (actor->slots[i].flags & 1) {
@@ -2458,8 +2442,13 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
                                           : "ERROR: ");
                 fn_8028BF80(&text, "%02X.%03X ", (unsigned long)actor->slots[i].target >> 24,
                             actor->slots[i].target & 0xFFFFFF);
-                fn_8028C188(out, text.mData, text.mLength);
-                fn_8028C258(out, ActorStateName(state));
+                BufferAppend(out, text);
+                fn_8028C258(out, state == 0   ? "Panic"
+                                 : state == 1 ? "Threatened"
+                                 : state == 2 ? "Alarmed"
+                                 : state == 3 ? "Suspicious"
+                                 : state == 4 ? "Normal"
+                                          : "ERROR ");
                 if (actor->slots[i].flags & 2) {
                     fn_8028C258(out, "New ");
                 }
@@ -2474,25 +2463,32 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
         }
     }
     if (fn_800BA7FC(0xe) != 0) {
-        for (int i = 0; i < 4; i++) {
+        for (i = 0; i < 4; i++) {
             if (actor->opinions[i].target != -1) {
+                int state = actor->opinions[i].state;
+
                 fn_8028BF80(&text, "0x%08x\t%s\n", actor->opinions[i].target,
-                            ActorStateName(actor->opinions[i].state));
-                fn_8028C188(out, text.mData, text.mLength);
+                            state == 0   ? "Panic"
+                            : state == 1 ? "Threatened"
+                            : state == 2 ? "Alarmed"
+                            : state == 3 ? "Suspicious"
+                            : state == 4 ? "Normal"
+                                     : "ERROR ");
+                BufferAppend(out, text);
             }
         }
     }
     if (fn_800BA7FC(0xf) != 0) {
         if (actor->unk626 > 0 && fn_8016F47C(actor->speech) == 1) {
             fn_8028BF80(&text, "%s %i\n", TalkName(actor->talkKind), actor->unk626);
-            fn_8028C188(out, text.mData, text.mLength);
+            BufferAppend(out, text);
         } else {
             actor->unk626 = -1;
         }
     }
     if (fn_800BA7FC(0x10) != 0) {
         fn_8028BF80(&text, "Speech Set: %i\n", actor->speechSet);
-        fn_8028C188(out, text.mData, text.mLength);
+        BufferAppend(out, text);
     }
     if (fn_800BA7FC(0x11) != 0) {
         fn_8028BF80(&text,
@@ -2500,7 +2496,7 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
                     "Aim Deviation: %0.2f\nDamage Multiplier: %0.2f\nHeadshot Percent: %0.2f\nAim Deviation: %d\n",
                     actor->aggression, actor->intelligence, actor->focus, actor->assholeLevel, actor->aimDeviation,
                     actor->damageMultiplier, actor->headshotPercent, actor->aimDeviationInt);
-        fn_8028C188(out, text.mData, text.mLength);
+        BufferAppend(out, text);
     }
     if (fn_800BA7FC(0x12) != 0) {
         if (HasCondition(actor->conditions, 0x28) != 0) {
@@ -2527,11 +2523,7 @@ extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
         }
     }
     if (fn_800BA7FC(0x13) != 0) {
-        String name((const char*)OLTFindValueByKey(0xC0A77187, ((OwnerInfo*)actor->info)->type));
-        String newline("\n");
-        const String& line = name + newline;
-
-        fn_8028C188(&msg->result, line.mData, line.mLength);
+        BufferAppend(&msg->result, String((const char*)OLTFindValueByKey(0xC0A77187, ((OwnerInfo*)actor->info)->type)) + "\n");
     }
     return 1;
 }
