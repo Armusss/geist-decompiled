@@ -1714,6 +1714,63 @@ extern "C" void fn_801723B8(void) {
     }
 }
 
+// One vertex of the box below, with both texture coordinates at 0.
+static inline void ReverbZoneVertex(float x, float y, float z, u8 r, u8 g, u8 b) {
+    GXPosition3f32(x, y, z);
+    GXColor4u8(r, g, b, 0xFF);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
+
+// ReverbZoneDraw: draws the edges of a reverb zone's box and then its faces in a darker colour.
+// Retail reads the max corner one word too far (+0x14..+0x1C, so its z is the next zone's preset): the entries are
+// 0x1C bytes and fn_80171F40 tests the corner at +0x10..+0x18.
+extern "C" void fn_80172660(SoundReverb* zone) {
+    GXBegin(GX_LINESTRIP, GX_VTXFMT2, 10);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->min[2], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->max[3], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->min[0], zone->max[2], zone->max[3], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->max[1], zone->max[2], zone->max[3], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->max[1], zone->max[2], zone->min[2], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->min[0], zone->max[2], zone->min[2], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->min[2], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->max[1], zone->min[1], zone->min[2], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->max[1], zone->min[1], zone->max[3], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->max[3], 0x80, 0x80, 0x40);
+
+    GXBegin(GX_LINES, GX_VTXFMT2, 6);
+    ReverbZoneVertex(zone->max[1], zone->max[2], zone->min[2], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->max[1], zone->min[1], zone->min[2], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->max[1], zone->max[2], zone->max[3], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->max[1], zone->min[1], zone->max[3], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->min[0], zone->max[2], zone->min[2], 0x80, 0x80, 0x40);
+    ReverbZoneVertex(zone->min[0], zone->max[2], zone->max[3], 0x80, 0x80, 0x40);
+
+    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 10);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->min[2], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->max[3], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->min[0], zone->max[2], zone->min[2], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->min[0], zone->max[2], zone->max[3], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->max[1], zone->max[2], zone->min[2], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->max[1], zone->max[2], zone->max[3], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->max[1], zone->min[1], zone->min[2], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->max[1], zone->min[1], zone->max[3], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->min[2], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->max[3], 0x20, 0x20, 8);
+
+    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 4);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->min[2], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->min[0], zone->max[2], zone->min[2], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->max[1], zone->min[1], zone->min[2], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->max[1], zone->max[2], zone->min[2], 0x20, 0x20, 8);
+
+    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 4);
+    ReverbZoneVertex(zone->min[0], zone->min[1], zone->max[3], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->min[0], zone->max[2], zone->max[3], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->max[1], zone->min[1], zone->max[3], 0x20, 0x20, 8);
+    ReverbZoneVertex(zone->max[1], zone->max[2], zone->max[3], 0x20, 0x20, 8);
+}
+
 // Header of the sound table file Fear.MMF (0x40 bytes). The four name tables, the string table and the MusyX
 // pool, project and sample directory follow it, each rounded up.
 struct SoundTableHeader {
@@ -1821,7 +1878,6 @@ extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x4
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
-// TODO (not drafted yet, 0x1278 bytes at 0x80172660): fn_80172660
 extern float lbl_80488910[2][SND_AUX_BLOCKSIZE];   // reverb work buffers (left, right)
 
 

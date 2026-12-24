@@ -781,3 +781,119 @@ void TurfZoneStart(TurfZone* zone, int mem) {
         item->offD = zone->baseE + item->offD * 4;
     }
 }
+
+// One vertex of a turf display list: indices into the item's arrays.
+struct TurfVertex {
+    u16 pos;                // 0x0 into offB (Vec)
+    u16 nrm;                // 0x2 into table (Vec)
+    u16 clr;                // 0x4 into offC (4 bytes)
+    u16 tex0;               // 0x6 into offD (2 s16)
+    u16 tex1;               // 0x8 into offD (2 s16)
+};                          // size 0xA
+
+// The vertices of a display list start after 12 bytes (alignment and the draw command).
+#define TURF_LIST_HEADER 12
+#define TURF_VERTEX(item, off, n) ((TurfVertex*)((u8*)(item)->offA + ((off) + (n) * (int)sizeof(TurfVertex)) + TURF_LIST_HEADER))
+
+// Sends one vertex to the GX FIFO at half alpha. Retail repeats this block 20 times, and every copy reads the
+// item's array pointers again. A macro, not an inline: only block-scoped locals give retail's instructions.
+#define TurfSendVertex(item, vertex) { \
+    s16* tex1; \
+    s16* tex0; \
+    u8* clr; \
+    Vec* pos; \
+    Vec* nrm; \
+    pos = (Vec*)(item)->offB + (vertex)->pos; \
+    nrm = (Vec*)(item)->table + (vertex)->nrm; \
+    clr = (u8*)(item)->offC + (vertex)->clr * 4; \
+    tex0 = (s16*)(item)->offD + (vertex)->tex0 * 2; \
+    tex1 = (s16*)(item)->offD + (vertex)->tex1 * 2; \
+    GXPosition3f32(pos->x, pos->y, pos->z); \
+    GXNormal3f32(nrm->x, nrm->y, nrm->z); \
+    GXColor4u8(clr[0], clr[1], clr[2], 0x7F); \
+    GXTexCoord2s16(tex0[0], tex0[1]); \
+    GXTexCoord2s16(tex1[0], tex1[1]); \
+}
+
+// 0x800147C0 draws an item as a wireframe: the edges of its triangles (or of the quads its strip is made of).
+extern "C" void fn_800147C0(TurfItem* item) {
+    int count = 0;
+    if (item->flags & 2) {
+        if (lbl_804D4190 == 1) {
+            int vtxCount = item->vtxCount;
+            for (int off = 0; off < (vtxCount - 2) * (int)sizeof(TurfVertex); off += sizeof(TurfVertex)) {
+                u16 a = TURF_VERTEX(item, off, 0)->pos;
+                u16 b = TURF_VERTEX(item, off, 1)->pos;
+                u16 c = TURF_VERTEX(item, off, 2)->pos;
+                if (a != b && b != c && c != a) {
+                    count++;
+                }
+            }
+        } else {
+            int vtxCount = item->vtxCount;
+            for (int off = 0; off < (vtxCount - 3) * (int)sizeof(TurfVertex); off += 2 * sizeof(TurfVertex)) {
+                u16 a = TURF_VERTEX(item, off, 0)->pos;
+                u16 b = TURF_VERTEX(item, off, 1)->pos;
+                u16 c = TURF_VERTEX(item, off, 2)->pos;
+                u16 d = TURF_VERTEX(item, off, 3)->pos;
+                if (a != b && b != c && c != a && d != c) {
+                    count++;
+                }
+            }
+        }
+    } else {
+        count = item->vtxCount / 3;
+    }
+    GfxSetVtxDesc(0);
+    GXSetLineWidth(12, GX_TO_ONE);
+    if (item->flags & 2) {
+        if (lbl_804D4190 == 1) {
+            GXBegin(GX_LINES, GX_VTXFMT0, count * 6);
+            int vtxCount = item->vtxCount;
+            for (int off = 0; off < (vtxCount - 2) * (int)sizeof(TurfVertex); off += sizeof(TurfVertex)) {
+                u16 a = TURF_VERTEX(item, off, 0)->pos;
+                u16 b = TURF_VERTEX(item, off, 1)->pos;
+                u16 c = TURF_VERTEX(item, off, 2)->pos;
+                if (a != b && b != c && c != a) {
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 0));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 1));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 1));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 2));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 2));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 0));
+                }
+            }
+        } else {
+            GXBegin(GX_LINES, GX_VTXFMT0, count * 8);
+            int vtxCount = item->vtxCount;
+            for (int off = 0; off < (vtxCount - 3) * (int)sizeof(TurfVertex); off += 2 * sizeof(TurfVertex)) {
+                u16 a = TURF_VERTEX(item, off, 0)->pos;
+                u16 b = TURF_VERTEX(item, off, 1)->pos;
+                u16 c = TURF_VERTEX(item, off, 2)->pos;
+                u16 d = TURF_VERTEX(item, off, 3)->pos;
+                if (a != b && b != c && c != a && d != c) {
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 0));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 1));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 1));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 3));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 3));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 2));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 2));
+                    TurfSendVertex(item, TURF_VERTEX(item, off, 0));
+                }
+            }
+        }
+    } else {
+        GXBegin(GX_LINES, GX_VTXFMT0, count * 6);
+        int vtxCount = item->vtxCount;
+        for (int off = 0; off < vtxCount * (int)sizeof(TurfVertex); off += 3 * sizeof(TurfVertex)) {
+            TurfSendVertex(item, TURF_VERTEX(item, off, 0));
+            TurfSendVertex(item, TURF_VERTEX(item, off, 1));
+            TurfSendVertex(item, TURF_VERTEX(item, off, 1));
+            TurfSendVertex(item, TURF_VERTEX(item, off, 2));
+            TurfSendVertex(item, TURF_VERTEX(item, off, 2));
+            TurfSendVertex(item, TURF_VERTEX(item, off, 0));
+        }
+    }
+    GfxSetVtxDesc(6);
+}
