@@ -1252,7 +1252,8 @@ Part B:
 - Msx fn_80175030: only 5 string-pool offset diffs.
 - u_801AE50C fn_801AF7EC: 92 diffs (probe-loop register order, a few stack/load-order swaps). Retail passes
   boxes[10], one past the end, to its second ray test.
-- u_801DE7A0 fn_801DF948: 438 diffs (register names, allocator indexing forms).
+- u_801DE7A0 fn_801DF948: 477 diffs with a C stand-in for VecNormalize (438 with the shared asm one, which the
+  unit may not use until it fully matches); register names, allocator indexing forms.
 - u_80294548 fn_80294564: only 8 string-pool offset diffs.
 
 ## 6. Archive

@@ -17,7 +17,6 @@
 #include "game/string.h"
 #include "game/bufarray.h"
 #include "game/msg.h"
-#include "game/vecnorm.h"
 
 #undef NULL
 #define NULL 0   // C++ null for the object pointers below (the SDK headers define (void*)0)
@@ -587,6 +586,34 @@ extern "C" int fn_801DF840(int msg, void* data) {
 
 float fn_80017084(float degrees);
 extern "C" void PSVECCrossProduct(const Vec3* a, const Vec3* b, Vec3* out);
+
+extern "C" float __fres(float);
+float __fabsf(float x);
+
+// Normalizes src into dst and returns the old length (0 for a near-zero vector). Retail uses the shared asm
+// VecNormalize (include/game/vecnorm.h); kept in C while the unit does not fully match.
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
 
 // Takes a node from the pool and makes it the trail's newest one. Inline: retail repeats the block for the
 // first node and in the loop.
