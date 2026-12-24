@@ -198,6 +198,33 @@ static inline int QueryName(int target, unsigned long hash)
     return *(int*)&q.result;
 }
 
+// Same query, storing the answer straight into the caller's variable (retail
+// stores it before the reply's String destructor runs).
+static inline void QueryNameInto(int target, unsigned long hash, int* out)
+{
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+}
+
+// Name query that also reports whether the target handled the message.
+static inline int QueryNameSent(int target, unsigned long hash, int* out)
+{
+    QueryMsg q;
+    int sent;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+    return sent;
+}
+
 // Returns 1 when the handle is a valid attack target for the owner: alive,
 // not on the owner's own team, and neither flagged as protected nor owned by
 // a shielded actor.
@@ -429,12 +456,15 @@ struct TrackedActor {
     int z; // 0x2C
 };
 
+TrackedActor* OwnerGetInfo(unsigned long handle);
+
+int OwnerIsFollowing(void* actor);
+
 extern "C" {
 int rand();
-int fn_80117FB4();
+int fn_80117FB4(void* owner);
 int fn_80117FF8(void* state, unsigned long hash, int* out);
 void fn_80118084(void* state, unsigned long hash, int* out);
-TrackedActor* fn_8002394C();
 int fn_800BC01C(void* owner, float* pos);
 int fn_800A1F94(int id);
 int fn_800B949C(int hash, int* out, int count, int arg);
@@ -461,54 +491,55 @@ int HandleItemStatusEvent(void* arg)
     }
     owner = (EventOwner*)arg;
     info = owner->info;
-    if (fn_80117FB4() == 0) {
+    if (fn_80117FB4(arg) == 0) {
         return 1;
     }
     SendMsg(info->target, 0x400, &reply);
     switch (info->type) {
-    case 0x3529A482:
-    case -0x16D6524A: // 0xE929ADB6
-    case -0x454EF93F: // 0xBAB106C1
-    case -0x53413F58: // 0xACBEC0A8
     case 0x3147A953:
+        return 1;
+    case 0xBAB106C1:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x3529A482:
+        return 1;
+    case 0xE929ADB6:
+        return 1;
     case 0x7A16C04F:
         return 1;
     case 0x5A19E256:
     case 0x64F367A2:
         value = -1;
-        limit = 0.4f +
-                (20.0f * ((float)rand() / 32767.0f)) / 100.0f;
-        if (owner->f5BC < limit) {
-            limit = (owner->state->fBC == -1) ? owner->state->f0C
-                                              : owner->state->f64;
-            if (0.33f * limit < owner->f904) {
-                limit = (30.0f * ((float)rand() / 32767.0f)) /
-                        100.0f;
-                if (limit < owner->f5B4) {
+        if (owner->f5BC < 0.4f + 20.0f * (rand() / 32767.0f) / 100.0f) {
+            limit = (owner->state->fBC != -1) ? owner->state->f64
+                                              : owner->state->f0C;
+            if (owner->f904 > 0.33f * limit) {
+                if (owner->f5B4 > 30.0f * (rand() / 32767.0f) / 100.0f) {
                     fn_80117FF8(owner->state, 0x4D4915E6, &value);
                     if (value == -1) {
                         fn_80117FF8(owner->state, 0xFBA23962, &value);
                     }
-                    if (value == -1) {
+                    if (value != -1) {
+                        target = OwnerGetInfo(value);
+                        pos[0] = (float)target->x;
+                        pos[1] = (float)target->y;
+                        pos[2] = (float)target->z;
+                        if (fn_800BC01C(owner, pos) != 0) {
+                            ClearStateMachine(owner);
+                            SetStateMachineState(owner, 0xDF1271D9);
+                            fn_80118084(owner->state, 0x0315C41D, &value);
+                        }
+                    } else {
                         return 1;
-                    }
-                    target = fn_8002394C();
-                    pos[0] = (float)target->x;
-                    pos[1] = (float)target->y;
-                    pos[2] = (float)target->z;
-                    if (fn_800BC01C(owner, pos) != 0) {
-                        ClearStateMachine(owner);
-                        SetStateMachineState(owner, 0xDF1271D9);
-                        fn_80118084(owner->state, 0x0315C41D, &value);
                     }
                     info->type = 0;
                 }
             }
         }
-        return 0;
-    default:
-        return 0;
+        break;
     }
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -539,7 +570,6 @@ extern "C" {
 
 void fn_80116E30(void* owner);
 int fn_80162940(void* p, int arg);
-int fn_801BD694();
 int fn_800B26B8(void* owner);
 int fn_800B1ED4(void* owner, int arg = 0);
 unsigned long fn_8011D7E4(void* owner, int arg);
@@ -581,60 +611,140 @@ float StatGet(int a, int b, int c);
 extern "C" int fn_8001F928(void* owner, TwoPositions* pos, unsigned long id,
                            TargetFilter filter, void* target);
 
+// True when the owner's item holds one of the known item ids.
+static inline bool ItemHasKnownState(EventOwner* owner)
+{
+    bool known = false;
+
+    if (fn_800F7C64(owner->itemState, 0x6B4B4A10) > 0 ||
+        fn_800F7C64(owner->itemState, 0x114F1979) > 0 ||
+        fn_800F7C64(owner->itemState, 0x21425B82) > 0 ||
+        fn_800F7C64(owner->itemState, 0xFAD5AC93) > 0 ||
+        fn_800F7C64(owner->itemState, 0x6BA1BC35) > 0 ||
+        fn_800F7C64(owner->itemState, 0xDBEC014D) > 0 ||
+        fn_800F7C64(owner->itemState, 0xE54B6BDB) > 0 ||
+        fn_800F7C64(owner->itemState, 0x154F7C95) > 0) {
+        known = true;
+    }
+    return known;
+}
+
+// True while the item-select screen is closed or the owner holds a known item.
+static inline int ItemSelectAllowed(EventOwner* owner)
+{
+    if (QueryName(0x4B000000, 0x9C3599CE) == 0) {
+        return 1;
+    }
+    if (owner->itemState != 0) {
+        return ItemHasKnownState(owner);
+    }
+    return 0;
+}
+
+// Rolls whether the owner may use its item, from the item-use level `percent`
+// (0..10): a follower target or a carried item always allows it.
+static inline int ItemUseRoll(EventOwner* owner, int percent)
+{
+    Msg400 reply;
+    unsigned long handle;
+    int kind;
+    int i;
+
+    if (fn_80162940((char*)owner + 0x894, 0x1000) != 0) {
+        return 0;
+    }
+    if (percent < 0) {
+        return 1;
+    }
+    if (percent >= 10) {
+        return 0;
+    }
+    handle = fn_8011D7E4(owner, 0);
+    if ((int)(handle >> 24) == 0x13 && SendMsg(handle, 0x400, &reply) != 0 &&
+        reply.actor != 0 && OwnerIsFollowing(reply.actor) == 0) {
+        return 1;
+    }
+    kind = fn_800B26B8(owner);
+    if (kind < 4 && (fn_800B1ED4(owner, kind) & 0x80) != 0) {
+        return 1;
+    }
+    for (i = 0; i <= percent; i++) {
+        if (owner->f5B4 < (float)(Rand() % 100 + 1) / 100.0f) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// Fetches the owner's and the target's eye positions and asks the line-of-sight
+// query whether the owner can see the target.
+static inline int ItemCanSeeTarget(EventOwner* owner, Msg400* reply)
+{
+    TargetFilter filter = owner->filter;
+    EventOwner* target;
+    AssetQuery query;
+    TwoPositions pos;
+
+    if (filter == 0) {
+        filter = IsSameTeamOtherActor;
+    }
+    target = (EventOwner*)reply->actor;
+    query.asset = AssetFind(0xF1754BF2, 0x21C5E0);
+    if (SendMsg(owner->handle, 0x411, &query) != 0) {
+        pos.a[0] = query.posX;
+        pos.a[1] = query.posY;
+        pos.a[2] = query.posZ;
+    } else {
+        pos.a[0] = owner->posX;
+        pos.a[1] = owner->posY;
+        pos.a[2] = owner->posZ;
+    }
+    query.asset = AssetFind(0xF1754BF2, 0x922BF04E);
+    if (SendMsg(target->handle, 0x411, &query) != 0) {
+        pos.b[0] = query.posX;
+        pos.b[1] = query.posY;
+        pos.b[2] = query.posZ;
+    } else {
+        pos.b[0] = target->posX;
+        pos.b[1] = target->posY;
+        pos.b[2] = target->posZ;
+    }
+    return fn_8001F928(owner, &pos, 0x5000A200, filter, target);
+}
+
 // Handles an item-action event for the actor that owns the item. Returns 1
 // when the event is consumed, 0 when the caller keeps it.
 int HandleItemActionEvent(void* arg)
 {
-    EventOwner* owner = (EventOwner*)arg;
+    EventOwner* owner;
     EventInfo* info;
     Msg400 reply;
-    TwoPositions pos;
-    AssetQuery query;
-    TargetFilter filter;
-    float zero;
-    int proceed;
+    float value;
     int skip = 0;
-    int i;
 
     if (arg == 0) {
         return 0;
     }
+    owner = (EventOwner*)arg;
     info = owner->info;
-    if (QueryName(0x4B000000, 0x9C3599CE) == 0) {
-        proceed = 1;
-    } else if (owner->itemState == 0) {
-        proceed = 0;
-    } else if (fn_800F7C64(owner->itemState, 0x6B4B4A10) > 0 ||
-               fn_800F7C64(owner->itemState, 0x114F1979) > 0 ||
-               fn_800F7C64(owner->itemState, 0x21425B82) > 0 ||
-               fn_800F7C64(owner->itemState, 0xFAD5AC93) > 0 ||
-               fn_800F7C64(owner->itemState, 0x6BA1BC35) > 0 ||
-               fn_800F7C64(owner->itemState, 0xDBEC014D) > 0 ||
-               fn_800F7C64(owner->itemState, 0xE54B6BDB) > 0 ||
-               fn_800F7C64(owner->itemState, 0x154F7C95) > 0) {
-        proceed = 1;
-    } else {
-        proceed = 0;
-    }
-    if (!proceed) {
+    if (!ItemSelectAllowed(owner)) {
         return 1;
     }
-    if (fn_80117FB4() == 0) {
+    if (fn_80117FB4(owner) == 0) {
         return 1;
     }
     SendMsg(info->target, 0x400, &reply);
 
     if (info->f0C < 750.0f) {
-        float f = info->f0C;
-        if (0.0f < f) {
-            info->f0C = f - owner->f138;
+        if (info->f0C > 0.0f) {
+            info->f0C -= owner->f138;
         }
-        if (0.0f < info->f0C) {
-            return 0;
+        if (info->f0C <= 0.0f) {
+            info->f0C = 750.0f;
+            fn_80116E30(owner);
+            return 1;
         }
-        info->f0C = 750.0f;
-        fn_80116E30(arg);
-        return 1;
+        return 0;
     }
 
     switch (info->type) {
@@ -644,86 +754,34 @@ int HandleItemActionEvent(void* arg)
             return 0;
         }
         if (OwnerValue((Owner*)owner, reply.actor) <= 2000.0f) {
-            EventOwner* target = (EventOwner*)reply.actor;
-            filter = owner->filter;
-            if (filter == 0) {
-                filter = IsSameTeamOtherActor;
-            }
-            query.asset = AssetFind(0xF1754BF2, 0x21C5E0);
-            if (SendMsg(owner->handle, 0x411, &query) != 0) {
-                pos.a[0] = query.posX;
-                pos.a[1] = query.posY;
-                pos.a[2] = query.posZ;
-            } else {
-                pos.a[0] = owner->posX;
-                pos.a[1] = owner->posY;
-                pos.a[2] = owner->posZ;
-            }
-            query.asset = AssetFind(0xF1754BF2, 0x922BF04E);
-            if (SendMsg(target->handle, 0x411, &query) != 0) {
-                pos.b[0] = query.posX;
-                pos.b[1] = query.posY;
-                pos.b[2] = query.posZ;
-            } else {
-                pos.b[0] = target->posX;
-                pos.b[1] = target->posY;
-                pos.b[2] = target->posZ;
-            }
-            if (fn_8001F928(arg, &pos, 0x5000A200, filter, reply.actor) == 0) {
+            if (ItemCanSeeTarget(owner, &reply) == 0) {
                 skip = 1;
             } else {
                 info->type = 0;
-                zero = 2000.0f;
-                ClearStateMachine(arg);
-                SetStateMachineState(arg, 0x362FC3C7);
+                value = 2000.0f;
+                ClearStateMachine(owner);
+                SetStateMachineState(owner, 0x362FC3C7);
                 fn_80118084(owner->state, 0x0315C41D, &info->target);
-                fn_80118084(owner->state, 0x033FA508, (int*)&zero);
+                fn_80118084(owner->state, 0x033FA508, (int*)&value);
             }
         }
         break;
     case 0xACBEC0A8:
+        return 1;
     case 0x7A16C04F:
         return 1;
     case 0x5A19E256:
     case 0x3529A482:
     case 0x64F367A2: {
-        Msg400 probe;
         int percent =
             (int)StatGet(0x7BFB940D, 0, HandleToPlayer(OwnerId((Owner*)owner)));
-        int ok;
 
-        if (fn_80162940((char*)owner + 0x894, 0x1000) != 0) {
-            ok = 0;
-        } else if (percent < 0) {
-            ok = 1;
-        } else if (percent >= 10) {
-            ok = 0;
-        } else {
-            unsigned long handle = fn_8011D7E4(arg, 0);
-            if ((handle >> 24) == 0x13 && SendMsg(handle, 0x400, &probe) != 0 &&
-                probe.actor != 0 && fn_801BD694() == 0) {
-                ok = 1;
-            } else if (fn_800B26B8(arg) < 4 &&
-                       (fn_800B1ED4(arg) & 0x80) != 0) {
-                ok = 1;
-            } else {
-                ok = 1;
-                for (i = 0; i <= percent; i++) {
-                    if (owner->f5B4 <
-                        (float)(Rand() % 100 + 1) / 100.0f) {
-                        ok = 0;
-                        break;
-                    }
-                }
-            }
-        }
-        if (ok && 0.75f * owner->state->f64 < owner->f904) {
+        if (ItemUseRoll(owner, percent) &&
+            owner->f904 > 0.75f * owner->state->f64) {
             return 1;
         }
         break;
     }
-    default:
-        break;
     }
 
     if (OwnerValue((Owner*)owner, reply.actor) <= 500.0f) {
@@ -731,42 +789,17 @@ int HandleItemActionEvent(void* arg)
         return 0;
     }
     if (((StateMachine*)owner->state)->state == 0x362FC3C7) {
-        EventOwner* target = (EventOwner*)reply.actor;
-        filter = owner->filter;
-        if (filter == 0) {
-            filter = IsSameTeamOtherActor;
-        }
-        query.asset = AssetFind(0xF1754BF2, 0x21C5E0);
-        if (SendMsg(owner->handle, 0x411, &query) != 0) {
-            pos.a[0] = query.posX;
-            pos.a[1] = query.posY;
-            pos.a[2] = query.posZ;
-        } else {
-            pos.a[0] = owner->posX;
-            pos.a[1] = owner->posY;
-            pos.a[2] = owner->posZ;
-        }
-        query.asset = AssetFind(0xF1754BF2, 0x922BF04E);
-        if (SendMsg(target->handle, 0x411, &query) != 0) {
-            pos.b[0] = query.posX;
-            pos.b[1] = query.posY;
-            pos.b[2] = query.posZ;
-        } else {
-            pos.b[0] = target->posX;
-            pos.b[1] = target->posY;
-            pos.b[2] = target->posZ;
-        }
-        if (fn_8001F928(arg, &pos, 0x5000A200, filter, reply.actor) == 0) {
+        if (ItemCanSeeTarget(owner, &reply) == 0) {
             skip = 1;
         }
     }
     if (skip) {
         info->type = 0;
-        zero = 500.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
+        float range = 500.0f;
+        ClearStateMachine(owner);
+        SetStateMachineState(owner, 0xF1C37C5C);
         fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&zero);
+        fn_80118084(owner->state, 0x033FA508, (int*)&range);
     }
     return 0;
 }
@@ -784,7 +817,7 @@ int HandleItemDropEvent(void* arg)
         return 0;
     }
     info = owner->info;
-    if (fn_80117FB4() == 0) {
+    if (fn_80117FB4(arg) == 0) {
         return 1;
     }
     switch (info->type) {
@@ -837,7 +870,7 @@ int HandleItemUseEvent(void* arg)
         return 0;
     }
     info = owner->info;
-    if (fn_80117FB4() == 0) {
+    if (fn_80117FB4(arg) == 0) {
         return 1;
     }
     switch (info->type) {
@@ -863,99 +896,78 @@ int HandleItemUseEvent(void* arg)
 
 // Handles an item-target event: resolves the actor the item is aimed at, picks
 // a new target when the item has none, and starts the follow-up state.
+// Returns the first live handle among the tracked item handles, or -1.
+static inline int FindLiveItemHandle()
+{
+    int handles[8];
+    int count = fn_800B949C(0x0F1A463A, handles, 8, 1);
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (fn_800B6FE4(handles[i]) != 0) {
+            return handles[i];
+        }
+    }
+    return -1;
+}
+
 // Returns 1 when the event is consumed.
 int HandleItemTargetEvent(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
-    float value;
-    int proceed;
-    int count;
-    int i;
-    int found;
 
-    if (arg == 0) {
+    if (owner == 0) {
         return 0;
     }
     info = owner->info;
-    if (fn_80117FB4() == 0) {
+    if (fn_80117FB4(arg) == 0) {
         return 1;
     }
     switch (info->type) {
-    case 0x30A0D567:
-        ItemSetupDropScanTargets(arg);
-        break;
-    case 0xACBEC0A8:
-        return 1;
     case 0x3147A953: {
         if (QueryName(info->target, 0x33032FA9) == 1) {
-            QueryMsg q;
-            Msg400 reply;
-            int sent;
             int target;
+            Msg400 reply;
 
-            q.hash = 0x7C18FE9E;
-            *(int*)&q.result = 0;
-            q.unk8 = 0;
-            sent = SendMsg(info->target, 0x41E, &q);
-            target = *(int*)&q.result;
-            if (sent != 0 && target != -1) {
+            if (QueryNameSent(info->target, 0x7C18FE9E, &target) != 0 && target != -1) {
                 SendMsg(target, 0x400, &reply);
-                if (reply.actor != 0 &&
-                    QueryName(target, 0x5C8F66F9) == 0x5E5BCE3E) {
+                int kind = QueryName(target, 0x5C8F66F9);
+                if (reply.actor != 0 && kind == 0x5E5BCE3E) {
                     return 1;
                 }
             }
         }
-        ItemSetupDropScanTargets(arg);
+        ItemSetupDropScanTargets(owner);
         break;
     }
+    case 0x30A0D567:
+        ItemSetupDropScanTargets(owner);
+        break;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x64F367A2:
+        return 1;
     case 0x7A16C04F:
         return 1;
     case 0x6D5846FD:
         break;
-    case 0x64F367A2:
-        return 1;
     }
 
-    proceed = 0;
-    if (QueryName(0x4B000000, 0x9C3599CE) == 0) {
-        proceed = 1;
-    } else if (owner->itemState != 0) {
-        if (fn_800F7C64(owner->itemState, 0x6B4B4A10) > 0 ||
-            fn_800F7C64(owner->itemState, 0x114F1979) > 0 ||
-            fn_800F7C64(owner->itemState, 0x21425B82) > 0 ||
-            fn_800F7C64(owner->itemState, 0xFAD5AC93) > 0 ||
-            fn_800F7C64(owner->itemState, 0x6BA1BC35) > 0 ||
-            fn_800F7C64(owner->itemState, 0xDBEC014D) > 0 ||
-            fn_800F7C64(owner->itemState, 0xE54B6BDB) > 0 ||
-            fn_800F7C64(owner->itemState, 0x154F7C95) > 0) {
-            proceed = 1;
-        }
-    }
-    if (proceed) {
+    if (ItemSelectAllowed(owner)) {
         return 1;
     }
     if (info->target == -1) {
-        int handles[8];
-
-        count = fn_800B949C(0x0F1A463A, handles, 8, 1);
-        found = -1;
-        for (i = 0; i < count; i++) {
-            if (fn_800B6FE4(handles[i]) != 0) {
-                found = handles[i];
-                break;
-            }
-        }
-        info->target = found;
-        if (info->target == -1) {
+        info->target = FindLiveItemHandle();
+        if (info->target != -1) {
+            float value = 300.0f;
+            ClearStateMachine(owner);
+            SetStateMachineState(owner, 0xF1C37C5C);
+            fn_80118084(owner->state, 0x0315C41D, &info->target);
+            fn_80118084(owner->state, 0x033FA508, (int*)&value);
+        } else {
             return 1;
         }
-        value = 300.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
     }
     return 0;
 }
@@ -972,37 +984,31 @@ void fn_800CF064();
 
 int HandleItemFocusEvent(void* arg)
 {
-    EventOwner* owner = (EventOwner*)arg;
+    EventOwner* owner;
     EventInfo* info;
-    int sent;
     int target;
     Msg400 reply;
 
     if (arg == 0) {
         return 0;
     }
+    owner = (EventOwner*)arg;
     info = owner->info;
-    if (fn_80117FB4() == 0) {
+    if (fn_80117FB4(arg) == 0) {
         return 1;
     }
     switch (info->type) {
     case 0x3147A953:
         if (QueryName(info->target, 0x33032FA9) == 1) {
-            QueryMsg q;
-
-            q.hash = 0x7C18FE9E;
-            *(int*)&q.result = 0;
-            q.unk8 = 0;
-            sent = SendMsg(info->target, 0x41E, &q);
-            target = *(int*)&q.result;
-            if (sent != 0 && target != -1) {
+            if (QueryNameSent(info->target, 0x7C18FE9E, &target) != 0 && target != -1) {
                 SendMsg(target, 0x400, &reply);
-                if (reply.actor != 0 &&
-                    ((unsigned int)reply.ownerId >> 24) == 0x13) {
-                    fn_801174B0(arg, (int)reply.actor);
-                    if (((Owner*)reply.actor)->info->type == 0x9B934DE4) {
-                        *(void**)((char*)arg + 0xFC) = (void*)fn_800CE96C;
-                        *(void**)((char*)arg + 0x604) = (void*)fn_800CF064;
+                Owner* actor = (Owner*)reply.actor;
+                if (actor != 0 &&
+                    (int)((unsigned int)reply.ownerId >> 24) == 0x13) {
+                    fn_801174B0(owner, (int)actor);
+                    if (actor->info->type == 0x9B934DE4) {
+                        owner->unkFC = (void (*)())fn_800CE96C;
+                        owner->unk604 = (void (*)())fn_800CF064;
                     }
                     return 1;
                 }
@@ -1015,10 +1021,13 @@ int HandleItemFocusEvent(void* arg)
         return 1;
     case 0x3529A482:
         return 1;
-    default:
+    case 0x6D5846FD:
         break;
     }
-    return info->target == -1;
+    if (info->target == -1) {
+        return 1;
+    }
+    return 0;
 }
 
 // Item predicate used by the behaviour table: this item is always usable.
@@ -1117,12 +1126,14 @@ extern const ItemIdTable lbl_80345848;
 int fn_800B93DC(void* table, int count, int* out, int maxOut, int arg);
 }
 
-// Copies a loot table and lets the game pick up to maxOut of its entries;
+// Copies a loot table and lets the game pick up to N of its entries;
 // returns one of the picked ids, or -1 when the table is empty.
-static inline int PickItemId(const ItemIdTable& src, int* out, int maxOut)
+template <int N>
+static inline int PickItemId(const ItemIdTable& src)
 {
+    int out[N];
     ItemIdTable table = src;
-    int n = fn_800B93DC(&table, 4, out, maxOut, 1);
+    int n = fn_800B93DC(&table, 4, out, N, 1);
 
     if (n == 0) {
         return -1;
@@ -1137,7 +1148,7 @@ static inline int PickItemId(const ItemIdTable& src, int* out, int maxOut)
 // matching drop state. Returns 1, or 0 without an owner.
 int ItemSetupDrop(int arg)
 {
-    EventOwner* owner = (EventOwner*)arg;
+    EventOwner* owner;
     EventInfo* info;
     EventState* state;
     float factor;
@@ -1145,58 +1156,51 @@ int ItemSetupDrop(int arg)
     int result;
     int kind;
 
-    if (arg == 0) {
+    if ((void*)arg == 0) {
         return 0;
     }
+    owner = (EventOwner*)arg;
     info = owner->info;
     info->unk0 = 0xD;
     info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = ((EventState*)owner->state)->f0C;
+    if (fn_80116E08(owner) != 0) {
+        factor = owner->state->f64;
     } else {
-        factor = ((EventState*)owner->state)->f64;
+        factor = owner->state->f0C;
     }
     kind = owner->f5D0;
     switch (kind) {
     case 0: {
-        int out[8];
         value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
-        break;
-    }
-    case 2:
-    case 3: {
-        int out[16];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
+        result = PickItemId<8>(lbl_80345828);
         break;
     }
     default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                int out[8];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
-            } else {
-                int out[16];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
-            }
-        } else {
-            int out[16];
+        if (owner->f5B4 > 0.75f) {
             value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
+            result = PickItemId<16>(lbl_80345848);
+        } else if (owner->f904 > 0.9f * factor && owner->f5B8 > 0.5f) {
+            value = 2000.0f;
+            result = PickItemId<16>(lbl_80345848);
+        } else {
+            value = 2000.0f;
+            result = PickItemId<8>(lbl_80345828);
         }
         break;
+    case 2:
+    case 3: {
+        value = 2000.0f;
+        result = PickItemId<16>(lbl_80345848);
+        break;
+    }
     }
     info->target = result;
     ClearStateMachine(owner);
     state = (EventState*)owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(owner, 0x469ABA3B);
-    } else {
+    if (state->fBC != -1) {
         SetStateMachineState(owner, 0xF1C37C5C);
+    } else {
+        SetStateMachineState(owner, 0x469ABA3B);
     }
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
@@ -1207,7 +1211,7 @@ int ItemSetupDrop(int arg)
 // one of the loot tables and starts the matching drop state. Written as an
 // inline helper, which is why every inlined copy re-checks the owner pointer.
 // Returns 0 only when handed a null owner.
-static inline int SetupItemDrop(void* arg)
+static inline int SetupItemDrop(int arg)
 {
     EventOwner* owner;
     EventInfo* info;
@@ -1217,67 +1221,87 @@ static inline int SetupItemDrop(void* arg)
     int result;
     int kind;
 
-    if (arg == 0) {
+    if ((void*)arg == 0) {
         return 0;
     }
     owner = (EventOwner*)arg;
     info = owner->info;
     info->unk0 = 0xD;
     info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = owner->state->f0C;
-    } else {
+    if (fn_80116E08(owner) != 0) {
         factor = owner->state->f64;
+    } else {
+        factor = owner->state->f0C;
     }
     kind = owner->f5D0;
     switch (kind) {
     case 0: {
-        int out[8];
         value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
-        break;
-    }
-    case 2:
-    case 3: {
-        int out[16];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
+        result = PickItemId<8>(lbl_80345828);
         break;
     }
     default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                int out[8];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
-            } else {
-                int out[16];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
-            }
-        } else {
-            int out[16];
+        if (owner->f5B4 > 0.75f) {
             value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
+            result = PickItemId<16>(lbl_80345848);
+        } else if (owner->f904 > 0.9f * factor && owner->f5B8 > 0.5f) {
+            value = 2000.0f;
+            result = PickItemId<16>(lbl_80345848);
+        } else {
+            value = 2000.0f;
+            result = PickItemId<8>(lbl_80345828);
         }
         break;
+    case 2:
+    case 3: {
+        value = 2000.0f;
+        result = PickItemId<16>(lbl_80345848);
+        break;
+    }
     }
     info->target = result;
-    ClearStateMachine(arg);
+    ClearStateMachine(owner);
     state = owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(arg, 0x469ABA3B);
+    if (state->fBC != -1) {
+        SetStateMachineState(owner, 0xF1C37C5C);
     } else {
-        SetStateMachineState(arg, 0xF1C37C5C);
+        SetStateMachineState(owner, 0x469ABA3B);
     }
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
 }
 
+
 extern "C" {
 extern const ItemIdTable lbl_80345838;
+}
+
+// Copies the candidate table and returns the picked id closest to the owner,
+// or -1 when the table is empty.
+static inline int PickNearestItem(Owner* owner, const ItemIdTable& src)
+{
+    int i;
+    int ids[8];
+    Msg400 reply;
+    ItemIdTable table = src;
+    float best = 3.4028235e+38f;
+    int result = -1;
+    int count = fn_800B93DC(&table, 4, ids, 8, 1);
+
+    if (count == 0) {
+        return -1;
+    }
+    for (i = 0; i < count; i++) {
+        float dist;
+        SendMsg(ids[i], 0x400, &reply);
+        dist = OwnerValue(owner, reply.actor);
+        if (dist < best) {
+            best = dist;
+            result = ids[i];
+        }
+    }
+    return result;
 }
 
 // Picks the candidate item whose owner value is lowest and starts the matching
@@ -1287,13 +1311,7 @@ int ItemSetupNearest(void* arg)
 {
     EventOwner* owner;
     EventInfo* info;
-    Msg400 reply;
-    float best;
     float value;
-    int ids[8];
-    int count;
-    int result;
-    int i;
 
     if (arg == 0) {
         return 0;
@@ -1302,35 +1320,16 @@ int ItemSetupNearest(void* arg)
     info = owner->info;
     info->unk0 = 0xC;
     info->type = 0;
-    best = 3.4028235e+38f;
-    result = -1;
-    {
-        ItemIdTable table = lbl_80345838;
-        count = fn_800B93DC(&table, 4, ids, 8, 1);
-    }
-    if (count == 0) {
-        result = -1;
-    } else {
-        for (i = 0; i < count; i++) {
-            float dist;
-            SendMsg(ids[i], 0x400, &reply);
-            dist = OwnerValue((Owner*)owner, reply.actor);
-            if (dist < best) {
-                best = dist;
-                result = ids[i];
-            }
-        }
-    }
-    info->target = result;
-    if (info->target != -1) {
-        value = 2000.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    info->target = PickNearestItem((Owner*)owner, lbl_80345838);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    value = 2000.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xF1C37C5C);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
 }
 
@@ -1351,13 +1350,13 @@ int ItemSetupFromHandle(void* arg)
     info->type = 0;
     result = fn_8011D7E4(arg, 4);
     info->target = result;
-    if (info->target != -1) {
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xDF1271D9);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xDF1271D9);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
     return 1;
 }
 
@@ -1374,13 +1373,13 @@ int ItemSetupFromHandleType2(void* arg)
     info->type = 0;
     result = fn_8011D7E4(arg, 2);
     info->target = result;
-    if (info->target != -1) {
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xDF1271D9);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xDF1271D9);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
     return 1;
 }
 
@@ -1401,13 +1400,13 @@ int ItemSetupFromHandleType3(void* arg)
     info->type = 0;
     result = fn_8011D7E4(arg, 3);
     info->target = result;
-    if (info->target != -1) {
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xDF1271D9);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xDF1271D9);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
     return 1;
 }
 
@@ -1429,92 +1428,19 @@ int ItemSetupFromHandleType1(void* arg)
     info->type = 0;
     result = fn_8011D7E4(arg, 1);
     info->target = result;
-    if (info->target != -1) {
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xDF1271D9);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xDF1271D9);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
     return 1;
 }
 
 // ---------------------------------------------------------------------------
 // Item-use setup.
 // ---------------------------------------------------------------------------
-
-// Second half of the item-use setup functions: picks the id of the item to drop
-// from one of the loot tables and starts the matching drop state. Written as an
-// inline helper, which is why every inlined copy re-checks the owner pointer.
-// Returns 1 even when handed a null owner.
-static inline int SetupItemDropForUse(void* arg)
-{
-    EventOwner* owner;
-    EventInfo* info;
-    EventState* state;
-    float factor;
-    float value;
-    int result;
-    int kind;
-
-    if (arg == 0) {
-        return 1;
-    }
-    owner = (EventOwner*)arg;
-    info = owner->info;
-    info->unk0 = 0xD;
-    info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = owner->state->f0C;
-    } else {
-        factor = owner->state->f64;
-    }
-    kind = owner->f5D0;
-    switch (kind) {
-    case 0: {
-        int out[8];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
-        break;
-    }
-    case 2:
-    case 3: {
-        int out[16];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
-        break;
-    }
-    default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                int out[8];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
-            } else {
-                int out[16];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
-            }
-        } else {
-            int out[16];
-            value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
-        }
-        break;
-    }
-    info->target = result;
-    ClearStateMachine(arg);
-    state = owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(arg, 0x469ABA3B);
-    } else {
-        SetStateMachineState(arg, 0xF1C37C5C);
-    }
-    fn_80118084(owner->state, 0x0315C41D, &info->target);
-    fn_80118084(owner->state, 0x033FA508, (int*)&value);
-    return 1;
-}
 
 // Item-use setup: takes the item handle the actor already carries when the
 // pending slot resolves, otherwise falls back to picking an item from the loot
@@ -1523,8 +1449,8 @@ int ItemUseBeginDrop(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
-    void* slot;
     float value;
+    void* slot;
     int handle;
 
     if (arg == 0) {
@@ -1541,15 +1467,16 @@ int ItemUseBeginDrop(void* arg)
             info->target = ((TargetActor*)slot)->owner;
         }
     }
-    if (info->target != -1) {
-        value = 300.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    return SetupItemDropForUse(arg);
+    value = 300.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xF1C37C5C);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    return 1;
 }
 
 // Item-use setup for the shielded item: asks the shared item store for the
@@ -1566,16 +1493,17 @@ int ItemUseBeginDropFromStore(void* arg)
     info = owner->info;
     info->unk0 = 6;
     info->type = 0;
-    info->target = QueryName(0x4B000000, 0xCC991E05);
-    if (info->target != -1) {
-        value = 300.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    QueryNameInto(0x4B000000, 0xCC991E05, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    return SetupItemDropForUse(arg);
+    value = 300.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xF1C37C5C);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    return 1;
 }
 
 // Scans the tracked actor handles for a live one and starts the item drop state
@@ -1586,14 +1514,7 @@ int ItemSetupDropScanTargets(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
-    EventState* state;
-    float factor;
     float value;
-    int handles[8];
-    int result;
-    int count;
-    int kind;
-    int i;
 
     if (arg == 0) {
         return 0;
@@ -1601,76 +1522,14 @@ int ItemSetupDropScanTargets(void* arg)
     info = owner->info;
     info->unk0 = 5;
     info->type = 0;
-    count = fn_800B949C(0x0F1A463A, handles, 8, 1);
-    result = -1;
-    for (i = 0; i < count; i++) {
-        if (fn_800B6FE4(handles[i]) != 0) {
-            result = handles[i];
-            break;
-        }
-    }
-    info->target = result;
-    if (info->target != -1) {
-        value = 300.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    info->target = FindLiveItemHandle();
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    if (arg == 0) {
-        return 1;
-    }
-    info = owner->info;
-    info->unk0 = 0xD;
-    info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = owner->state->f0C;
-    } else {
-        factor = owner->state->f64;
-    }
-    kind = owner->f5D0;
-    switch (kind) {
-    case 0: {
-        int out[8];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
-        break;
-    }
-    case 2:
-    case 3: {
-        int out[16];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
-        break;
-    }
-    default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                int out[8];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
-            } else {
-                int out[16];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
-            }
-        } else {
-            int out[16];
-            value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
-        }
-        break;
-    }
-    info->target = result;
+    value = 300.0f;
     ClearStateMachine(arg);
-    state = owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(arg, 0x469ABA3B);
-    } else {
-        SetStateMachineState(arg, 0xF1C37C5C);
-    }
+    SetStateMachineState(arg, 0xF1C37C5C);
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
@@ -1689,11 +1548,7 @@ int ItemSetupDropStoredTarget(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
-    EventState* state;
-    float factor;
     float value;
-    int result;
-    int kind;
 
     if (arg == 0) {
         return 0;
@@ -1702,67 +1557,13 @@ int ItemSetupDropStoredTarget(void* arg)
     info->unk0 = 4;
     info->type = 0;
     info->target = ItemStorePickRandomHandle(arg);
-    if (info->target != -1) {
-        value = 800.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0x469ABA3B);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    if (arg == 0) {
-        return 1;
-    }
-    info = owner->info;
-    info->unk0 = 0xD;
-    info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = owner->state->f0C;
-    } else {
-        factor = owner->state->f64;
-    }
-    kind = owner->f5D0;
-    switch (kind) {
-    case 0: {
-        int out[8];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
-        break;
-    }
-    case 2:
-    case 3: {
-        int out[16];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
-        break;
-    }
-    default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                int out[8];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
-            } else {
-                int out[16];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
-            }
-        } else {
-            int out[16];
-            value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
-        }
-        break;
-    }
-    info->target = result;
+    value = 800.0f;
     ClearStateMachine(arg);
-    state = owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(arg, 0x469ABA3B);
-    } else {
-        SetStateMachineState(arg, 0xF1C37C5C);
-    }
+    SetStateMachineState(arg, 0x469ABA3B);
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
@@ -1789,15 +1590,16 @@ int ItemSetupDropPending3(void* arg)
     info->unk0 = 3;
     info->type = 0;
     info->target = ItemStorePickPreferredHandle(arg);
-    if (info->target != -1) {
-        value = 800.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0x469ABA3B);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    return SetupItemDropForUse(arg);
+    value = 800.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0x469ABA3B);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    return 1;
 }
 
 // Item-setup event: asks the item store for a pending handle (kind 2) and
@@ -1817,15 +1619,16 @@ int ItemSetupDropPending2(void* arg)
     info->unk0 = 2;
     info->type = 0;
     info->target = ItemStorePickClosestHandle(arg);
-    if (info->target != -1) {
-        value = 800.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0x469ABA3B);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    return SetupItemDropForUse(arg);
+    value = 800.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0x469ABA3B);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    return 1;
 }
 
 // Item predicate used by the behaviour table: always true.
@@ -1906,6 +1709,7 @@ int ItemRankCode(void* arg, void* other)
 struct ItemStateReply {
     int unk00;     // 0x00
     int itemState; // 0x04
+    int unk08[2];  // 0x08
 };
 
 // Reply of the 0x401 position query: the two floats it reports.
@@ -1913,6 +1717,7 @@ struct PosReply {
     unsigned char pad00[0x10];
     float f10; // 0x10
     float f14; // 0x14
+    unsigned char pad18[8];
 };
 
 TrackedActor* OwnerGetInfo(unsigned long handle);
@@ -1926,9 +1731,11 @@ int FindItemTarget(void* arg, int mode)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
+    int found[9];
     Msg400 reply;
-    ItemStateReply stateReply;
     PosReply posReply;
+    Msg400 targetReply;
+    ItemStateReply stateReply;
     TrackedActor* actor;
     float pos[3];
     float bestPos = 9999999.0f;
@@ -1936,7 +1743,6 @@ int FindItemTarget(void* arg, int mode)
     int count = 0;
     float bestValue = 1000000.0f;
     int result = -1;
-    int found[9];
     int handle;
     int named;
     int i;
@@ -1947,19 +1753,23 @@ int FindItemTarget(void* arg, int mode)
          info->unk0 == 0xB)) {
         return -1;
     }
-    for (i = 0; i < 4; i++) {
-        if (owner->slots[i].handle != -1) {
-            if ((unsigned long)owner->slots[i].handle >> 24 == 1) {
-                named = QueryName(owner->slots[i].handle, 0x1C1A4CC9);
-            } else {
-                named = QueryName(owner->slots[i].handle, 0x6C47D293);
+    {
+        ItemSlot* slots = owner->slots;
+
+        for (i = 0; i < 4; i++) {
+            if (slots[i].handle != -1) {
+                if ((unsigned long)slots[i].handle >> 24 == 1) {
+                    named = QueryName(slots[i].handle, 0x1C1A4CC9);
+                } else {
+                    named = QueryName(slots[i].handle, 0x6C47D293);
+                }
+                if ((named == -1 || named == 0) &&
+                    SendMsg(slots[i].handle, 0x400, &reply) != 0 &&
+                    reply.actor != 0 && reply.state == 1) {
+                    return slots[i].handle;
+                }
+                break;
             }
-            if ((named == -1 || named == 0) &&
-                SendMsg(owner->slots[i].handle, 0x400, &reply) != 0 &&
-                reply.actor != 0 && reply.state == 1) {
-                return owner->slots[i].handle;
-            }
-            break;
         }
     }
     for (i = 0; i < fn_800FD3EC(); i++) {
@@ -1984,12 +1794,6 @@ int FindItemTarget(void* arg, int mode)
                 return handle;
             }
             break;
-        case 3:
-            if ((float)bestStat < StatGet(0xE2D6A9C0, 0, i)) {
-                bestStat = (int)StatGet(0xE2D6A9C0, 0, i);
-                result = handle;
-            }
-            break;
         case 4:
             SendMsg(handle, 0x401, &posReply);
             if (posReply.f14 > 0.0f && posReply.f10 < bestPos) {
@@ -1997,10 +1801,17 @@ int FindItemTarget(void* arg, int mode)
                 result = handle;
             }
             break;
+        case 3:
+            if ((float)bestStat < StatGet(0xE2D6A9C0, 0, i)) {
+                bestStat = (int)StatGet(0xE2D6A9C0, 0, i);
+                result = handle;
+            }
+            break;
+        case 2:
         default:
-            SendMsg(handle, 0x400, &reply);
+            SendMsg(handle, 0x400, &targetReply);
             {
-                float value = OwnerValue((Owner*)arg, reply.actor);
+                float value = OwnerValue((Owner*)arg, targetReply.actor);
 
                 if (value < bestValue) {
                     bestValue = value;
@@ -2063,6 +1874,7 @@ int ItemStorePickPreferredHandle(void* owner)
     for (i = 0; i < count; i++) {
         int handle = handles[i];
         int target;
+        void* actor;
         int kind;
         float dist;
 
@@ -2070,29 +1882,28 @@ int ItemStorePickPreferredHandle(void* owner)
             continue;
         }
         target = QueryName(handle, 0x7C18FE9E);
-        if (target == -1 || ((unsigned int)target >> 24) != 0x13) {
+        if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
-        if (SendMsg(target, 0x400, &reply) == 0) {
+        SendMsg(target, 0x400, &reply);
+        actor = reply.actor;
+        if (actor == 0 || reply.state == 0) {
             continue;
         }
-        if (reply.actor == 0 || reply.state == 0) {
+        if (*(int*)((char*)actor + 0x2C4) == -1) {
             continue;
         }
-        if (*(int*)((char*)reply.actor + 0x2C4) == -1) {
+        if (fn_800BBF9C(owner, actor) == 0) {
             continue;
         }
-        if (fn_800BBF9C(owner, reply.actor) == 0) {
+        if (MemFlagIsSet((char*)actor + 0x270, 0xB) != 0) {
             continue;
         }
-        if (MemFlagIsSet((char*)reply.actor + 0x270, 0xB) != 0) {
-            continue;
-        }
-        if (QueryName(*(int*)((char*)reply.actor + 0x38), 0xFF3C0C68) != 0) {
+        if (QueryName(*(int*)((char*)actor + 0x38), 0xFF3C0C68) != 0) {
             continue;
         }
         dist = OwnerValue((Owner*)owner, reply.actor);
-        kind = fn_800F8AF4(*(int*)((char*)reply.actor + 0x8F0));
+        kind = fn_800F8AF4(*(int*)((char*)actor + 0x8F0));
         switch (kind) {
         case 0x020C054A:
         case -0x59FD581A:
@@ -2116,13 +1927,10 @@ int ItemStorePickPreferredHandle(void* owner)
             break;
         }
     }
-    if (foundCarried == -1) {
-        foundCarried = foundPlain;
-        if (foundSpecial != -1) {
-            foundCarried = foundSpecial;
-        }
+    if (foundCarried != -1) {
+        return foundCarried;
     }
-    return foundCarried;
+    return foundSpecial != -1 ? foundSpecial : foundPlain;
 }
 
 // Item-store query used when an item needs a drop target: walks the shared item
@@ -2145,30 +1953,30 @@ int ItemStorePickRandomHandle(void* owner)
     for (i = start; i < start + count; i++) {
         int handle = handles[i % count];
         int target;
+        void* actor;
 
         if (QueryName(handle, 0x33032FA9) != 1) {
             continue;
         }
         target = QueryName(handle, 0x7C18FE9E);
-        if (target == -1 || ((unsigned int)target >> 24) != 0x13) {
+        if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
-        if (SendMsg(target, 0x400, &reply) == 0) {
+        SendMsg(target, 0x400, &reply);
+        actor = reply.actor;
+        if (actor == 0 || reply.state == 0) {
             continue;
         }
-        if (reply.actor == 0 || reply.state == 0) {
+        if (*(int*)((char*)actor + 0x2C4) == -1) {
             continue;
         }
-        if (*(int*)((char*)reply.actor + 0x2C4) == -1) {
+        if (fn_800BBF9C(owner, actor) == 0) {
             continue;
         }
-        if (fn_800BBF9C(owner, reply.actor) == 0) {
+        if (MemFlagIsSet((char*)actor + 0x270, 0xB) != 0) {
             continue;
         }
-        if (MemFlagIsSet((char*)reply.actor + 0x270, 0xB) != 0) {
-            continue;
-        }
-        if (QueryName(*(int*)((char*)reply.actor + 0x38), 0xFF3C0C68) != 0) {
+        if (QueryName(*(int*)((char*)actor + 0x38), 0xFF3C0C68) != 0) {
             continue;
         }
         return handle;
@@ -2196,31 +2004,31 @@ int ItemStorePickClosestHandle(void* arg)
     for (i = 0; i < count; i++) {
         int handle = handles[i];
         int target;
+        void* actor;
         float dist;
 
         if (QueryName(handle, 0x33032FA9) != 1) {
             continue;
         }
         target = QueryName(handle, 0x7C18FE9E);
-        if (target == -1 || ((unsigned int)target >> 24) != 0x13) {
+        if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
-        if (SendMsg(target, 0x400, &reply) == 0) {
+        SendMsg(target, 0x400, &reply);
+        actor = reply.actor;
+        if (actor == 0 || reply.state == 0) {
             continue;
         }
-        if (reply.actor == 0 || reply.state == 0) {
+        if (MemFlagIsSet((char*)actor + 0x270, 0xB) != 0) {
             continue;
         }
-        if (MemFlagIsSet((char*)reply.actor + 0x270, 0xB) != 0) {
+        if (*(int*)((char*)actor + 0x2C4) == -1) {
             continue;
         }
-        if (*(int*)((char*)reply.actor + 0x2C4) == -1) {
+        if (fn_800BBF9C(arg, actor) == 0) {
             continue;
         }
-        if (fn_800BBF9C(arg, reply.actor) == 0) {
-            continue;
-        }
-        if (QueryName(*(int*)((char*)reply.actor + 0x38), 0xFF3C0C68) != 0) {
+        if (QueryName(*(int*)((char*)actor + 0x38), 0xFF3C0C68) != 0) {
             continue;
         }
         dist = OwnerValue((Owner*)arg, reply.actor);
@@ -2236,22 +2044,6 @@ extern "C" {
 void fn_800A3A40(void* owner);
 int fn_800FD720();
 int fn_8011D610(void* owner, int handle);
-}
-
-// True when the owner's item holds one of the known item ids.
-static inline int ItemHasKnownState(EventOwner* owner)
-{
-    if (fn_800F7C64(owner->itemState, 0x6B4B4A10) > 0 ||
-        fn_800F7C64(owner->itemState, 0x114F1979) > 0 ||
-        fn_800F7C64(owner->itemState, 0x21425B82) > 0 ||
-        fn_800F7C64(owner->itemState, 0xFAD5AC93) > 0 ||
-        fn_800F7C64(owner->itemState, 0x6BA1BC35) > 0 ||
-        fn_800F7C64(owner->itemState, 0xDBEC014D) > 0 ||
-        fn_800F7C64(owner->itemState, 0xE54B6BDB) > 0 ||
-        fn_800F7C64(owner->itemState, 0x154F7C95) > 0) {
-        return 1;
-    }
-    return 0;
 }
 
 // Picks the item state implied by the owner's item kind and condition.
@@ -2290,51 +2082,13 @@ static inline int ItemStateFromKind(EventOwner* owner)
 static inline int ItemCanUse(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
-    Msg400 reply;
     int percent;
     int handle;
-    int i;
 
     fn_800A3A40(owner);
     handle = fn_800FD720();
     percent = (int)fn_80120C14(0x7BFB940D, 0, handle);
-    if (fn_80162940((char*)owner + 0x894, 0x1000) != 0) {
-        return 0;
-    }
-    if (percent < 0) {
-        return 1;
-    }
-    if (percent >= 10) {
-        return 0;
-    }
-    handle = (int)fn_8011D7E4(owner, 0);
-    if ((handle >> 24) == 0x13 && SendMsg(handle, 0x400, &reply) != 0 &&
-        reply.actor != 0 && fn_801BD694() == 0) {
-        return 1;
-    }
-    if (fn_800B26B8(owner) < 4 && (fn_800B1ED4(owner) & 0x80) != 0) {
-        return 1;
-    }
-    for (i = 0; i <= percent; i++) {
-        if (owner->f5B4 < (float)(Rand() % 100 + 1) / 100.0f) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-// Returns the first live handle among the tracked item handles, or -1.
-static inline int FindLiveItemHandle(int* handles)
-{
-    int count = fn_800B949C(0x0F1A463A, handles, 8, 1);
-    int i;
-
-    for (i = 0; i < count; i++) {
-        if (fn_800B6FE4(handles[i]) != 0) {
-            return handles[i];
-        }
-    }
-    return -1;
+    return ItemUseRoll(owner, percent);
 }
 
 // Picks the item state id the owner's item should be in right now: the item's
@@ -2345,7 +2099,7 @@ int ItemSelectState(void* arg)
     EventOwner* owner = (EventOwner*)arg;
     int kind;
     int handle;
-    int handles[8];
+
     int found;
 
     if (arg == 0) {
@@ -2385,10 +2139,10 @@ int ItemSelectState(void* arg)
         if (handle != -1) {
             return fn_8011D610(owner, handle);
         }
-        found = FindLiveItemHandle(handles);
+        found = FindLiveItemHandle();
         return (found == -1) ? 6 : 5;
     }
-    found = FindLiveItemHandle(handles);
+    found = FindLiveItemHandle();
     if (found != -1) {
         return 5;
     }
@@ -2414,7 +2168,7 @@ struct ExtraHolder;
 struct EffectMsg {
     int handle; // 0x00
     int unk04;  // 0x04
-    int type;   // 0x08
+    unsigned long type; // 0x08
     int unk0C;  // 0x0C
     int unk10;  // 0x10
     int arg;    // 0x14
@@ -2506,59 +2260,75 @@ int ItemHitMessage(EffectOwner* owner, EffectMsg* msg)
 {
     EffectReply reply;
     int id;
-    float dy;
     float dx;
+    float dy;
     float dz;
 
     if (owner->condition <= 0.0f) {
         return 0;
     }
-    dy = (float)owner->posY - msg->y;
     dx = (float)owner->posX - msg->x;
+    dy = (float)owner->posY - msg->y;
     dz = (float)owner->posZ - msg->z;
-    if (fabs(dy * dy + dx * dx + dz * dz) > 90000.0f) {
+    if (__fabsf(dx * dx + dy * dy + dz * dz) > 90000.0f) {
         return 0;
     }
     if (msg->type == 0) {
         return 0;
     }
-    id = Fn800F8A98((unsigned long)msg->type);
+    id = Fn800F8A98(msg->type);
     if (id == 0) {
         return 0;
     }
-    switch (msg->type) {
-    case 0xA7D6DA15:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        reply.value = 1.0f;
-        reply.handle = msg->handle;
-        owner->dispatch(0xC0A, &reply);
-        return reply.result != 1;
-    case 0xECA3D5B9:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        reply.value = 0.3f;
-        reply.handle = msg->handle;
-        owner->dispatch(0xC0A, &reply);
-        return reply.result != 1;
-    case 0xECA3D5F7:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        reply.value = 0.5f;
-        reply.handle = msg->handle;
-        owner->dispatch(0xC0A, &reply);
-        return reply.result != 1;
+    switch ((int)msg->type) {
     case 0xECA3D57B:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
+        if (fn_80116E08(owner) != 0) {
+            reply.value = 0.1f;
+            reply.handle = msg->handle;
+            owner->dispatch(0xC0A, &reply);
+            return reply.result != 1;
         }
-        reply.value = 0.1f;
-        reply.handle = msg->handle;
-        owner->dispatch(0xC0A, &reply);
-        return reply.result != 1;
+        break;
+    case 0xECA3D5B9:
+        if (fn_80116E08(owner) != 0) {
+            reply.value = 0.3f;
+            reply.handle = msg->handle;
+            owner->dispatch(0xC0A, &reply);
+            return reply.result != 1;
+        }
+        break;
+    case 0xECA3D5F7:
+        if (fn_80116E08(owner) != 0) {
+            reply.value = 0.5f;
+            reply.handle = msg->handle;
+            owner->dispatch(0xC0A, &reply);
+            return reply.result != 1;
+        }
+        break;
+    case 0xA7D6DA15:
+        if (fn_80116E08(owner) != 0) {
+            reply.value = 1.0f;
+            reply.handle = msg->handle;
+            owner->dispatch(0xC0A, &reply);
+            return reply.result != 1;
+        }
+        break;
+    case 0x1F5A5ED3:
+        if (fn_80116E08(owner) == 0) {
+            Fn800F840C(owner->itemState, id, msg->arg);
+            return 1;
+        }
+        break;
+    case 0x8B267329:
+    case 0xDC95C315:
+    case 0x32819B90:
+    case 0x20A5AA68:
+    case 0x3BFF94C2:
+        if (fn_80116E08(owner) != 0) {
+            Fn800F840C(owner->itemState, id, msg->arg);
+            return 1;
+        }
+        break;
     case 0x114F1979:
     case 0xE54B6BDB:
     case 0xDBEC014D:
@@ -2567,30 +2337,15 @@ int ItemHitMessage(EffectOwner* owner, EffectMsg* msg)
     case 0x21425B82:
     case 0x6B4B4A10:
     case 0x6BA1BC35:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        Fn800F840C(owner->itemState, id, msg->arg);
-        return 1;
-    case 0x1F5A5ED3:
         if (fn_80116E08(owner) != 0) {
-            return 0;
+            Fn800F840C(owner->itemState, id, msg->arg);
+            return 1;
         }
-        Fn800F840C(owner->itemState, id, msg->arg);
-        return 1;
-    case 0x8B267329:
-    case 0xDC95C315:
-    case 0x32819B90:
-    case 0x20A5AA68:
-    case 0x3BFF94C2:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        Fn800F840C(owner->itemState, id, msg->arg);
-        return 1;
+        break;
     default:
         return 0;
     }
+    return 0;
 }
 
 // Message handler for item wear: applies the message's condition loss to the
@@ -2600,8 +2355,7 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
 {
     UnlockMsg um;
     float value;
-    int team;
-    int asset;
+    int query;
     int handle;
     int ownerId;
 
@@ -2610,15 +2364,16 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
     }
     msg->active = 1;
     value = 0.0f;
-    if (QueryName(0x4B000000, 0x0E83B88B) == 0) {
-        if (msg->handle != OwnerId((Owner*)owner)) {
-            team = PlayerTeam(HandleToPlayer(msg->handle));
+    query = QueryName(0x4B000000, 0x0E83B88B);
+    if (query == 0) {
+        if (OwnerId((Owner*)owner) != msg->handle) {
+            int team = PlayerTeam(HandleToPlayer(msg->handle));
             if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)owner))) == team) {
                 return 1;
             }
         }
     }
-    asset = (int)AssetFind(0xF1754BF2, 0x21C5E0);
+    int asset = (int)AssetFind(0xF1754BF2, 0x21C5E0);
     if (ModelBoneName(owner->model, msg->bone) == asset) {
         msg->f0C = 3.0f * msg->f0C;
     }
@@ -2627,6 +2382,17 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
         msg->f0C = 0.5f * msg->f0C;
     }
     switch (msg->type) {
+    case 0x75715902:
+        if (fn_80116E08(owner) != 0) {
+            fn_802C24E4(msg->pos0, msg->pos1);
+            value = msg->f0C;
+        }
+        break;
+    case 0xB9FC42F5:
+        if (fn_80116E08(owner) != 0) {
+            value = msg->f0C;
+        }
+        break;
     case 0x2EFC66CA:
         if (fn_80116E08(owner) != 0) {
             fn_80116E30(owner);
@@ -2637,15 +2403,9 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
             value = msg->f0C;
         }
         break;
-    case 0xB9FC42F5:
-        if (fn_80116E08(owner) != 0) {
-            value = msg->f0C;
-        }
-        break;
-    case 0x8FC151EE:
-    case 0x0021EE36:
-        if (fn_80116E08(owner) != 0) {
-            value = msg->f0C;
+    case 0x403548D0:
+        if (fn_80116E08(owner) == 0) {
+            value = msg->f0C * 0.5f;
         }
         break;
     case 0x672F35C2:
@@ -2654,14 +2414,9 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
             return 1;
         }
         break;
-    case 0x403548D0:
-        if (fn_80116E08(owner) == 0) {
-            value = msg->f0C * 0.5f;
-        }
-        break;
-    case 0x75715902:
+    case 0x8FC151EE:
+    case 0x0020EE36:
         if (fn_80116E08(owner) != 0) {
-            fn_802C24E4(msg->pos0, msg->pos1);
             value = msg->f0C;
         }
         break;
@@ -2675,26 +2430,25 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
         }
         return 1;
     }
-    if (value > 0.0f) {
+    if (value > 1.1920929e-07f) {
         owner->condition = owner->condition - value;
         owner->unk214 = msg->bone;
-        if (owner->condition > 0.0f) {
-            ConditionSetBit(owner->cond, 4, 1);
-        } else {
+        if (owner->condition <= 0.0f) {
             if (HasCondition(owner->cond, 0xC) != 0) {
                 ConditionSetBit(owner->cond, 0xC, 0);
                 fn_80090390((void*)owner->unkD4, 0);
             }
             ConditionSetBit(owner->cond, 9, 1);
-            if (QueryName(0x4B000000, 0x2D88B734) != 0) {
+            query = QueryName(0x4B000000, 0x2D88B734);
+            if (query != 0) {
                 fn_8013F4B8(owner, *(int*)((char*)owner + 0x38));
             }
             handle = msg->handle;
             ownerId = OwnerId((Owner*)owner);
             if (msg->handle != -1) {
-                um.unk4 = handle;
                 um.flags = ownerId;
                 um.key = 0x1FF464;
+                um.unk4 = handle;
                 SendMsg(msg->handle, 0xC14, &um);
             }
             msg->active = 0;
@@ -2705,11 +2459,13 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
                     owner->trailOwner = 0;
                 }
             }
+                } else {
+            ConditionSetBit(owner->cond, 4, 1);
         }
-        if (fn_80116E08(owner) == 0) {
-            *(float*)((char*)owner->state + 8) = owner->condition;
-        } else {
+        if (fn_80116E08(owner) != 0) {
             *(float*)((char*)owner->state + 0x60) = owner->condition;
+        } else {
+            *(float*)((char*)owner->state + 8) = owner->condition;
         }
         if (msg->type != 0x6CA5F172) {
             fn_800B20B8(owner, msg->handle);

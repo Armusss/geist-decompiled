@@ -1465,3 +1465,11 @@ game/Cube, 66/112 -> 67/112:
 - fn_8009352C takes an unused 4th int (fn_80093250 sets r6 = 0); AnimEntryClearData inline added (the zero block
   with its null check repeats in fn_80093180/fn_80093250/fn_80093710).
 - Types: AnimTrackInfo posFirst/posCount at 8/0xA (keys shared with rotKeys), AnimEntry +0x28 Vec3* positions.
+
+### 2026-12-24 opus-1 notes (ds/opus-1, p90: one-function units; nothing improved, sources unchanged)
+- MineMsg 63: inline for the repeated memcpy/unk2C/owner block (0x96224FCC, 0x315A1A7F) gives 72, `arg` still coloured
+  first. MirrorObjRegister 11, GunHostState13Enter 21: read, not retried.
+- OverlayTick 8: `== 0 || (host = m.actor) == 0` and `!(a != 0 && (host = m.actor) != 0)` both 135 (no `beq; b` pair).
+- fn_8029A5E4 6: a `{ HitBlob* hit; void* owner; }` context struct filled hit-first gives 12, like the array form.
+- fn_8022DD5C 33: a value-returning copy of QueryGet for first/second gives 39.
+- fn_800E8760 21: whole body in a static inline (McgWeaponMotionSetup style) stays 21.
