@@ -237,7 +237,7 @@ void fn_800A0030(Vec3* dst, Mtx34* m, Vec3* src);
 void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b);
 }
 extern void ActorPlayAnim(int h, u32 hash, int h2);
-extern void SplineQuatRotateRamp(float f, float* pose, int bone1, int bone2, u32 id);
+extern void SplineQuatRotateRamp(float* pose, float f, int bone1, int bone2, u32 id);
 extern int SendMsgOut(int to, int msg, void* data);
 extern int lbl_804D3348;      // sCrouchUnk
 extern int lbl_804D334C;     // sCrouchBone
@@ -983,7 +983,7 @@ void CrouchAdvance(Actor* a) {
     AnimApply(a->unkD4, (char*)a->pose, anim, a->unkD0);
     int base = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
     int tip = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
-    SplineQuatRotateRamp(a->rot.x, (float*)a->pose, base, tip, a->info->type);
+    SplineQuatRotateRamp((float*)a->pose, a->rot.x, base, tip, a->info->type);
     if (HasCondition(a->flags, 0xD) == 0 && HasCondition(a->flags, 0xC) == 0) {
         if ((b->flags & 4) != 0) {
             // The animation moves the actor: take its placement from the root bone.

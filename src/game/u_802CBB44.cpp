@@ -1351,7 +1351,7 @@ struct PlaceF {
 void ActorAim(int* out, Actor* actor, int arg);
 int ModelFindBone(int model, int asset);
 void BoneAddRotX(void* model, int bone, float angle);
-void SplineQuatRotateRamp(float angle, float* out, int boneA, int boneB,
+void SplineQuatRotateRamp(float* out, float angle, int boneA, int boneB,
                           unsigned long model);
 int AnimBankGetSetCount(int a, int b, int c);
 void AnimApply(int handle, char* name, int a, int b);
@@ -1415,7 +1415,7 @@ void StoneMenUpdate(void* owner)
         int boneB = ModelFindBone(self->field0CC, AssetFind(0xF1754BF2, 0x21C5E0));
 
         BoneAddRotX(self->field0F0, boneB, self->field258);
-        SplineQuatRotateRamp(self->field24C, self->field0F0, boneA, boneB,
+        SplineQuatRotateRamp(self->field0F0, self->field24C, boneA, boneB,
                              self->field0C4->field00);
     }
 

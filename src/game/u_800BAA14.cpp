@@ -522,7 +522,8 @@ extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out
     float sign = c < 0.0f ? -1.0f : 1.0f;
     c = fabsf(c);
     float scale = NAV_CLAMP(c, 0.25f, 1.0f);
-    fn_800E1098(&along, &along, scale * sign * length);
+    float step = scale * sign;
+    fn_800E1098(&along, &along, step * length);
     along.x += actor->worldPos.x;
     along.y += actor->worldPos.y;
     along.z += actor->worldPos.z;
