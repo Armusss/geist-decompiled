@@ -644,21 +644,22 @@ int GeistA71A4QueryState(Actor* actor) {
     AiStateMachine* ai = actor->ai;
 
     DogActorUpdateMove(actor);
-    if (HasCondition(&actor->conditions, 0x0d) != 0 &&
-        fn_8008EA9C(actor->zone, 0) == 1)
-        return ai->state;
-    actor->unk288 = 0;
-    if (HasCondition(&actor->conditions, 0x3c) != 0)
-        return 10;
-    if (MemFlagIsSet(&actor->conditions, 0x08) != 0)
-        return 7;
-    if (MemFlagIsSet(&actor->conditions, 0x09) != 0)
-        return 8;
-    if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
-        return 3;
-    if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-        return 2;
-    return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
+    if (HasCondition(&actor->conditions, 0x0d) == 0 ||
+        fn_8008EA9C(actor->zone, 0) != 1) {
+        actor->unk288 = 0;
+        if (HasCondition(&actor->conditions, 0x3c) != 0)
+            return 10;
+        if (MemFlagIsSet(&actor->conditions, 0x08) != 0)
+            return 7;
+        if (MemFlagIsSet(&actor->conditions, 0x09) != 0)
+            return 8;
+        if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
+            return 3;
+        if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
+            return 2;
+        return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
+    }
+    return ai->state;
 }
 
 // Returns the follow-delay state id: 0x14 while condition 0x0d is set, 0x16
