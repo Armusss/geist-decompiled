@@ -740,8 +740,84 @@ int fn_80090DF8(int i, int owner) {
 //@@end
 // TODO (not drafted yet, 0x258 bytes at 0x80090EA4)
 extern "C" void fn_80090EA4();
-// TODO (not drafted yet, 0x2F0 bytes at 0x800910FC): already named Fn800910FC__Fiif in symbols.txt; real C++ signature still to be written
-// Fn800910FC__Fiif
+// Payload of message 0xC06, sent when a record's clip ends and no callback is set.
+struct AnimEndMsg {
+    int sender;               // 0x00
+    u32 event;                // 0x04
+    void* owner;              // 0x08
+    int id;                   // 0x0C (the record set's unk08)
+    int model;                // 0x10 (the record set's owner)
+};
+
+extern "C" int SendMsg(int to, int msg, void* data);
+extern "C" void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t);
+
+// Advances every record of set `set` by t, ending and starting clips; out receives the blended root movement.
+void Fn800910FC(int set, int out, float t) {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0 && !(r->items[0].flags & 0x10000)) {
+            for (u32 i = 0; i < r->items.Count(); i++) {
+                if (lbl_804D4718 != 0 && r->items[i].nextAnim >= 0 && r->items[i].nextAnim < lbl_804D4718->count) {
+                    int model = r->owner;
+                    int id = r->unk08;
+                    if (lbl_804D4718 != 0 && r->items[i].anim >= 0 && r->items[i].anim < lbl_804D4718->count) {
+                        if (r->items[i].callback != 0) {
+                            r->items[i].callback(0x35C59BC5, r->items[i].owner);
+                        } else if (r->items[i].msgTarget != -1) {
+                            AnimEndMsg msg;
+                            msg.event = 0x35C59BC5;
+                            msg.sender = 0;
+                            msg.owner = r->items[i].owner;
+                            msg.id = id;
+                            msg.model = model;
+                            SendMsg(r->items[i].msgTarget, 0xC06, &msg);
+                        }
+                    }
+                    fn_80091BF4(&r->items[i]);
+                } else {
+                    AnimItem* item = &r->items[i];
+                    if (item->state == 3 && lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count) {
+                        AnimEntry* e = &lbl_804D4718->entries[item->anim];
+                        if (e->type == 1 && e->data != 0) {
+                            item->state = 1;
+                        }
+                    }
+                }
+                switch (r->items[i].state) {
+                case 1: {
+                    AnimItem* item = &r->items[i];
+                    if (lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count &&
+                        lbl_804D4718->entries[item->anim].type == 1 && lbl_804D4718->entries[item->anim].data != 0) {
+                        r->unk04 = 0;
+                        Vec3 delta;
+                        fn_8009180C(r, &r->items[i], &delta, t);
+                        if (r->items[i].flags & 8) {
+                            float weight = r->items[i].unk58;
+                            float inv = 1.0f - weight;
+                            x = x * inv + delta.x * weight;
+                            y = y * inv + delta.y * weight;
+                            z = z * inv + delta.z * weight;
+                        }
+                    } else {
+                        item->state = 3;
+                    }
+                    break;
+                }
+                }
+            }
+        }
+    }
+    if ((Vec3*)out != 0) {
+        ((Vec3*)out)->x = x;
+        ((Vec3*)out)->y = y;
+        ((Vec3*)out)->z = z;
+    }
+}
+
 // TODO (not drafted yet, 0xC0 bytes at 0x800913EC)
 extern "C" void fn_800913EC();
 // TODO (not drafted yet, 0x2F4 bytes at 0x800914AC)
@@ -758,7 +834,7 @@ float fn_800917A0(void* clip, float t) {
 }
 //@@end
 // TODO (not drafted yet, 0x3E8 bytes at 0x8009180C)
-extern "C" void fn_8009180C();
+// fn_8009180C is declared above.
 // TODO (not drafted yet, 0x26C bytes at 0x80091BF4): fn_80091BF4(AnimItem*), declared above
 // TODO (not drafted yet, 0x5C8 bytes at 0x80091E60): fn_80091E60(AnimTrack*, int, int), declared above
 // TODO (not drafted yet, 0x1A0 bytes at 0x80092428)
