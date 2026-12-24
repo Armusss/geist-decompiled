@@ -2124,6 +2124,52 @@ struct Waypoint {
     int edge0;        // 0x1C
 };
 
+// Target of the agent's current action.
+struct AgentTarget {
+    int unk00[3];
+    int kind;         // 0x0C  2: `target` names an actor
+    int unk10[2];
+    WaypointPos at;   // 0x18
+    int unk24[2];
+};
+
+// Movement state.
+struct AgentMotion {
+    Vec3 velocity;    // 0x00
+    Vec3 unk0C;
+    float unk18;
+    float unk1C;
+    float unk20;
+    float unk24;
+    int unk28;
+    int unk2C;
+};
+
+// The behaviour the agent runs and what it is aimed at.
+struct AgentGoal {
+    Vec3 unk00;
+    Vec3 unk0C;
+    int unk18;
+    float unk1C;
+    int kind;         // 0x20  2: `target` names an actor
+    int unk24[5];
+    float unk38;
+    float unk3C;
+    float unk40;
+    WaypointPos at;   // 0x44
+};
+
+// Actor the agent has hit or was hit by.
+struct AgentContact {
+    int actor;        // 0x00  handle, -1 for none
+    int unk04;
+    int unk08;
+};
+
+struct AgentMtx {
+    int m[9];
+};
+
 // Serialised AINeoAgentDATA chunk (0x11C bytes).
 struct NeoAgentRecord {
     int unk00;
@@ -2136,7 +2182,10 @@ struct NeoAgentRecord {
     int unk1c;
     int state;
     int unk24;
-    unsigned char rest[0xBC];
+    AgentTarget target;   // 0x28
+    AgentMotion motion;   // 0x54
+    AgentGoal aim;        // 0x84
+    int cooldowns[4];     // 0xD4
     Waypoint goal;  // 0xE4
     int f104;
     int f108;
@@ -2146,12 +2195,21 @@ struct NeoAgentRecord {
     float f118;
 };
 
+// Object at 0x5F0 of an agent (only the words the copy code sets).
+struct AgentTrail {
+    int agent;        // 0x00  handle
+    int fCC;          // 0x04
+    int unk08;
+    int unk0C;
+    void* bones;      // 0x10
+    int unk14;
+    int unk18;
+};
+
 // The in-memory AINeoAgent slot (0x928 bytes).
 struct NeoAgent {
-    int unk00[9];
-    int f24;
-    int f28;
-    int f2c;
+    AgentMtx rot;     // 0x00
+    WaypointVec pos;  // 0x24
     int (*handler)(int msg, void* data); // 0x30
     int unk34;
     int handle;       // 0x38
@@ -2160,19 +2218,29 @@ struct NeoAgent {
     float f88;
     float f8c;
     unsigned char unk90[0x38];
-    void* spawn;      // 0xC8: the AgentSpawn the agent was made from
-    unsigned char unkCC[0x54];
+    AgentSpawn* spawn; // 0xC8: the record the agent was made from
+    int fCC;
+    int fD0;
+    unsigned char unkD4[0x1C];
+    void* bones;      // 0xF0
+    unsigned char unkF4[0x2C];
     void* f120;
     void* f124;
     int f128;
     int f12c;
-    unsigned char unk128[0xE4];
-    unsigned char f214[0x2C];
-    unsigned char f240[0x30];
-    unsigned char f270[0x50];
+    unsigned char unk128[0xB4];
+    AgentContact contacts[4]; // 0x1E4
+    AgentTarget target;       // 0x214
+    AgentMotion motion;       // 0x240
+    AgentGoal aim;            // 0x270
     unsigned char unk2c0[0x1FC];
     Waypoint goal;  // 0x4BC
-    unsigned char unk4dc[0x3B8];
+    unsigned char unk4dc[0xC4];
+    int cooldowns[4]; // 0x5A0
+    unsigned char unk5b0[0x40];
+    AgentTrail* trail; // 0x5F0
+    void* phys;       // 0x5F4
+    unsigned char unk5f8[0x29C];
     float f894;
     float f898;
     float f89c;
@@ -2181,7 +2249,8 @@ struct NeoAgent {
     int f8ec;
     unsigned char unk8f0[8];
     int state;
-    unsigned char unk8fc[8];
+    float f8fc;
+    unsigned char unk900[4];
     float f904;
     unsigned char unk908[0x20];
 };
@@ -2329,9 +2398,9 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
         rec = (NeoAgentRecord*)StreamTake(s, 0x11C);
         agent = &((NeoAgent*)lbl_804D47D0)[i];
         fn_8009F028((int*)agent, (int*)rec);
-        agent->f24 = rec->x;
-        agent->f28 = rec->y;
-        agent->f2c = rec->z;
+        agent->pos.x = rec->x;
+        agent->pos.y = rec->y;
+        agent->pos.z = rec->z;
         agent->f84 = (float)rec->x;
         agent->f88 = (float)rec->y;
         agent->f8c = (float)rec->z;
@@ -2365,24 +2434,24 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
             s->owner = (int*)agent;
             ((void (*)(int, void*))agent->f124)(0x7103, s);
         }
-        memcpy(agent->f214, rec->rest, 0x2C);
-        memcpy(agent->f240, rec->rest + 0x2C, 0x30);
-        memcpy(agent->f270, rec->rest + 0x5C, 0x50);
+        memcpy(&agent->target, &rec->target, 0x2C);
+        memcpy(&agent->motion, &rec->motion, 0x30);
+        memcpy(&agent->aim, &rec->aim, 0x50);
         agent->goal = rec->goal;
-        if (*(int*)(agent->f214 + 0x0C) == 2) {
-            if (*(int*)(agent->f214 + 0x18) == -1) {
-                *(int*)(agent->f214 + 0x18) = 0;
+        if (agent->target.kind == 2) {
+            if (agent->target.at.handle == -1) {
+                agent->target.at.handle = 0;
             } else {
-                SendMsg(*(int*)(agent->f214 + 0x18), 0x400, msg);
-                *(int*)(agent->f214 + 0x18) = *(int*)msg;
+                SendMsg(agent->target.at.handle, 0x400, msg);
+                agent->target.at.handle = *(int*)msg;
             }
         }
-        if (*(int*)(agent->f270 + 0x20) == 2) {
-            if (*(int*)(agent->f270 + 0x44) == -1) {
-                *(int*)(agent->f270 + 0x44) = 0;
+        if (agent->aim.kind == 2) {
+            if (agent->aim.at.handle == -1) {
+                agent->aim.at.handle = 0;
             } else {
-                SendMsg(*(int*)(agent->f270 + 0x44), 0x400, msg);
-                *(int*)(agent->f270 + 0x44) = *(int*)msg;
+                SendMsg(agent->aim.at.handle, 0x400, msg);
+                agent->aim.at.handle = *(int*)msg;
             }
         }
         if (agent->goal.kind == 2) {
@@ -2459,19 +2528,19 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
         rec = (NeoAgentRecord*)StreamTake(s, 0x11C);
 
         fn_8009F190((int*)rec, (int*)agent);
-        rec->x = agent->f24;
-        rec->y = agent->f28;
-        rec->z = agent->f2c;
+        rec->x = agent->pos.x;
+        rec->y = agent->pos.y;
+        rec->z = agent->pos.z;
         rec->unk18 = agent->f128;
         rec->unk1c = agent->f12c;
         rec->state = agent->state;
         rec->unk24 = (int)agent->f904;
         rec->f104 = ActorIsActive((Actor*)agent);
 
-        memcpy(rec->rest, agent->f214, 0x2C);
-        memcpy(rec->rest + 0x2C, agent->f240, 0x30);
-        memcpy(rec->rest + 0x5C, agent->f270, 0x50);
-        memcpy(rec->rest + 0xAC, (unsigned char*)agent + 0x5A0, 0x10);
+        memcpy(&rec->target, &agent->target, 0x2C);
+        memcpy(&rec->motion, &agent->motion, 0x30);
+        memcpy(&rec->aim, &agent->aim, 0x50);
+        memcpy(rec->cooldowns, agent->cooldowns, 0x10);
 
         rec->goal = agent->goal;
 
@@ -2502,24 +2571,24 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
 
         // A type-2 sub-record holds either -1 or an owner object; the owner is
         // asked for the handle that the loader later resolves again.
-        if (*(int*)(rec->rest + 0x0C) == 2) {
-            NeoAgent* owner = *(NeoAgent**)(rec->rest + 0x18);
+        if (rec->target.kind == 2) {
+            NeoAgent* owner = rec->target.at.target;
             if (owner == 0) {
-                *(int*)(rec->rest + 0x18) = -1;
+                rec->target.at.handle = -1;
             } else {
                 msg.actor = (Actor*)owner;
                 owner->handler(0x400, &msg);
-                *(int*)(rec->rest + 0x18) = msg.ownerId;
+                rec->target.at.handle = msg.ownerId;
             }
         }
-        if (*(int*)(rec->rest + 0x7C) == 2) {
-            NeoAgent* owner = *(NeoAgent**)(rec->rest + 0xA0);
+        if (rec->aim.kind == 2) {
+            NeoAgent* owner = rec->aim.at.target;
             if (owner == 0) {
-                *(int*)(rec->rest + 0xA0) = -1;
+                rec->aim.at.handle = -1;
             } else {
                 msg.actor = (Actor*)owner;
                 owner->handler(0x400, &msg);
-                *(int*)(rec->rest + 0xA0) = msg.ownerId;
+                rec->aim.at.handle = msg.ownerId;
             }
         }
         if (rec->goal.kind == 2) {
@@ -2620,6 +2689,17 @@ void VFree(void* p);
 void DebugPrintf(const char* fmt, ...);
 void ActorPlayAnim(int id, unsigned long anim, int flag);
 
+// The agent a handle names, or 0.
+static inline NeoAgent* AgentFromHandle(unsigned int handle)
+{
+    int id = handle & 0xFFFFFF;
+
+    if (fn_800A1F94(id)) {
+        return &((NeoAgent*)lbl_804D47D0)[id];
+    }
+    return 0;
+}
+
 // Replace a dead agent: when the agent is still active, in state 4 or 6, and its
 // definition record is still resident, a new agent is created from that
 // definition and every per-agent field is copied over to it. The original slot
@@ -2627,164 +2707,76 @@ void ActorPlayAnim(int id, unsigned long anim, int flag);
 // fn_800A3210
 extern "C" int fn_800A3210(NeoAgent* agent)
 {
-    AgentSpawn def;
-    NeoAgent* dst;
-    unsigned int id;
-    int handle;
-    int i;
-    int offset;
-    int msg[4];
-    int* s;
-    int* d;
-    float* sf;
-    float* df;
-
-    if (fn_802A1D04() == 0 && ActorIsActive((Actor*)agent) != 0 &&
-        (*(int*)((char*)agent + 0x8F8) == 4 ||
-         *(int*)((char*)agent + 0x8F8) == 6)) {
-        memset(&def, 0, 0x34);
-        def.key = *(int*)(*(int**)((char*)agent + 0xC8));
-        def.pos.x = *(float*)((char*)agent + 0x84);
-        def.pos.y = *(float*)((char*)agent + 0x88);
-        def.pos.z = *(float*)((char*)agent + 0x8C);
-        handle = fn_800A2DE8(&def, 0, 0, 0);
+    if (fn_802A1D04() == 0 && ActorIsActive((Actor*)agent) != 0 && (agent->state == 4 || agent->state == 6)) {
+        AgentSpawn spawn;
+        memset(&spawn, 0, sizeof(spawn));
+        spawn.key = agent->spawn->key;
+        spawn.pos.x = agent->f84;
+        spawn.pos.y = agent->f88;
+        spawn.pos.z = agent->f8c;
+        int handle = fn_800A2DE8(&spawn, 0, 0, 0);
         if (handle != -1) {
-            id = (unsigned int)handle & 0xFFFFFF;
-            dst = fn_800A1F94((int)id)
-                      ? (NeoAgent*)((char*)lbl_804D47D0 + id * 0x928)
-                      : 0;
-            s = (int*)agent;
-            d = (int*)dst;
-            sf = (float*)agent;
-            df = (float*)dst;
+            NeoAgent* copy = AgentFromHandle(handle);
+            copy->state = agent->state;
+            copy->rot = agent->rot;
+            copy->pos = agent->pos;
+            copy->motion = agent->motion;
+            copy->aim = agent->aim;
+            copy->f8fc = agent->f8fc;
+            copy->f904 = -1.0f;
 
-            d[0x23E] = s[0x23E];
-            d[0x00] = s[0x00];
-            d[0x01] = s[0x01];
-            d[0x02] = s[0x02];
-            d[0x03] = s[0x03];
-            d[0x04] = s[0x04];
-            d[0x05] = s[0x05];
-            d[0x06] = s[0x06];
-            d[0x07] = s[0x07];
-            d[0x08] = s[0x08];
-            d[0x09] = s[0x09];
-            d[0x0A] = s[0x0A];
-            d[0x0B] = s[0x0B];
-            d[0x90] = s[0x90];
-            d[0x91] = s[0x91];
-            d[0x92] = s[0x92];
-            d[0x93] = s[0x93];
-            d[0x94] = s[0x94];
-            d[0x95] = s[0x95];
-            df[0x96] = sf[0x96];
-            df[0x97] = sf[0x97];
-            df[0x98] = sf[0x98];
-            df[0x99] = sf[0x99];
-            d[0x9A] = s[0x9A];
-            d[0x9B] = s[0x9B];
-            d[0x9C] = s[0x9C];
-            d[0x9D] = s[0x9D];
-            d[0x9E] = s[0x9E];
-            d[0x9F] = s[0x9F];
-            d[0xA0] = s[0xA0];
-            d[0xA1] = s[0xA1];
-            d[0xA2] = s[0xA2];
-            df[0xA3] = sf[0xA3];
-            d[0xA4] = s[0xA4];
-            d[0xA5] = s[0xA5];
-            d[0xA6] = s[0xA6];
-            d[0xA7] = s[0xA7];
-            d[0xA8] = s[0xA8];
-            d[0xA9] = s[0xA9];
-            df[0xAA] = sf[0xAA];
-            df[0xAB] = sf[0xAB];
-            df[0xAC] = sf[0xAC];
-            d[0xAD] = s[0xAD];
-            d[0xAE] = s[0xAE];
-            d[0xAF] = s[0xAF];
-            df[0x23F] = sf[0x23F];
-            df[0x241] = lbl_804D6BD0;
-
-            if (*(int*)((char*)dst + 0xF0) != 0) {
-                VFree(*(void**)((char*)dst + 0xF0));
+            // The new agent takes over the bones and the trail.
+            if (copy->bones != 0) {
+                VFree(copy->bones);
             }
-            *(int*)((char*)dst + 0xF0) = *(int*)((char*)agent + 0xF0);
-            *(int*)((char*)agent + 0xF0) = 0;
-            *(int*)((char*)dst + 0xD0) = *(int*)((char*)agent + 0xD0);
+            copy->bones = agent->bones;
+            agent->bones = 0;
+            copy->fD0 = agent->fD0;
+            int fCC = copy->fCC;
+            copy->fCC = agent->fCC;
+            agent->fCC = fCC;
 
-            handle = *(int*)((char*)dst + 0xCC);
-            *(int*)((char*)dst + 0xCC) = *(int*)((char*)agent + 0xCC);
-            *(int*)((char*)agent + 0xCC) = handle;
-
-            if (*(int*)((char*)dst + 0x5F4) != 0) {
-                fn_801D55CC(*(void**)((char*)dst + 0x5F4));
-                *(int*)((char*)dst + 0x5F4) = 0;
+            if (copy->phys != 0) {
+                fn_801D55CC(copy->phys);
+                copy->phys = 0;
             }
-            if (*(int*)((char*)dst + 0x5F0) != 0 &&
-                *(int*)((char*)agent + 0x5F0) != 0) {
-                int* pd;
-                int* ps;
-
-                pd = *(int**)((char*)dst + 0x5F0);
-                ps = pd;
-                *(int**)((char*)dst + 0x5F0) =
-                    *(int**)((char*)agent + 0x5F0);
-                *(int**)((char*)agent + 0x5F0) = ps;
-
-                pd = *(int**)((char*)dst + 0x5F0);
-                pd[0] = *(int*)((char*)dst + 0x38);
-                pd = *(int**)((char*)dst + 0x5F0);
-                pd[4] = *(int*)((char*)dst + 0xF0);
-                pd = *(int**)((char*)dst + 0x5F0);
-                pd[1] = *(int*)((char*)dst + 0xCC);
-
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[0] = *(int*)((char*)agent + 0x38);
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[1] = *(int*)((char*)agent + 0xCC);
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[2] = 0;
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[4] = 0;
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[6] = 0;
+            if (copy->trail != 0 && agent->trail != 0) {
+                AgentTrail* trail = copy->trail;
+                copy->trail = agent->trail;
+                agent->trail = trail;
+                copy->trail->agent = copy->handle;
+                copy->trail->bones = copy->bones;
+                copy->trail->fCC = copy->fCC;
+                agent->trail->agent = agent->handle;
+                agent->trail->fCC = agent->fCC;
+                agent->trail->unk08 = 0;
+                agent->trail->bones = 0;
+                agent->trail->unk18 = 0;
             }
-
-            DebugPrintf("copying dead guy %08x to %08x\n",
-                        *(int*)((char*)agent + 0x38),
-                        *(int*)((char*)dst + 0x38));
+            DebugPrintf("copying dead guy %08x to %08x\n", agent->handle, copy->handle);
         }
     }
 
     NeoAgentRelease(agent);
-    fn_800A6198(((int)agent - (int)lbl_804D47D0) / 0x928,
-                *(AgentSpawn**)((char*)agent + 0xC8));
+    fn_800A6198(agent - (NeoAgent*)lbl_804D47D0, agent->spawn);
 
-    offset = 0;
-    for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
+    for (int i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
         if (fn_800A1F94(i | 0x13000000)) {
-            int* owners;
-
-            owners = (int*)((char*)lbl_804D47D0 + offset + 0x1E4);
-            if (*(int*)((char*)agent + 0x38) == owners[0])
-                owners[0] = -1;
-            if (*(int*)((char*)agent + 0x38) == owners[3])
-                owners[3] = -1;
-            if (*(int*)((char*)agent + 0x38) == owners[6])
-                owners[6] = -1;
-            if (*(int*)((char*)agent + 0x38) == owners[9])
-                owners[9] = -1;
+            AgentContact* contacts = ((NeoAgent*)lbl_804D47D0)[i].contacts;
+            for (int k = 0; k < 4; k++) {
+                if (agent->handle == contacts[k].actor) {
+                    contacts[k].actor = -1;
+                }
+            }
         }
-        offset += 0x928;
     }
 
+    int msg[4];
     msg[1] = 0;
-    msg[2] = *(int*)((char*)agent + 0x38);
+    msg[2] = agent->handle;
     msg[3] = 0x6C345908;
     SendMsg(0x4B000000, 0xC14, msg);
-    ActorPlayAnim(*(int*)((char*)agent + 0x38), 0xD3EE4649,
-                  *(int*)((char*)agent + 0x38));
+    ActorPlayAnim(agent->handle, 0xD3EE4649, agent->handle);
     return 1;
 }
 
