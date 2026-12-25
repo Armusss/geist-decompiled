@@ -119,10 +119,9 @@ int fn_80212730(int id);
 int fn_80212814(int handle, int a, int b, int c, int d, int e);
 int fn_802127A0(int handle, int a, int b, void* c, int d, int e, int f);
 int fn_8021284C(int handle);
-int fn_80049888();
+int fn_80049888(int id);
 int fn_800201E4(int a, Vec3* seg, int b, int c, int d);
-void fn_8000F550(unsigned short* tex, int count);
-void fn_8000F738(unsigned short* tex, int count);
+void fn_8000F550(short* tex, int count);
 }
 int FxFind(const char* name);
 void HazardSetActive(int light, int on);
@@ -136,6 +135,7 @@ int ActorInitBase(Actor* actor);
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);
 void ActorUpdate(Actor* actor, float dt);
 void EmitterDestroy(int emitter);
+void TextureLoad(short* ids, int count);
 int EmitterCreate(EmitterDesc* desc);
 void EmitterAttach(int emitter, int owner, const char* name);
 void ActorRender(Actor* actor);
@@ -420,87 +420,8 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
     int i;
 
     switch (msg) {
-    case 0x415: {
-        int r;
-        if (d[1] != -1) {
-            if (d[3] == 0) {
-                r = fn_80212814(actor->handle, d[1], d[2], 1, 0, 0);
-            } else {
-                r = fn_802127A0(actor->handle, d[1], d[2], d + 4, 1, 0, 0);
-            }
-            fn_801D1A48(f);
-            fn_801D1D3C(f);
-            SendMsg(f->group->light, 0x415, data);
-            return r;
-        }
-        return fn_8021284C(actor->handle);
-    }
-    case 0:
-    case 1:
-    case 2:
-    case 5:
-        return 0;
-    case 6: {
-        unsigned short tex[9];
-        if (f->light >= 0) {
-            if (d[1] == 1 && ActorIsActive(actor)) {
-                HazardSetActive(f->light, 1);
-            } else {
-                HazardSetActive(f->light, 0);
-            }
-        }
-        tex[0] = SplineAssetResolve(lbl_803AD3A0, 8, 0);
-        tex[1] = SplineAssetResolve(lbl_803AD3A0, 8, 0);
-        tex[2] = SplineAssetResolve(lbl_803AD3A0, 8, 5);
-        tex[3] = SplineAssetResolve(lbl_803AD3A0, 8, 6);
-        tex[4] = SplineAssetResolve(lbl_803AD3A0, 8, 7);
-        tex[5] = SplineAssetResolve(lbl_803AD3A0, 8, 1);
-        tex[6] = SplineAssetResolve(lbl_803AD3A0, 8, 2);
-        tex[7] = SplineAssetResolve(lbl_803AD3A0, 8, 3);
-        tex[8] = SplineAssetResolve(lbl_803AD3A0, 8, 4);
-        if (d[1] == 0) {
-            fn_8000F550(tex, 9);
-        } else {
-            fn_8000F738(tex, 9);
-        }
-        break;
-    }
-    case 0x407: {
-        Msg400* m = (Msg400*)data;
-        if (d[5] != 0x11A6B) {
-            return 1;
-        }
-        if ((unsigned long)d[2] >> 24 == 2) {
-            Actor* from = (Actor*)fn_80049888();
-            Vec3 seg[2];
-            IVecToVec(&seg[0], &actor->place.pos);
-            IVecToVec(&seg[1], &from->place.pos);
-            if (fn_800201E4((int)from, seg, 0, 0, 0)) {
-                return 1;
-            }
-        }
-        if (f->life > 0.0f) {
-            f->life -= *(float*)&d[3];
-            if (f->life <= 0.0f) {
-                ActorPlayAnim(f->id, 0xDC04E3D5, d[2]);
-            }
-        }
-        (void)m;
-        break;
-    }
     case 0xC00:
-        if (d[1] == 0) {
-            for (i = 0; i < 4; i++) {
-                fn_800D3430(f->emitters[i], d[1]);
-            }
-            if (f->sound != -1) {
-                fn_8016EEF4(f->sound);
-                f->sound = -1;
-            }
-            if (ActorFn80022FD8(actor)) {
-                ActorUnlinkOwnerObjects(actor);
-            }
-        } else {
+        if (d[1] != 0) {
             if (f->sound == -1) {
                 f->sound = fn_8016F120(FxFind("imp_flame"), &actor->place.pos);
             }
@@ -510,6 +431,17 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
             for (i = 0; i < 4; i++) {
                 EmitterDestroy(f->emitters[i]);
                 f->emitters[i] = -1;
+            }
+        } else {
+            for (i = 0; i < 4; i++) {
+                fn_800D3430(f->emitters[i], d[1]);
+            }
+            if (f->sound != -1) {
+                fn_8016EEF4(f->sound);
+                f->sound = -1;
+            }
+            if (ActorFn80022FD8(actor)) {
+                ActorUnlinkOwnerObjects(actor);
             }
         }
         HazardSetActive(f->light, d[1]);
@@ -527,6 +459,77 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
         HazardMove(f->light, &pos);
         return 1;
     }
+    case 0x407:
+        if (d[5] == 0x11A6B) {
+            if ((unsigned long)d[2] >> 24 == 2) {
+                Actor* from = (Actor*)fn_80049888(d[2]);
+                Vec3 seg[2];
+                IVecToVec(&seg[0], &actor->place.pos);
+                IVecToVec(&seg[1], &from->place.pos);
+                if (fn_800201E4((int)from, seg, 0, 0, 0)) {
+                    return 1;
+                }
+            }
+            if (f->life > 0.0f) {
+                f->life -= *(float*)&d[3];
+                if (f->life <= 0.0f) {
+                    ActorPlayAnim(f->id, 0xDC04E3D5, d[2]);
+                }
+            }
+            break;
+        }
+        return 1;
+    case 1:
+        return 0;
+    case 3:
+    case 4:
+        return 0;
+    case 0x415:
+        if (d[1] != -1) {
+            int r;
+
+            if (d[3] != 0) {
+                r = fn_802127A0(actor->handle, d[1], d[2], d + 4, 1, 0, 0);
+            } else {
+                r = fn_80212814(actor->handle, d[1], d[2], 1, 0, 0);
+            }
+            fn_801D1A48(f);
+            fn_801D1D3C(f);
+            SendMsg(f->group->light, 0x415, data);
+            return r;
+        }
+        return fn_8021284C(actor->handle);
+    case 6: {
+        short tex[9];
+
+        if (f->light >= 0) {
+            if (d[1] == 1 && ActorIsActive(actor)) {
+                HazardSetActive(f->light, 1);
+            } else {
+                HazardSetActive(f->light, 0);
+            }
+        }
+        tex[0] = SplineAssetResolve(lbl_803AD3A0, 8, 0);
+        tex[1] = SplineAssetResolve(lbl_803AD3A0, 8, 0);
+        tex[2] = SplineAssetResolve(lbl_803AD3A0, 8, 5);
+        tex[3] = SplineAssetResolve(lbl_803AD3A0, 8, 6);
+        tex[4] = SplineAssetResolve(lbl_803AD3A0, 8, 7);
+        tex[5] = SplineAssetResolve(lbl_803AD3A0, 8, 1);
+        tex[6] = SplineAssetResolve(lbl_803AD3A0, 8, 2);
+        tex[7] = SplineAssetResolve(lbl_803AD3A0, 8, 3);
+        tex[8] = SplineAssetResolve(lbl_803AD3A0, 8, 4);
+        if (d[1] != 0) {
+            TextureLoad(tex, 9);
+        } else {
+            fn_8000F550(tex, 9);
+        }
+        break;
+    }
+    case 0:
+    case 2:
+    case 5:
+    case 0x41E:
+        break;
     }
     return ActorDefaultMsg(self, msg, data, arg);
 }
