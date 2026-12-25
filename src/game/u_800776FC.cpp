@@ -566,7 +566,8 @@ void VecSwapXY(IVec3* out, IVec3* in);
 void FixedToRad(Vec3* out, const IVec3* in);
 
 // Message 0x414: places the light, and skips its own update this frame.
-static inline int LightFxPlace(Msg* m) {
+static inline int LightFxPlace(void* data) {
+    Msg* m = (Msg*)data;
     LightFxSetPlace(m);
     m->actor->flags4C |= 0x400;
     return 1;
@@ -604,22 +605,25 @@ static inline int LightFxSetProperty(LightSub* sub, Msg* m) {
     return 0;
 }
 
+// Turns a light's matrix to the axes the renderer wants: its up axis becomes the third one.
+static inline void LightFxSwapAxes(PlaceF* place) {
+    Vec3 up;
+    Vec3 dir;
+    fn_800A025C(&up, place, 1);
+    fn_800A025C(&dir, place, 2);
+    fn_800A02C0(place, &up, 2);
+    dir.x = -dir.x;
+    dir.y = -dir.y;
+    dir.z = -dir.z;
+    fn_800A02C0(place, &dir, 1);
+}
+
 // Message 0: draws the light's axes when the debug flag is on.
-static inline void LightFxDraw(LightInst* inst) {
-    if (lbl_804D2998 != 0) {
-        PlaceF w;
-        Vec3 a;
-        Vec3 b;
-        w = *(PlaceF*)&inst->mtx;
-        fn_800A025C(&a, &w, 1);
-        fn_800A025C(&b, &w, 2);
-        fn_800A02C0(&w, &a, 2);
-        b.x = -b.x;
-        b.y = -b.y;
-        b.z = -b.z;
-        fn_800A02C0(&w, &b, 1);
-        DebugDrawAxes(&w.pos, &w, 128.0f);
-    }
+static inline void LightFxDraw(Mtx34* mtx) {
+    PlaceF place;
+    place = *(PlaceF*)mtx;
+    LightFxSwapAxes(&place);
+    DebugDrawAxes(&place.pos, &place, 128.0f);
 }
 
 // Message 0x1801: turns the light to the actor m->arg1.
@@ -767,7 +771,8 @@ int LightFxMsg(int msg, Msg* m) {
                 m->arg1 = index | 0x9000000;
                 return 1;
             case 0:
-                LightFxDraw(&lbl_804D4568[index]);
+                if (lbl_804D2998 != 0)
+                    LightFxDraw(&lbl_804D4568[index].mtx);
                 return 1;
             case 0x1801:
                 LightFxAim(LightSubToInst(&lbl_804D4568[index].pad50), m);
@@ -2091,7 +2096,8 @@ inline int FlickerLightMsg(int msg, Msg* m) {
 }
 
 // Message 0x6000: starts a pattern on light `index`.
-static inline void FlickerStartOn(int index, FlickerStartMsg* start) {
+static inline void FlickerStartOn(int index, void* data) {
+    FlickerStartMsg* start = (FlickerStartMsg*)data;
     if (start->target != -1) {
         start->result = FlickerStart((Msg*)start, &lbl_804D4580[index], FlickerNotify, NULL);
         lbl_80423870[start->result].cbArg = &lbl_80423870[start->result];
@@ -2104,7 +2110,7 @@ static inline void FlickerStartOn(int index, FlickerStartMsg* start) {
 int FlickerMsgThunk(int index, int msg, Msg* m) {
     switch (msg) {
     case 0x6000:
-        FlickerStartOn(index, (FlickerStartMsg*)m);
+        FlickerStartOn(index, m);
         break;
     case 0x6001:
         FlickerRelease(m->arg1);
