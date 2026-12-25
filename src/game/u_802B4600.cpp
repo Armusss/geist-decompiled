@@ -158,7 +158,10 @@ struct HitInfo {
     int pos[3];             // 0x18
     int dir[3];             // 0x24
     int back[3];            // 0x30
-    char pad3C[0x5C - 0x3C];
+    char pad3C[0x4C - 0x3C];
+    float unk4C;            // 0x4C
+    float unk50;            // 0x50
+    char pad54[0x5C - 0x54];
 };
 
 extern "C" {
@@ -1094,13 +1097,16 @@ void CrabSetAnim(Actor* a, int flags) {
 
 // 0x802B6F38: zone-walk callback; knocks back actors touched by the boss's legs.
 int CrabHitCb(u32 unused, Actor* other, Actor* self) {
-    u32 kind;
+    int kind;
 
     if (other == 0 || self == 0) {
         return 0;
     }
     kind = (u32)other->id >> 24;
-    if (kind == 2 || kind == 1) {
+    if (kind != 2 && kind != 1) {
+        return 1;
+    }
+    {
         if (kind == 1 && (*(int**)((char*)other + 0x88) == 0 || **(int**)((char*)other + 0x88) != (int)0xDCC384C1)) {
             return 1;
         } else {
@@ -1120,7 +1126,13 @@ int CrabHitCb(u32 unused, Actor* other, Actor* self) {
                 memset(&hit, 0, 0x5C);
                 hit.source = self->id;
                 hit.key = 0x1BA3EE4A;
-                hit.force = (self->i26C == 3) ? 2000.0f : 1400.0f;
+                hit.unk4C = 10.0f;
+                hit.unk50 = 1.5f;
+                if (self->i26C == 3) {
+                    hit.force = 2000.0f;
+                } else {
+                    hit.force = 1400.0f;
+                }
                 hit.pos[0] = self->x;
                 hit.pos[1] = self->y;
                 hit.pos[2] = self->z;
@@ -1132,7 +1144,8 @@ int CrabHitCb(u32 unused, Actor* other, Actor* self) {
                 hit.back[1] = -hit.dir[1];
                 hit.back[2] = -hit.dir[2];
                 SendMsg(other->id, 0x407, &hit);
-                if (((u32)other->id >> 24) == 2) {
+                kind = (u32)other->id >> 24;
+                if (kind == 2) {
                     FxStart(lbl_804D3914, 0, 0);
                     b->hitDelay = 2000.0f;
                 }
