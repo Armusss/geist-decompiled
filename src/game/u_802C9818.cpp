@@ -363,94 +363,111 @@ static inline void FollowNotify(int target) {
     SendMsg(0x4B000000, 0x41D, &q);
 }
 
+// The message handler's cases each read the actor from the message again (retail keeps it in r31 for them and has
+// the handler's own copy in r3 for the default case), like HostBehQuery in u_802DB9D0; their locals lie on the stack
+// case by case, the last case lowest, as the locals of separate inlines do.
+static inline int FollowQuery(void* data) {
+    Actor* a = *(Actor**)data;
+    Msg41E* m = (Msg41E*)data;
+    StateBlock* b = a->block;
+    switch ((int)m->cmd) {
+    case (int)0xAD8576FA:
+        FollowStateName(&m->result, lbl_803C5128[b->state].name);
+        return 0;
+    }
+    return 0;
+}
+
+static inline int FollowCommand(void* data) {
+    Actor* a = *(Actor**)data;
+    Msg41D* m = (Msg41D*)data;
+    switch (m->arg) {
+    case (int)0x879F2BDA:
+        a->health = 0.0f;
+        FollowGiveUp(a);
+        return 1;
+    }
+    return 0;
+}
+
+static inline int FollowHitTestMsg(void* data) {
+    Actor* a = *(Actor**)data;
+    FollowHitTest* m = (FollowHitTest*)data;
+    int* seg;
+    int shapes;
+    unsigned int shape;
+    Vec3 start;
+    Vec3 end;
+    Vec3 hit;
+    Vec3 normal;
+
+    if (m->flags & 0x08000000) {
+        return 0xFFF0BDC1;
+    }
+    if (HasCondition(a->conditions, 2)) {
+        return 0xFFF0BDC1;
+    }
+    if (HasCondition(a->conditions, 3) && m->source != 0 && (int)((u32)m->source->id >> 24) == 0x13) {
+        return 0xFFF0BDC1;
+    }
+    m->model = a->model;
+    if (m->flags & 0x20000000) {
+        return 1;
+    }
+    shapes = fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+    seg = m->segment;
+    start.x = (f32)seg[0];
+    start.y = (f32)seg[1];
+    start.z = (f32)seg[2];
+    end.x = (f32)seg[3];
+    end.y = (f32)seg[4];
+    end.z = (f32)seg[5];
+    if (ModelBoneHitSweep((int)&start, (int)&end, a->model, shapes, &m->outBone, &m->outNode, &hit,
+                          &normal, &shape, &m->outModel)) {
+        m->hitPos[0] = (int)hit.x;
+        m->hitPos[1] = (int)hit.y;
+        m->hitPos[2] = (int)hit.z;
+        m->hitNormal[0] = (int)(4096.0f * normal.x);
+        m->hitNormal[1] = (int)(4096.0f * normal.y);
+        m->hitNormal[2] = (int)(4096.0f * normal.z);
+        return 1;
+    }
+    return 0xFFF0BDC1;
+}
+
+static inline int FollowLoadTextures(void* data) {
+    short texs[5] = {0, 0, 0, 0, 0};
+    texs[0] = lbl_804D3B3C;
+    texs[1] = lbl_804D3B40;
+    texs[2] = lbl_804D3B44;
+    texs[3] = lbl_804D3B48;
+    texs[4] = lbl_804D3B4C;
+    if ((int)((Msg41D*)data)->cmd != 0) {
+        TextureLoad(texs, 5);
+    } else {
+        fn_8000F550(texs, 5);
+    }
+    return 0;
+}
+
 // 0x802C9818: actor message handler.
 extern "C" int fn_802C9818(int msg, void* data) {
     Actor* a = *(Actor**)data;
-    int* seg;
 
     switch (msg) {
-    case 0x41E: {
-        Msg41E* m = (Msg41E*)data;
-        StateBlock* b = a->block;
-        switch ((int)m->cmd) {
-        case (int)0xAD8576FA:
-            FollowStateName(&m->result, lbl_803C5128[b->state].name);
-            return 0;
-        }
-        return 0;
-    }
-    case 0xC14: {
-        Msg41D* m = (Msg41D*)data;
-        switch (m->arg) {
-        case (int)0x879F2BDA:
-            a->health = 0.0f;
-            FollowGiveUp(a);
-            return 1;
-        }
-        return 0;
-    }
-    case 1: {
-        FollowHitTest* m = (FollowHitTest*)data;
-        int shapes;
-        Vec3 normal;
-        Vec3 hit;
-        Vec3 end;
-        Vec3 start;
-        unsigned int shape;
-
-        if (m->flags & 0x08000000) {
-            return 0xFFF0BDC1;
-        }
-        if (HasCondition(a->conditions, 2)) {
-            return 0xFFF0BDC1;
-        }
-        if (HasCondition(a->conditions, 3) && m->source != 0 && (int)((u32)m->source->id >> 24) == 0x13) {
-            return 0xFFF0BDC1;
-        }
-        m->model = a->model;
-        if (m->flags & 0x20000000) {
-            return 1;
-        }
-        {
-            shapes = fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
-            seg = m->segment;
-            start.x = (f32)seg[0];
-            start.y = (f32)seg[1];
-            start.z = (f32)seg[2];
-            end.x = (f32)seg[3];
-            end.y = (f32)seg[4];
-            end.z = (f32)seg[5];
-        }
-        if (ModelBoneHitSweep((int)&start, (int)&end, a->model, shapes, &m->outBone, &m->outNode, &hit,
-                              &normal, &shape, &m->outModel)) {
-            m->hitPos[0] = (int)hit.x;
-            m->hitPos[1] = (int)hit.y;
-            m->hitPos[2] = (int)hit.z;
-            m->hitNormal[0] = (int)(4096.0f * normal.x);
-            m->hitNormal[1] = (int)(4096.0f * normal.y);
-            m->hitNormal[2] = (int)(4096.0f * normal.z);
-            return 1;
-        }
-        return 0xFFF0BDC1;
-    }
+    case 0x41E:
+        return FollowQuery(data);
+    case 0xC14:
+        return FollowCommand(data);
+    case 1:
+        return FollowHitTestMsg(data);
     case 0x407:
         return fn_802CAFF4((FollowHitMsg*)data);
-    case 6: {
-        short texs[5] = {0, 0, 0, 0, 0};
-        texs[0] = lbl_804D3B3C;
-        texs[1] = lbl_804D3B40;
-        texs[2] = lbl_804D3B44;
-        texs[3] = lbl_804D3B48;
-        texs[4] = lbl_804D3B4C;
-        if ((int)((Msg41D*)data)->cmd != 0) {
-            TextureLoad(texs, 5);
-        } else {
-            fn_8000F550(texs, 5);
-        }
-        return 0;
+    case 6:
+        return FollowLoadTextures(data);
+    default:
+        return fn_801625C8(a, a->beh, msg, data) != 0;
     }
-    }
-    return fn_801625C8(a, a->beh, msg, data) != 0;
 }
 
 extern "C" {
@@ -843,7 +860,8 @@ extern "C" int fn_802CAFF4(FollowHitMsg* m) {
                 m->damage = (f32)(a->data->hp / lbl_804D3B50);
                 m->damage = m->damage * (0.01f * (f32)fn_800BA84C(6));
                 if (ActorAnimState(a->id, 0x51979712) == 1) {
-                    m->damage *= 0.01f * (f32)ActorPlayAnim(a->id, 0x51979712, m->source);
+                    int percent = ActorPlayAnim(a->id, 0x51979712, m->source);
+                    m->damage *= 0.01f * percent;
                 }
                 if (a->extra != 0 && m->type != (int)0xC8759B80) {
                     ExtraTrailApply(a->extra, (ExtraMsg*)m);
