@@ -1350,10 +1350,11 @@ extern "C" void fn_802C2F5C(float dt)
     int i;
 
     for (i = 0; i < 32; i++) {
-        if (lbl_804D57A0[i].unk1C <= dt)
-            lbl_804D57A0[i].unk1C = 0.0f;
+        EffectParticle* p = &lbl_804D57A0[i];
+        if (p->unk1C > dt)
+            p->unk1C -= dt;
         else
-            lbl_804D57A0[i].unk1C -= dt;
+            p->unk1C = 0.0f;
     }
 }
 

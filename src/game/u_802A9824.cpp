@@ -325,7 +325,7 @@ static inline Actor* AllyOwnerOf(int handle) {
     if (r == 0 || info.actor == NULL) {
         return NULL;
     }
-    if ((u32)info.actor->handle >> 24 != 0x13) {
+    if ((int)((u32)info.actor->handle >> 24) != 0x13) {
         return NULL;
     }
     return info.actor;
@@ -337,38 +337,43 @@ static inline float AllyReactTime(int flag) {
 
 int AllyUpdateWander(Actor* a) {
     AllyBeh* b = a->beh;
-    if (a->mode == 0) {
-        b->unk1C -= a->dt;
-        if (b->unk1C > 0.0f) {
-            ActorInfoMsg info;
-            int v;
-            fn_800B26B8(a);
-            if (fn_800BAF40(a) == -1) {
-                if (b->timer <= 0.0f) {
-                    int h = fn_800B8A7C(0, 0x20F7E6, 0, (void*)AllyTargetFilter, a);
-                    if (h == -1 || SendMsg(h, 0x400, &info) == 0 || info.actor == NULL) {
-                        return 1;
-                    }
-                    fn_800BC56C(a, NULL);
-                    a->anim = 3;
-                    QueryVar(b->targetId, 0x2EAA5F62, &v);
-                    b->timer = AllyReactTime(v != 0);
-                } else {
-                    float step = a->dt / a->timeScale / fn_802A2080();
-                    int v;
-                    QueryVar(b->targetId, 0x2EAA5F62, &v);
-                    if ((float)lbl_804D38B4 < b->timer && v != 0) {
-                        b->timer = (float)lbl_804D38B4;
-                    }
-                    b->timer = b->timer - step;
-                    a->anim = 0;
-                }
-            }
-            return 0;
-        }
+    if (a->mode != 0) {
         return 1;
     }
-    return 1;
+    b->unk1C -= a->dt;
+    if (b->unk1C <= 0.0f) {
+        return 1;
+    }
+    fn_800B26B8(a);
+    if (fn_800BAF40(a) == -1) {
+        if (b->timer > 0.0f) {
+            float step = a->dt / a->timeScale / fn_802A2080();
+            int v;
+            QueryVar(b->targetId, 0x2EAA5F62, &v);
+            if (b->timer > (float)lbl_804D38B4 && v != 0) {
+                b->timer = (float)lbl_804D38B4;
+            }
+            b->timer -= step;
+            a->anim = 0;
+        } else {
+            ActorInfoMsg info;
+            int v;
+            int h = fn_800B8A7C(0, 0x20F7E6, 0, (void*)AllyTargetFilter, a);
+            if (h != -1 && SendMsg(h, 0x400, &info) != 0 && info.actor != NULL) {
+                fn_800BC56C(a, info.actor);
+                a->anim = 3;
+            } else {
+                return 1;
+            }
+            QueryVar(b->targetId, 0x2EAA5F62, &v);
+            if (v != 0) {
+                b->timer = (float)lbl_804D38B4;
+            } else {
+                b->timer = (float)lbl_804D38B0;
+            }
+        }
+    }
+    return 0;
 }
 
 int AllyReset(Actor* a) {
@@ -1603,36 +1608,46 @@ int AllyTargetFilter(int first, int second, Actor* a) {
 
 // Message 0xC14 (hit / command from another actor).
 int AllyHit(int* m) {
-    int cmd = m[3];
     Actor* a = (Actor*)m[0];
     AllyBeh* b = a->beh;
-    if (cmd == -0x33A6E905) {
-        ActorInfoMsg info;
-        if (SendMsg(m[2], 0x400, &info) == 0 || info.actor == NULL) {
-            return 0;
-        }
-        RangeResetPending(a->conds);
-        {
-            u32 id = (u32)info.actor->handle;
-            switch (id >> 24) {
-            case 2:
-                SetVar(id, 0x392F63E9, 0);
-                fn_8001EAF8(a->pos, 20000, (void*)AllyNearCallback, info.actor, 0);
-                fn_8029B218(a, 0x55F3E922);
-                break;
-            case 0:
-                break;
-            case 1:
-                fn_8029B218(a, 0xB3D49C39);
-                break;
-            case 0x13:
-                fn_801BDC3C(*(int*)(*(int*)((char*)info.actor + 0xC4) + 0xC), a);
-                break;
+    switch (m[3]) {
+    case 0x771E036F: {
+        fn_80116E30(a);
+        *(void**)((char*)a + 0xFC) = (void*)fn_800CE538;
+        if ((int)((u32)m[2] >> 24) == 2) {
+            ActorInfoMsg info;
+            if (SendMsg(m[2], 0x400, &info) != 0 && info.actor != NULL) {
+                FollowSetTargetObj(a->conds, info.actor);
+                gAllyStates[b->state].canLeave(a);
+                gAllyStates[7].enter(a);
             }
         }
         return 1;
     }
-    if (cmd == -0x5798CC65) {
+    case -0x33A6E905: {
+        ActorInfoMsg info;
+        if (SendMsg(m[2], 0x400, &info) == 0 || info.actor == NULL) {
+            return 0;
+        }
+        Actor* t = info.actor;
+        RangeResetPending(a->conds);
+        u32 id = (u32)t->handle;
+        switch ((int)(id >> 24)) {
+        case 2:
+            SetVar(id, 0x392F63E9, 0);
+            fn_8001EAF8(a->pos, 20000, (void*)AllyNearCallback, t, 0);
+            fn_8029B218(a, 0x55F3E922);
+            break;
+        case 0x13:
+            fn_801BDC3C(*(int*)(*(int*)((char*)t + 0xC4) + 0xC), a);
+            break;
+        case 1:
+            fn_8029B218(a, 0xB3D49C39);
+            break;
+        }
+        return 1;
+    }
+    case -0x5798CC65:
         b->unk04 = 10000.0f;
         if ((a->beh->flags & 1) != 0) {
             a->beh->flags &= ~1;
@@ -1642,76 +1657,62 @@ int AllyHit(int* m) {
         fn_8029B070(a, 0xB3D49C39);
         *(void**)((char*)a + 0x604) = (void*)fn_800CEEC8;
         return 1;
+    default:
+        return 0;
     }
-    if (cmd == 0x771E036F) {
-        ActorInfoMsg info;
-        fn_80116E30(a);
-        *(void**)((char*)a + 0xFC) = (void*)fn_800CE538;
-        if ((u32)m[2] >> 24 == 2 && SendMsg(m[2], 0x400, &info) != 0 && info.actor != NULL) {
-            FollowSetTargetObj(a->conds, info.actor);
-            gAllyStates[b->state].canLeave(a);
-            gAllyStates[7].enter(a);
-        }
-        return 1;
-    }
-    return 0;
 }
 
 // Picks the state to switch to from the current situation.
 int AllyPickState(void* aArg) {
-    Actor* a;
-    AllyBeh* b;
-    int slot;
     if (aArg == NULL) {
         return 0;
     }
-    a = (Actor*)aArg;
-    b = a->beh;
-    slot = fn_800B26B8(a);
-    if (a->mode == 0) {
-        u32 owner = (u32)a->owner->controller;
-        if (owner == 0xFFFFFFFF) {
-            if (slot != 4) {
-                Actor* t;
-                ActorInfoMsg info;
-                int v;
-                int w;
-                memset(&info, 0, 0x20);
-                fn_800B261C(a, slot, &t);
-                if (t == NULL) {
-                    return 0;
-                }
-                SendMsg(t->handle, 0x400, &info);
-                QueryVar(t->handle, 0x1C1A4CC9, &v);
-                if ((info.flags & 2) != 0) {
-                    int r = QueryVar(t->handle, 0x6C47D293, &w);
-                    if (r != 0 && (u32)w >> 24 != 1) {
-                        if (v == -1 && b->unk04 <= 0.0f) {
-                            return 3;
-                        }
-                        if (b->unk04 <= 0.0f && (b->state != 5 || FollowGetTargetObj(a->conds) == NULL)) {
-                            return 5;
-                        }
+    Actor* a = (Actor*)aArg;
+    AllyBeh* b = a->beh;
+    int slot = fn_800B26B8(a);
+    if (a->mode != 0) {
+        return (a->mode == 5) ? 2 : 1;
+    }
+    int owner = (int)a->owner->controller;
+    if (owner == -1) {
+        if (slot != 4) {
+            Actor* t;
+            ActorInfoMsg info;
+            int v;
+            int w;
+            memset(&info, 0, 0x20);
+            fn_800B261C(a, slot, &t);
+            if (t == NULL) {
+                return 0;
+            }
+            SendMsg(t->handle, 0x400, &info);
+            QueryVar(t->handle, 0x1C1A4CC9, &v);
+            if ((info.flags & 2) != 0) {
+                if (QueryVar(t->handle, 0x6C47D293, &w) != 0 && (int)((u32)w >> 24) != 1) {
+                    if (v == -1 && b->unk04 <= 0.0f) {
+                        return 3;
+                    }
+                    if (b->unk04 > 0.0f || (b->state == 5 && FollowGetTargetObj(a->conds) != NULL)) {
                         FollowSetTargetObj(a->conds, t);
                         return 7;
                     }
+                    return 5;
                 }
             }
-        } else {
-            u32 kind = owner >> 24;
-            if (kind == 2) {
-                return 4;
-            }
-            if (kind == 1) {
-                return 6;
-            }
-            if (kind == 0x13) {
-                return 6;
-            }
         }
-        return 0;
+    } else {
+        int kind = (u32)owner >> 24;
+        if (kind == 2) {
+            return 4;
+        }
+        if (kind == 1) {
+            return 6;
+        }
+        if (kind == 0x13) {
+            return 6;
+        }
     }
-    return (a->mode == 5) + 1;
+    return 0;
 }
 
 bool AllyPickFilter(int id, Actor* self) {
@@ -1723,13 +1724,16 @@ bool AllyPickFilter(int id, Actor* self) {
 }
 
 int AllyNearCallback(void* aArg, Actor* b) {
-    Actor* a = (Actor*)aArg;
-    if (a != NULL && b != NULL && (u32)a->handle >> 24 == 0x13 &&
-        **(int**)((char*)a + 0xC8) == -0x508DA753) {
-        Actor* owner = AllyOwnerOf(a->handle);
-        if (owner == NULL) {
-            fn_800B20B8(a, b->handle);
-            *(float*)((char*)a + 0x174) = 100000.0f;
+    if (aArg == NULL || b == NULL) {
+        return 1;
+    }
+    if ((int)((u32)((Actor*)aArg)->handle >> 24) == 0x13) {
+        Actor* a = (Actor*)aArg;
+        if (**(u32**)((char*)a + 0xC8) == 0xAF7258AD) {
+            if (AllyOwnerOf(a->handle) == NULL) {
+                fn_800B20B8(a, b->handle);
+                *(float*)((char*)a + 0x174) = 100000.0f;
+            }
         }
     }
     return 1;

@@ -1618,3 +1618,26 @@ game/Cube, 66/112 -> 67/112:
     MirrorObjRegister 11, u_8009DE94 AnimBank* 10/23 (all from the first Find: id r6 / items r3 in retail), fn_800A2DE8 5, u_800B1834 fn_800B21EC 4 / fn_800B22F8 7
     (limit r3 / record r4), u_801D9A70's six 2-diff functions (typed parameters are worse), fn_802C24E4 / SpawnEffectParticleTinted 28 (one shared `1`).
   - u_80221100: ~BufferArray out of class without `inline` gives retail's order but is then not inlined into ~BufferPtrArray; every inline form leaves it after BeesInit.
+
+### 2026-12-25 opus-1 p97 (Phase 2 near misses; no unit flipped)
+
+Percentages are report.json fuzzy match; 100 = byte match. No function got worse.
+- u_8000F2F0: GfxCaptureFrame, GfxSetBlendColor, TextureLoad, TexturePrefetchIds, fn_8000F550 match.
+- u_800C5028: fn_800C6DD8 matches (pending pool is 128 entries, not 64); slot functions up (SlotAlloc inline).
+- u_800FA004: TeamBaseMsg, Destroy, Activate, fn_800FBE88 match; TeamBaseUpdate 99.71 (TeamBaseStop inline).
+- u_802C30A4: BossIdleNext, BossStunTick, BossHitTick, BossPickMove, BossFadeTick, BossOnHurt match;
+  BossUpdateParts 69.3, BossHitFeedback 60.7.
+- u_80202AB8: StateSetMsg, HitTest match; StateQueryMsg 99.99, HostActorMessage 97.4 (string pool, frame).
+- u_802A9824: AllyHit 97.9, AllyPickState 99.7, UpdateWander 97.9, NearCallback 99.7 (registers left).
+- u_802317E4: fn_80233B60, ShardRender match; ShotMsg 94.2, ShardMsg 91.8, fn_80233A20 94.2.
+- u_802C01E8: fn_802C2F5C matches.
+- Turf: TurfZoneCallback matches; TurfFileHandler 71.7 (TurfCarve). TurfZoneStart: retail branches on the bool.
+- u_80100EB0: SplineMsg 0 -> 96.6 (nested switches; query id is 0xCC991E05).
+- u_8028DA1C: HostDriveInit matches (spawn description with rotation). AnimEvent 2 diffs (mr/lwz order).
+- u_800EEFAC: fn_800EF19C, fn_800EFD80 match; fn_800EFF88 97.0. fn_800F016C: retail copies the slot pointer.
+- u_8020D47C: fn_8020DD08, fn_8020DF98, PossessStateEvent match (type lbl_803BB938 and name table give the pool).
+- FearMap2: ObjActorMsg matches; ObjSetState 99.99 (string pool), fn_802016DC 94.6.
+- u_80093BF0: fn_8009775C matches. fn_80097CDC: lbl_80448760 is addressed as lbl_80448340+0x420.
+- Cube: fn_80009324 matches (Mtx44 temporaries, from the frame size).
+- Looked at only: u_8018D2D4, u_80142E88, u_8018FAE8, u_80068004, u_80161FF4, DbRoom; Script (fn_800857A8 needs
+  its pooled .bss defined in the unit).

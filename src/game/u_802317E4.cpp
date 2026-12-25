@@ -7,12 +7,12 @@
 // message handler. Names are descriptive guesses; unmatched against retail so far.
 
 #include "game/bufarray.h"
+#include <dolphin/gx.h>
 
 typedef unsigned long u32;
 typedef unsigned short u16;
 typedef unsigned char u8;
 
-#define NULL 0
 
 struct Vec3 {
     float x, y, z;
@@ -61,14 +61,13 @@ float fn_802A2080(void);
 void fn_80026660(int msg, void* fn, int arg);
 int fn_800F1138(int a, void* pos, void* fn, void* arg);
 void ActorGetMatrix(void* m, const void* actor);
-void fn_80122370(void);
+void HazardDestroy(int hazard);
 void fn_8021284C(int id);
 void fn_8000F874(int tex);
-void fn_801123E4(int a, int b);
-void fn_8013A30C(int a, void* m);
-void GXBegin(int prim, int fmt, int n);
+void fn_8013A30C(int tex, Mtx34* mtx);
 void fn_8013A2E8(void);
 }
+void GfxSetLightingEnable(int a, int* b);
 int FxFind(const char* name);
 int AssetFind(u32 a, u32 b);
 
@@ -86,11 +85,11 @@ extern int lbl_804D4084;        // gGfxDisabled
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 inline u32 StrHash(const char* s) {
-    u32 h = 0;
     int i;
     if (s == 0) {
         return 0;
     }
+    u32 h = 0;
     for (i = 0; s[i] != 0; i++) {
         h *= 31;
         h += (unsigned char)toupper(s[i]);
@@ -109,47 +108,56 @@ extern "C" void fn_80233C30(void);
 
 // Message handler for a shot: answers the position query (0x400), hands out the shot's
 // placement matrix (0x411/0x412) and takes a new one (0x413).
+// A shot's placement: the first 0x30 bytes of the record.
+struct ShotPos {
+    int x, y, z;
+};
+struct ShotPlacement {
+    int rot[9];
+    ShotPos pos;
+};
+
+// Messages 0x411/0x412 and 0x413; retail repeats the null check of each inside ShotMsg.
+static inline int ShotGetPlacement(const ShotPlacement* shot, ShotPlacement* out) {
+    if (shot != NULL) {
+        *out = *shot;
+        return 1;
+    }
+    return 0;
+}
+
+static inline int ShotSetPlacement(ShotPlacement* shot, int* m) {
+    if (shot != NULL) {
+        ((int*)shot)[0x17] = ((ShotPlacement*)m[1])->pos.x - shot->pos.x;
+        ((int*)shot)[0x18] = ((ShotPlacement*)m[1])->pos.y - shot->pos.y;
+        ((int*)shot)[0x19] = ((ShotPlacement*)m[1])->pos.z - shot->pos.z;
+        *shot = *(ShotPlacement*)m[1];
+        return 1;
+    }
+    return 0;
+}
+
 int ShotMsg(int msg, int* m) {
-    float one = lbl_804D9838;
     int* shot = (int*)m[0];
     if (shot == NULL) {
         return 0;
     }
-    if (msg < 0x411) {
-        if (msg == 0x400) {
-            m[1] = shot[0xE];
-            m[3] = 1;
-            ((float*)m)[4] = one;
-            ((float*)m)[5] = one;
-            m[6] = 0;
-            m[7] = 0;
-            return 1;
-        }
-    } else {
-        if (msg == 0x413) {
-            int* src = (int*)m[1];
-            int i;
-            if (shot == NULL) {
-                return 0;
-            }
-            shot[0x17] = src[9] - shot[9];
-            shot[0x18] = src[10] - shot[10];
-            shot[0x19] = src[11] - shot[11];
-            for (i = 0; i < 12; i++) {
-                shot[i] = src[i];
-            }
-            return 1;
-        }
-        if (msg < 0x413) {
-            int i;
-            if (shot == NULL) {
-                return 0;
-            }
-            for (i = 0; i < 12; i++) {
-                m[4 + i] = shot[i];
-            }
-            return 1;
-        }
+    switch (msg) {
+    case 0x400: {
+        m[1] = shot[0xE];
+        float scale = lbl_804D9838;
+        m[3] = 1;
+        ((float*)m)[4] = scale;
+        ((float*)m)[5] = scale;
+        m[6] = 0;
+        m[7] = 0;
+        return 1;
+    }
+    case 0x411:
+    case 0x412:
+        return ShotGetPlacement((ShotPlacement*)shot, (ShotPlacement*)&m[4]);
+    case 0x413:
+        return ShotSetPlacement((ShotPlacement*)shot, m);
     }
     return 0;
 }
@@ -837,26 +845,26 @@ void fn_80233928(void) {
 // ShardPoolsUpdate
 void fn_80233A20(float dt) {
     void** it = (void**)lbl_804D544C->Begin();
+    float raw = dt;
     float scaled = dt * fn_802A2080();
-    float zero = lbl_804D9848;
     while (it != (void**)lbl_804D544C->End()) {
         ShardPool* p = (ShardPool*)*it;
-        float step = scaled;
         if ((p->flags & 0x20000) != 0) {
-            step = dt;
+            dt = raw;
+        } else {
+            dt = scaled;
         }
-        p->life = p->life - step;
-        if (p->life <= zero ||
-            ShardUpdate(step, p->step, p->shards, 0xEC, p->count, p, p->flags,
-                        (u32*)((char*)p + 0x5C)) == 0) {
+        p->life -= dt;
+        if (p->life > 0.0f &&
+            ShardUpdate(dt, p->step, p->shards, 0xEC, p->count, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
+            it++;
+        } else {
             if (((ShardPool*)*it)->unk74 != -1) {
-                fn_80122370();
+                HazardDestroy(((ShardPool*)*it)->unk74);
             }
             fn_8021284C(*(int*)((char*)p + 0x38));
             VFree(*it);
             lbl_804D544C->Erase((char*)it, 4);
-        } else {
-            it++;
         }
     }
 }
@@ -883,8 +891,6 @@ void fn_80233C30(void) {
 int ShardMsg(u32 id, int msg, int* m) {
     void** it = (void**)lbl_804D544C->Begin();
     void** end = (void**)lbl_804D544C->End();
-    int* shot;
-    float one;
     int found = 0;
     while (it != end) {
         found = (int)*it;
@@ -898,48 +904,7 @@ int ShardMsg(u32 id, int msg, int* m) {
         return 0;
     }
     m[0] = found;
-    one = lbl_804D9838;
-    shot = (int*)m[0];
-    if (shot == NULL) {
-        return 0;
-    }
-    if (msg < 0x411) {
-        if (msg == 0x400) {
-            m[1] = shot[0xE];
-            m[3] = 1;
-            ((float*)m)[4] = one;
-            ((float*)m)[5] = one;
-            m[6] = 0;
-            m[7] = 0;
-            return 1;
-        }
-    } else {
-        if (msg == 0x413) {
-            int* src = (int*)m[1];
-            int i;
-            if (shot == NULL) {
-                return 0;
-            }
-            shot[0x17] = src[9] - shot[9];
-            shot[0x18] = src[10] - shot[10];
-            shot[0x19] = src[11] - shot[11];
-            for (i = 0; i < 12; i++) {
-                shot[i] = src[i];
-            }
-            return 1;
-        }
-        if (msg < 0x413) {
-            int i;
-            if (shot == NULL) {
-                return 0;
-            }
-            for (i = 0; i < 12; i++) {
-                m[4 + i] = shot[i];
-            }
-            return 1;
-        }
-    }
-    return 0;
+    return ShotMsg(msg, m);
 }
 
 extern float lbl_803BDA28[3];      // gShardGravity
@@ -1084,27 +1049,29 @@ void ShardDrawFn(void* pool) {
 // Draws `count` shards (stride `stride`) as triangle fans with the given matrix.
 void ShardRender(void* shards, int stride, int count, Mtx34* m, int r, int g, int b, int a,
                  u32 flags) {
-    float zero = lbl_804D9848;
-    char* s = (char*)shards;
-    int i;
     if (shards != NULL) {
-        fn_801123E4(0, 0);
-        for (i = 0; i < count; i++) {
-            Mtx34* use = (Mtx34*)s;
-            if ((s[0xD7] & 1) != 0 && (flags & 1) == 0) {
+        GfxSetLightingEnable(0, 0);
+        Shard* sh = (Shard*)shards;
+        for (int i = 0; i < count; i++) {
+            Mtx34* use;
+            int thrown = flags & 1;
+            if ((sh->flags & 1) && !thrown) {
                 use = m;
+            } else {
+                use = &sh->mtx;
             }
-            if (zero < *(float*)(s + 0xD0) && (u8)s[0xD5] > 2 &&
-                ((u8)s[0xD4] == 0x90 || (u8)s[0xD4] == 0xA0)) {
-                int k;
-                fn_8013A30C(*(int*)((char*)shards + 0xDC), use);
-                GXBegin((u8)s[0xD4], 2, (u8)s[0xD5]);
-                for (k = 0; k < (int)(u8)s[0xD5]; k++) {
-                    *(volatile float*)0xCC008000 = zero;
+            if (sh->life > 0.0f && sh->numVerts > 2 && (sh->prim == 0x90 || sh->prim == 0xA0)) {
+                fn_8013A30C(((Shard*)shards)->tex, use);
+                GXBegin((GXPrimitive)sh->prim, GX_VTXFMT2, sh->numVerts);
+                for (int k = 0; k < sh->numVerts; k++) {
+                    GXPosition3f32(sh->verts[k].x, sh->verts[k].y, sh->verts[k].z);
+                    GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+                    GXTexCoord2f32(sh->uv[k][0], sh->uv[k][1]);
+                    GXTexCoord2f32(0.0f, 0.0f);
                 }
                 fn_8013A2E8();
             }
-            s += stride;
+            sh = (Shard*)((char*)sh + stride);
         }
     }
 }

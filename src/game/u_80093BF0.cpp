@@ -1417,10 +1417,11 @@ void fn_8009775C(float threshold, float gain, float colour, int rise, int fall) 
         GXCopyTex(lbl_80448760, GX_FALSE);
         GXPixModeSync();
 
-        float average = lbl_804D4748 * (1.0f / 256.0f);
+        float average = lbl_804D4748 / 256.0f;
+        int i;
         int max = 0;
         float sum = 0.0f;
-        for (int i = 0; i < 256; i++) {
+        for (i = 0; i < 256; i++) {
             sum += lbl_804D2A60 * (lbl_80448760[i] * lbl_804D2A60);
             if (max < lbl_80448760[i]) {
                 max = lbl_80448760[i];

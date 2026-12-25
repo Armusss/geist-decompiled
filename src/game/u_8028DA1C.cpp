@@ -194,7 +194,7 @@ int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
 extern "C" void fn_8016DFBC(void* out, const void* in);   // box merge
 int fn_800C8198(void);
-int fn_800C7E80(void* p);
+void* fn_800C7E80(void* p);
 void fn_80090634(int anim, int a, int b, int c);
 int fn_80049940(void);
 int fn_800BA7FC(int a);
@@ -285,6 +285,18 @@ void HostDriveInit(int unused, void* a);
 float HostDriveSweep(Actor* a);
 float HostDriveSnap(Actor* a, float* out);
 void HostDriveAnimate(Actor* a);
+
+// Description of an actor to create, for fn_800C7E80.
+struct HostSpawn {
+    Vec3 pos;
+    Vec3 rot;
+    int unk18;
+    int unk1C;
+    u32 type;
+    int unk24;
+    int unk28;
+    int unk2C[3];
+};
 
 // The save-block magic: hash of "[FCOSVE]" through the toupper table.
 static inline u32 HostDriveMagic() {
@@ -691,31 +703,30 @@ void HostDriveInit(int unused, void* aArg) {
         fn_800B6D04(a, (void*)HostDriveSnap);
     }
     if (a->type->id != 0x22AF26 && fn_800C8198() != 0) {
-        int spawn[14];
+        HostSpawn spawn;
 
-        memset(spawn, 0, 0x38);
+        memset(&spawn, 0, sizeof(spawn));
         if (a->type->id == 0x40D2FC38) {
-            spawn[5] = 0xCFEC1D72;
+            spawn.type = 0xCFEC1D72;
         } else {
-            spawn[5] = 0x8B87B997;
+            spawn.type = 0x8B87B997;
         }
-        spawn[4] = -1;
-        spawn[13] = -1;
+        spawn.unk1C = -1;
+        spawn.unk28 = -1;
         {
             Mtx34 m;
-            Vec3 euler;
 
             ActorGetMatrix(&m, a);
-            MtxGetEuler(&euler, &m);
+            MtxGetEuler(&spawn.rot, &m);
         }
-        spawn[0] = *(int*)&a->fx;
-        spawn[1] = *(int*)&a->fy;
-        spawn[2] = *(int*)&a->fz;
+        spawn.pos.x = a->fx;
+        spawn.pos.y = a->fy;
+        spawn.pos.z = a->fz;
         {
-            int other = fn_800C7E80(spawn);
+            void* other = fn_800C7E80(&spawn);
 
             if (other != 0) {
-                b->linked = *(int*)(other + 0x38);
+                b->linked = *(int*)((u8*)other + 0x38);
                 fn_802127A0(b->linked, a->id, ModelBoneName(a->model, 0), lbl_803C2A78, 1, 0, 0);
             }
         }
@@ -970,8 +981,8 @@ int HostDriveAnimEvent(int key, Actor* a) {
     if (a == 0) {
         return 0;
     }
-    b = a->beh;
     self = a;
+    b = a->beh;
     switch (key) {
     case 0x1B83833F:
         lbl_803C2AA8[b->state].leave(a, b->next);

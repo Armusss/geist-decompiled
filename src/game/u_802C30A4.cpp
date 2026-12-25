@@ -155,6 +155,7 @@ void ModelNodeSetup(int model, int id, int a, int b);
 int ModelNodeLookup(int model, int node);
 extern "C" double __fabs(double);
 extern "C" float sqrtf(float);
+float __fabsf(float x);
 int BossSetupHit(BossMsg* m);
 void BossPartInit(Boss* b);
 void BossHitFeedback(BossMsg* m);
@@ -178,6 +179,7 @@ extern int lbl_804D3A54;
 extern int lbl_804D3A58;
 extern int lbl_804D3A5C;
 extern float lbl_804D3A60;
+extern float lbl_804D57A8, lbl_804D57AC;
 
 extern int lbl_804D3A9C, lbl_804D3AA0, lbl_804D3AA4, lbl_804D3AA8, lbl_804D3AAC, lbl_804D3AB0;
 extern int lbl_804D3AB8, lbl_804D3ABC, lbl_804D3AC4, lbl_804D3AC8;
@@ -187,7 +189,7 @@ extern "C" {
 void* VAlloc(int size);
 void fn_80090634(int anim, int a, int b, int c);
 int rand(void);
-int fn_8008E5CC(int a, int b);
+float fn_8008E5CC(int anim, int slot);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 void fn_800381F8(int model, int a, int r, int g, int b, int al);
 void fn_800CDD10(void);
@@ -206,11 +208,12 @@ extern float lbl_804D3A04;
 extern float lbl_804D3A18;
 
 static inline int ClampByte(int v) {
-    if (v < 0)
-        return 0;
-    if (v < 0x100)
-        return v;
-    return 0xFF;
+    return (v < 0) ? 0 : ((v > 0xFF) ? 0xFF : v);
+}
+
+// Retail repeats this clamp in both fade branches of BossFadeTick.
+static inline float Clamp01(float v) {
+    return (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
 }
 
 // Flash fraction for a hit-flash timer (0 = no flash, 1 = full).
@@ -569,6 +572,36 @@ int BossSetupHit(BossMsg* m) {
 }
 
 // Spawns the hit spark for the hit in `m`, and records it in the boss's hit-effect slots.
+// Sends one setting, named by its hash, to `target` (message 0x41D; same helper as in u_8013CA38). Retail repeats
+// this block 19 times in BossUpdate, with the value worked out before the message's String is built.
+static inline void BossSendSetting(int target, u32 hash, int value) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(target, 0x41D, &q);
+}
+
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the whole
+// unit matches.
+static inline void BossVecNormalize(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        float inv = 1.0f / sqrtf(src->x * src->x + src->y * src->y + src->z * src->z);
+        dst->x = src->x * inv;
+        dst->y = src->y * inv;
+        dst->z = src->z * inv;
+    }
+}
+
 void BossHitFeedback(BossMsg* m) {
     int* other = (int*)m->arg1;
     BossState* s = m->boss->state;
@@ -584,16 +617,7 @@ void BossHitFeedback(BossMsg* m) {
     dir.x = (float)(other[0x24 / 4] - ((int*)m)[6]);
     dir.y = (float)(other[0x28 / 4] - ((int*)m)[7]);
     best = 999989.0f;
-    if (((1.1920929e-07f < __fabs(dir.x)) ? 1 : 0) + ((1.1920929e-07f < __fabs(dir.y)) ? 1 : 0) + ((1.1920929e-07f < __fabs(dir.z)) ? 1 : 0) == 0) {
-        dir.x = 0.0f;
-        dir.y = 0.0f;
-        dir.z = 0.0f;
-    } else {
-        float inv = 1.0f / sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-        dir.x *= inv;
-        dir.y *= inv;
-        dir.z *= inv;
-    }
+    BossVecNormalize(&dir, &dir);
     fn_8009F7A8(&look, &dir);
     MtxGetEuler(&euler, &look);
     dir.x = -dir.x;
@@ -608,15 +632,7 @@ void BossHitFeedback(BossMsg* m) {
     pos.z += dir.z;
     spawned = fn_800C7E80(&pos);
     if (spawned != 0) {
-        String s0;
-        struct {
-            int a;
-            int hash;
-            int c;
-        } q;
-        q.hash = 0x6220F224;
-        q.c = 0;
-        SendMsg(*(int*)(spawned + 0x38), 0x41D, &q);
+        BossSendSetting(*(int*)(spawned + 0x38), 0x6220F224, 1);
         {
             float* timers = s->hitTimers;
             if (timers[0] < best) {
@@ -655,16 +671,6 @@ extern float lbl_804D3A84, lbl_804D3A88, lbl_804D3A8C, lbl_804D3A90, lbl_804D3A9
 // 0..1 (same helper as in u_80064FD4). Retail repeats it in every random pick of BossUpdate, each time loading the
 // divisor after the rand call.
 static inline float RandUnit() { return (float)rand() / 32767.0f; }
-
-// Sends one setting, named by its hash, to `target` (message 0x41D; same helper as in u_8013CA38). Retail repeats
-// this block 19 times in BossUpdate, with the value worked out before the message's String is built.
-static inline void BossSendSetting(int target, u32 hash, int value) {
-    QueryMsg q;
-    q.hash = hash;
-    *(int*)&q.result = value;
-    q.unk8 = 0;
-    SendMsg(target, 0x41D, &q);
-}
 
 // Starts one ring at `pos`, with lbl_804D3A3C neighbouring gaps out of 24 and a random turning speed. The same block
 // is in BossUpdate and BossPartInit; its mask lies below the caller's position on the stack, as an inline's local does.
@@ -962,47 +968,35 @@ void BossInit(int unused, void* bArg) {
 
 // Hurt-type messages: picks the attack set from the remaining health.
 int BossOnHurt(int msg, Boss* b) {
-    BossState* s;
     if (b == NULL)
         return 0;
-    s = b->state;
-    if (msg == 0x1B83833F) {
+    BossState* s = b->state;
+    switch (msg) {
+    case 0x1B83833F:
         lbl_803C4E60[s->type].canLeave(b, s->next);
         lbl_803C4E60[s->next].enter(b);
-    } else {
-        if (msg < 0x1B83833F) {
-            if (msg != 0x20EE36) {
-                if (msg < 0x20EE36) {
-                    if (msg != -0xD44A5E9)
-                        return 1;
-                } else if (msg != 0x26E045) {
-                    return 1;
-                }
-            }
-        } else if (msg != 0x3961ACD5) {
-            if (0x3961ACD4 < msg)
-                return 1;
-            if (msg != 0x395E188C)
-                return 1;
-        }
+        break;
+    case -0xD44A5E9:
+    case 0x20EE36:
+    case 0x26E045:
+    case 0x395E188C:
+    case 0x3961ACD5:
         if (s->attackA == -1) {
-            float max = (float)b->cfg->maxHealth;
-            if (b->health <= 0.8f * max) {
-                if (b->health <= 0.5f * max) {
-                    s->attackA = lbl_804D3A5C;
-                    s->attackB = lbl_804D3A60;
-                    s->attackC = 0.0f;
-                } else {
-                    s->attackA = lbl_804D3A58;
-                    s->attackB = 0.0f;
-                    s->attackC = 0.0f;
-                }
-            } else {
+            if (b->health > 0.8f * (float)b->cfg->maxHealth) {
                 s->attackA = lbl_804D3A54;
-                s->attackB = 0.0f;
+                s->attackB = lbl_804D57A8;
+                s->attackC = 0.0f;
+            } else if (b->health > 0.5f * (float)b->cfg->maxHealth) {
+                s->attackA = lbl_804D3A58;
+                s->attackB = lbl_804D57AC;
+                s->attackC = 0.0f;
+            } else {
+                s->attackA = lbl_804D3A5C;
+                s->attackB = lbl_804D3A60;
                 s->attackC = 0.0f;
             }
         }
+        break;
     }
     return 1;
 }
@@ -1034,50 +1028,23 @@ int BossFadeTick(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
     if (s->type == 10) {
-        double t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
-        if (0.1f <= t) {
-            if (t <= 0.8f) {
-                s->fade = 1.0f;
-                fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, 0xFF);
-            } else {
-                float v = 5.0f * (float)(t - 0.8f);
-                float c = 0.0f;
-                int a;
-                int i;
-                if (0.0f <= v) {
-                    c = v;
-                    if (1.0f < v)
-                        c = 1.0f;
-                }
-                s->fade = 1.0f - c;
-                a = (int)(255.0f * s->fade);
-                if (a < 0)
-                    a = 0;
-                else if (a >= 0x100)
-                    a = 0xFF;
-                for (i = 0; i < 4; i++)
-                    fn_80037EC0(b->model, lbl_803C4DF0[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
-                fn_80037EC0(b->model, lbl_804D3AB0, 0, 0xFF, 0xFF, 0xFF, 0xFF);
-                fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
-                fn_800381F8(b->model, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
-            }
-        } else {
-            float v = (float)(10.0 * t);
-            int a;
-            float c = 0.0f;
-            if (0.0f <= v) {
-                c = v;
-                if (1.0f < v)
-                    c = 1.0f;
-            }
-            s->fade = c;
-            a = (int)(s->fade * (float)(0xFF - lbl_804D39F0));
-            if (a < 0)
-                a = 0;
-            else if (a >= 0x100)
-                a = 0xFF;
+        float t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
+        if (t < 0.1f) {
+            s->fade = Clamp01(10.0f * t);
+            int a = ClampByte((int)(s->fade * (float)(0xFF - lbl_804D39F0)));
             fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
-            BossPartInit(b);
+            BossUpdateParts(b, s);
+        } else if (t > 0.8f) {
+            s->fade = 1.0f - Clamp01(5.0f * (t - 0.8f));
+            int a = ClampByte((int)(255.0f * s->fade));
+            for (int i = 0; i < 4; i++)
+                fn_80037EC0(b->model, lbl_803C4DF0[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
+            fn_80037EC0(b->model, lbl_804D3AB0, 0, 0xFF, 0xFF, 0xFF, 0xFF);
+            fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
+            fn_800381F8(b->model, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
+        } else {
+            s->fade = 1.0f;
+            fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, 0xFF);
         }
     }
     b->phaseTimer = 0.0f;
@@ -1096,75 +1063,61 @@ int BossStunTick(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
     if (s->type == 6) {
-        double t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
-        int a;
-        s->fade = (float)(1.0 - t);
-        a = (int)-(s->fade * (float)(0xFF - lbl_804D39F0) - 255.0f);
-        if (a < 0)
-            a = 0;
-        else if (a >= 0x100)
-            a = 0xFF;
+        float t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
+        s->fade = 1.0f - t;
+        int a = ClampByte((int)(255.0f - s->fade * (float)(0xFF - lbl_804D39F0)));
         fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
     }
     BossUpdateParts(b, s);
     return s->type;
 }
 
+// True while any of the four parts still has health.
+static inline int BossAnyPartAlive(BossState* s) {
+    for (int i = 0; i < 4; i++) {
+        if (s->partHp[i] > 0.0f) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // Chooses the next state while the boss is idle between attacks.
 int BossIdleNext(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
-    if (HasCondition(&b->flags270, 4) == 0) {
-        if (0.0f < s->heartHp) {
-            if (MemFlagIsSet(&b->flags270, 10) == 0)
-                s->hitTimer -= *(float*)((u8*)b + 0x138);
-            if (0.0f < s->hitTimer) {
-                BossUpdateParts(b, s);
-                return s->type;
-            }
-            return 6;
+    if (HasCondition(&b->flags270, 4) != 0) {
+        ConditionSetBit(&b->flags270, 4, 0);
+        if (b->health <= 0.0f) {
+            return 10;
         }
+        if (s->heartHp <= 0.0f) {
+            return 9;
+        }
+        if (BossAnyPartAlive(s)) {
+            return 7;
+        }
+        return 8;
+    }
+    if (s->heartHp <= 0.0f) {
         return 6;
     }
-    ConditionSetBit(&b->flags270, 4, 0);
-    if (0.0f < b->health) {
-        if (0.0f < s->heartHp) {
-            bool any = false;
-            if (s->partHp[0] <= 0.0f) {
-                if (s->partHp[1] <= 0.0f) {
-                    if (s->partHp[2] <= 0.0f) {
-                        if (0.0f < s->partHp[3])
-                            any = true;
-                    } else {
-                        any = true;
-                    }
-                } else {
-                    any = true;
-                }
-            } else {
-                any = true;
-            }
-            if (any)
-                return 7;
-            return 8;
-        }
-        return 9;
+    if (MemFlagIsSet(&b->flags270, 10) == 0) {
+        s->hitTimer -= b->dt;
     }
-    return 10;
+    if (s->hitTimer <= 0.0f) {
+        return 6;
+    }
+    BossUpdateParts(b, s);
+    return s->type;
 }
 
 int BossHitTick(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
     if (s->type == 4) {
-        double t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
-        int a;
-        s->fade = (float)t;
-        a = (int)-(s->fade * (float)(0xFF - lbl_804D39F0) - 255.0f);
-        if (a < 0)
-            a = 0;
-        else if (a >= 0x100)
-            a = 0xFF;
+        s->fade = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
+        int a = ClampByte((int)(255.0f - s->fade * (float)(0xFF - lbl_804D39F0)));
         fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
     }
     BossUpdateParts(b, s);
@@ -1275,18 +1228,19 @@ int BossUpdateWalk(Boss* b) {
 int BossPickMove(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
-    if (HasCondition(&b->flags270, 0x31) == 0) {
-        if (__fabs(*(float*)((u8*)b + 0x284)) <= lbl_804DAEA4) {
-            if (HasCondition(&b->flags270, 0x2E) == 0) {
-                if (fn_8016325C((u8*)b + 0x894) == 4)
-                    return 2;
-                return s->type;
-            }
-            return 4;
-        }
+    if (HasCondition(&b->flags270, 0x31) != 0) {
+        return 3;
+    }
+    if (__fabsf(*(float*)((u8*)b + 0x284)) > lbl_804DAEA4) {
         return 1;
     }
-    return 3;
+    if (HasCondition(&b->flags270, 0x2E) != 0) {
+        return 4;
+    }
+    if (fn_8016325C((u8*)b + 0x894) == 4) {
+        return 2;
+    }
+    return s->type;
 }
 
 int BossEnterDeath(Boss* b) {

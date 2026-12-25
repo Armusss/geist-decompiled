@@ -314,8 +314,8 @@ extern "C" void fn_800EF19C(SlipOwner* o, float dt) {
         }
     }
     host = fn_80212730(o->handle);
-    if (host != -1 && ((u32)host >> 24) == 1) {
-        int info[11];
+    if (host != -1 && (int)((u32)host >> 24) == 1) {
+        int info[7];
         if (SendMsg(host, 0x400, info) != 0) {
             int found;
             int state;
@@ -347,6 +347,13 @@ extern "C" void fn_800EF19C(SlipOwner* o, float dt) {
 }
 extern "C" void fn_800F016C(SlipOwner* o, SlipSlot* slots, int i);
 
+static inline void SlipDropFonts(SlipSlot* s) {
+    FontRelease(s->font18);
+    FontRelease(s->font14);
+    s->font18 = -1;
+    s->font14 = -1;
+}
+
 // Move the host of slot `i` to the target joint; 0 when the target asset is gone. Inline: retail repeats the
 // whole body in fn_800EF334 and fn_800EFF88 (fn_800EFF88 keeps its own copy: calling this from it scores
 // slightly worse).
@@ -362,11 +369,7 @@ static inline int SlipMoveHost(SlipOwner* o, SlipSlot* slots, int i) {
         fn_8000706C(0xC, 0);
         if (ActorPlayAnim(o->handle, 0xA1895D65, o->handle) == 0 &&
             ActorPlayAnim(o->handle, 0x72F817A1, o->handle) != 0) {
-            SlipSlot* s = &slots[i];
-            FontRelease(s->font18);
-            FontRelease(s->font14);
-            s->font18 = -1;
-            s->font14 = -1;
+            SlipDropFonts(&slots[i]);
         }
         return 0;
     } else {
@@ -569,17 +572,22 @@ extern "C" void fn_800EFD68(SlipOwner* o, SlipSlot* slots, int i) {
 
 extern "C" int fn_800EFEB4(SlipOwner* o, int unused, SlipSlot* s);
 
+// Drops the slot's early font and restarts its timer. Inline: retail works on a copy of the slot pointer here.
+static inline void SlipFadeRestart(SlipSlot* s) {
+    if (s->timer10 <= 100.0f && s->font18 != -1) {
+        FontRelease(s->font18);
+        s->font18 = -1;
+    }
+    s->timer10 = 120.0f;
+}
+
 // 0x800EFD80 slot state: once the loading wait is over, white in and end the slot.
 extern "C" void fn_800EFD80(SlipOwner* o, SlipSlot* slots, int i) {
     SlipSlot* s = &slots[i];
     SlipActor* a = ActorGet(s->id & 0xFFFFFF);
 
     if (fn_80007138() == 0) {
-        if (s->timer10 <= 100.0f && s->font18 != -1) {
-            FontRelease(s->font18);
-            s->font18 = -1;
-        }
-        s->timer10 = 120.0f;
+        SlipFadeRestart(&slots[i]);
         slots[i].state = (void*)fn_800EFD68;
         slots[i].anim1C = o->handle;
         if (fn_802A1D04() == 0) {
@@ -617,47 +625,7 @@ extern "C" int fn_800EFEB4(SlipOwner* o, int unused, SlipSlot* s) {
 
 // 0x800EFF88 slot state: move the host to the target joint, or give up when the target asset is gone.
 extern "C" void fn_800EFF88(SlipOwner* o, SlipSlot* slots, int i) {
-    int id = slots[i].id;
-    SlipActor* a = ActorGet(id & 0xFFFFFF);
-    SlipMsgQuad info;
-    int target;
-    int ok;
-
-    SendMsg(slots[i].id, 0x1C00, &info);
-    target = AssetFind(0xFFFFFFFF, o->def->asset24);
-    if (target == -1) {
-        fn_8000706C(0xC, 0);
-        if (ActorPlayAnim(o->handle, 0xA1895D65, o->handle) == 0 &&
-            ActorPlayAnim(o->handle, 0x72F817A1, o->handle) != 0) {
-            SlipSlot* s = &slots[i];
-            FontRelease(s->font18);
-            FontRelease(s->font14);
-            s->font18 = -1;
-            s->font14 = -1;
-        }
-        ok = 0;
-    } else {
-        IVec3 angle;
-        SlipMsgQuad query;
-        SlipMsg411 joint;
-        SlipMsgC07 move;
-        IVec3 swapped;
-
-        SendMsg(target, 0x410, &query);
-        joint.joint = lbl_804D2C50;
-        SendMsg(target, 0x411, &joint);
-        fn_8009F190(&angle, joint.place);
-        angle.z += 0x800;
-        WrapAngle(&angle, &angle);
-        VecSwapXY2(&swapped, &angle);
-        move.pos = *(IVec3*)joint.pos;
-        move.mode = 3;
-        SendMsg(id, 0xC07, &move);
-        a->unk1F0 = 0.0f;
-        ActorPlayAnim(o->handle, 0xA1895D65, o->handle);
-        a->flags50 &= ~0x4000000;
-        ok = 1;
-    }
+    int ok = SlipMoveHost(o, slots, i);
     ActorGet(slots[i].id & 0xFFFFFF);
     if (ok != 0) {
         slots[i].state = (void*)fn_800EFD80;

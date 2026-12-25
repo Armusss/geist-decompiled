@@ -97,7 +97,7 @@ struct TeamPose {
 };
 
 // Settings of one spray emitter of a team pad (0xEC bytes; only the fields set here are named).
-struct TeamEmitterDesc {
+struct EmitterDesc {
     Vec3 pos;               // 0x00
     Quat rot;               // 0x0C
     int unk1C;              // 0x1C
@@ -143,7 +143,7 @@ struct TeamBaseData {
     int team;               // 0x04: current team colour (-1 = neutral)
     int owner;              // 0x08
     int slot[6];            // 0x0C ids of the emitters attached
-    TeamEmitterDesc emitter[6];  // 0x24
+    EmitterDesc emitter[6];  // 0x24
     int active;             // 0x5AC
     float cooldown;         // 0x5B0
 };
@@ -175,8 +175,9 @@ struct TeamBase {
     u8 pad88[4];
     int id;                 // 0x8C
     int model;              // 0x90
-    u8 pad94[0x9C - 0x94];
-    int bone;               // 0x9C (the model's bone poses)
+    int unk94;              // 0x94
+    u8 pad98[4];
+    char* bone;             // 0x9C (the model's bone poses)
     u8 padA0[4];
     TeamBaseData* data;     // 0xA4
     u8 padA8[0x110 - 0xA8];
@@ -205,21 +206,26 @@ extern char lbl_8039CF68[];       // gTeamNames: (name table, "PH_Blue", ...)
 extern TeamBaseData lbl_8039CFE8[4];  // gTeamSplineBase
 extern u32 lbl_804D2D7C;      // gTeamSplineLen
 extern "C" {
-int SplineAssetResolve(char* names, int n, int i);                  // 0x80101FC8
-void SplineBitClearSpan(void* a, void* b, int c, void* d);          // 0x801020B4
-void SplineClearNameHashes(char* names, int n);                     // 0x80101F3C
-void fn_800913EC(float dt, int a, void* out);
-int ModelAnimate(int model, int bone, int a);                       // 0x8003AA9C
-void AnimApply(int a, int b, int c, int d);                         // 0x8008F630
-void ModelSetMatrix(int model, void* m, int bone);                  // 0x8003A66C
+void fn_800913EC(int anim, float time, Vec3* out);                  // 0x800913EC
 int ActorDefaultMsg(int a, int msg, void* data);                    // 0x800E4C64
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 void fn_800FB630(TeamBase* a);
 int fn_800FBE88(TeamBase* a, int* m);
 int fn_80019F88(int* m, TeamBase* a);
-void ActorUpdate(float dt, void* a);
 }
+char* ModelAnimate(int model, char* bones, int a);                  // 0x8003AA9C
+void AnimApply(int h, char* pose, int anim, int d);                 // 0x8008F630
+void ActorGetMatrix(Mtx34* m, const Actor* a);                      // 0x8009ED70
+void ModelSetMatrix(int model, Mtx34* m, char* pose);               // 0x8003A66C
+void ActorUpdate(Actor* a, float dt);                               // ActorUpdate__FP5Actorf
+// The symbol takes a fourth argument. Retail passes 0 on the 0xC00 path and leaves r6 untouched on the others
+// (the handler itself most likely has a fourth parameter; see the report).
+int ActorDefaultMsg(Actor* a, int msg, void* data, int arg);        // ActorDefaultMsg__FP5ActoriPvi
 void ModelNodeSetup(int model, int node, int a, int b);
+struct SplineNameEntry;
+void SplineBitClearSpan(int a, int b, int c, u32* d);               // 0x801020B4
+int SplineAssetResolve(SplineNameEntry* names, int n, int i);       // 0x80101FC8
+void SplineClearNameHashes(SplineNameEntry* names, int n);          // 0x80101F3C
 void* SplineSlotAlloc(void* base, int len, u32* d, int n);         // 0x801020E0
 int ActorInitBase(Actor* a);
 extern "C" {
@@ -228,38 +234,47 @@ int fn_80090EA4(int handle, int model);
 }
 void EmitterDestroy(int id);                                        // 0x800D3694
 
+// Removes the pad's emitters and shows only the unlit node of the current team colour. Retail repeats the
+// block in TeamBaseDestroy, TeamBaseUpdate and fn_800FBE88.
+static inline void TeamBaseStop(TeamBase* a) {
+    int i;
+    TeamBaseData* d = a->data;
+
+    for (i = 0; i < 6; i++) {
+        EmitterDestroy(d->slot[i]);
+        d->slot[i] = -1;
+    }
+    ModelNodeSetup(a->model, gTeamNode0, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode1, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode2, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode3, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode4, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode5, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode6, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode7, 0, 1);
+    for (i = 0; i < 8; i++) {
+        if (i == d->team) {
+            ModelNodeSetup(a->model, SplineAssetResolve((SplineNameEntry*)lbl_8039CF68, 8, i), 1, 1);
+        }
+    }
+}
+
 // Hides the team colour nodes and clears the spline slots when the pad is destroyed.
 void TeamBaseDestroy(TeamBase* a) {
     TeamBaseData* d = a->data;
     int i;
     if (d->active == 1) {
-        for (i = 0; i < 6; i++) {
-            EmitterDestroy(d->slot[i]);
-            d->slot[i] = -1;
-        }
-        ModelNodeSetup(a->model, gTeamNode0, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode1, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode2, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode3, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode4, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode5, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode6, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode7, 0, 1);
-        for (i = 0; i < 8; i++) {
-            if (i == d->team) {
-                ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
-            }
-        }
+        TeamBaseStop(a);
     }
-    SplineBitClearSpan(a->data, lbl_8039CFE8, 0x5B4, &lbl_804D2D7C);
-    SplineClearNameHashes(lbl_8039CF68, 8);
+    SplineBitClearSpan((int)a->data, (int)lbl_8039CFE8, 0x5B4, &lbl_804D2D7C);
+    SplineClearNameHashes((SplineNameEntry*)lbl_8039CF68, 8);
 }
 
 // Sets the team colour of a pad: lights the two colour nodes with the team's colour (the neutral colour when
 // the minigame has no team rule) and remembers the team.
 static inline void TeamBaseSetTeam(TeamBase* a, int team) {
-    TeamBaseData* d = a->data;
     float* c;
+    TeamBaseData* d = a->data;
 
     if (team >= 0 && fn_800FC3B8(10) != 0) {
         c = (float*)fn_800FD3FC(team);
@@ -276,60 +291,51 @@ static inline void TeamBaseSetTeam(TeamBase* a, int team) {
 // colour when the timer runs out.
 void TeamBaseUpdate(float dt, TeamBase* a) {
     TeamBaseData* d = a->data;
-    int allowed = GetVarInt(0x4B000000, 0xF90653CA);
+    int count = GetVarInt(0x4B000000, 0xF90653CA);
     int mask = GetVarInt(0x4B000000, 0x67FFEA96);
-    char matBuf[0x34];
-    float anim[3];
-    int boneAnim;
-    fn_800913EC(dt, 0, matBuf);
-    boneAnim = ModelAnimate(a->model, a->bone, 1);
-    ((float*)(&a->bone))[0] = ((float*)(&a->bone))[0];
-    AnimApply(0, a->bone, boneAnim, a->id);
+    Vec3 anim;
+    Mtx34 mtx;
+    char* pose;
+    TeamPose* bone;
+
+    fn_800913EC(a->anim110, dt, &anim);
+    pose = ModelAnimate(a->model, a->bone, 1);
+    bone = (TeamPose*)a->bone;
+    bone->pos.x = 0.0f;
+    bone->pos.y = 0.0f;
+    bone->pos.z = 0.0f;
+    AnimApply(a->anim110, a->bone, (int)pose, a->unk94);
+    ActorGetMatrix(&mtx, (const Actor*)a);
+    ModelSetMatrix(a->model, &mtx, a->bone);
     if (d->active == 1) {
-        int i;
         ModelNodeSetup(a->model, gTeamNode4, 1, 1);
         ModelNodeSetup(a->model, gTeamNode5, 1, 1);
         ModelNodeSetup(a->model, gTeamNode6, 1, 1);
         ModelNodeSetup(a->model, gTeamNode7, 1, 1);
         d->cooldown -= dt;
-        if (d->cooldown <= lbl_804D74A0) {
-            for (i = 0; i < 6; i++) {
-                EmitterDestroy(d->slot[i]);
-                d->slot[i] = -1;
-            }
-            ModelNodeSetup(a->model, gTeamNode0, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode1, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode2, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode3, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode4, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode5, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode6, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode7, 0, 1);
-            for (i = 0; i < 8; i++) {
-                if (i == d->team) {
-                    ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
-                }
-            }
+        if (d->cooldown <= 0.0f) {
+            TeamBaseStop(a);
             d->active = 0;
             d->owner = 0;
         }
     }
     if (lbl_804D4BC4 != 0 && d->owner == 0 && d->active == 0) {
         d->timer -= dt;
-        if (d->timer <= lbl_804D74A0) {
+        if (d->timer <= 0.0f) {
             d->timer = lbl_804D74A4 * (float)lbl_804D2D80;
-            if (lbl_804D4BC8 == 0) {
-                do {
-                    d->team = (d->team + 1) & 7;
-                } while ((mask & 4 << d->team) == 0);
-            } else {
+            if (lbl_804D4BC8 != 0) {
                 int r = Rand();
-                d->team = r % mask;
+                d->team = r % count;
+            } else {
+                do {
+                    d->team++;
+                    d->team %= 8;
+                } while ((mask & 4 << d->team) == 0);
             }
             if (fn_800FC3B8(10) == 0) {
                 d->team = -1;
             } else {
-                int reply[8];
+                int reply[2];
 
                 TeamBaseSetTeam(a, d->team);
                 SendMsg(a->id, 0x41A, reply);
@@ -339,26 +345,58 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
             }
         }
     }
-    ActorUpdate(dt, a);
+    ActorUpdate((Actor*)a, dt);
+}
+
+// Event sent to the minigame and to the HUD (message 0xC14).
+struct TeamEvent {
+    int unk0;               // 0x00
+    int kind;               // 0x04
+    int id;                 // 0x08
+    u32 hash;               // 0x0C
+};
+
+// Sends a pad event. Inline: retail repeats the block, each time with a payload of its own.
+static inline int TeamSendEvent(int to, int kind, int id, u32 hash) {
+    TeamEvent e;
+    e.id = id;
+    e.hash = hash;
+    e.kind = kind;
+    return SendMsg(to, 0xC14, &e);
 }
 
 // Message handler of a team pad: answers the team queries (0x41E) and the colour flags (0x400).
 int TeamBaseMsg(int self, int msg, int* m) {
     TeamBase* a = (TeamBase*)m[0];
-    if (msg == 0x41E) {
-        int key = m[1];
-        if (key == 0x5C8F66F9) {
+
+    switch (msg) {
+    case 0xC14: {
+        TeamBaseData* d = a->data;
+
+        if (m[3] == 0x44A2E959) {
+            return TeamSendEvent(0x4B000000, a->id, m[1], 0x7C3F4E3E);
+        }
+        if (m[3] == -0x14611E68) {
+            d->owner = m[1];
+            return 1;
+        }
+        return 0;
+    }
+    case 0x41E: {
+        TeamBaseData* d = a->data;
+
+        switch (m[1]) {
+        case -0x642B10FA:
+            m[3] = d->team;
+            return 1;
+        case 0x5C8F66F9:
             m[3] = 0x1AF27550;
             return 1;
-        }
-        if (key == -0x642B10FA) {
-            m[3] = a->data->team;
-            return 1;
-        }
-        if (key == 0x5ED5BF20) {
-            switch (a->data->team) {
-            case 0: m[3] = 0x188FEED7; break;
+        case 0x5ED5BF20:
+            switch (d->team) {
+            case -1: m[3] = 0x74C335AA; break;
             case 1: m[3] = -0x1E62EE0; break;
+            case 0: m[3] = 0x188FEED7; break;
             case 2: m[3] = 0x704EDEE; break;
             case 3: m[3] = 0x5FDBBEFD; break;
             case 4: m[3] = 0x891A39B; break;
@@ -371,80 +409,38 @@ int TeamBaseMsg(int self, int msg, int* m) {
         }
         return 0;
     }
-    if (msg < 0x41E) {
-        if (msg == 0x400) {
-            TeamBaseData* d = a->data;
-            ActorDefaultMsg(a->handle, 0x400, m);
-            m[6] = 2;
-            switch (d->team) {
-            case 0: m[6] |= 4; break;
-            case 1: m[6] |= 8; break;
-            case 2: m[6] |= 0x10; break;
-            case 3: m[6] |= 0x20; break;
-            case 4: m[6] |= 0x40; break;
-            case 5: m[6] |= 0x80; break;
-            case 6: m[6] |= 0x100; break;
-            case 7: m[6] |= 0x200; break;
-            default: m[6] |= 0x200; break;
-            }
-            return 1;
+    case 0x41D:
+        return fn_800FBE88(a, m);
+    case 0x400: {
+        TeamBaseData* d = a->data;
+
+        ActorDefaultMsg(a->handle, 0x400, m);
+        m[6] = 2;
+        switch (d->team) {
+        case 1: m[6] |= 8; break;
+        case 0: m[6] |= 4; break;
+        case 2: m[6] |= 0x10; break;
+        case 3: m[6] |= 0x20; break;
+        case 4: m[6] |= 0x40; break;
+        case 5: m[6] |= 0x80; break;
+        case 6: m[6] |= 0x100; break;
+        case 7: m[6] |= 0x200; break;
+        case -1:
+        default: m[6] |= 0x200; break;
         }
-        if (msg < 0x400) {
-            if (msg == 4) {
-                return 0;
-            }
-        } else if (msg > 0x41C) {
-            return fn_800FBE88(a, m);
+        return 1;
+    }
+    case 0xC00:
+        if (m[1] == 1) {
+            TeamSendEvent(0x53000000, 1, a->id, 0x2840341C);
+        } else {
+            TeamSendEvent(0x53000000, 1, a->id, 0xEB4A0875);
         }
-    } else {
-        if (msg == 0xC14) {
-            if (m[3] == 0x44A2E959) {
-                int reply[4];
-                reply[1] = a->id;
-                reply[2] = m[1];
-                reply[3] = 0x7C3F4E3E;
-                return SendMsg(0x4B000000, 0xC14, reply);
-            }
-            if (m[3] == -0x14611E68) {
-                a->data->owner = m[1];
-                return 1;
-            }
-            return 0;
-        }
-        if (msg < 0xC14 && msg == 0xC00) {
-            int reply[4];
-            if (m[1] == 1) {
-                reply[1] = a->id;
-                reply[2] = 0x2840341C;
-                reply[0] = 1;
-                SendMsg(0x53000000, 0xC14, reply);
-            } else {
-                reply[1] = a->id;
-                reply[2] = 0xEB4A0875;
-                reply[0] = 1;
-                SendMsg(0x53000000, 0xC14, reply);
-            }
-            return ActorDefaultMsg(a->handle, 0xC00, m);
-        }
+        return ActorDefaultMsg((Actor*)a->handle, 0xC00, m, 0);
+    case 4:
+        return 0;
     }
     return ActorDefaultMsg(self, msg, m);
-}
-
-// Event sent to the minigame and to the HUD (message 0xC14).
-struct TeamEvent {
-    int unk0;               // 0x00
-    int kind;               // 0x04
-    int id;                 // 0x08
-    u32 hash;               // 0x0C
-};
-
-// Sends a pad event. Inline: retail repeats the block, each time with a payload of its own.
-static inline void TeamSendEvent(int to, int kind, int id, u32 hash) {
-    TeamEvent e;
-    e.id = id;
-    e.hash = hash;
-    e.kind = kind;
-    SendMsg(to, 0xC14, &e);
 }
 
 // Creates a team pad: allocates its data, hides the colour nodes, picks the team colour from
@@ -498,75 +494,74 @@ extern int lbl_804D4BC0;         // gTeamAnimId
 extern "C" {
 void fn_80090390(int a, int b);
 void fn_80090B74(int a, int b, int c, int d, float f);
-int EmitterCreate(void* desc);                                      // 0x800D3D88
 }
+int EmitterCreate(EmitterDesc* desc);                               // 0x800D3D88
 
 // Switches the pad on: lights the node of the current team colour and creates the six
 // emitters that spray it.
 void TeamBaseActivate(TeamBase* a) {
     TeamBaseData* d = a->data;
     int i;
-    int team;
-    char* e;
     for (i = 0; i < 8; i++) {
         if (i == d->team) {
-            ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 0, 1);
+            ModelNodeSetup(a->model, SplineAssetResolve((SplineNameEntry*)lbl_8039CF68, 8, i), 0, 1);
         }
     }
-    team = d->team;
-    if (team == 2) {
+    switch (d->team) {
+    case 1:
+        ModelNodeSetup(a->model, gTeamNode1, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode5, 1, 1);
+        break;
+    case 0:
+        ModelNodeSetup(a->model, gTeamNode0, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode4, 1, 1);
+        break;
+    case 2:
         ModelNodeSetup(a->model, gTeamNode2, 1, 1);
         ModelNodeSetup(a->model, gTeamNode6, 1, 1);
-    } else if (team < 2) {
-        if (team == 0) {
-            ModelNodeSetup(a->model, gTeamNode0, 1, 1);
-            ModelNodeSetup(a->model, gTeamNode4, 1, 1);
-        } else if (team >= 0) {
-            ModelNodeSetup(a->model, gTeamNode1, 1, 1);
-            ModelNodeSetup(a->model, gTeamNode5, 1, 1);
-        } else {
-            ModelNodeSetup(a->model, gTeamNode3, 1, 1);
-            ModelNodeSetup(a->model, gTeamNode7, 1, 1);
-        }
-    } else {
+        break;
+    case 3:
         ModelNodeSetup(a->model, gTeamNode3, 1, 1);
         ModelNodeSetup(a->model, gTeamNode7, 1, 1);
+        break;
+    default:
+        ModelNodeSetup(a->model, gTeamNode3, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode7, 1, 1);
+        break;
     }
     d->cooldown = lbl_804D74BC;
-    fn_80090390(*(int*)((char*)a + 0x110), 0);
-    fn_80090B74(*(int*)((char*)a + 0x110), 0, lbl_804D4BC0, 0, lbl_804D74C0);
-    e = (char*)d;
+    fn_80090390(a->anim110, 0);
+    fn_80090B74(a->anim110, 0, lbl_804D4BC0, 0, lbl_804D74C0);
     for (i = 0; i < 6; i++) {
         switch (d->team) {
-        case 2:
-            e[0xF0] = 0x31;
-            e[0xF1] = (char)0xE2;
-            e[0xF2] = 0x49;
+        case 1:
+            d->emitter[i].color[0] = 0xD5;
+            d->emitter[i].color[1] = 0x22;
+            d->emitter[i].color[2] = 0x23;
             break;
         case 0:
-            e[0xF0] = 0x33;
-            e[0xF1] = 0x36;
-            e[0xF2] = (char)0xE2;
+            d->emitter[i].color[0] = 0x33;
+            d->emitter[i].color[1] = 0x36;
+            d->emitter[i].color[2] = 0xE2;
             break;
-        case 1:
-            e[0xF0] = (char)0xD5;
-            e[0xF1] = 0x22;
-            e[0xF2] = 0x23;
+        case 2:
+            d->emitter[i].color[0] = 0x31;
+            d->emitter[i].color[1] = 0xE2;
+            d->emitter[i].color[2] = 0x49;
             break;
         case 3:
-            e[0xF0] = (char)0xF0;
-            e[0xF1] = (char)0xF3;
-            e[0xF2] = 0x5F;
+            d->emitter[i].color[0] = 0xF0;
+            d->emitter[i].color[1] = 0xF3;
+            d->emitter[i].color[2] = 0x5F;
             break;
         }
-        d->slot[i] = EmitterCreate(e + 0x24);
-        e += 0xEC;
+        d->slot[i] = EmitterCreate(&d->emitter[i]);
     }
 }
 
 // Fills one spray emitter from a bone pose of the pad's model.
 extern int lbl_804D2D78;
-static inline void TeamEmitterSetup(TeamEmitterDesc* e, const TeamPose* pose, int count, float size, float height,
+static inline void TeamEmitterSetup(EmitterDesc* e, const TeamPose* pose, int count, float size, float height,
                                     float life, float alpha) {
     e->unk94 = 0.0f;
     e->color[0] = 0xA9;
@@ -723,23 +718,7 @@ extern "C" int fn_800FBE88(TeamBase* a, int* m) {
             d->active = 1;
             TeamBaseActivate(a);
         } else {
-            for (i = 0; i < 6; i++) {
-                EmitterDestroy(d->slot[i]);
-                d->slot[i] = -1;
-            }
-            ModelNodeSetup(a->model, gTeamNode0, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode1, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode2, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode3, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode4, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode5, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode6, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode7, 0, 1);
-            for (i = 0; i < 8; i++) {
-                if (i == d->team) {
-                    ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
-                }
-            }
+            TeamBaseStop(a);
             TeamBaseActivate(a);
         }
         break;

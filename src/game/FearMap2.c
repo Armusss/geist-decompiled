@@ -1504,11 +1504,10 @@ static inline int ObjAddMessage(unsigned long key) {
                 return 0;
             }
         }
-        ObjFxRecord* r = &lbl_8049D2C0[lbl_804D5344];
-        r->b = 1;
-        r->a = 1.0f;
-        r->c = 0.0f;
-        r->handle = handle;
+        lbl_8049D2C0[lbl_804D5344].b = 1;
+        lbl_8049D2C0[lbl_804D5344].a = 1.0f;
+        lbl_8049D2C0[lbl_804D5344].c = 0.0f;
+        lbl_8049D2C0[lbl_804D5344].handle = handle;
         lbl_804D5344++;
     }
     return 1;
@@ -1930,9 +1929,9 @@ void fn_80202728(float dt) {
 
 // 0x80202910 objective actor messages: some are swallowed while the referenced object is in a given state.
 int ObjActorMsg(struct Actor* actor, int msg, ObjMsgData* d, int arg) {
-    MsgFlags s1;
-    MsgFlags s2;
     MsgFlags s3;
+    MsgFlags s2;
+    MsgFlags s1;
     switch (msg) {
         case 3:
             if (d->ref10 != 0 && SendMsg(d->ref10->id, 0x400, &s3) != 0 && (s3.flags & 1) != 0
