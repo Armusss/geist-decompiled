@@ -103,6 +103,12 @@ struct AnimTrackTable {
     int count; // +0x4
 };
 
+// Header of one named track set in the track table; its trigger slots follow.
+struct AnimSlotGroup {
+    u32 id;    // +0x0
+    int count; // +0x4: number of AnimEventSlots
+};
+
 // Payload of message 0x3002. The receiver fills unk0.
 struct AnimTrackEvent {
     int unk0;
@@ -1159,10 +1165,17 @@ int AnimTrackFileGroups(void* data, int size) {
     return 1;
 }
 
+// True when a table of `size` bytes holds records after its 8-byte header.
+static inline bool TableHasRecords(int size)
+{
+    return size - 8 > 0 && size - 8 > 0;
+}
+
 // File handler for the animation track table.
 int AnimTrackFileTracks(void* data, int size) {
-    AnimEventSlot* group;
-    AnimEventSlot* next;
+    AnimSlotGroup* group;
+    char* walk;
+    AnimEventSlot* slot;
     int i;
     int j;
 
@@ -1172,16 +1185,18 @@ int AnimTrackFileTracks(void* data, int size) {
         lbl_804D4630 = 0;
         return 1;
     }
-    group = (size - 8 > 0) ? (AnimEventSlot*)((char*)data + 8) : 0;
-    lbl_804D4634 = group;
-    next = group;
+    lbl_804D4634 = (AnimEventSlot*)(TableHasRecords(size) ? (char*)data + 8 : 0);
+    walk = (char*)lbl_804D4634;
+    group = (AnimSlotGroup*)walk;
     for (i = 0; i < lbl_804D4630->count; i++) {
         fn_800070C0(group);
-        next = (AnimEventSlot*)((char*)next + 8);
+        walk += 8;
+        slot = (AnimEventSlot*)walk;
         for (j = 0; j < group->count; j++) {
-            next = (AnimEventSlot*)((char*)next + 4 * next->count + 0x18);
+            walk += 4 * slot->count + 0x18;
+            slot = (AnimEventSlot*)walk;
         }
-        group = next;
+        group = (AnimSlotGroup*)walk;
     }
     return 1;
 }
