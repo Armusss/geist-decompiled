@@ -209,7 +209,10 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
 
         SendMsg(target, 0x400, &info);
         owner = (Shooter*)info.p;
-        VecScale(&t, PlayerGetGunVec(owner), 1000.0f);
+        t = *PlayerGetGunVec(owner);
+        t.x *= 1000.0f;
+        t.y *= 1000.0f;
+        t.z *= 1000.0f;
         VecAdd(&launch.vel, &launch.vel, &t);
         mtx = fn_800C6448();
         c1.x = 0.0f;
@@ -406,7 +409,10 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
 
         SendMsg(target, 0x400, &info);
         host = (ShooterHost*)info.p;
-        VecScale(&t, &host->gunVel, 1000.0f);
+        t = host->gunVel;
+        t.x *= 1000.0f;
+        t.y *= 1000.0f;
+        t.z *= 1000.0f;
         VecAdd(&launch.vel, &launch.vel, &t);
         mtx = fn_800C6448();
         c1.x = 0.25f;
