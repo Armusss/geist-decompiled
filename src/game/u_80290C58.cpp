@@ -1417,8 +1417,9 @@ int HostEngageTargetUpdate(void* owner)
         return 0;
     }
 
+    Host* weapon;
     HostBehaviour* behaviour = host->behaviour;
-    Host* weapon = (Host*)behaviour->weapon;
+    weapon = (Host*)behaviour->weapon;
     void* target;
 
     int type = fn_800B26B8();
@@ -1843,8 +1844,10 @@ int HostFollowLineCarryUpdate(void* owner)
         int outB;
         if (fn_800BB218(host, host->i2c4, &host->x84,
                         (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
+            float norm = fn_800E1020(&offset);
+            norm *= lbl_804DA5F0 - scale;
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
-                        scale, fn_800E1020(&offset) * (lbl_804DA5F0 - scale));
+                        scale, norm);
         }
 
         int x = (int)position.x;
@@ -1958,8 +1961,10 @@ int HostRecoilAction(void* owner)
         int outB;
         if (fn_800BB218(host, host->i2c4, &host->x84,
                         (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
+            float norm = fn_800E1020(&offset);
+            norm *= lbl_804DA5F0 - scale;
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
-                        scale, fn_800E1020(&offset) * (lbl_804DA5F0 - scale));
+                        scale, norm);
         }
 
         int x = (int)position.x;
