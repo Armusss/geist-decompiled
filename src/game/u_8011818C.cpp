@@ -461,6 +461,9 @@ int OwnerIsFollowing(void* actor);
 
 extern "C" {
 int rand();
+
+// Random value in 0..1 (the same inline as in the sibling units).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
 int fn_80117FB4(void* owner);
 int fn_80117FF8(void* state, unsigned long hash, int* out);
 void fn_80118084(void* state, unsigned long hash, int* out);
@@ -510,11 +513,11 @@ int HandleItemStatusEvent(void* arg)
     case 0x5A19E256:
     case 0x64F367A2:
         value = -1;
-        if (owner->f5BC < 0.4f + 20.0f * (rand() / 32767.0f) / 100.0f) {
+        if (owner->f5BC < 0.4f + 20.0f * RandUnit() / 100.0f) {
             limit = (owner->state->fBC != -1) ? owner->state->f64
                                               : owner->state->f0C;
             if (owner->f904 > 0.33f * limit) {
-                if (owner->f5B4 > 30.0f * (rand() / 32767.0f) / 100.0f) {
+                if (owner->f5B4 > 30.0f * RandUnit() / 100.0f) {
                     fn_80117FF8(owner->state, 0x4D4915E6, &value);
                     if (value == -1) {
                         fn_80117FF8(owner->state, 0xFBA23962, &value);
@@ -833,7 +836,7 @@ int HandleItemDropEvent(void* arg)
     case 0x64F367A2:
         value = -1;
         if (owner->f5BC < 0.3f +
-                (20.0f * ((float)rand() / 32767.0f)) /
+                (20.0f * RandUnit()) /
                     100.0f) {
             fn_80117FF8(owner->state, 0x4D4915E6, &value);
             if (value == -1) {
