@@ -69,7 +69,11 @@ extern int lbl_804D4C10;
 extern int lbl_804D4C14;
 extern int lbl_804D4C18;
 extern int lbl_804D4C1C;
-extern int lbl_803A59A8[8];
+struct SplineNamedSlot {
+    int unk0;
+    int handle;
+};
+extern SplineNamedSlot lbl_803A59A8[4];
 
 extern "C" void fn_800F8ED0();
 extern "C" void fn_800B969C();
@@ -123,7 +127,7 @@ extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
 extern "C" int fn_80127274(int flag, void* msg);
 extern "C" void fn_8013FCF0(int a0, int a1, int a2);
-void HudMessagePush(float a, float b, float c, float d, int handle, ...);
+void HudMessagePush(int player, const char* text, float a, float b, float c, float d);
 extern "C" void fn_801403D0(float time, int a, int b);
 extern int lbl_804D2DA8;
 
@@ -515,6 +519,16 @@ static inline void SplineGetVar(int target, u32 hash) {
     SendMsg(target, 0x41e, &q);
 }
 
+static inline int SplineAskVar(int target, u32 hash) {
+    SplineQueryMsg q;
+
+    *(int*)&q.result = 0;
+    q.hash = hash;
+    q.unk8 = 0;
+    SendMsg(target, 0x41e, &q);
+    return *(int*)&q.result;
+}
+
 static inline void SplineSetVar(int target, u32 hash, int value, int mode) {
     SplineQueryMsg q;
 
@@ -561,40 +575,78 @@ int SplineEntryAttach(int owner, int a, int b);
 // Spline subsystem message handler.
 int SplineMsg(int owner, int msg, void* p) {
     SplineCmdMsg* m = (SplineCmdMsg*)p;
-    SplineQueryMsg q;
-    int n;
-    int a;
-    int b;
-    int i;
 
-    if (msg == 0x420) {
-        if (m->a != 0x381b348d) {
+    switch (msg) {
+    case 0xc14: {
+        int a = m->a;
+        int b = m->b;
+        switch (m->c) {
+        case 0x53d74347: {
+            int p1 = HandleToPlayer(a);
+            int p2 = HandleToPlayer(b);
+            int team = PlayerTeam(p2);
+            if (p2 == -1) {
+                return 0;
+            }
+            if (p1 == -1) {
+                fn_8013FCF0(owner, -1, p2);
+            } else {
+                HudMessagePush(p2, (const char*)StrFindKeySkip(0x0ceffe6b), 1.0f, 1.0f, 1.0f, 22.0f);
+            }
+            fn_80120C80(-1.0f, 0xe2d6a9c0, 0, p2);
+            fn_80120C80(-1.0f, 0xe2d6a9c0, 1, team);
+            return 1;
+        }
+        case 0x7c3f4e3e: {
+            if ((u32)a >> 24 == 1) {
+                for (int i = 0; i < 4; i++) {
+                    if (b == lbl_803A59A8[i].handle) {
+                        return 0;
+                    }
+                }
+                for (int j = 0; j < lbl_8045E768.count; j++) {
+                    if (a == lbl_8045E768.entries[j]) {
+                        return SplineEntryAttach(owner, a, b);
+                    }
+                }
+                return 0;
+            }
+            if (SplineAskVar(0x4b000000, 0xfbfd67c2) != 0) {
+                return SplineEntryLink(owner, a, b);
+            }
             return 0;
         }
-        n = m->b;
-        if (n > lbl_8045E768.count) {
-            n = lbl_8045E768.count;
+        case (int)0x901eefa2:
+            switch (a) {
+            case 0x1af27550:
+                if (lbl_8045E768.count < 0x10) {
+                    lbl_8045E768.entries[lbl_8045E768.count++] = b;
+                }
+                return 1;
+            case 0x5e5bce3e:
+                lbl_8045E768.unk50 = b;
+                return 1;
+            default:
+                return 0;
+            }
+        default:
+            return 0;
         }
-        m->c = n;
-        memcpy((void*)m->c, lbl_8045E768.entries, n * 4);
-        return 1;
     }
-    if (msg < 0x420) {
-        if (msg == 0x41e) {
-            if (m->a == 0x56cf46f2) {
-                m->c = lbl_804D2DA8;
-                return 1;
-            }
-            if (m->a < 0x56cf46f2 && m->a == 0xc9991e05) {
-                m->c = lbl_8045E768.unk50;
-                return 1;
-            }
+    case 0x41e:
+        switch (m->a) {
+        case (int)0xc9991e05:
+            m->c = lbl_8045E768.unk50;
+            return 1;
+        case 0x56cf46f2:
+            m->c = lbl_804D2DA8;
+            return 1;
+        default:
             return fn_80127274(1, p);
         }
-        if (msg > 0x41c && msg < 0x41e) {
-            if (m->a != 0x56cf46f2) {
-                return fn_80127274(0, p);
-            }
+    case 0x41d:
+        switch (m->a) {
+        case 0x56cf46f2:
             lbl_804D2DA8 = m->c;
             if (lbl_8045E768.unk50 != -1) {
                 SplineCmdMsg out;
@@ -604,72 +656,22 @@ int SplineMsg(int owner, int msg, void* p) {
                 SendMsg(lbl_8045E768.unk50, 0xc14, &out);
             }
             return 1;
+        default:
+            return fn_80127274(0, p);
         }
-        return 0;
-    }
-    if (msg != 0xc14) {
-        return 0;
-    }
-    n = m->c;
-    a = m->a;
-    b = m->b;
-    if (n == 0x53d74347) {
-        int p1 = HandleToPlayer(a);
-        int p2 = HandleToPlayer(b);
-        int h = fn_800FD6EC(a);
-        if (p2 == -1) {
-            return 0;
-        }
-        if (p1 == -1) {
-            fn_8013FCF0(owner, -1, p2);
-        } else {
-            u32 t = StrFindKeySkip(0xceffe6b);
-            HudMessagePush(1.0f, 1.0f, 1.0f, 22.0f, p2, t);
-        }
-        fn_80120C80(-1.0f, 0xe2d6a9c0, 0, p2);
-        fn_80120C80(-1.0f, 0xe2d6a9c0, 1, h);
-        return 1;
-    }
-    if (n < 0x53d74347) {
-        if (n != 0x901eefa2) {
-            return 0;
-        }
-        if (a == 0x5e5bce3e) {
-            lbl_8045E768.unk50 = b;
+    case 0x420:
+        switch (m->a) {
+        case 0x381b348d:
+            m->c = m->b < lbl_8045E768.count ? m->b : lbl_8045E768.count;
+            memcpy(*(void**)((char*)p + 0x10), lbl_8045E768.entries,
+                   (m->b < lbl_8045E768.count ? m->b : lbl_8045E768.count) * 4);
             return 1;
-        }
-        if (a < 0x5e5bce3e && a == 0x1af27550) {
-            if (lbl_8045E768.count < 0x10) {
-                lbl_8045E768.entries[lbl_8045E768.count] = b;
-                lbl_8045E768.count = lbl_8045E768.count + 1;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (n != 0x7c3f4e3e) {
-        return 0;
-    }
-    if ((u32)a >> 24 != 1) {
-        q.hash = 0xfbfd67c2;
-        q.unk8 = 0;
-        *(int*)&q.result = 0;
-        SendMsg(0x4b000000, 0x41e, &q);
-        if (*(int*)&q.result == 0) {
+        default:
             return 0;
         }
-        return SplineEntryLink(owner, m->a, m->b);
-    }
-    if (b == lbl_803A59A8[1] || b == lbl_803A59A8[3] || b == lbl_803A59A8[5] ||
-        b == lbl_803A59A8[7]) {
+    default:
         return 0;
     }
-    for (i = 0; i < lbl_8045E768.count; i++) {
-        if (m->a == lbl_8045E768.entries[i]) {
-            return SplineEntryAttach(owner, m->a, m->b);
-        }
-    }
-    return 0;
 }
 
 // Per-frame mode logic of the spline race.
@@ -1255,7 +1257,7 @@ int SplineEntryAttach(int owner, int a, int b) {
                 FxStart(text, 0, 0);
                 for (i = 0; i < ((SplineGroup*)owner)->count; i++) {
                     if (fn_800FD6EC(i) >> 24 == 2) {
-                        HudMessagePush(color[0], color[1], color[2], 22.0f, i, buf);
+                        HudMessagePush(i, buf, color[0], color[1], color[2], 22.0f);
                     }
                 }
                 text = AssetFind(0x92234d44, 0xbbd48fcc);
