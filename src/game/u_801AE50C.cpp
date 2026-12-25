@@ -1732,9 +1732,10 @@ static inline int EnemyRandomRival(EnemyObj* o) {
     }
     int count = n + rand() % n;
     for (int i = 0; i < count; i++) {
-        int handle = fn_800FD6EC(i % n);
-        if (team != PlayerTeam(i % n) && handle != -1) {
-            int reply;
+        int reply;
+        int player = i % n;
+        int handle = fn_800FD6EC(player);
+        if (team != PlayerTeam(player) && handle != -1) {
             if (QueryGet(&reply, handle, 0xE321FA) != 0 && reply != -1) {
                 EnemyObj* msg[8];
                 SendMsg(handle, 0x400, msg);
