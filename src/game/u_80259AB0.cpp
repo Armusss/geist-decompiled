@@ -1900,15 +1900,13 @@ int RicoCheckState3(void* p) {
     Rico* a = (Rico*)p;
     RicoData* d = a->data;
     Actor* pl = GetPlayer();
-    int dx = a->x - pl->x;
-    int dy = a->y - pl->y;
-    float dist2 = (float)(dx * dx + dy * dy);
+    float dist2 = (a->x - pl->x) * (a->x - pl->x) + (a->y - pl->y) * (a->y - pl->y);
     Vec3 v;
     v.x = (float)pl->x;
     v.y = (float)pl->y;
     v.z = (float)pl->z;
     float ang = ActorAngleToPos(a, &v);
-    if (dist2 > 16000000.0f || d->unk08 <= 0.0f || __fabs(ang) > 10.0f ||
+    if (dist2 > 16000000.0f || d->unk08 <= 0.0f || __fabsf(ang) > 10.0f ||
         d->unk74 >= lbl_804D36C4 * (float)a->info->unk30) {
         ConditionSetBit(a->cond, 0x30, 0);
         return 1;
