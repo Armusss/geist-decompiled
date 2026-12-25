@@ -707,8 +707,8 @@ extern "C" float  fn_800A109C(void);
 extern "C" void   fn_8009F9BC(float angle, void* out, void* table);
 extern "C" void   fn_800A0030(float* out, void* mtx, float* vec);
 extern "C" void   fn_800E1098(float scale, float* src, float* dst);
-extern "C" void   fn_800BB218(float a, int owner, u32 unk, void* pos, void* point,
-                              int owner2, float* out, void* out1, void* out2);
+extern "C" void   fn_800BB218(int owner, u32 unk, void* pos, void* point,
+                              int owner2, float* out, void* out1, void* out2, float a);
 void   ConditionSetBit(void* object, int bit, int value);
 extern "C" double fabs(double x);
 
@@ -830,9 +830,9 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
                     int a, b;
                     fn_800A7CB4(ownerPtr, pos, pt + i * 3, &score[i], &side[i],
                                 &offset, *(int*)(hitActor + 0x38));
-                    fn_800BB218(*(float*)(o + 0x900), ownerPtr,
+                    fn_800BB218(ownerPtr,
                                 *(u32*)(o + 0x2c4), pos, pt + i * 3, ownerPtr,
-                                &value, &a, &b);
+                                &value, &a, &b, *(float*)(o + 0x900));
                     if (value < score[i]) {
                         score[i] = value;
                         side[i] = 0;
@@ -914,12 +914,12 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
                             cross[4] * dir[1] <= lbl_804D6DB8) {
                         float value;
                         int a, b;
-                        fn_800BB218(*(float*)(o + 0x900), ownerPtr,
+                        fn_800BB218(ownerPtr,
                                     *(u32*)(o + 0x2c4), base, vec, ownerPtr,
-                                    &hit[0], &a, &b);
-                        fn_800BB218(*(float*)(o + 0x900), ownerPtr,
+                                    &hit[0], &a, &b, *(float*)(o + 0x900));
+                        fn_800BB218(ownerPtr,
                                     *(u32*)(o + 0x2c4), base, vec + 3, ownerPtr,
-                                    &hit[1], &a, &b);
+                                    &hit[1], &a, &b, *(float*)(o + 0x900));
                         chosen = (hit[0] <= hit[1]) ? 1 : 0;
                     } else {
                         chosen = 1;
