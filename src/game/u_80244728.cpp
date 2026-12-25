@@ -6,6 +6,7 @@
 
 #include "game/types.h"
 #include "game/string.h"
+#include "game/vecnorm.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -264,7 +265,8 @@ struct Player {
     Actor* held;            // 0x26E4
 };
 extern int ModelAnimate(int model, char* anim, int n);
-extern int OwnerId(Actor* a);
+struct Owner;
+extern int OwnerId(Owner* a);
 extern int ActorPlayAnim(int h, u32 hash, int arg);
 extern int ActorAnimState(int h, u32 hash);
 extern int ModelBoneName(int model, int bone);
@@ -279,19 +281,19 @@ extern void VFree(void* p);
 extern void* VAlloc(int size);
 extern int AssetFind(u32 a, u32 b);
 extern void FollowOffsetUpdate(void* p);
-extern int GrenadeSpawn(float f, int owner, Vec3* pos, Vec3* vel, int n);
+extern int GrenadeSpawn(int owner, Vec3* pos, Vec3* vel, int duration, float power);
 extern int FollowLineCheckActorDist(void* from, void* to, float t);
 extern int GrenadeTrue(void);
-extern "C" int fn_80247EB0(void* p);
+extern int GrenadeIsNull(int* p);
 
-extern int lbl_804D3568;        // sFoeBone
-extern int lbl_804D356C;    // sFoeHeadBone
-extern float lbl_804D54B8; // gFoeStunTimer
-extern float lbl_804D3570;         // gFoeA
-extern float lbl_804D3574;         // gFoeB
-extern float lbl_804D3578;         // gFoeC
-extern float lbl_804D357C;         // gFoeD
-extern float lbl_804D3580;         // gFoeE
+int lbl_804D3568 = -1;          // the foe's bone, looked up on first use
+int lbl_804D356C = -1;          // its head bone
+float lbl_804D3570 = 0.35f;     // base chance to shoot
+float lbl_804D3574 = 0.033f;    // damage factors of a hit
+float lbl_804D3578 = 0.22f;
+float lbl_804D357C = 0.07f;     // added to unk20 by a hit
+float lbl_804D3580 = 0.5f;      // damage factor in FoeSaveHit
+float lbl_804D54B8;             // stun time left
 
 int FoeSaveHit(Actor* a, Msg* m);
 u32 FoeNextState(void* a);
@@ -421,7 +423,7 @@ int FoeMsg(int msg, void* p) {
     case 0:
         return FoeDraw(b, m);
     case 0x400:
-        m->key = OwnerId(a);
+        m->key = OwnerId((Owner*)a);
         m->arg0C = a->health > 0.0f ? 1 : 0;
         *(float*)&m->arg10 = 1.0f;
         *(float*)&m->arg14 = 1.0f;
@@ -500,7 +502,7 @@ int FoeMsg(int msg, void* p) {
     case 0x40A:
         return FoeQuery(a, m);
     case 0x409:
-        if (ActorPlayAnim(OwnerId(a), m->arg0C, m->arg08) != 0) {
+        if (ActorPlayAnim(OwnerId((Owner*)a), m->arg0C, m->arg08) != 0) {
             return 1;
         }
         switch (m->arg0C) {
@@ -536,9 +538,9 @@ int FoeQuery(Actor* a, Msg* m) {
     Player* player;
 
     req.from = m->actor;
-    req.owner = OwnerId(a);
+    req.owner = OwnerId((Owner*)a);
     m->actor->msgFn(0x400, &req);
-    if (ActorPlayAnim(OwnerId(a), StrHashSeed("QUERY", m->arg08), m->key) != 0) {
+    if (ActorPlayAnim(OwnerId((Owner*)a), StrHashSeed("QUERY", m->arg08), m->key) != 0) {
         m->arg0C = 0;
         return 1;
     }
@@ -856,7 +858,7 @@ void FoeCreate(Actor* a) {
         a->unkFC = (void*)fn_800CE96C;
         a->unk604 = (void*)fn_800CF064;
         a->unk5FC = (void*)fn_800CC984;
-        a->unk600 = (void*)fn_80247EB0;
+        a->unk600 = (void*)GrenadeIsNull;
         b = a->beh;
         b->state = 0;
         b->maxHp = 8000.0f;
@@ -1089,7 +1091,7 @@ int FoeEnterFire(Actor* a) {
                 b->fire = -1;
             }
         }
-        b->fire = GrenadeSpawn(speed, a->handle, &place.pos, &dir, 0);
+        b->fire = GrenadeSpawn(a->handle, &place.pos, &dir, 0, speed);
         ActorPlayAnim(a->handle, 0x1F52224C, b->fire);
     }
     return 1;
@@ -1129,31 +1131,6 @@ struct TargetReply {
     int mask;               // 0x18
     int unk1C;              // 0x1C
 };
-
-// Normalizes src into dst and returns the old length (0 for a near-zero vector). C stand-in for the shared asm
-// VecNormalize: with `#include "game/vecnorm.h"` instead, FoeUpdateChase and the whole unit match. The asm helper may
-// only be used once the unit is Matching; swap it in when flipping.
-inline float VecNormalize(Vec3* dst, const Vec3* src) {
-    float len;
-    float az = __fabsf(src->z);
-    float ay = __fabsf(src->y);
-    float ax = __fabsf(src->x);
-    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-    } else {
-        float x = src->x;
-        float y = src->y;
-        float z = src->z;
-        float r = __frsqrte(x * x + y * y + z * z);
-        dst->x = x * r;
-        dst->y = y * r;
-        dst->z = z * r;
-        len = __fres(r);
-    }
-    return len;
-}
 
 // Squared length. Inline: retail gives the result the rank of an inline's local (f31, before VecNormalize's own).
 static inline float LengthSq(float x, float y, float z) {

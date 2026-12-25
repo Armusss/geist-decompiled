@@ -794,9 +794,9 @@ config.libs = [
             Object(Matching, "game/u_801A1D24.cpp"),  # guess
             Object(NonMatching, "game/u_801A28A4.cpp"),  # pinned
             Object(NonMatching, "game/u_801A6094.cpp"),  # pinned
-            Object(NonMatching, "game/u_801AADA8.cpp"),  # pinned
+            Object(Matching, "game/u_801AADA8.cpp"),  # pinned
             Object(NonMatching, "game/u_801AE50C.cpp"),  # enemy character (split 2026-11-22)
-            Object(NonMatching, "game/u_801B47CC.cpp"),  # AI state callbacks (split from u_801AE50C)
+            Object(Matching, "game/u_801B47CC.cpp"),  # AI state callbacks (split from u_801AE50C)
             Object(NonMatching, "game/u_801B829C.cpp"),  # Overlay actor (split from u_801AE50C)
             Object(NonMatching, "game/u_801B8FC0.cpp"),  # [FASSVE] actor (split from u_801AE50C)
             Object(Matching, "game/u_801BD5A4.cpp"),  # behaviour type registry (split from u_801AE50C)
@@ -872,7 +872,7 @@ config.libs = [
             Object(Matching, "game/u_8023E7E0.cpp"),  # pinned
             Object(NonMatching, "game/u_8023FA5C.cpp"),  # guess
             Object(Matching, "game/u_80243B0C.cpp"),  # guess
-            Object(NonMatching, "game/u_80244728.cpp"),  # pinned
+            Object(Matching, "game/u_80244728.cpp"),  # pinned
             Object(Matching, "game/u_80247EB0.cpp"),  # guess
             Object(NonMatching, "game/u_80248FC8.cpp"),  # pinned
             Object(NonMatching, "game/u_8024CAA0.cpp"),  # known
@@ -953,12 +953,12 @@ config.libs = [
             Object(NonMatching, "game/u_802B7120.cpp"),  # pinned
             Object(NonMatching, "game/u_802B9088.cpp"),  # guess
             Object(Matching, "game/u_802BA078.cpp"),  # pinned
-            Object(NonMatching, "game/u_802BB1F4.cpp"),  # guess
+            Object(Matching, "game/u_802BB1F4.cpp"),  # guess
             Object(Matching, "game/u_802BF114.cpp"),  # pinned
             Object(NonMatching, "game/u_802C01E8.cpp"),  # guess
             Object(NonMatching, "game/u_802C30A4.cpp"),  # guess
             Object(Matching, "game/u_802C8900.cpp"),  # guess
-            Object(NonMatching, "game/u_802C9818.cpp"),  # pinned
+            Object(Matching, "game/u_802C9818.cpp"),  # pinned
             Object(NonMatching, "game/u_802CBB44.cpp"),  # pinned
             Object(NonMatching, "game/u_802CED5C.cpp"),  # split 2026-11-29
             Object(Matching, "game/u_802D1D7C.cpp"),  # hash handler (split from u_802CED5C)

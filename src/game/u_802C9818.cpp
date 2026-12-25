@@ -75,7 +75,7 @@ struct Actor {
     /*0x000*/ u8 unk000[0x38];
     /*0x038*/ int id;
     /*0x03C*/ u8 unk03C[0x84 - 0x3C];
-    /*0x084*/ f32 pos[3];
+    /*0x084*/ Vec3 pos;
     /*0x090*/ u8 unk090[0xC4 - 0x90];
     /*0x0C4*/ FollowData* data;
     /*0x0C8*/ u8 unk0C8[0xCC - 0xC8];
@@ -121,6 +121,41 @@ struct Actor {
 static f32 sFollowScale = 0.85f;
 static f32 sTimerMin = 3000.0f;
 static f32 sTimerMax = 5000.0f;
+f32 lbl_804D3AE4 = 200.0f;
+f32 lbl_804D3AE8 = 200.0f;
+f32 lbl_804D3AEC = 100.0f;
+f32 lbl_804D3AF0 = 100.0f;
+f32 lbl_804D3AF4 = 300.0f;
+f32 lbl_804D3AF8 = 20000.0f;
+f32 lbl_804D3AFC = 3000.0f;
+f32 lbl_804D3B00 = 80.0f;
+// Colours the hit nodes fade between, 0..255 (0..3 from, 4..7 to; then the outer nodes).
+int lbl_804D3B04 = 255;
+int lbl_804D3B08 = 255;
+int lbl_804D3B0C = 255;
+int lbl_804D3B10 = 255;
+int lbl_804D3B14 = 255;
+int lbl_804D3B18 = 255;
+int lbl_804D3B1C = 255;
+int lbl_804D3B20 = 80;
+int lbl_804D3B24 = 255;
+int lbl_804D3B28 = 255;
+int lbl_804D3B2C = 255;
+int lbl_804D3B30 = 255;
+int lbl_804D3B34 = 255;
+int lbl_804D3B38 = 255;
+// Texture ids of the break effects.
+int lbl_804D3B3C = -1;
+int lbl_804D3B40 = -1;
+int lbl_804D3B44 = -1;
+int lbl_804D3B48 = -1;
+int lbl_804D3B4C = -1;
+int lbl_804D3B50 = 16;
+int lbl_804D3B54 = -1;
+
+// The outer nodes' first colour starts at red = green = 0.
+int lbl_804D57D0;
+int lbl_804D57D4;
 
 // Reply to message 0x400 (sent to the followed actor and to the target).
 struct Reply400 {
@@ -163,6 +198,8 @@ f32 lbl_803C5158[8] = {5000.0f, 10000.0f, 20000.0f, 8000.0f, 8000.0f, 12000.0f, 
 static u32 sHashA[8] = {0x9CA18DD0, 0x9C9EC4D7, 0xF74B24F1, 0xEF40825B, 0xEF408315, 0x014BE569, 0x014BE623, 0x9FAFABBD};
 static u32 sHashB[8] = {0x3D33E0B9, 0xF65F386F, 0x5C7672B5, 0x05E3C5C2, 0xBF9C6C7C, 0xC2A29D50, 0x7C5B440A, 0x4494EE74};
 static u32 sHashC[8] = {0xD20F7090, 0xD20CA797, 0x6F999A31, 0x80C0B51B, 0x80C0B5D5, 0x92CC1829, 0x92CC18E3, 0x3E35D0FD};
+// 0x20 zero bytes follow in .data (0x803C51D8, lbl_803C51D8): nothing refers to them and they are not part of this
+// file's split. The other files with the ghost-action table end the same way (0x803C44D0, 0x803C4C8C).
 static int sIdA[8];
 static int sIdB[8];
 static int sIdC[8];
@@ -177,12 +214,7 @@ int fn_800BAF40(Actor* a);
 void fn_800B261C(Actor* a, int arg, void* out);
 int fn_8029B3B0(Actor* a, u32 hash);
 void fn_8029B070(Actor* a, u32 hash);
-extern int lbl_804D3B3C;
-extern int lbl_804D3B40;
-extern int lbl_804D3B44;
-extern int lbl_804D3B48;
-extern int lbl_804D3B4C;
-extern int lbl_804D3B54;
+int fn_802C9818(int msg, void* data);
 int fn_802C9D1C(void* owner);
 void fn_800CE328();
 void fn_800B2D00();
@@ -193,7 +225,7 @@ void fn_80162610(void* actor, void* beh, int arg);
 void VFree(void* p);
 int MemFlagIsSet(void* flags, int id);
 extern "C" int SendMsg(int to, int msg, void* data);
-float ActorAimAngleToPos(void* actor, f32* pos);
+float ActorAimAngleToPos(void* actor, Vec3* pos);
 struct Owner;
 float OwnerValue(Owner* owner, void* actor);
 extern "C" int fn_80037EC0(int model, int node, int a, u8 r, u8 g, u8 b, u8 al);
@@ -225,10 +257,6 @@ int FxStart(int fx, int a, int b);
 struct FollowHitMsg;
 int fn_802CAFF4(FollowHitMsg* msg);
 void fn_802CB654(Actor* a, int part);
-extern int lbl_804D3B50;
-extern f32 lbl_804D3AF4;
-extern f32 lbl_804D3AF8;
-extern f32 lbl_804D3B00;
 }
 
 int ModelAnimate(int model, char* name, int a);
@@ -451,7 +479,7 @@ static inline int FollowLoadTextures(void* data) {
 }
 
 // 0x802C9818: actor message handler.
-extern "C" int fn_802C9818(int msg, void* data) {
+int fn_802C9818(int msg, void* data) {
     Actor* a = *(Actor**)data;
 
     switch (msg) {
@@ -475,16 +503,6 @@ void fn_80162658(Actor* a, void* beh);
 int fn_800BEF9C(int handle);
 float fn_800A127C(float deg);
 float fn_800A1418(float deg);
-extern f32 lbl_804D3AE4;
-extern f32 lbl_804D3AE8;
-extern f32 lbl_804D3AEC;
-extern f32 lbl_804D3AF0;
-extern f32 lbl_804D3AFC;
-// Glow colours of the nodes (r, g, b, a: from and to).
-extern int lbl_804D3B04, lbl_804D3B08, lbl_804D3B0C, lbl_804D3B10;
-extern int lbl_804D3B14, lbl_804D3B18, lbl_804D3B1C, lbl_804D3B20;
-extern int lbl_804D57D0, lbl_804D57D4, lbl_804D3B24, lbl_804D3B28;
-extern int lbl_804D3B2C, lbl_804D3B30, lbl_804D3B34, lbl_804D3B38;
 }
 void EmitterDestroy(int id);
 
@@ -610,64 +628,6 @@ void StateBlockFree(Actor* a) {
     a->field104 = 0;
 }
 
-// 0x802CA9B8: stop following and reset the behaviour
-int FollowStateStop(Actor* a) {
-    BehReset((Beh*)a->beh);
-    fn_80162610(a, a->beh, 0);
-    ConditionUpdateBit(a->conditions, 4, 0);
-    ConditionUpdateBit(a->conditions, 0x16, 0);
-    return 1;
-}
-
-// 0x802CAA1C: enter state 2
-int FollowStateEnter2(Actor* a) {
-    a->block->state = 2;
-    a->field288 = 0;
-    ConditionUpdateBit(a->conditions, 4, 1);
-    ConditionUpdateBit(a->conditions, 0x16, 1);
-    fn_800BBCA8(a);
-    return 1;
-}
-
-// 0x802CAC38: leave following
-int FollowStateLeave(Actor* a) {
-    a->field288 = 0;
-    fn_800BBCA8(a);
-    ConditionUpdateBit(a->conditions, 4, 0);
-    ConditionUpdateBit(a->conditions, 0x16, 0);
-    return 1;
-}
-
-// 0x802CAC90: enter state 1 and pick up the current follow target
-int FollowStateEnter1(void* owner) {
-    Actor* a = (Actor*)owner;
-    void* target;
-    a->block->state = 1;
-    a->field288 = 0;
-    target = FollowGetTargetObj(a->conditions);
-    if (target != 0) {
-        FollowSetTargetObj(a->conditions, target);
-        fn_800BC56C(a, target);
-        a->field288 = 3;
-        ConditionUpdateBit(a->conditions, 4, 1);
-        ConditionUpdateBit(a->conditions, 0x16, 1);
-    }
-    return 1;
-}
-
-// 0x802CAFB8
-int FollowStateNone(Actor* a) {
-    return 1;
-}
-
-// 0x802CAFC0: state 0
-int FollowStateEnter0(Actor* a) {
-    a->block->state = 0;
-    a->field288 = 0;
-    fn_800BBCA8(a);
-    return 1;
-}
-
 // 0x802CA544: allocate and initialise the state block, look up the model nodes and effects
 void FollowInit(Actor* a) {
     StateBlock* b;
@@ -730,8 +690,8 @@ int FollowState2Update(void* owner) {
     b->timer -= a->dt;
     if (SendMsg(a->targetId, 0x400, &reply) != 0 && reply.hit != 0) {
         Actor* other = reply.actor;
-        f32 d1 = ActorAimAngleToPos(target, a->pos);
-        f32 d2 = ActorAimAngleToPos(target, other->pos);
+        f32 d1 = ActorAimAngleToPos(target, &a->pos);
+        f32 d2 = ActorAimAngleToPos(target, &other->pos);
         if (OwnerValue((Owner*)a, target) < sFollowScale * OwnerValue((Owner*)other, target) && __fabsf(d1) < 40.0f)
             return 1;
         if (__fabsf(d2) > 50.0f)
@@ -740,6 +700,25 @@ int FollowState2Update(void* owner) {
         return 1;
     }
     return b->state;
+}
+
+// 0x802CA9B8: stop following and reset the behaviour
+int FollowStateStop(Actor* a) {
+    BehReset((Beh*)a->beh);
+    fn_80162610(a, a->beh, 0);
+    ConditionUpdateBit(a->conditions, 4, 0);
+    ConditionUpdateBit(a->conditions, 0x16, 0);
+    return 1;
+}
+
+// 0x802CAA1C: enter state 2
+int FollowStateEnter2(Actor* a) {
+    a->block->state = 2;
+    a->field288 = 0;
+    ConditionUpdateBit(a->conditions, 4, 1);
+    ConditionUpdateBit(a->conditions, 0x16, 1);
+    fn_800BBCA8(a);
+    return 1;
 }
 
 // 0x802CAA84: update while in state 1 (following the target)
@@ -760,8 +739,8 @@ int FollowState1Update(void* owner) {
     }
     if (SendMsg(a->targetId, 0x400, &reply) != 0 && reply.hit != 0) {
         Actor* other = reply.actor;
-        f32 d1 = ActorAimAngleToPos(target, a->pos);
-        f32 d2 = ActorAimAngleToPos(target, other->pos);
+        f32 d1 = ActorAimAngleToPos(target, &a->pos);
+        f32 d2 = ActorAimAngleToPos(target, &other->pos);
         f32 s = OwnerValue((Owner*)other, target);
         f32 t = OwnerValue((Owner*)a, target);
         if (sFollowScale * t > s && __fabsf(d2) < 40.0f)
@@ -776,6 +755,32 @@ int FollowState1Update(void* owner) {
     else
         a->field288 = 0;
     return b->state;
+}
+
+// 0x802CAC38: leave following
+int FollowStateLeave(Actor* a) {
+    a->field288 = 0;
+    fn_800BBCA8(a);
+    ConditionUpdateBit(a->conditions, 4, 0);
+    ConditionUpdateBit(a->conditions, 0x16, 0);
+    return 1;
+}
+
+// 0x802CAC90: enter state 1 and pick up the current follow target
+int FollowStateEnter1(void* owner) {
+    Actor* a = (Actor*)owner;
+    void* target;
+    a->block->state = 1;
+    a->field288 = 0;
+    target = FollowGetTargetObj(a->conditions);
+    if (target != 0) {
+        FollowSetTargetObj(a->conditions, target);
+        fn_800BC56C(a, target);
+        a->field288 = 3;
+        ConditionUpdateBit(a->conditions, 4, 1);
+        ConditionUpdateBit(a->conditions, 0x16, 1);
+    }
+    return 1;
 }
 
 // 0x802CAD28: update while in state 0 (idle, looking for a target)
@@ -836,8 +841,21 @@ int FollowState0Update(void* owner) {
     return b->state;
 }
 
+// 0x802CAFB8
+int FollowStateNone(Actor* a) {
+    return 1;
+}
+
+// 0x802CAFC0: state 0
+int FollowStateEnter0(Actor* a) {
+    a->block->state = 0;
+    a->field288 = 0;
+    fn_800BBCA8(a);
+    return 1;
+}
+
 // 0x802CAFF4: message 0x407, the actor was hit.
-extern "C" int fn_802CAFF4(FollowHitMsg* m) {
+int fn_802CAFF4(FollowHitMsg* m) {
     Actor* a = m->actor;
     StateBlock* b = a->block;
     int node;
@@ -942,7 +960,7 @@ extern "C" int fn_802CAFF4(FollowHitMsg* m) {
 }
 
 // 0x802CB654: part `part` breaks off: swap its model node and start the three particle effects.
-extern "C" void fn_802CB654(Actor* a, int part) {
+void fn_802CB654(Actor* a, int part) {
     static EmitterForce sForceA;
     static EmitterForce sForceB;
     StateBlock* b = a->block;

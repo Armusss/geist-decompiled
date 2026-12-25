@@ -121,35 +121,99 @@ public:
     float unk91C;                // 0x91C
 };
 
+typedef int (*StateFn)(Actor*);
+
 // Per-state descriptor table at lbl_803AAD30, 16 bytes per entry.
 struct StateEntry {
-    int (*unk00)(Actor*);        // 0x00
-    int (*unk04)(Actor*);        // 0x04
-    int (*unk08)(Actor*);        // 0x08
+    StateFn unk00;               // 0x00
+    StateFn unk04;               // 0x04
+    StateFn unk08;               // 0x08
     const char* unk0C;           // 0x0C
 };
 
-extern StateEntry lbl_803AAD30[];
+int FSHSVEClearStateAndAbort(Actor* actor);
+int FSHSVEFollowStateValid(void);
+int FSHSVEFollowCheckTarget(void* owner);
+int FollowStateStart(Actor* actor);
+int FollowOffsetInit(Actor* actor);
+int FSHSVEFollowRetargetUpdate(void* owner);
+int FSHSVEStateTwoEnter(Actor* actor);
+int FSHSVEStateAbortExit(Actor* actor);
+int FSHSVEFollowTargetUpdate(void* owner);
+int FSHSVEResetRangeState(Actor* actor);
+int FSHSVEDetachExitState(Actor* actor);
+int FSHSVEFollowAbortState(Actor* actor);
+int FSHSVEFollowExitState(Actor* actor);
+int FSHSVEFollowBegin(void* owner);
+bool FSHSVEFollowReset(void* owner);
+int FSHSVEFollowProcess(void* owner);
+int FSHSVEFollowSelectTarget(void* owner);
+int FSHSVEFollowAbort(Actor* actor);
+int FSHSVEFollowUpdate(void* owner);
+
+StateEntry lbl_803AAD30[] = {
+    { FSHSVEClearStateAndAbort, (StateFn)FSHSVEFollowStateValid, (StateFn)FSHSVEFollowCheckTarget, "" },
+    { FollowStateStart, FollowOffsetInit, (StateFn)FSHSVEFollowRetargetUpdate, "" },
+    { FSHSVEStateTwoEnter, FSHSVEStateAbortExit, (StateFn)FSHSVEFollowTargetUpdate, "" },
+    { FSHSVEResetRangeState, FSHSVEDetachExitState, (StateFn)FSHSVEFollowTargetUpdate, "" },
+    { FSHSVEFollowAbortState, FSHSVEFollowExitState, (StateFn)FSHSVEFollowTargetUpdate, "" },
+    { (StateFn)FSHSVEFollowBegin, (StateFn)FSHSVEFollowReset, (StateFn)FSHSVEFollowProcess, "" },
+    { (StateFn)FSHSVEFollowSelectTarget, FSHSVEFollowAbort, (StateFn)FSHSVEFollowUpdate, "" },
+};
 extern unsigned char __upper_map[];
 
-extern float lbl_804D30C8;
-extern float lbl_804D30CC;
-extern float lbl_804D30D0;
-extern int lbl_804D30D4;
-extern int lbl_804D30D8;
-extern int lbl_804D30E0;
-extern int lbl_804D30E4;
-extern int lbl_804D30E8;
-extern int lbl_804D30EC;
-extern int lbl_804D30F0;
-extern float lbl_804D30F4;
-extern float lbl_804D30F8;
-extern int lbl_804D30B8;
-extern int lbl_804D30BC;
-extern int lbl_804D30C0;
-extern int lbl_804D30C4;
-extern int lbl_804D30DC;
-extern float lbl_804D3154;
+// Tunables of this file: sound handles, scale and fade times, then the tint colours that FSHSVEVisualUpdate
+// blends between.
+int lbl_804D30B8 = -1;
+int lbl_804D30BC = -1;
+int lbl_804D30C0 = -1;
+int lbl_804D30C4 = -1;
+float lbl_804D30C8 = 15.0f;
+float lbl_804D30CC = 5.0f;
+float lbl_804D30D0 = 6000.0f;
+int lbl_804D30D4 = 3000;
+int lbl_804D30D8 = 2000;
+int lbl_804D30DC = 6000;
+int lbl_804D30E0 = 4000;
+int lbl_804D30E4 = 8000;
+int lbl_804D30E8 = 2500;
+int lbl_804D30EC = 1000;
+int lbl_804D30F0 = 500;
+float lbl_804D30F4 = 0.4f;
+float lbl_804D30F8 = 400.0f;
+int lbl_804D30FC = -800;
+int lbl_804D3100 = 250;
+int lbl_804D3104 = 20;
+int lbl_804D3108 = 80;
+int lbl_804D310C = 50;
+int lbl_804D3110 = -100;
+int lbl_804D3114 = 255;
+int lbl_804D3118 = 255;
+int lbl_804D311C = 255;
+int lbl_804D3120 = 200;
+float gPulseRateA = 0.01f;
+float gPulseRateB = 0.1f;
+int lbl_804D312C = -200;
+int lbl_804D3130 = 200;
+int lbl_804D3134 = 50;
+int lbl_804D3138 = 150;
+int lbl_804D313C = 10;
+int lbl_804D3140 = -500;
+int lbl_804D3144 = 255;
+int lbl_804D3148 = 255;
+int lbl_804D314C = 255;
+int lbl_804D3150 = 50;
+float lbl_804D3154 = 600.0f;
+int lbl_804D3158 = -100;
+int lbl_804D315C = 255;
+int lbl_804D3160 = 255;
+int lbl_804D3164 = 255;
+int lbl_804D3168 = 200;
+int lbl_804D316C = -600;
+int lbl_804D3170 = 250;
+int lbl_804D3174 = 20;
+int lbl_804D3178 = 80;
+int lbl_804D317C = 50;
 
 extern int OwnerId(Owner* owner);
 extern int ActorPlayAnim(int owner, u32 anim, int arg);
@@ -180,7 +244,7 @@ int FSHSVETargetFollowCheck(int* args);
 int FSHSVEPickNextState(void* owner);
 extern "C" void fn_800C9B68(void);
 extern "C" void fn_800C9C68(Actor* actor);
-extern "C" void fn_801AB4BC(void);
+int UpdateFSHSVE(void* owner);
 int FSHSVEFrameUpdate(void* owner);
 int FSHSVEZoneNodeProbe(int node, Owner* owner, int* out);
 bool FSHSVETargetBlocksFollow(Actor* actor, u32 targetId);
@@ -616,7 +680,7 @@ void FSHSVEBlockInit(Actor* actor)
     FSHSVE* st;
     u32 result;
 
-    actor->unk104 = fn_801AB4BC;
+    actor->unk104 = (void (*)())UpdateFSHSVE;
     st = (FSHSVE*)VAlloc(0x40);
     if (st == 0) {
         actor->unk130 = 0;
@@ -663,7 +727,6 @@ extern "C" void fn_800B1F20(Actor* actor, int idx);
 extern "C" void fn_800B2418(float time, Actor* actor, int idx);
 extern "C" void fn_800B1AB8(float time, Actor* actor, int idx, int flag);
 extern "C" int fn_8029B3B0(Actor* actor, u32 msg);
-extern "C" int fn_800A8CDC(float blend, Actor* actor, void* target);
 extern "C" void fn_800BC56C(Actor* actor, void* target);
 extern "C" void fn_800A7B08(void* cond, int bit, int value);
 extern "C" void fn_800BBCA8(Actor* actor);
@@ -682,7 +745,8 @@ extern float OwnerValue(Owner* owner, void* target);
 extern int FollowLineCheckActorDist(void* actor, void* target, float dist);
 extern float ActorAimAngleToPos(void* obj, Vec3* pos);
 extern void TalkPlay(void* owner, int id);
-extern void ZoneWalkNodes(ZoneList* list, u32 (*cb)(u32, float, int), int* out);
+typedef int (*ZoneWalkFn)(u32, u32, float, int);
+extern void ZoneWalkNodes(ZoneList* list, ZoneWalkFn cb, int arg);
 extern "C" int fn_80162940(void* handle, int flag);
 extern "C" int fn_8016325C(void* handle);
 extern "C" void fn_80162610(Actor* actor, void* handle, int value);
@@ -779,7 +843,7 @@ int FSHSVEFollowUpdate(void* owner)
         }
     }
 
-    if (fn_800A8CDC(1.0f, actor, target) != 0) {
+    if (FollowLineCheckActorDist(actor, target, 1.0f) != 0) {
         return 1;
     }
     if (fn_800BAF40(actor) == -1) {
@@ -843,7 +907,7 @@ static inline void FshTalkUpdate(Actor* actor)
     st->unk04 -= actor->unk138;
     if (st->unk04 <= 0.0f) {
         int found = 0;
-        ZoneWalkNodes(&actor->unk658, (u32 (*)(u32, float, int))FSHSVEZoneNodeProbe, &found);
+        ZoneWalkNodes(&actor->unk658, (ZoneWalkFn)FSHSVEZoneNodeProbe, (int)&found);
         if (found != 0) {
             TalkPlay((void*)OwnerId(actor), 6);
         } else {
@@ -1650,55 +1714,27 @@ int FSHSVETargetFollowCheck(int* args)
     return 1;
 }
 
-// Tint blocks at lbl_803AADA0 / lbl_803AADDC: a float at 0x08 and four integer
-// colour components at 0x10..0x1C, 0x3C bytes each.
+// Draw blocks of the two model passes (same layout as FshSkin in u_802BB1F4): flags, a float at 0x08 that
+// FSHSVEVisualUpdate animates, and two integer colours.
 struct Tint {
-    u8 unk00[0x08];              // 0x00
+    int unk00;                   // 0x00
+    float unk04;                 // 0x04
     float unk08;                 // 0x08
-    u8 unk0C[0x10 - 0x0C];       // 0x0C
+    float unk0C;                 // 0x0C
     int unk10;                   // 0x10
     int unk14;                   // 0x14
     int unk18;                   // 0x18
     int unk1C;                   // 0x1C
-    u8 unk20[0x3C - 0x20];       // 0x20
+    int unk20[4];                // 0x20
+    u32 unk30;                   // 0x30
+    u32 unk34;                   // 0x34
+    int unk38;                   // 0x38
 };
 
-extern Tint lbl_803AADA0;
-extern Tint lbl_803AADDC;
-
-// Integer colour pairs of the state-block tint table in .sdata.
-extern int lbl_804D30FC;
-extern int lbl_804D3100;
-extern int lbl_804D3104;
-extern int lbl_804D3108;
-extern int lbl_804D310C;
-extern int lbl_804D3110;
-extern int lbl_804D3114;
-extern int lbl_804D3118;
-extern int lbl_804D311C;
-extern int lbl_804D3120;
-extern float gPulseRateA;
-extern float gPulseRateB;
-extern int lbl_804D312C;
-extern int lbl_804D3130;
-extern int lbl_804D3134;
-extern int lbl_804D3138;
-extern int lbl_804D313C;
-extern int lbl_804D3140;
-extern int lbl_804D3144;
-extern int lbl_804D3148;
-extern int lbl_804D314C;
-extern int lbl_804D3150;
-extern int lbl_804D3158;
-extern int lbl_804D315C;
-extern int lbl_804D3160;
-extern int lbl_804D3164;
-extern int lbl_804D3168;
-extern int lbl_804D316C;
-extern int lbl_804D3170;
-extern int lbl_804D3174;
-extern int lbl_804D3178;
-extern int lbl_804D317C;
+Tint lbl_803AADA0 = { 4, 24.0f, -1.0f, 0.0f, 255, 0, 0, 255, { 0, 0, 0, 0 }, 0xFF0000FF, 0xFF0000FF, 0 };
+Tint lbl_803AADDC = {
+    0x1034, 0.0f, -10.5f, 0.0f, 255, 0, 0, 255, { 255, 255, 255, 255 }, 0xFFFFFFFF, 0xFFFFFFFF, 0,
+};
 
 class Skin;
 
@@ -1712,7 +1748,7 @@ extern "C" int fn_800BA84C(int id);
 extern int Fn80080FA8(void);
 extern "C" int fn_80049660(PlayerObject* player);
 extern "C" int fn_800BA7FC(int id);
-extern "C" float fn_80115F68(int id);
+extern float GfxOwnerBrightness(u32 id);
 extern "C" int fn_800CC21C(void);
 extern float fn_80017084(float angle);
 extern int SkinBlendTint(Skin* skin, int a, int b, int c, float blend);
@@ -1823,7 +1859,7 @@ int FSHSVEVisualUpdate(int* args)
         }
     }
 
-    if (fn_80115F68(actor->unk38) <= 0.0f) {
+    if (GfxOwnerBrightness(actor->unk38) <= 0.0f) {
         lbl_803AADDC.unk10 = 0xff;
         lbl_803AADDC.unk14 = 0;
         lbl_803AADDC.unk18 = 0;

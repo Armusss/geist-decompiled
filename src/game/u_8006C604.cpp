@@ -618,7 +618,7 @@ void fn_8006CF44(void* owner, int item, int index, unsigned int flags, int speed
     else
         p->heldC.unk48 = item;
 
-    PlayerRefreshHeldC(p);
+    PlayerRefreshHeldC((Player*)owner);
 }
 
 // Enters the player's held-slot action state 0x0D and refreshes the slots
@@ -3681,9 +3681,8 @@ int Fn800F7DEC(int, int, int, int, void*);
 // Looks up two named variables through a 0x41E message, turns their values into
 // a 0..1 ratio and applies a per-frame slide to the player's position. The
 // names and offsets are guesses transcribed from the retail code.
-int PlayerSlideByVar(void* owner)
+int PlayerSlideByVar(Player* p)
 {
-    Player* p = (Player*)owner;
     int nameA;
     int nameB;
     float scale;
@@ -5169,8 +5168,9 @@ extern "C" void fn_800769A0(u8* p, float dt)
         {
             if (dt > *(float*)(p + 0x6FC))
             {
-                float rest = *(float*)(p + 0x6FC);
-                rest = dt - rest;
+                float rest = dt;
+
+                rest -= *(float*)(p + 0x6FC);
                 *(float*)(p + 0x6FC) = 0.0f;
                 *(float*)(p + 0x704) -= rest;
             }
@@ -5231,10 +5231,10 @@ extern "C" void fn_800769A0(u8* p, float dt)
         float half;
         float off;
 
-        if (__fabsf(center - yaw) > 180.0f)
+        if (fabsf(center - yaw) > 180.0f)
         {
             if (center < yaw)
-                base = center + 360.0f;
+                base += 360.0f;
             else
                 yaw += 360.0f;
         }
