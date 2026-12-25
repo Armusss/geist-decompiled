@@ -1447,22 +1447,28 @@ void TextSetBox(int x, int y, int width, int height)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* px;
+        u8* py;
+        u8* pw;
+        u8* ph;
+        u8* end;
 
-        *p++ = 9;                               // command id
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(x, 0x280);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(y, 0x280);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(width, 0x1E0);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(height, 0x1E0);
-        p += 2;
-        gTextCmdCursor = p;
-        *p = 0;                                 // terminator
+        *p = 9;                                 // command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = TextClampCoord(x, 0x280);
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = TextClampCoord(y, 0x280);
+        pw = py + 2;
+        gTextCmdCursor = pw;
+        *(u16*)pw = TextClampCoord(width, 0x1E0);
+        ph = pw + 2;
+        gTextCmdCursor = ph;
+        *(u16*)ph = TextClampCoord(height, 0x1E0);
+        end = ph + 2;
+        gTextCmdCursor = end;
+        *end = 0;                               // terminator
     }
 }
 
