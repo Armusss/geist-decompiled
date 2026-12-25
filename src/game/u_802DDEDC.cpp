@@ -1590,122 +1590,130 @@ struct CardRead {
     int corrupt;            // 0x94
 };
 
-int CardGuide1ReadFile(CardRead* c) {
-    int r;
+static void CardReadDeleteFile(CardRead* c) {
+    int r = CARDFastDelete(c->chan, c->fileNo);
 
+    OSReport(" CARDFastDelete(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xC6;
+        break;
+    case 0:
+        if (c->corrupt == 1) {
+            c->state = 3;
+        } else {
+            c->state = 1;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardReadCloseFile(CardRead* c) {
+    int r = CARDClose(&c->info);
+
+    if (r == 0) {
+        c->desc->saved = 1;
+    }
+    OSReport(" CARDClose(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xC5;
+        break;
+    case 0:
+        c->state = 1;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardReadData(CardRead* c) {
+    int r = CARDRead(&c->info, c->desc->data, c->desc->size, 0);
+
+    OSReport(" CARDRead(): %d\n", r);
+    if (r == 0) {
+        DCInvalidateRange(c->desc->data, c->desc->size);
+    }
+    switch (r) {
+    case -1:
+        c->state = 0xC3;
+        break;
+    case 0:
+        c->state = 0xC4;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardReadGetStatus(CardRead* c) {
+    int r = CARDGetStatus(c->chan, c->fileNo, &c->stat);
+
+    OSReport(" CARDGetStatus(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xC2;
+        break;
+    case 0:
+        c->state = 0xC3;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardReadOpenFile(CardRead* c) {
+    int r = CARDOpen(c->chan, c->desc->name, &c->info);
+
+    OSReport(" CARDOpen(): %d\n", r);
+    if (r == 0) {
+        c->fileNo = c->info.fileNo;
+    } else if (r == -4) {
+        c->fileNo = -1;
+    }
+    switch (r) {
+    case -4:
+        c->state = -0x27;
+        break;
+    case -1:
+        c->state = 0xC1;
+        break;
+    case 0:
+        c->state = 0xC2;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+int CardGuide1ReadFile(CardRead* c) {
     CardReadPrintState(c->state);
     switch (c->state) {
-    case 3:
-        c->state = 0xC0;
-        return 3;
-    case -0x24:
-        if (c->mode == 1) {
-            c->state = 2;
-        } else {
-            c->state = -0x24;
-        }
-        return -0x24;
-    case -0x26:
-        if (c->mode == 1) {
-            c->corrupt = 1;
-            c->state = 0xC6;
-        } else {
-            c->state = -0x26;
-        }
-        return -0x26;
-    case -0x25:
-        if (c->mode == 1) {
-            c->state = 1;
-        } else {
-            c->state = -0x25;
-        }
-        return -0x25;
-    case -0x27:
-        if (c->mode == 1) {
-            c->state = 3;
-        } else if (c->mode < 1 || c->mode != 4) {
-            c->state = -0x27;
-        } else {
-            c->state = 0xC0;
-        }
-        return -0x27;
-    case 1:
-        c->state = 0xC0;
-        return 1;
-    case 2:
-        c->state = 0xC0;
-        return 2;
-    case 0:
-        c->state = 0xC0;
-        return 0;
-    case 0xC3:
-        r = CARDRead(&c->info, c->desc->data, c->desc->size, 0);
-        OSReport(" CARDRead(): %d\n", r);
-        if (r == 0) {
-            DCInvalidateRange(c->desc->data, c->desc->size);
-        }
-        if (r == 0) {
-            c->state = 0xC4;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xC3;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -1;
-    case 0xC1:
-        r = CARDOpen(c->chan, c->desc->name, &c->info);
-        OSReport(" CARDOpen(): %d\n", r);
-        if (r == 0) {
-            c->fileNo = c->info.fileNo;
-        } else if (r == -4) {
-            c->fileNo = -1;
-        }
-        if (r == -1) {
-            c->state = 0xC1;
-        } else if (r == -4) {
-            c->state = -0x27;
-            return -1;
-        } else if (r == 0) {
-            c->state = 0xC2;
-            return -1;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -1;
-    case 0xC2:
-        r = CARDGetStatus(c->chan, c->fileNo, &c->stat);
-        OSReport(" CARDGetStatus(): %d\n", r);
-        if (r == 0) {
-            c->state = 0xC3;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xC2;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -1;
     case 0xC0:
         c->corrupt = 1;
         DCInvalidateRange(c->desc->data, c->desc->size);
         c->state = 0xC1;
         return -1;
-    case 0xC6:
-        r = CARDFastDelete(c->chan, c->fileNo);
-        OSReport(" CARDFastDelete(): %d\n", r);
-        if (r == 0) {
-            if (c->corrupt == 1) {
-                c->state = 3;
-            } else {
-                c->state = 1;
-            }
-        } else if (r < 0 && r > -2) {
-            c->state = 0xC6;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+    case 0xC1:
+        CardReadOpenFile(c);
+        return -1;
+    case 0xC2:
+        CardReadGetStatus(c);
+        return -1;
+    case 0xC3:
+        CardReadData(c);
         return -1;
     case 0xC4:
         if (CardVerifyCrc(c->desc->data, c->desc->size)) {
@@ -1715,20 +1723,71 @@ int CardGuide1ReadFile(CardRead* c) {
         }
         return -1;
     case 0xC5:
-        r = CARDClose(&c->info);
-        if (r == 0) {
-            c->desc->saved = 1;
-        }
-        OSReport(" CARDClose(): %d\n", r);
-        if (r == 0) {
-            c->state = 1;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xC5;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardReadCloseFile(c);
         return -1;
+    case 0xC6:
+        CardReadDeleteFile(c);
+        return -1;
+    case -0x26:
+        switch (c->mode) {
+        case 1:
+            c->corrupt = 1;
+            c->state = 0xC6;
+            break;
+        case 0:
+        default:
+            c->state = -0x26;
+            break;
+        }
+        return -0x26;
+    case -0x27:
+        switch (c->mode) {
+        case 1:
+            c->state = 3;
+            break;
+        case 4:
+            c->state = 0xC0;
+            break;
+        case 0:
+        default:
+            c->state = -0x27;
+            break;
+        }
+        return -0x27;
+    case -0x25:
+        switch (c->mode) {
+        case 1:
+            c->state = 1;
+            break;
+        case 0:
+        default:
+            c->state = -0x25;
+            break;
+        }
+        return -0x25;
+    case -0x24:
+        switch (c->mode) {
+        case 1:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x24;
+            break;
+        }
+        return -0x24;
+    case 3:
+        c->state = 0xC0;
+        return 3;
+    case 1:
+        c->state = 0xC0;
+        return 1;
+    case 2:
+        c->state = 0xC0;
+        return 2;
+    case 0:
+        c->state = 0xC0;
+        return 0;
     }
     OSPanic("MemCard.c", 0x313, "Illegal state in CARDGuide1ReadFile\n");
     return 0;
