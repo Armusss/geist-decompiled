@@ -700,6 +700,11 @@ struct Vec3 {
     f32 z; // 0x08
 };
 
+// The same three words, for whole-vector copies.
+struct IVec3 {
+    int x, y, z;
+};
+
 // 4x3 transform written by ActorGetMatrix; the translation occupies the last
 // three floats (0x24).
 struct Mtx34 {
@@ -810,7 +815,6 @@ int FshSveFollowAimUpdate(Actor* self)
     Vec3 dir;
     Vec3 euler;
     Vec3 aim;
-    MsgArg args[5];
     Mtx34 mtx;
 
     if (self == 0)
@@ -837,12 +841,14 @@ int FshSveFollowAimUpdate(Actor* self)
             }
             fn_800B261C(self, mode, &target);
             fn_800B22F8(self, mode);
-            if (target == 0)
+            if (target != 0) {
+                fn_800B2418(1500000.0f, self, mode);
+                fn_800B1F20(self, mode);
+                fn_800B1AB8(-1.0f, self, mode, 1);
+                FollowSetTargetObj(self->unk270, target);
+            } else {
                 return 1;
-            fn_800B2418(1500000.0f, self, mode);
-            fn_800B1F20(self, mode);
-            fn_800B1AB8(-1.0f, self, mode, 1);
-            FollowSetTargetObj(self->unk270, target);
+            }
         } else {
             if (fn_800B2454(self, mode) != 0)
                 return 1;
@@ -852,7 +858,7 @@ int FshSveFollowAimUpdate(Actor* self)
 
     if (fn_800BAF40(self) == -1) {
         angle = ActorAimAngleToPos(target, (Vec3*)((u8*)self + 0x84));
-        if (fabs(angle) > lbl_804D399C) {
+        if (__fabs(angle) > lbl_804D399C) {
             bd->unk40 = 0.0f;
             b = self->beh;
             if (b->flags3C & 2) {
@@ -868,19 +874,16 @@ int FshSveFollowAimUpdate(Actor* self)
 
     // Ask who currently possesses the follow target; the reply is a single
     // flag in the argument slot following the message hash.
-    args[1].u = 0x2EAA5F62;
-    args[2].u = 0;
-    SendMsg((s32)((Actor*)target)->unk38, 0x41E, args);
-    if (args[3].i != 0)
+    if (FshQueryLink((int)((Actor*)target)->unk38) != 0)
         return 1;
 
-    bd->unk20 = bd->unk20 - self->unk138;
+    bd->unk20 -= self->unk138;
     if (bd->unk20 <= 0.0f) {
         bd->unk20 = lbl_804D39B0;
         fn_800BB8B8(self, &aim);
         angle = ActorAimAngleToPos(target, &aim);
-        if (fabs(angle) < lbl_804D399C) {
-            dir = lbl_8034BD80;
+        if (__fabs(angle) < lbl_804D399C) {
+            *(IVec3*)&dir = *(IVec3*)&lbl_8034BD80;
             dir.z = angle;
             ActorGetMatrix(&mtx, (Actor*)target);
             fn_800A025C(&aim, &mtx, 1);
@@ -891,13 +894,13 @@ int FshSveFollowAimUpdate(Actor* self)
                          ((f32)rand() / 32767.0f) + lbl_804D39A0;
             if (bd->unk4C == 0) {
                 if (dir.z < 0.0f)
-                    spread = spread * -1.0f;
+                    spread *= -1.0f;
             } else {
-                spread = spread * (f32)bd->unk4C;
+                spread *= bd->unk4C;
             }
             turn = (lbl_804D39AC - lbl_804D39A8) *
                        ((f32)rand() / 32767.0f) + lbl_804D39A8;
-            euler.z = euler.z + spread + dir.z;
+            euler.z += spread + dir.z;
             fn_8016D4EC(&aim, &euler);
             fn_800E1098(&aim, &aim, turn);
             aim.x += mtx.tx;
@@ -905,27 +908,36 @@ int FshSveFollowAimUpdate(Actor* self)
             aim.z += mtx.tz;
             if (fn_800BF2D0(&aim) == -1) {
                 if (bd->unk4C == 0) {
-                    spread = spread * -2.0f;
-                    euler.z = euler.z + spread;
+                    spread *= -2.0f;
+                    euler.z += spread;
                     fn_8016D4EC(&aim, &euler);
                     fn_800E1098(&aim, &aim, turn);
                     aim.x += mtx.tx;
                     aim.y += mtx.ty;
                     aim.z += mtx.tz;
-                    if (fn_800BF2D0(&aim) != -1)
-                        goto accepted;
+                    if (fn_800BF2D0(&aim) == -1) {
+                        b = self->beh;
+                        if (b->flags3C & 2) {
+                            b->flags3C &= ~2u;
+                            if (lbl_804D39BC != 0)
+                                self->flags4C |= 0x1000;
+                            b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
+                        }
+                        bd->unk40 = 0.0f;
+                        return 1;
+                    }
+                } else {
+                    b = self->beh;
+                    if (b->flags3C & 2) {
+                        b->flags3C &= ~2u;
+                        if (lbl_804D39BC != 0)
+                            self->flags4C |= 0x1000;
+                        b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
+                    }
+                    bd->unk40 = 0.0f;
+                    return 1;
                 }
-                b = self->beh;
-                if (b->flags3C & 2) {
-                    b->flags3C &= ~2u;
-                    if (lbl_804D39BC != 0)
-                        self->flags4C |= 0x1000;
-                    b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
-                }
-                bd->unk40 = 0.0f;
-                return 1;
             }
-        accepted:
             if (spread < 0.0f)
                 bd->unk4C = -1;
             else
