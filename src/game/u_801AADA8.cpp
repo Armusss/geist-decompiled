@@ -1521,25 +1521,15 @@ int ActorAnimState(int actor, u32 anim);
 // Seeded form of the lazy name hash: the message's own hash is folded in first.
 static inline u32 NameHashSeed(u32 hash, const char* name)
 {
-    if (name) {
-        const char* p = name;
-        const char* end = p;
-        while (*end != 0) {
-            int c = *p;
-            u32 v;
-            if (c == -1) {
-                v = 0xffffffff;
-            } else {
-                v = __upper_map[(u8)c];
-            }
-            hash *= 31;
-            hash += v & 0xff;
-            p++;
-            end++;
-        }
-        hash %= 0xffffffff;
+    const char* p;
+
+    if (name == 0) {
+        return 0;
     }
-    return hash;
+    for (p = name; *p != 0; p++) {
+        hash = hash * 31 + (u8)NameToUpper(*name++);
+    }
+    return hash % 0xffffffff;
 }
 
 // Asset tag of the actor in the player's current host slot.
