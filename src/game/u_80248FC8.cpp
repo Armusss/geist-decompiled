@@ -823,13 +823,13 @@ int CordUpdateAdvance2(Actor* a) {
 
 // Movement class of the actor: 0 still, 1 moving, 2 forced.
 inline int MoveClass(Actor* a) {
-    if (a->unk288 == 0) {
-        if (__fabs(a->speed) <= 25.0f) {
-            return 0;
-        }
+    if (a->unk288 != 0) {
+        return 2;
+    }
+    if (__fabsf(a->speed) > 25.0f) {
         return 1;
     }
-    return 2;
+    return 0;
 }
 
 // Animation-end bookkeeping shared by the walk/run states.
@@ -956,19 +956,19 @@ int CordUpdateWalk(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
     CordAdvance(a);
-    if (HasCondition(a->flags, 5) == 0) {
+    if (HasCondition(a->flags, 5) != 0) {
+        next = 0x1A;
+    } else {
         SmStep(a);
         if (fn_8016325C(a->sm) == 4) {
             next = next + 0xF;
         } else if (fn_8016325C(a->sm) == 5) {
             next = 0x16;
-        } else if (b->next == next) {
-            next = b->state;
-        } else {
+        } else if (b->prevInput != next) {
             next = next + 9;
+        } else {
+            next = b->state;
         }
-    } else {
-        next = 0x1A;
     }
     return next;
 }
