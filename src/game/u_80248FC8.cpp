@@ -294,8 +294,12 @@ static inline void CordStop(Actor* a, CordBeh* b) {
     fn_80162610(a, a->sm, 0);
 }
 
-extern u32 gCordVec0[4];
-extern u32 gCordVec1[4];
+struct SoundParams {
+    u32 v[4];
+};
+
+extern const SoundParams gCordVec0;
+extern const SoundParams gCordVec1;
 
 int CordEnterIdle(Actor* a);
 int CordLeaveDefault(Actor* a, int next);
@@ -507,9 +511,9 @@ int CordUpdate(void* aArg) {
             fn_8015A4AC(0.0f, 0.0f, b->fx, bone + lbl_804D35A4 * 0x30, 0, 0, 0);
         }
         if (b->sound != -1) {
-            u32 v[4] = {gCordVec1[0], gCordVec1[1], gCordVec1[2], gCordVec1[3]};
+            SoundParams v = gCordVec1;
             int flags = 0x180;
-            fn_800277B0(b->sound, bone + lbl_804D35A4 * 0x30 + 0x24, v, &flags);
+            fn_800277B0(b->sound, bone + lbl_804D35A4 * 0x30 + 0x24, &v, &flags);
         }
     }
     return 1;
@@ -622,47 +626,6 @@ int CordHandlerAttack(int msg, void* aArg) {
     a = (Actor*)aArg;
     b = a->beh;
     switch (msg) {
-    case 0x26772E:
-        fn_8016F120(lbl_804D35B0, (char*)a + 0x24);
-        break;
-    case 0x216D8D: {
-        u32 v[4] = {gCordVec0[0], gCordVec0[1], gCordVec0[2], gCordVec0[3]};
-        int anim = ModelAnimate(a->model, 0, 0);
-        int bone = fn_8003A1F0(a->model, (int)a->pose, anim);
-        b->fx = fn_8015A570(3.0f, 16.0f, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, -1);
-        b->sound = fn_80027A58(1, bone + lbl_804D35A4 * 0x30 + 0x24, v, 0x180, 9);
-        fn_8016F120(lbl_804D35BC, (char*)a + 0x24);
-        fn_8016F120(lbl_804D35C0, (char*)a + 0x24);
-        break;
-    }
-    case -0x7D6246D:
-    case 0x20EE36: {
-        EventMsg e;
-        if (b->fx != 0) {
-            fn_8015A10C(b->fx);
-            b->fx = 0;
-        }
-        if (b->sound != -1) {
-            fn_80027690(b->sound);
-            b->sound = -1;
-        }
-        if (fn_8016325C(a->sm) != 5) {
-            fn_80162610(a, a->sm, 0xD19E338);
-            fn_80162610(a, a->sm, 0x20EE36);
-            break;
-        }
-        e.value = fn_80162610(a, a->sm, 0xF829DB93);
-        if (e.value == -1) {
-            break;
-        }
-        e.target = a->handle;
-        if (e.target == -1) {
-            break;
-        }
-        e.key = 0x7603EBEB;
-        SendMsg(e.target, 0xC14, &e);
-        break;
-    }
     case 0x1B83833F:
         gCordStates[b->state].canLeave((Actor*)aArg, b->next);
         gCordStates[b->next].enter((Actor*)aArg);
@@ -682,6 +645,46 @@ int CordHandlerAttack(int msg, void* aArg) {
         v[1] = (float)q.pos[1];
         v[2] = (float)q.pos[2];
         fn_80122108(256.0f, 256.0f, big, big, 0.75f, 0.4f, big, 0, a->handle, v, 0xB87F5DC2, a->handle);
+        break;
+    }
+    case 0x26772E:
+        fn_8016F120(lbl_804D35B0, &a->pos);
+        break;
+    case 0x216D8D: {
+        SoundParams v = gCordVec0;
+        int bone = fn_8003A1F0(a->model, (int)a->pose, ModelAnimate(a->model, 0, 0));
+        b->fx = fn_8015A570(3.0f, 16.0f, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, -1);
+        b->sound = fn_80027A58(1, bone + lbl_804D35A4 * 0x30 + 0x24, &v, 0x180, 9);
+        fn_8016F120(lbl_804D35BC, &a->pos);
+        fn_8016F120(lbl_804D35C0, &a->pos);
+        break;
+    }
+    case -0x7D6246D:
+    case 0x20EE36: {
+        if (b->fx != 0) {
+            fn_8015A10C(b->fx);
+            b->fx = 0;
+        }
+        if (b->sound != -1) {
+            fn_80027690(b->sound);
+            b->sound = -1;
+        }
+        if (fn_8016325C(a->sm) == 5) {
+            int anim = fn_80162610(a, a->sm, 0xF829DB93);
+            if (anim != -1) {
+                int target = a->handle;
+                if (target != -1) {
+                    EventMsg e;
+                    e.value = anim;
+                    e.target = target;
+                    e.key = 0x7603EBEB;
+                    SendMsg(target, 0xC14, &e);
+                }
+            }
+        } else {
+            fn_80162610(a, a->sm, 0xD19E338);
+            fn_80162610(a, a->sm, 0x20EE36);
+        }
         break;
     }
     case 0x239807:
