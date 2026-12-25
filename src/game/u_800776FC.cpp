@@ -300,6 +300,19 @@ void LightFxSpawnAll(void) {
     }
 }
 
+// Turns a light's matrix to the axes the renderer wants: its up axis becomes the third one.
+static inline void LightFxSwapAxes(PlaceF* place) {
+    Vec3 up;
+    Vec3 dir;
+    fn_800A025C(&up, place, 1);
+    fn_800A025C(&dir, place, 2);
+    fn_800A02C0(place, &up, 2);
+    dir.x = -dir.x;
+    dir.y = -dir.y;
+    dir.z = -dir.z;
+    fn_800A02C0(place, &dir, 1);
+}
+
 // Builds light actor `index` from its level definition.
 void LightFxBuild(int index) {
     LightInst* inst = &lbl_804D4568[index];
@@ -307,8 +320,6 @@ void LightFxBuild(int index) {
     int id;
     Placement place;
     float tmp[4];
-    Vec3 axisB;
-    Vec3 axisA;
 
     lbl_804D4568[index].handle128 = fn_800C69B8(&lbl_804D4568[index].pad50, (void*)LightFxUpdate, (void*)LightFxSetFlash);
     MtxSetEuler(&lbl_804D4568[index].mtx, &lbl_804D4564[index].rot);
@@ -318,13 +329,7 @@ void LightFxBuild(int index) {
         sub = (int*)((u8*)li + 0x50);
         *(PlaceF*)sub = *(PlaceF*)&li->mtx;
     }
-    fn_800A025C(&axisA, sub, 1);
-    fn_800A025C(&axisB, sub, 2);
-    fn_800A02C0(sub, &axisA, 2);
-    axisB.x = -axisB.x;
-    axisB.y = -axisB.y;
-    axisB.z = -axisB.z;
-    fn_800A02C0(sub, &axisB, 1);
+    LightFxSwapAxes((PlaceF*)sub);
     lbl_804D4568[index].f84 = lbl_804D4564[index].f18;
     lbl_804D4568[index].f90 = lbl_804D4564[index].f1C;
     lbl_804D4568[index].f94 = lbl_804D4564[index].f20;
@@ -605,19 +610,6 @@ static inline int LightFxSetProperty(LightSub* sub, Msg* m) {
     return 0;
 }
 
-// Turns a light's matrix to the axes the renderer wants: its up axis becomes the third one.
-static inline void LightFxSwapAxes(PlaceF* place) {
-    Vec3 up;
-    Vec3 dir;
-    fn_800A025C(&up, place, 1);
-    fn_800A025C(&dir, place, 2);
-    fn_800A02C0(place, &up, 2);
-    dir.x = -dir.x;
-    dir.y = -dir.y;
-    dir.z = -dir.z;
-    fn_800A02C0(place, &dir, 1);
-}
-
 // Message 0: draws the light's axes when the debug flag is on.
 static inline void LightFxDraw(Mtx34* mtx) {
     PlaceF place;
@@ -681,13 +673,13 @@ static inline void LightFxMove(LightInst* inst, Msg* m) {
 int LightFxMsg(int msg, Msg* m) {
     u32 id = m->actor->id;
     u32 index = id & 0xFFFFFF;
-    char buf[4];
 
     switch (msg) {
     case 0x414:
         return LightFxPlace(m);
     }
     if (fn_800C5210(id, msg, m) == 0) {
+        char buf[4];
         if (fn_80084540(id, msg, m, buf) == 0) {
             switch (msg) {
             case 0xC00:
