@@ -336,7 +336,6 @@ bool fn_80181644(void* behp, void* hostp) {
             }
         } else if (type == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)handle != p->id) {
-            HitTarget* player = target;
             SweepHit h = hit;
             int v;
             QueryName(&v, 0x4B000000, 0x0E83B88B);
@@ -347,10 +346,10 @@ bool fn_80181644(void* behp, void* hostp) {
             dist2.x = box[3] - box[0];
             dist2.y = box[4] - box[1];
             dist2.z = box[5] - box[2];
-            if (!PlayerInHost((Actor*)player)) {
+            if (!PlayerInHost((Actor*)target)) {
                 return 0;
             }
-            if (player->host == 0 || (int)(player->host->handle >> 24) != 0x13) {
+            if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
                 return 0;
             }
             fn_801ED8CC(1, &h, 2000, 1, &dist2, 0, 1, 300.0f, 100.0f);
@@ -531,10 +530,10 @@ int fn_80181DDC(void* behp, Projectile* p, float dt) {
                 return 1;
             }
         }
-        u32 handle = hit.obj->handle;
+        HitTarget* target = hit.obj;
+        u32 handle = target->handle;
         int group = handle >> 24;
         if (group == 0x13 && (int)((u32)p->id >> 24) == 2) {
-            HitTarget* target = hit.obj;
             SweepHit h = hit;
             int handled = 0;
             IVec3 dist;
@@ -571,7 +570,6 @@ int fn_80181DDC(void* behp, Projectile* p, float dt) {
             }
         } else if (group == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)handle != p->id) {
-            HitTarget* target = hit.obj;
             SweepHit h = hit;
             IVec3 dist;
             int v;
@@ -732,10 +730,10 @@ int fn_80182BB0(void* behp, void* hostp) {
                 return 1;
             }
         }
-        u32 handle = hit.obj->handle;
+        HitTarget* target = hit.obj;
+        u32 handle = target->handle;
         int group = handle >> 24;
         if (group == 0x13 && (int)((u32)p->id >> 24) == 2) {
-            HitTarget* target = hit.obj;
             SweepHit h = hit;
             int handled = 0;
             IVec3 dist;
@@ -772,7 +770,6 @@ int fn_80182BB0(void* behp, void* hostp) {
             }
         } else if (group == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)handle != p->id) {
-            HitTarget* target = hit.obj;
             SweepHit h = hit;
             IVec3 dist;
             int v;

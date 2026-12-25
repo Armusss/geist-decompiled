@@ -1698,3 +1698,17 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   fn_8029A5E4 6 (typed parameter 17, raw pointer in the sweep call 9), HazardActorInit 56 (void* 416), HazardMsgHandler 26 (case inlines 37/135, slot read
   in HazardSetSprite 26), ReserveAndCopy 12 (`want` as the inline's parameter), ScreenEffectMemFill 6 (byte-fill inline 27), fn_8022A180 19 with asm
   (VecLength inline 68). HostDie, PerturbDirectionRandom, fn_80184A70, fn_80184BCC: read, no new idea.
+
+### 2026-12-25 sonnet-1 p102 (Phase 2; 5 units linked, 7625 -> 7645 matched functions)
+- Linked from source: u_80244728, u_801AADA8, u_802C9818, u_802BB1F4, u_801B47CC. objdiff hides wrong relocation targets; every callee and data name
+  of these files was compared with retail (u_802BB1F4 fn_802BB8E0 used the wrong variable). Zero tails 803C51D8-51F8 and 803C4C8C-4CB0 are not claimed:
+  every file with the 0xD8 ghost-action table ends with such unreferenced zeros (probably one object of a shared header).
+- u_800E48A0 now 18/18 (fn_800E7214, ActorInitBase: the bone name is a named local); not linked. Its .data still needs splits, some of it is shared.
+- u_802A9824, all but four functions match: the state callbacks, AllyUpdate and AllyCreate take `void*`. AllyStartMove rewritten 449 -> 0; AllyMsg 99.4; left AllyMsg,
+  AllyUpdateState1 (17 with asm vecnorm), AllyUpdate (33 with asm FastSqrt), AllyTargetFilter (66 with asm vecnorm).
+- u_801AE50C: fn_801AEC68, fn_801B2CE8, fn_801AEA0C match; fn_801AE50C 7, fn_801AEEF0 196. u_8006C604: fn_8006CF44, PlayerSlideByVar match, fn_800769A0 7.
+  u_800776FC: LightFxSetFlash matches (all guards in one || condition: only its last test gives `bne; blr`). u_800C99E8: fn_800CBAA0 matches.
+  u_801C02FC: fn_801C7D78 12.
+- Tried, not kept: EnemyCopyState 28, fn_801AF7EC 36, fn_801B3DE8 94, fn_800CEEC8/fn_800CF064 (retail reloads the list end each turn), fn_800C9D3C 16 and
+  fn_800C99E8 7 (declaration order), FxListSpawnAll 29, HazardZoneNodeCheck 11, HazardMsgHandler 26, HazardActorInit 56, PlayerUpdateGunMotion 483.
+- u_80181644: a target local in each block brings fn_80181DDC and fn_80182BB0 to retail's size (raw 49 and 53), but objdiff scores them 0.04 lower: not kept.
