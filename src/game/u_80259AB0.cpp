@@ -1381,9 +1381,7 @@ extern "C" int fn_8025CCAC(Rico* a) {
         ConditionSetBit(a->cond, 0x3A, 0);
         lbl_804D54E0 = 0;
         lbl_804D3694 = lbl_804D3698;
-        int brokenMax = a->info->unk30;
-        float brokenRate = a->unk904 > 0.7f * brokenMax ? 0.2f : 0.1f;
-        if (d->unk78 < brokenMax * brokenRate && RandUnit() < 0.3333f) {
+        if (d->unk78 < (float)a->info->unk30 * RicoHealthStep(a) && RandUnit() < 0.3333f) {
             d->flags |= 0x2000;
         }
         return 1;
