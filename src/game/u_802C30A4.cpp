@@ -94,7 +94,11 @@ struct Boss {
     BossState* state;       // 0x134
     float dt;               // 0x138
     float lastDamage;       // 0x13C
-    u8 pad140[0x130];
+    u8 pad140[0x100];
+    Vec3 velocity;          // 0x240
+    Vec3 turn;              // 0x24C: x yaw, z pitch (y unused here)
+    float unk258;           // 0x258
+    u8 pad25C[0x14];
     u8 flags270[0x688];     // 0x270: condition bits
     int phase;              // 0x8F8
     float phaseTimer;       // 0x8FC
@@ -310,7 +314,7 @@ extern "C" {
 void fn_801BE4B8(Boss* b);
 int fn_8008E964(int anim);
 int fn_8008EA9C(int anim, int a);
-double fn_800CC2D0(Boss* b, int a, int c, int d);
+float fn_800CC2D0(Boss* b, int a, int c, int d);
 void fn_800A0168(void* a, void* b);
 void fn_800A0030(void* out, void* a, void* b);
 void ActorGetMatrix(Mtx34* m, const Boss* a);
@@ -1467,175 +1471,151 @@ void BossPartInit(Boss* b) {
 
 // Moves the boss from the root-motion of its current animation and its pad input, and refreshes
 // the model matrix.
+// Bone transform record used by the boss model (position at +0x10).
+struct BossBone {
+    u8 pad00[0x10];
+    Vec3 pos;
+};
+
+static inline float BossMin(float a, float b) {
+    return a < b ? a : b;
+}
+static inline float BossMax(float a, float b) {
+    return a > b ? a : b;
+}
+
+// Velocity from a frame's movement; retail repeats this block in two branches of BossRefreshStates.
+static inline void BossSetVelocity(Boss* b, const Vec3* delta) {
+    if (b->dt > 0.0f) {
+        b->velocity = *delta;
+        b->velocity.z = 0.0f;
+        float inv = 1000.0f / b->dt;
+        b->velocity.x *= inv;
+        b->velocity.y *= inv;
+        b->velocity.z *= inv;
+    } else {
+        b->velocity.x = 0.0f;
+        b->velocity.y = 0.0f;
+        b->velocity.z = 0.0f;
+    }
+}
+
 void BossRefreshStates(Boss* b) {
-    int* bone = *(int**)((u8*)b + 0xF0);
-    float dt = *(float*)((u8*)b + 0x138);
-    int anim = *(int*)((u8*)b + 0xD4);
-    int model = b->model;
-    float delta[3];
-    float* d = delta;
+    Mtx34 place;
     Mtx34 rot;
     Mtx34 rot2;
     Vec3 e;
-    Mtx34 place;
-    float* pitch = (float*)((u8*)b + 0x254);
-    float* yaw = (float*)((u8*)b + 0x24C);
+    Vec3 delta;
 
-    if (bone == NULL)
+    if ((BossBone*)b->bone == NULL)
         return;
-    if (fn_8008E964(anim) == 0 && HasCondition(&b->flags270, 0xC) != 0)
+    if (fn_8008E964(b->anim) == 0 && HasCondition(&b->flags270, 0xC) != 0)
         return;
     fn_801BE4B8(b);
-    fn_800913EC(anim, delta, dt);
+    fn_800913EC(b->anim, &delta, b->dt);
     {
-        int pose = fn_8003AA9C(model, (int)bone, 1);
-        AnimApply(anim, (char*)bone, pose, b->skin);
+        int pose = fn_8003AA9C(b->model, b->bone, 1);
+        AnimApply(b->anim, (char*)b->bone, pose, b->skin);
     }
     if (HasCondition(&b->flags270, 0xD) == 0 && HasCondition(&b->flags270, 0xC) == 0) {
-        double ground = fn_800CC2D0(b, 0, 0, 0);
+        float ground = fn_800CC2D0(b, 0, 0, 0);
+        if (-999999.0f != ground)
+            b->pos.z = ground + ((BossBone*)b->bone)->pos.z;
+        b->ipos[2] = (int)b->pos.z;
+        Vec3& offset = ((BossBone*)b->bone)->pos;
+        offset.x = 0.0f;
+        offset.y = 0.0f;
+        offset.z = 0.0f;
         float in1 = *(float*)((u8*)b + 0x284);
-        float in2 = *(float*)((u8*)b + 0x27C);
         float turn = *(float*)((u8*)b->cfg + 0xC4);
-        float maxPitch = *(float*)((u8*)b->cfg + 8);
-        if (-999999.0 != ground)
-            *(float*)((u8*)b + 0x8C) = (float)(ground + ((float*)bone)[0x18 / 4]);
-        *(int*)((u8*)b + 0x2C) = (int)*(float*)((u8*)b + 0x8C);
-        ((float*)bone)[0x10 / 4] = 0.0f;
-        ((float*)bone)[0x14 / 4] = 0.0f;
-        ((float*)bone)[0x18 / 4] = 0.0f;
-        if (in1 <= 1.1920929e-07f) {
-            if (in1 < -1.0f) {
-                float lim = -((turn * dt) / 1000.0f);
-                float v = in1;
-                if (in1 < lim)
-                    v = lim;
-                *pitch += v;
-            }
-        } else {
-            float lim = (turn * dt) / 1000.0f;
-            float v = in1;
-            if (lim < in1)
-                v = lim;
-            *pitch += v;
+        float in2 = *(float*)((u8*)b + 0x27C);
+        float turnYaw = 0.4f * turn;
+        if (in1 > 1.1920929e-07f) {
+            float lim = (turn * b->dt) / 1000.0f;
+            b->turn.z += BossMin(lim, in1);
+        } else if (in1 < -1.0f) {
+            float lim = -((turn * b->dt) / 1000.0f);
+            b->turn.z += BossMax(lim, in1);
         }
-        if (in2 <= 1.1920929e-07f) {
-            if (in2 < -1.0f) {
-                float lim = -((0.4f * turn * dt) / 1000.0f);
-                float v = in2;
-                if (v < lim)
-                    v = lim;
-                *yaw += v;
-            }
-        } else {
-            float lim = (0.4f * turn * dt) / 1000.0f;
-            float v = in2;
-            if (lim < in2)
-                v = lim;
-            *yaw += v;
+        if (in2 > 1.1920929e-07f) {
+            float lim = (turnYaw * b->dt) / 1000.0f;
+            b->turn.x += BossMin(lim, in2);
+        } else if (in2 < -1.0f) {
+            float lim = -((turnYaw * b->dt) / 1000.0f);
+            b->turn.x += BossMax(lim, in2);
         }
-        {
-            float c = *yaw;
-            float lo = -maxPitch;
-            float r = lo;
-            if (lo <= c) {
-                r = c;
-                if (maxPitch < c)
-                    r = maxPitch;
-            }
-            *yaw = r;
-        }
-        if (1.1920929e-07f < __fabs(in1))
-            *(int*)((u8*)b + 0x258) = *(int*)((u8*)b + 0x2B0);
+        float maxYaw = *(float*)((u8*)b->cfg + 8);
+        b->turn.x = b->turn.x < -maxYaw ? -maxYaw : (b->turn.x > maxYaw ? maxYaw : b->turn.x);
+        if (__fabsf(in1) > 1.1920929e-07f)
+            b->unk258 = *(float*)((u8*)b + 0x2B0);
         if (HasCondition(&b->flags270, 0) != 0) {
             ActorGetMatrix(&rot, b);
             fn_800A0168(&rot, &rot);
-            fn_800A0030(delta, &rot, delta);
-            if (dt <= 0.0f) {
-                ((float*)b)[0x240 / 4] = 0.0f;
-                ((float*)b)[0x244 / 4] = 0.0f;
-                ((float*)b)[0x248 / 4] = 0.0f;
-            } else {
-                float inv = 1000.0f / dt;
-                ((float*)b)[0x240 / 4] = d[0] * inv;
-                ((float*)b)[0x244 / 4] = d[1] * inv;
-                ((float*)b)[0x248 / 4] = 0.0f;
-            }
+            fn_800A0030(&delta, &rot, &delta);
+            BossSetVelocity(b, &delta);
         }
-        EulerNormalize((Vec3*)yaw, (Vec3*)yaw);
-        Vec3Set(&e, *pitch, 0.0f, 0.0f);
+        EulerNormalize(&b->turn, &b->turn);
+        Vec3Set(&e, b->turn.z, 0.0f, 0.0f);
         EulerNormalize(&e, &e);
         MtxSetEuler(&place, &e);
-        place.m[2][1] = (float)*(int*)((u8*)b + 0x24);
-        place.m[2][2] = (float)*(int*)((u8*)b + 0x28);
-        place.m[2][3] = (float)*(int*)((u8*)b + 0x2C);
+        place.m[2][1] = (float)b->ipos[0];
+        place.m[2][2] = (float)b->ipos[1];
+        place.m[2][3] = (float)b->ipos[2];
         PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
-        ActorGetMatrix(&rot2, b);
-        fn_800A0168(&rot2, &rot2);
-        d[1] = 0.0f;
-        d[2] = 0.0f;
-        fn_800A0030(delta, &rot2, delta);
-        place.m[2][1] += d[0];
-        place.m[2][2] += d[1];
-        place.m[2][3] += d[2];
-        ModelSetMatrix(model, &place, (char*)bone);
-    } else if (HasCondition(&b->flags270, 0xC) == 0) {
-        *yaw = 0.0f;
-        {
-            double ground = fn_800CC2D0(b, 0, 0, 0);
-            if (-999999.0 != ground) {
-                *(float*)((u8*)b + 0x8C) = (float)(ground + ((float*)bone)[0x18 / 4]);
-                ((float*)bone)[0x18 / 4] = 0.0f;
-            }
-        }
-        *(int*)((u8*)b + 0x2C) = (int)*(float*)((u8*)b + 0x8C);
         ActorGetMatrix(&rot, b);
         fn_800A0168(&rot, &rot);
-        fn_800A0030(delta, &rot, delta);
-        if (dt <= 0.0f) {
-            ((float*)b)[0x240 / 4] = 0.0f;
-            ((float*)b)[0x244 / 4] = 0.0f;
-            ((float*)b)[0x248 / 4] = 0.0f;
-        } else {
-            float inv = 1000.0f / dt;
-            ((float*)b)[0x240 / 4] = d[0] * inv;
-            ((float*)b)[0x244 / 4] = d[1] * inv;
-            ((float*)b)[0x248 / 4] = 0.0f;
-        }
-        Vec3Set(&e, *pitch, 0.0f, 0.0f);
-        EulerNormalize(&e, &e);
-        MtxSetEuler(&place, &e);
-        place.m[2][1] = (float)*(int*)((u8*)b + 0x24);
-        place.m[2][2] = (float)*(int*)((u8*)b + 0x28);
-        place.m[2][3] = (float)*(int*)((u8*)b + 0x2C);
-        PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
-        ModelSetMatrix(model, &place, (char*)bone);
-    } else {
+        delta.y = 0.0f;
+        delta.z = 0.0f;
+        fn_800A0030(&delta, &rot, &delta);
+        place.m[2][1] += delta.x;
+        place.m[2][2] += delta.y;
+        place.m[2][3] += delta.z;
+        ModelSetMatrix(b->model, &place, (char*)b->bone);
+    } else if (HasCondition(&b->flags270, 0xC) != 0) {
         fn_800CC2D0(b, 0, 0, 0);
-        if (fn_8008EA9C(anim, 0) != 0) {
-            if (HasCondition(&b->flags270, 0xC) == 0) {
-                Vec3Set(&e, *pitch, 0.0f, 0.0f);
+        if (fn_8008EA9C(b->anim, 0) != 0) {
+            if (HasCondition(&b->flags270, 0xC) != 0) {
+                BoneGetMatrix(&place, (void*)b->bone);
+                MtxGetEuler(&b->turn, &place);
+                b->turn.z -= 180.0f;
+                EulerNormalize(&b->turn, &b->turn);
+                b->unk258 = 0.0f;
+                PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
+                b->pos = ((BossBone*)b->bone)->pos;
+                b->ipos[0] = (int)((BossBone*)b->bone)->pos.x;
+                b->ipos[1] = (int)((BossBone*)b->bone)->pos.y;
+                b->ipos[2] = (int)((BossBone*)b->bone)->pos.z;
+            } else {
+                Vec3Set(&e, b->turn.z, 0.0f, 0.0f);
                 EulerNormalize(&e, &e);
                 MtxSetEuler(&place, &e);
-                place.m[2][1] = (float)*(int*)((u8*)b + 0x24);
-                place.m[2][2] = (float)*(int*)((u8*)b + 0x28);
-                place.m[2][3] = (float)*(int*)((u8*)b + 0x2C);
+                place.m[2][1] = (float)b->ipos[0];
+                place.m[2][2] = (float)b->ipos[1];
+                place.m[2][3] = (float)b->ipos[2];
                 PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
-            } else {
-                BoneGetMatrix(&place, bone);
-                MtxGetEuler((Vec3*)yaw, &place);
-                *pitch -= lbl_804DAEC0;
-                EulerNormalize((Vec3*)yaw, (Vec3*)yaw);
-                *(float*)((u8*)b + 0x258) = 0.0f;
-                PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
-                *(int*)((u8*)b + 0x84) = bone[0x10 / 4];
-                *(int*)((u8*)b + 0x88) = bone[0x14 / 4];
-                *(int*)((u8*)b + 0x8C) = bone[0x18 / 4];
-                *(int*)((u8*)b + 0x24) = (int)((float*)bone)[0x10 / 4];
-                *(int*)((u8*)b + 0x28) = (int)((float*)bone)[0x14 / 4];
-                *(int*)((u8*)b + 0x2C) = (int)((float*)bone)[0x18 / 4];
             }
         }
-        ModelSetMatrix(model, NULL, (char*)bone);
+        ModelSetMatrix(b->model, 0, (char*)b->bone);
+    } else {
+        b->turn.x = 0.0f;
+        float ground = fn_800CC2D0(b, 0, 0, 0);
+        if (-999999.0f != ground) {
+            b->pos.z = ground + ((BossBone*)b->bone)->pos.z;
+            ((BossBone*)b->bone)->pos.z = 0.0f;
+        }
+        b->ipos[2] = (int)b->pos.z;
+        ActorGetMatrix(&rot2, b);
+        fn_800A0168(&rot2, &rot2);
+        fn_800A0030(&delta, &rot2, &delta);
+        BossSetVelocity(b, &delta);
+        Vec3Set(&e, b->turn.z, 0.0f, 0.0f);
+        EulerNormalize(&e, &e);
+        MtxSetEuler(&place, &e);
+        place.m[2][1] = (float)b->ipos[0];
+        place.m[2][2] = (float)b->ipos[1];
+        place.m[2][3] = (float)b->ipos[2];
+        PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
+        ModelSetMatrix(b->model, &place, (char*)b->bone);
     }
 }
 
