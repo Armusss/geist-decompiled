@@ -1490,77 +1490,12 @@ void TextSetStyle(int red, int green, int blue, int alpha, int size, int align,
                   int x, int y, int textMode, int originMode, int originX,
                   int originY)
 {
-    if (gTextCmdCursor - gTextCmdBuffer + 2 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 6;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = textMode;   // 0x1: vertical mode
-        gTextCmdCursor = p + 2;
-        p[2] = 0;                   // 0x2: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 5 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 2;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = red;        // 0x1
-        gTextCmdCursor = p + 2;
-        *(u8*)(p + 2) = green;      // 0x2
-        gTextCmdCursor = p + 3;
-        *(u8*)(p + 3) = blue;       // 0x3
-        gTextCmdCursor = p + 4;
-        *(u8*)(p + 4) = alpha;      // 0x4
-        gTextCmdCursor = p + 5;
-        p[5] = 0;                   // 0x5: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 3 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 3;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = size;      // 0x1: font size
-        gTextCmdCursor = p + 3;
-        p[3] = 0;                   // 0x3: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 5 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 4;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = x;         // 0x1: x offset
-        gTextCmdCursor = p + 3;
-        *(u16*)(p + 3) = y;         // 0x3: y offset
-        gTextCmdCursor = p + 5;
-        p[5] = 0;                   // 0x5: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 2 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 5;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = align;      // 0x1: alignment
-        gTextCmdCursor = p + 2;
-        p[2] = 0;                   // 0x2: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 6 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 7;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = originMode; // 0x1: origin mode
-        gTextCmdCursor = p + 2;
-        *(u16*)(p + 2) = originX;   // 0x2: origin x
-        gTextCmdCursor = p + 4;
-        *(u16*)(p + 4) = originY;   // 0x4: origin y
-        gTextCmdCursor = p + 6;
-        p[6] = 0;                   // 0x6: terminator
-    }
+    TextSetMode(textMode);
+    TextSetColor(red, green, blue, alpha);
+    TextSetSize(size);
+    TextSetPosition(x, y);
+    TextSetAlign(align);
+    TextSetOrigin(originMode, originX, originY);
 }
 
 // Puts the current text state and the first saved state back to the default
