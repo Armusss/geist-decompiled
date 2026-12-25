@@ -121,6 +121,7 @@ struct BossMsg {
 };
 
 extern int lbl_803C4DF0[28];   // node / bone ids: 0x803C4DF0 .. 0x803C4E5C
+extern int lbl_803C4E10[4];    // part nodes of the second part set (inside the table above)
 extern int lbl_804D3AB4;
 extern int lbl_804D3AC0;
 extern int lbl_804D3ACC;
@@ -463,20 +464,39 @@ int BossMsgHandler(int msg, BossMsg* m) {
 }
 
 // Applies a hit message to the boss: heart, parts and stun damage; plays hit sounds.
+// Sends one setting, named by its hash, to `target` (message 0x41D; same helper as in u_8013CA38). Retail repeats
+// this block 19 times in BossUpdate, with the value worked out before the message's String is built.
+static inline void BossSendSetting(int target, u32 hash, int value) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(target, 0x41D, &q);
+}
+
 int BossSetupHit(BossMsg* m) {
     Boss* b = m->boss;
     BossState* s = b->state;
-    int node = ModelNodeLookup(b->model, m->hitIndex);
-    int r;
-    if (m->p14 == 0x403548D0) {
+    int node = ModelNodeLookup(b->model, m->hitNode);
+    switch (m->p14) {
+    case 0x403548D0:
         if (MemFlagIsSet(&b->flags270, 10) == 0) {
             if (node == lbl_804D3AB4) {
-                if (s->partHp[0] <= 0.0f && s->partHp[1] <= 0.0f && s->partHp[2] <= 0.0f && s->partHp[3] <= 0.0f &&
-                    0.0f < s->heartHp) {
+                if (s->partHp[0] > 0.0f)
+                    return 1;
+                if (s->partHp[1] > 0.0f)
+                    return 1;
+                if (s->partHp[2] > 0.0f)
+                    return 1;
+                if (s->partHp[3] > 0.0f)
+                    return 1;
+                if (s->heartHp <= 0.0f)
+                    return 1;
+                {
                     s->heartHp -= 1.0f;
-                    m->dmg = (int)((0.34f * (float)b->cfg->maxHealth) / (float)lbl_804D3A10);
-                    m->dmg = (int)((float)m->dmg * 0.01f * (float)fn_800BA84C(6));
-                    b->health -= (float)m->dmg;
+                    *(float*)&m->dmg = (0.34f * (float)b->cfg->maxHealth) / (float)lbl_804D3A10;
+                    *(float*)&m->dmg *= 0.01f * (float)fn_800BA84C(6);
+                    b->health -= *(float*)&m->dmg;
                     s->heartFlash = lbl_804D3A14;
                     FxStart(FxFind("finalboss_hearthit"), 0, 0);
                     if (s->heartHp <= 0.0f || b->health <= 0.0f) {
@@ -485,46 +505,34 @@ int BossSetupHit(BossMsg* m) {
                             if (b->phase != 4 && b->phase != 6 && HasCondition(&b->flags270, 9) == 0 &&
                                 HasCondition(&b->flags270, 10) == 0)
                                 ConditionSetBit(&b->flags270, 9, 1);
-                            {
-                                int player = GetPlayer();
-                                struct {
-                                    int a;
-                                    int hash;
-                                    int c;
-                                    String name;
-                                } q;
-                                q.a = 0;
-                                q.hash = 0xAA24D309;
-                                SendMsg(*(int*)(player + 0x38), 0x41D, &q);
-                            }
+                            BossSendSetting(*(int*)(GetPlayer() + 0x38), 0xAA24D309, 0);
                         }
                     }
                     BossHitFeedback(m);
+                    return 1;
                 }
             } else {
                 int i;
                 for (i = 0; i < 4; i++) {
-                    if (node == lbl_803C4DF0[8 + i]) {
+                    if (node == lbl_803C4E10[i]) {
                         if (s->partHp[i] <= 0.0f)
                             return 1;
                         FxStart(FxFind("finalboss_parthit"), 0, 0);
-                        m->dmg = (int)((float)m->dmg * 0.01f * (float)fn_800BA84C(6));
-                        s->partHp[i] -= (float)m->dmg;
+                        *(float*)&m->dmg *= 0.01f * (float)fn_800BA84C(6);
+                        s->partHp[i] -= *(float*)&m->dmg;
                         s->partFlash[i] = lbl_804D3A14;
                         s->hitPart = i;
-                        if (0.4f * (float)b->cfg->maxHealth <= b->health) {
-                            if (0.7f * (float)b->cfg->maxHealth <= b->health)
-                                s->hitTimer = lbl_804D39F4;
-                            else
-                                s->hitTimer = lbl_804D39F8;
-                        } else {
+                        if (b->health < 0.4f * (float)b->cfg->maxHealth)
                             s->hitTimer = lbl_804D39FC;
-                        }
+                        else if (b->health < 0.7f * (float)b->cfg->maxHealth)
+                            s->hitTimer = lbl_804D39F8;
+                        else
+                            s->hitTimer = lbl_804D39F4;
                         if (s->partHp[i] <= 0.0f) {
-                            bool any = false;
+                            int any = 0;
                             ConditionSetBit(&b->flags270, 4, 1);
                             if (s->partHp[0] > 0.0f || s->partHp[1] > 0.0f || s->partHp[2] > 0.0f || s->partHp[3] > 0.0f)
-                                any = true;
+                                any = 1;
                             if (!any) {
                                 ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CE60), 0, 1);
                                 ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CF1A), 0, 1);
@@ -540,42 +548,23 @@ int BossSetupHit(BossMsg* m) {
                 }
             }
         } else {
-            s->stunHp -= (float)m->dmg;
+            s->stunHp -= *(float*)&m->dmg;
             s->mode = 6;
             FxStart(FxFind("finalboss_stunhit"), 0, 0);
             BossHitFeedback(m);
             if (s->stunHp <= 0.0f) {
                 s->stunHp = lbl_804D3A08;
                 ConditionSetBit(&b->flags270, 5, 1);
-                {
-                    int player = GetPlayer();
-                    struct {
-                        int a;
-                        int hash;
-                        int c;
-                        String name;
-                    } q;
-                    q.a = 0;
-                    q.hash = 0xAA24D309;
-                    SendMsg(*(int*)(player + 0x38), 0x41D, &q);
-                }
+                BossSendSetting(*(int*)(GetPlayer() + 0x38), 0xAA24D309, 0);
                 s->attackA = 0;
             }
         }
+        break;
     }
     return 1;
 }
 
 // Spawns the hit spark for the hit in `m`, and records it in the boss's hit-effect slots.
-// Sends one setting, named by its hash, to `target` (message 0x41D; same helper as in u_8013CA38). Retail repeats
-// this block 19 times in BossUpdate, with the value worked out before the message's String is built.
-static inline void BossSendSetting(int target, u32 hash, int value) {
-    QueryMsg q;
-    q.hash = hash;
-    *(int*)&q.result = value;
-    q.unk8 = 0;
-    SendMsg(target, 0x41D, &q);
-}
 
 
 // C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the whole
