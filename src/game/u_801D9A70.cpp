@@ -222,13 +222,14 @@ extern "C" int fn_8008DCDC(int anim, int a, int b, int c);
 int FollowOffsetUpdate(void* self);
 int AssetFind(u32 a, u32 b);
 
+void OwnerSlotAdd(void* owner, int slot, u32 callback, u32 target, u32 time);
 extern "C" {
 void fn_800B1F20(void* c, int slot);
 void fn_800B1AB8(float a, void* c, int slot, int n);
-void OwnerSlotAdd(void* owner, int slot, u32 callback, u32 target, u32 time);
 int SendMsg(int to, int msg, void* data);
 }
 int ActorPlayAnim(int to, u32 msg, int from);
+void TalkPlay(void* who, int line);
 void FollowSetTargetObj(void* set, void* target);
 void CreatureChargeCallback(void* owner, void* target);
 
@@ -243,10 +244,11 @@ struct QueryMsg {
     QueryValue result;
 };
 
-extern "C" {
+struct Owner;
 int FollowLineCheck(Actor* self, Actor* target);
+float OwnerValue(Owner* owner, void* target);
+extern "C" {
 u32 fn_800B1ED4(Creature* c, int slot);
-float fn_800AA050(Creature* c, void* target);
 void fn_800BBCA8(Creature* c);
 void fn_800BC56C(Creature* c, void* target);
 }
@@ -256,8 +258,6 @@ void CreatureShootCallback(void* owner, void* target);
 
 extern "C" {
 void fn_800B2418(float a, Creature* c, int slot);
-int fn_800A8CDC(float a, Creature* c, void* target);
-void fn_800DDA24(int actor, int v);
 void fn_800BC5A8(Creature* c, Vec3* at);
 }
 void CreatureSeekCallback(Creature* c, void* target);
@@ -295,6 +295,7 @@ void fn_800B4C50(float value, float radius, Vec3* pos, int actor, int priority, 
 void fn_8028C188(Buffer* b, char* data, int len);
 void fn_8028C258(Buffer* b, const char* s);
 }
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
 
 // Name hash (the same inline as in the other state machine units).
 extern unsigned char __upper_map[256];
@@ -573,7 +574,7 @@ extern "C" int fn_801D9A70(int msg, void* data) {
             ai->pending = (aim.x * (m->at.x - c->fixedPos.x) + aim.y * (m->at.y - c->fixedPos.y) +
                            aim.z * (m->at.z - c->fixedPos.z) < 0) + 1;
             fn_800CCA88(c, &ai->pending);
-            ai->t14 = 500.0f * (rand() / 32767.0f) + 300.0f;
+            ai->t14 = 500.0f * RandUnit() + 300.0f;
         }
         return 0;
     }
@@ -985,7 +986,7 @@ int CreatureShootUpdate(void* owner) {
         return 1;
     fn_800B1F20(c, slot);
     {
-        float d = fn_800AA050(c, who[0]);
+        float d = OwnerValue((Owner*)c, who[0]);
         if (d < 600.0f || (ai->flags & 4) != 0) {
             if (c->unk288 != 0) {
                 fn_800BBCA8(c);
@@ -1291,7 +1292,7 @@ int CreatureStartSeek(void* p) {
     FollowSetTargetObj(&c->flags270, who[0]);
     OwnerSlotAdd(c, slot, (u32)CreatureSeekCallback, (u32)who[0], 0x50);
     fn_800B1AB8(-1.0f, c, slot, 3);
-    fn_800DDA24(*(int*)((u8*)c + 0x38), 4);
+    TalkPlay((void*)*(int*)((u8*)c + 0x38), 4);
     if (c->unk220 == 4)
         c->unk220 = 0;
     return 1;
@@ -1326,7 +1327,7 @@ int CreatureSeekUpdate(void* p) {
     } else if (fn_800B1EF4(c, slot) == 0) {
         return 1;
     }
-    if (fn_800A8CDC(1.0f, c, target) != 0)
+    if (FollowLineCheckActorDist(c, target, 1.0f) != 0)
         return 1;
     if (fn_800BAF40(c) == -1) {
         fn_800BC56C(c, target);
@@ -1498,7 +1499,7 @@ extern "C" int fn_801DC498(Creature* c) {
         ConditionUpdateBit(&c->flags270, 0, 1);
         ConditionUpdateBit(&c->flags270, 3, 1);
         ConditionUpdateBit(&c->flags270, 4, 1);
-        if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > rand() / 32767.0f) {
+        if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > RandUnit()) {
             fn_80162610(c, c->sub894, 2);
         } else if (fn_80162940(c->sub894, 1) != 0 && fn_80162940(c->sub894, 4) != 0) {
             fn_80162610(c, c->sub894, 1);
@@ -1614,7 +1615,7 @@ extern "C" int fn_801DCA38(void* p) {
         ConditionUpdateBit(&c->flags270, 0, 0);
         return 1;
     }
-    if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > rand() / 32767.0f) {
+    if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > RandUnit()) {
         fn_80162610(c, c->sub894, 2);
     } else if (fn_80162940(c->sub894, 1) != 0 && fn_80162940(c->sub894, 4) != 0) {
         fn_80162610(c, c->sub894, 1);
@@ -1662,7 +1663,7 @@ extern "C" int fn_801DCA38(void* p) {
             if (ai->t14 < 0.0f) {
                 ai->pending = 0;
                 fn_800CCA88(c, &ai->pending);
-                ai->t14 = 500.0f * (rand() / 32767.0f) + 300.0f;
+                ai->t14 = 500.0f * RandUnit() + 300.0f;
             }
         }
     }
@@ -1693,7 +1694,7 @@ extern "C" int fn_801DD05C(void* p) {
     ai->state = 5;
     ai->t10 = 0.0f;
     ai->pending = 0;
-    ai->t14 = 500.0f * (rand() / 32767.0f) + 300.0f;
+    ai->t14 = 500.0f * RandUnit() + 300.0f;
     ConditionUpdateBit(&c->flags270, 4, 1);
     ConditionUpdateBit(&c->flags270, 3, 1);
     slot = fn_800B26B8(p);
@@ -1889,7 +1890,7 @@ extern "C" int fn_801DD61C(void* p) {
             ConditionUpdateBit(&c->flags270, 0, 1);
             ConditionUpdateBit(&c->flags270, 3, 1);
             ConditionUpdateBit(&c->flags270, 4, 1);
-            if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > rand() / 32767.0f) {
+            if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > RandUnit()) {
                 fn_80162610(c, c->sub894, 2);
             } else if (fn_80162940(c->sub894, 1) != 0 && fn_80162940(c->sub894, 4) != 0) {
                 fn_80162610(c, c->sub894, 1);

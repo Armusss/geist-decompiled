@@ -806,7 +806,7 @@ config.libs = [
             Object(NonMatching, "game/u_801C02FC.cpp"),  # own pool 0x80348718, 161-entry state table 0x803ABBC0, own 0.0/1.0 consts
             Object(Matching, "game/u_801C8B6C.cpp"),  # ASHEAVY effect type 0x803ACAD8 (reset cb is first fn)
             Object(Matching, "game/u_801C9CE0.cpp"),  # AshBullet effect type 0x803ACB08 (destroy cb is first fn) + asset preload
-            Object(NonMatching, "game/u_801CA16C.cpp"),  # own pool 0x80348818, state table 0x803ACB38
+            Object(Matching, "game/u_801CA16C.cpp"),  # own pool 0x80348818, state table 0x803ACB38
             Object(NonMatching, "game/u_801CC6D0.cpp"),  # Script Move actor type 0x803ACBB8, register fn first
             Object(Matching, "game/u_801CDFBC.cpp"),  # fn table 0x803ACC08, rat_jump pool 0x80348888
             Object(NonMatching, "game/u_801D0C18.cpp"),  # Fire actor type 0x803AD370, own pool 0x803488D8
@@ -816,7 +816,7 @@ config.libs = [
             Object(Matching, "game/u_801D8768.cpp"),  # LCCopy, sbss 0x804D51E0 block
             Object(Matching, "game/u_801D8994.cpp"),  # Gfx state, sbss 0x804D51F0 block
             Object(Matching, "game/u_801D8FD4.cpp", mw_version="GC/2.0"),  # msg 0x74xx helpers, own consts 0x804D8C80..; GC/2.0: const-pointer pre-stwu load in fn_801D8FD4 (STATUS G4)
-            Object(NonMatching, "game/u_801D9A70.cpp"),  # [FSGSVE] creature AI
+            Object(Matching, "game/u_801D9A70.cpp"),  # [FSGSVE] creature AI
             Object(Matching, "game/u_801DE4B0.cpp"),  # TentacleSpit effect type (split from u_801D9A70)
             Object(NonMatching, "game/u_801DE7A0.cpp"),  # trails (split from u_801D9A70)
             Object(Matching, "game/u_801E0850.cpp"),  # effect-module fan-out hooks (split from u_801D9A70)
@@ -940,7 +940,7 @@ config.libs = [
             Object(Matching, "game/u_80299F0C.cpp"),  # "SpitAndSqueal" effect type (split from u_80294548)
             Object(NonMatching, "game/u_8029A5E4.cpp"),  # split from u_80294548
             Object(NonMatching, "game/u_8029B070.cpp", mw_version="GC/2.0"),  # split from u_80294548; GC/2.0 (user-approved 2026-11-28): copy constructor reads the source before the vptr store, a const-pointer load hoist only GC/2.0 does (10->0 on 2.0, STATUS G4)
-            Object(NonMatching, "game/u_8029C0D0.cpp"),  # guess (was u_8029C0AC)
+            Object(Matching, "game/u_8029C0D0.cpp"),  # guess (was u_8029C0AC)
             Object(NonMatching, "game/u_8029E714.cpp"),  # pinned
             Object(Matching, "game/u_802A770C.cpp"),  # host types
             Object(Matching, "game/Fuel.cpp"),  # (helper-game-b)
@@ -970,7 +970,7 @@ config.libs = [
             Object(Matching, "game/u_802D439C.cpp"),
             Object(NonMatching, "game/u_802D4D18.cpp"),  # pinned
             Object(NonMatching, "game/u_802D77AC.cpp"),  # pinned
-            Object(NonMatching, "game/u_802D8C7C.cpp"),  # guess
+            Object(Matching, "game/u_802D8C7C.cpp"),  # guess
             Object(Matching, "game/u_802DB9D0.cpp"),  # pinned
             Object(NonMatching, "game/u_802DC82C.cpp"),  # guess
             Object(NonMatching, "game/u_802DDEDC.cpp"),  # guess
