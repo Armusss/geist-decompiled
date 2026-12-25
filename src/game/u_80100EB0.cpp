@@ -124,9 +124,9 @@ extern "C" int sprintf(char* out, const char* format, ...);
 extern "C" void PSQUATMultiply(const Quat* p, const Quat* q, Quat* out);
 extern "C" void fn_800A039C(float angle, Quat* out, const float* axis);
 extern "C" int fn_800C6448();
-extern "C" void fn_8013AC68(int handle, int value);
-extern "C" void fn_8013A400(float size, float angle, void* pos, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
-extern "C" void fn_8013A834(float size, float angle, void* pos, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
+void Draw3DBegin(int texture, void* link);
+void DrawWorldQuad(float size, float angle, float* pos, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
+void DrawWorldQuadFlipped(float size, float angle, float* pos, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 void Draw3DEnd();
 extern "C" u32 fn_800FD6EC(int index);
 extern "C" int SendMsg(int to, int msg, void* data);
@@ -361,8 +361,8 @@ void SplineQuatRotateRamp(float* quats, float t, int start, int end, u32 type) {
 // emits a textured quad tinted with the RGBA colour at color (scaled to bytes) and sized from the
 // start/count range, then tears the state down again.
 void ItemColorDrawQuad(int owner, int value, int start, int count, float* color) {
-    fn_8013AC68(owner, fn_800C6448());
-    fn_8013A400((float)(start + count) / 2.0f, 0.0f, (void*)value, (int)(255.0f * color[0]),
+    Draw3DBegin(owner, (void*)fn_800C6448());
+    DrawWorldQuad((float)(start + count) / 2.0f, 0.0f, (float*)value, (int)(255.0f * color[0]),
                 (int)(255.0f * color[1]), (int)(255.0f * color[2]), (int)(255.0f * color[3]));
     Draw3DEnd();
 }
@@ -370,8 +370,8 @@ void ItemColorDrawQuad(int owner, int value, int start, int count, float* color)
 // Draws one item-colour swatch sized from an explicit start/count range rather than a table
 // entry, then tears the draw state down again.
 void ItemColorDrawQuadRange(int owner, int value, int start, int count, float* color) {
-    fn_8013AC68(owner, fn_800C6448());
-    fn_8013A834((float)(start + count) / 2.0f, 180.0f, (void*)value, (int)(255.0f * color[0]),
+    Draw3DBegin(owner, (void*)fn_800C6448());
+    DrawWorldQuadFlipped((float)(start + count) / 2.0f, 180.0f, (float*)value, (int)(255.0f * color[0]),
                 (int)(255.0f * color[1]), (int)(255.0f * color[2]), (int)(255.0f * color[3]));
     Draw3DEnd();
 }
