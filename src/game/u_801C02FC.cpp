@@ -705,26 +705,24 @@ void fn_801C11F0(int owner, void* p) {
 
 // 0x801C15A8: event handler of most actions.
 int fn_801C15A8(int msg, void* p) {
-    HostBeh* b;
-    Actor* a;
     if (p == 0) {
         return 0;
     }
-    a = (Actor*)p;
-    b = a->beh;
+    Actor* a = (Actor*)p;
+    HostBeh* b = a->beh;
     switch (msg) {
     case 0x1B83833F:
         b->prev = b->cur;
-        gHostActions[b->cur].leave(a, b->next);
-        gHostActions[b->next].enter(a);
+        gHostActions[b->cur].leave((Actor*)p, b->next);
+        gHostActions[b->next].enter((Actor*)p);
         break;
     case (int)0xEAC45581:
-        fn_80162610((Actor*)p, ((Actor*)p)->beh894, 0x20EE36);
+        fn_80162610(a, a->beh894, 0x20EE36);
         break;
     case 0x04A5C9FC:
     case 0x00239807:
     case 0x46341C3A:
-        fn_800CB8BC((Actor*)p, ((Actor*)p)->data, b->f1C, ((Actor*)p)->unk26C);
+        fn_800CB8BC(a, a->data, b->f1C, a->unk26C);
         break;
     }
     return 1;
