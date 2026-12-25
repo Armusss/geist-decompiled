@@ -743,7 +743,7 @@ extern "C" void fn_80009170(int* from, int* to, u8 r, u8 g, u8 b) {
 }
 
 // Focal length in pixels for a field of view.
-extern "C" float fn_800097B4(void) { return 240.0f * (float)tan(1.5707964f - 0.5f * lbl_804D2544); }
+extern "C" float fn_800097B4(void) { return 240.0f * (float)tan(1.5707964f - lbl_804D2544 / 2.0f); }
 
 extern "C" void fn_80009E10(void) {
     lbl_804D2548 = -2;
