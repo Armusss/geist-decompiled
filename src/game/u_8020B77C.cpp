@@ -844,98 +844,82 @@ static inline void NormalizeFxVector(Vec3* v)
 
 int FxEmitterAimUpdate(float dt, FxActor* actor)
 {
-    Vec3 dir;
-    Vec3 euler;
-    Vec3 axis;
-    Vec3 source;
-    Vec3 cross;
-    Mtx34 mtx;
-    Quat dirQuat;
-    Quat baseQuat;
-    Quat blended;
-    float threshold;
-    float angle;
-    float progress;
-    float t;
-    float dot;
+    if (!(actor->cfg.flags & 0x80) && !(actor->cfg.flags & 0x2000)) {
+        Mtx34 mtx;
+        Vec3 dir;
+        Vec3 axis;
+        Vec3 cross;
+        Quat dirQuat;
+        Quat baseQuat;
+        Quat blended;
+        Vec3 source;
+        Vec3 euler;
+        float threshold;
+        float dot;
+        float angle;
+        float progress;
+        float t;
 
-    if ((actor->cfg.flags & 0x80) || (actor->cfg.flags & 0x2000)) {
-        actor->cfg.unk94C = 0.0f;
-        return 1;
-    }
-
-    if (actor->unk26E4 != 0 && (actor->unk26E4->unk38 >> 24) == 1) {
-        threshold = (float)(int)*(float*)((char*)actor->unk26E4->unk84 + 0x34);
-        if (threshold < 0.0f) {
+        if (actor->unk26E4 != 0 && (int)(actor->unk26E4->unk38 >> 24) == 1) {
+            threshold = (float)(int)*(float*)((char*)actor->unk26E4->unk84 + 0x34);
+            if (threshold < 0.0f) {
+                threshold = (float)(int)*(float*)((char*)actor->unk738 + 0x3C);
+            }
+        } else {
             threshold = (float)(int)*(float*)((char*)actor->unk738 + 0x3C);
         }
+
+        dir.x = actor->cfg.x - actor->posX;
+        dir.y = actor->cfg.y - actor->posY;
+        dir.z = actor->cfg.z - actor->posZ;
+        NormalizeFxVector(&dir);
+
+        fn_8009F7A8(&mtx, &dir);
+        MtxGetEuler(&euler, &mtx);
+        BoneSetMatrix(&dirQuat, &mtx);
+
+        if (fabsf(euler.x) > threshold) {
+            actor->cfg.unk94C = 0.0f;
+            return 1;
+        }
+
+        Vec3Set(&source, actor->unk688.z, actor->unk1F0, 0.0f);
+        MtxSetEuler(&mtx, &source);
+        fn_800A025C(&axis, &mtx, 1);
+        BoneSetMatrix(&baseQuat, &mtx);
+
+        dot = dir.x * axis.x + dir.y * axis.y + dir.z * axis.z;
+        angle = fn_800A109C(dot < -1.0f ? -1.0f : (dot > 1.0f ? 1.0f : dot));
+        actor->cfg.unk94C = angle;
+
+        cross.x = dir.y * axis.z - dir.z * axis.y;
+        cross.y = dir.z * axis.x - dir.x * axis.z;
+        cross.z = dir.x * axis.y - dir.y * axis.x;
+        NormalizeFxVector(&cross);
+
+        progress = dt * (lbl_804D33F8 * fn_800A1394(angle * 0.5f) + lbl_804D33FC);
+        t = progress >= angle ? 1.0f : 1.0f - (angle - progress) / angle;
+
+        C_QUATSlerp(&baseQuat, &dirQuat, &blended, t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t));
+
+        BoneGetMatrix(&mtx, &blended);
+        MtxGetEuler(&source, &mtx);
+        actor->unk1F0 = source.x;
+        actor->unk688.z = source.z;
+
+        MtxSetEuler(&mtx, &actor->unk688);
+        mtx.m[2][1] = (float)actor->unk24;
+        mtx.m[2][2] = (float)actor->unk28;
+        mtx.m[2][3] = (float)actor->unk2c;
+        PlacementToMatrix((PlaceF*)actor, &mtx);
+
+        if (fabsf(dirQuat.x - blended.x + dirQuat.y - blended.y +
+                  dirQuat.z - blended.z + dirQuat.w - blended.w) > 0.001f) {
+            WhiteOutEffectQuery(actor->unk38);
+            return 0;
+        }
     } else {
-        threshold = (float)(int)*(float*)((char*)actor->unk738 + 0x3C);
-    }
-
-    dir.x = actor->cfg.x - actor->posX;
-    dir.y = actor->cfg.y - actor->posY;
-    dir.z = actor->cfg.z - actor->posZ;
-    NormalizeFxVector(&dir);
-
-    fn_8009F7A8(&mtx, &dir);
-    MtxGetEuler(&euler, &mtx);
-    BoneSetMatrix(&dirQuat, &mtx);
-
-    if (fabsf(euler.x) > threshold) {
         actor->cfg.unk94C = 0.0f;
-        return 1;
-    }
-
-    Vec3Set(&source, actor->unk688.z, actor->unk1F0, 0.0f);
-    MtxSetEuler(&mtx, &source);
-    fn_800A025C(&axis, &mtx, 1);
-    BoneSetMatrix(&baseQuat, &mtx);
-
-    dot = dir.x * axis.x + dir.y * axis.y + dir.z * axis.z;
-    if (dot < -1.0f) {
-        dot = -1.0f;
-    } else if (dot > 1.0f) {
-        dot = 1.0f;
-    }
-    angle = fn_800A109C(dot);
-    actor->cfg.unk94C = angle;
-
-    cross.x = dir.y * axis.z - dir.z * axis.y;
-    cross.y = dir.z * axis.x - dir.x * axis.z;
-    cross.z = dir.x * axis.y - dir.y * axis.x;
-    NormalizeFxVector(&cross);
-
-    progress = lbl_804D33F8 * fn_800A1394(angle * 0.5f) + lbl_804D33FC;
-    progress *= dt;
-    if (progress >= angle) {
-        t = 1.0f;
-    } else {
-        t = 1.0f - (angle - progress) / angle;
-    }
-    if (t < 0.0f) {
-        t = 0.0f;
-    } else if (t > 1.0f) {
-        t = 1.0f;
-    }
-
-    C_QUATSlerp(&baseQuat, &dirQuat, &blended, t);
-
-    BoneGetMatrix(&mtx, &blended);
-    MtxGetEuler(&source, &mtx);
-    actor->unk1F0 = source.x;
-    actor->unk688.z = source.z;
-
-    MtxSetEuler(&mtx, &actor->unk688);
-    mtx.m[2][1] = (float)actor->unk24;
-    mtx.m[2][2] = (float)actor->unk28;
-    mtx.m[2][3] = (float)actor->unk2c;
-    PlacementToMatrix((PlaceF*)actor, &mtx);
-
-    if (fabsf(dirQuat.x - blended.x + dirQuat.y - blended.y +
-              dirQuat.z - blended.z + dirQuat.w - blended.w) > 0.001f) {
-        WhiteOutEffectQuery(actor->unk38);
-        return 0;
     }
     return 1;
 }
