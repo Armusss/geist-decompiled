@@ -668,6 +668,32 @@ extern "C" void fn_800BAFF8(Actor* actor, Vec3* vec, int a, int b, Vec3* other,
 extern "C" void fn_800BC5A8(Actor* actor, Vec3* vec);
 extern "C" float fabsf(float);
 
+// Whether the actor's state allows the sound loop to start: not yet running, the armed value `want`
+// is set, and no blocking condition.
+static inline int FshCanStartLoop(Actor* actor, float want)
+{
+    if ((actor->unk130->unk24 & 2) == 0 && want == actor->unk130->unk2C &&
+        HasCondition(actor->unk270, 9) == 0 && HasCondition(actor->unk270, 10) == 0 &&
+        fn_8029B3B0(actor, 0x3c72b83) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static inline void FshStartLoop(Actor* actor)
+{
+    FSHSVE* s = actor->unk130;
+
+    if ((s->unk24 & 2) == 0 && s->unk2C == 1.0f && fn_8029B3B0(actor, 0x3c72b83) != 0) {
+        s->unk24 |= 2;
+        s->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
+        if (s->unk34 == -1) {
+            s->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
+        }
+        s->unk38 = lbl_804D30F8;
+    }
+}
+
 // Name is a descriptive guess: follow-target update of the "[FSHSVE]" actor state.
 int FSHSVEFollowUpdate(Actor* actor)
 {
@@ -717,24 +743,8 @@ int FSHSVEFollowUpdate(Actor* actor)
             st->unk2C = 1.0f;
         }
 
-        int ready;
-        if ((st->unk24 & 2) == 0 && st->unk2C == 1.0f &&
-            HasCondition(actor->unk270, 9) == 0 &&
-            HasCondition(actor->unk270, 10) == 0 &&
-            fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            ready = 1;
-        } else {
-            ready = 0;
-        }
-
-        if (ready && (actor->unk130->unk24 & 2) == 0 && actor->unk130->unk2C == 1.0f &&
-            fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            st->unk24 |= 2;
-            st->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
-            if (st->unk34 == -1) {
-                st->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
-            }
-            st->unk38 = lbl_804D30F8;
+        if (FshCanStartLoop(actor, 1.0f)) {
+            FshStartLoop(actor);
         }
     }
 
@@ -867,61 +877,22 @@ int FSHSVEFollowProcess(Actor* actor)
     if ((msg[6] & 2) == 0) {
         if (st->unk20 == 0 && (st->unk24 & 2) == 0) {
             st->unk2C = 1.0f;
-            if ((actor->unk130->unk24 & 2) == 0 &&
-                actor->unk130->unk2C == 1.0f &&
-                HasCondition(actor->unk270, 9) == 0 &&
-                HasCondition(actor->unk270, 10) == 0 &&
-                fn_8029B3B0(actor, 0x3c72b83) != 0) {
-                FSHSVE* s = actor->unk130;
-                if ((s->unk24 & 2) == 0 && s->unk2C == 1.0f &&
-                    fn_8029B3B0(actor, 0x3c72b83) != 0) {
-                    s->unk24 |= 2;
-                    s->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
-                    if (s->unk34 == -1) {
-                        s->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
-                    }
-                    s->unk38 = lbl_804D30F8;
-                }
+            if (FshCanStartLoop(actor, 1.0f)) {
+                FshStartLoop(actor);
             }
         }
 
         thrA = 1.0f;
         thrB = -1.0f;
-        if ((actor->unk130->unk24 & 2) == 0 &&
-            actor->unk130->unk2C == thrA &&
-            HasCondition(actor->unk270, 9) == 0 &&
-            HasCondition(actor->unk270, 10) == 0 &&
-            fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            FSHSVE* s = actor->unk130;
-            if ((s->unk24 & 2) == 0 && s->unk2C == 1.0f &&
-                fn_8029B3B0(actor, 0x3c72b83) != 0) {
-                s->unk24 |= 2;
-                s->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
-                if (s->unk34 == -1) {
-                    s->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
-                }
-                s->unk38 = lbl_804D30F8;
-            }
+        if (FshCanStartLoop(actor, thrA)) {
+            FshStartLoop(actor);
         }
     } else {
         st->unk1C = 5000.0f;
         thrA = -1.0f;
         thrB = 1.0f;
-        if ((actor->unk130->unk24 & 2) == 0 &&
-            actor->unk130->unk2C == thrB &&
-            HasCondition(actor->unk270, 9) == 0 &&
-            HasCondition(actor->unk270, 10) == 0 &&
-            fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            FSHSVE* s = actor->unk130;
-            if ((s->unk24 & 2) == 0 && s->unk2C == 1.0f &&
-                fn_8029B3B0(actor, 0x3c72b83) != 0) {
-                s->unk24 |= 2;
-                s->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
-                if (s->unk34 == -1) {
-                    s->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
-                }
-                s->unk38 = lbl_804D30F8;
-            }
+        if (FshCanStartLoop(actor, thrB)) {
+            FshStartLoop(actor);
         }
     }
 
