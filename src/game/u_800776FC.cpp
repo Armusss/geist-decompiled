@@ -782,8 +782,8 @@ void fn_8007902C(void) {}
 
 // Definition in the level chunk (0x4C bytes).
 struct FxDef {
-    Vec3 pos;               // 0x00
-    Vec3 rot;               // 0x0C
+    IVec3 pos;              // 0x00
+    IVec3 rot;              // 0x0C (angles)
     int bounds[6];          // 0x18
     u32 hash30;             // 0x30
     u32 hash34;             // 0x34
@@ -901,42 +901,44 @@ void FxListBroadcast(void) {
 int FxMsgCallback(void* a, void* b);
 int FxStateTick(void* a);
 
+// Creates marker `i` from its definition.
+static inline void FxCreate(int i) {
+    FxDef* def = &lbl_804D4570[i];
+    FxInst* inst = &lbl_804D4574[i];
+    Placement mt;
+    int a;
+    fn_8009F028(&mt, &def->rot);
+    mt.pos = def->pos;
+    inst->kind50 = 0x101AB;
+    inst->rgba[0] = 0xFF;
+    inst->rgba[1] = 0xFF;
+    inst->rgba[2] = 0xFF;
+    inst->rgba[3] = 0xFF;
+    inst->f58 = 0.0f;
+    inst->h60 = -1;
+    ActorFn8002378C(&inst->base, (i & 0xFFFFFF) | 0xA000000, (int)&mt, (int)FxMsg, (int)def->bounds,
+                    (int)def->bounds, def->hash3C);
+    ActorFn800231A8(&inst->base);
+    if ((inst->base.flags4C & 0x10000) != 0)
+        ActorFn80022D98(&inst->base, 0);
+    a = AssetFind(0xFFFFFFFF, def->hash34);
+    fn_80212814(inst->base.id, a, AssetFind(0xF1754BF2, def->hash38), 1, 0, 0);
+    if (def->kind40 == 0x1F85A947)
+        inst->h5C = AssetFind(0x92234D44, def->hash44);
+    else
+        inst->h5C = -1;
+    if (SelectionSetTest(def->select48) == 0) {
+        ActorRefreshHostState(&inst->base, 0);
+        ObjSendC00(inst, 0);
+    }
+}
+
 void FxListSpawnAll(void) {
     int i;
     if (lbl_804D4578 != 0)
         lbl_804D4574 = (FxInst*)VAlloc(lbl_804D4578 * sizeof(FxInst));
-    for (i = 0; i < lbl_804D4578; i++) {
-        FxDef* def = &lbl_804D4570[i];
-        FxInst* inst = &lbl_804D4574[i];
-        PlaceF mt;
-        fn_8009F028(&mt, &def->rot);
-        mt.pos = def->pos;
-        inst->kind50 = 0x101AB;
-        inst->rgba[0] = 0xFF;
-        inst->rgba[1] = 0xFF;
-        inst->rgba[2] = 0xFF;
-        inst->rgba[3] = 0xFF;
-        inst->f58 = 0.0f;
-        inst->h60 = -1;
-        ActorFn8002378C(&inst->base, (i & 0xFFFFFF) | 0xA000000, (int)&mt, (int)FxMsg, (int)def->bounds,
-                        (int)def->bounds, def->hash3C);
-        ActorFn800231A8(&inst->base);
-        if ((inst->base.flags4C & 0x10000) != 0)
-            ActorFn80022D98(&inst->base, 0);
-        {
-            int a = AssetFind(0xFFFFFFFF, def->hash34);
-            int b = AssetFind(0xF1754BF2, def->hash38);
-            fn_80212814(inst->base.id, a, b, 1, 0, 0);
-        }
-        if (def->kind40 == 0x1F85A947)
-            inst->h5C = AssetFind(0x92234D44, def->hash44);
-        else
-            inst->h5C = -1;
-        if (SelectionSetTest(def->select48) == 0) {
-            ActorRefreshHostState(&inst->base, 0);
-            ObjSendC00(inst, 0);
-        }
-    }
+    for (i = 0; i < lbl_804D4578; i++)
+        FxCreate(i);
 }
 
 int FxListInit(void) {
@@ -1815,10 +1817,11 @@ void FlickerResetCount(void) {
 void fn_8007AE7C(void) {
     if (lbl_804D4590 != 0) {
         int w;
+        int n;
+        int bit;
         for (w = 0; w < lbl_804D458C; w++) {
             if (lbl_804D4588[w] != 0) {
-                int n = w * 32;
-                int bit;
+                n = w * 32;
                 for (bit = 0; bit < 32; bit++, n++) {
                     if ((1 << bit) & lbl_804D4588[w]) {
                         FlickerDef* def = &lbl_804D4580[n];
@@ -1926,32 +1929,47 @@ struct FlickerStartMsg {
     int result;             // 0x30 (answer: the pattern's place in the pool)
 };
 
-int FlickerLightMsg(int msg, Msg* m);
+inline int FlickerLightMsg(int msg, Msg* m);
 void FlickerLoad(int unused, void* data);
 int FlickerMsgThunk(int index, int msg, Msg* m);
 int FlickerStart(Msg* m, void* def, int (*cb)(int, int, FlickerEntry*), FlickerEntry* cbArg);
 int FlickerNotify(int a, int b, FlickerEntry* e);
 
+// Creates the actor of light `i` in place, from the values its definition was saved with.
+static inline void FlickerCreate(FlickerDef* def, int i) {
+    Actor init;
+    *(Mtx34*)&init = *(Mtx34*)&def->base;
+    init.handler = def->base.handler;
+    init.unk34 = def->base.unk34;
+    init.unk35 = def->base.unk35;
+    init.unk36 = def->base.unk36;
+    init.id = def->base.id;
+    init.unk3C = def->base.unk3C;
+    init.model40 = def->base.model40;
+    init.unk44 = def->base.unk44;
+    init.unk48 = def->base.unk48;
+    init.flags4C = def->base.flags4C;
+    init.unk3C = fn_8003A1C0(def->model5C);
+    init.model40 = fn_8003A18C(def->model5C);
+    ActorFn8002378C(&def->base, (i & 0xFFFFFF) | 0x6000000, (int)&init, (int)FlickerLightMsg, init.unk3C,
+                    init.model40, init.flags4C);
+    ActorFn800231A8(&def->base);
+    ActorFn80022D98(&def->base, def->enabled);
+    if (SelectionSetTest(def->select) == 0) {
+        ActorRefreshHostState(&def->base, 0);
+        ObjSendC00(def, 0);
+    }
+}
+
 // (Re)creates every flicker light actor from the chunk.
 void FlickerSpawnAll(void) {
     int i;
-    for (i = 0; i < lbl_804D4584; i++) {
-        FlickerDef* def = &lbl_804D4580[i];
-        Actor init = def->base;
-        init.unk3C = fn_8003A1C0(def->model5C);
-        init.model40 = fn_8003A18C(def->model5C);
-        ActorFn8002378C(&def->base, (i & 0xFFFFFF) | 0x6000000, (int)&init, (int)FlickerLightMsg, init.unk3C,
-                        init.model40, init.flags4C);
-        ActorFn800231A8(&def->base);
-        ActorFn80022D98(&def->base, def->enabled);
-        if (SelectionSetTest(def->select) == 0) {
-            ActorRefreshHostState(&def->base, 0);
-            ObjSendC00(def, 0);
-        }
-    }
+    for (i = 0; i < lbl_804D4584; i++)
+        FlickerCreate(&lbl_804D4580[i], i);
     if (lbl_804D4588 != NULL) {
-        for (i = 0; i < lbl_804D458C; i++)
-            lbl_804D4588[i] = 0;
+        int w;
+        for (w = 0; w < lbl_804D458C; w++)
+            lbl_804D4588[w] = 0;
     }
     lbl_804D4590 = 0;
 }
@@ -2009,11 +2027,11 @@ static inline void FlickerRelease(int i) {
     lbl_804D4594 = i;
 }
 
-int FlickerLightMsg(int msg, Msg* m);
+inline int FlickerLightMsg(int msg, Msg* m);
 
 // Message handler of one flicker light actor. An inline: retail repeats the whole switch in
 // FlickerMsgThunk, which sits before FlickerLightMsg.
-static inline int FlickerLightHandle(int msg, Msg* m) {
+inline int FlickerLightMsg(int msg, Msg* m) {
     switch (msg) {
     case 0: {
         int index = (FlickerDef*)m->actor - lbl_804D4580;
@@ -2041,32 +2059,32 @@ static inline int FlickerLightHandle(int msg, Msg* m) {
     return 0;
 }
 
+// Message 0x6000: starts a pattern on light `index`.
+static inline void FlickerStartOn(int index, FlickerStartMsg* start) {
+    if (start->target != -1) {
+        start->result = FlickerStart((Msg*)start, &lbl_804D4580[index], FlickerNotify, NULL);
+        lbl_80423870[start->result].cbArg = &lbl_80423870[start->result];
+        lbl_80423870[start->result].cbData = start->cbData;
+    } else {
+        start->result = FlickerStart((Msg*)start, &lbl_804D4580[index], NULL, NULL);
+    }
+}
+
 int FlickerMsgThunk(int index, int msg, Msg* m) {
     switch (msg) {
-    case 0x6000: {
-        FlickerStartMsg* start = (FlickerStartMsg*)m;
-        if (start->target != -1) {
-            start->result = FlickerStart(m, &lbl_804D4580[index], FlickerNotify, NULL);
-            lbl_80423870[start->result].cbArg = &lbl_80423870[start->result];
-            lbl_80423870[start->result].cbData = start->cbData;
-        } else {
-            start->result = FlickerStart(m, &lbl_804D4580[index], NULL, NULL);
-        }
+    case 0x6000:
+        FlickerStartOn(index, (FlickerStartMsg*)m);
         break;
-    }
     case 0x6001:
         FlickerRelease(m->arg1);
         break;
     default:
         m->actor = &lbl_804D4580[index].base;
-        return FlickerLightHandle(msg, m);
+        return FlickerLightMsg(msg, m);
     }
     return 1;
 }
 
-int FlickerLightMsg(int msg, Msg* m) {
-    return FlickerLightHandle(msg, m);
-}
 
 // Payload of message 0x6002 (the tail is not filled in here).
 struct FlickerNotifyMsg {
@@ -2093,9 +2111,8 @@ int FlickerNotify(int a, int b, FlickerEntry* e) {
 // Starts a pattern described by message `m`; returns the pool index or -1.
 int FlickerStart(Msg* m, void* def, int (*cb)(int, int, FlickerEntry*), FlickerEntry* cbArg) {
     FlickerStartMsg* start = (FlickerStartMsg*)m;
-    u32 k;
     int idx;
-    int cur;
+    u32 k;
 
     for (k = 0; k < 11; k++) {
         if (stricmp(start->name, lbl_80395154[k].name) == 0)
@@ -2103,9 +2120,9 @@ int FlickerStart(Msg* m, void* def, int (*cb)(int, int, FlickerEntry*), FlickerE
     }
     if (k == 11)
         return -1;
-    idx = lbl_804D4594;
-    if (idx == -1)
+    if (lbl_804D4594 == -1)
         return -1;
+    idx = lbl_804D4594;
     lbl_804D4594 = lbl_80423870[idx].next;
     lbl_80423870[idx].steps = (FlickerStep*)lbl_80423CB0[idx];
     lbl_80423870[idx].pos = 0;
@@ -2124,12 +2141,12 @@ int FlickerStart(Msg* m, void* def, int (*cb)(int, int, FlickerEntry*), FlickerE
     lbl_80423870[idx].owner = (FlickerDef*)def;
 
     // the active list is sorted by key, the highest first
-    cur = lbl_804D4598;
-    if (cur == -1) {
+    if (lbl_804D4598 == -1) {
         lbl_804D4598 = idx;
         lbl_80423870[idx].prev = -1;
         lbl_80423870[idx].next = -1;
     } else {
+        int cur = lbl_804D4598;
         while (cur != -1) {
             if (lbl_80423870[cur].key < start->key) {
                 lbl_80423870[idx].prev = lbl_80423870[cur].prev;
