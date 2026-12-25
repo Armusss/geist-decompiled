@@ -132,6 +132,37 @@ static inline void Query(int* out, int target, int msg, unsigned long hash) {
     *out = *(int*)&m.result;
 }
 
+// Possesses now: the slot's own hook, then the common tick. (The same two
+// calls, with the slot copied to a second register, appear twice in retail.)
+static inline void GhostRunPossess(GhostSlot* slot) {
+    if (slot->unk90 != 0) {
+        slot->unk90(slot);
+    }
+    GhostPossessTick(slot);
+}
+
+// Like Query, but also answers whether the message was taken.
+static inline int QuerySent(int* out, int target, unsigned long hash) {
+    QueryMsg m;
+    int sent;
+
+    *(int*)&m.result = 0;
+    m.hash = hash;
+    m.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+    return sent;
+}
+
+// Hands a value to the target under a name hash (message 0x41D).
+static inline void QueryTell(int target, unsigned long hash, int value) {
+    QueryMsg m;
+    *(int*)&m.result = value;
+    m.hash = hash;
+    m.unk8 = 0;
+    SendMsg(target, 0x41D, &m);
+}
+
 // Payload of message 0xC14: the possessor's id and the request name hash.
 struct MsgC14 {
     int unk0;
@@ -840,108 +871,84 @@ unsigned long fn_801554E0(GhostSlot* self, GhostSlot* target, int mode) {
     }
     int answer;
     Query(&answer, self->unk00->id, 0x41E, 0xFA969430);
-    if (GfxOwnerBrightness(target->id) > lbl_804D7CA0 && fn_802A1D04() == 0 && answer == 0) {
-        return 0;
-    }
-    if ((self->unk00->id >> 24) == 2) {
-        if ((target->id >> 24) == 2 &&
-            PlayerGetPossessor(target->id)->unk1500 < lbl_804D7CA4) {
+    if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
+        if ((int)(self->unk00->id >> 24) == 2) {
+            if ((int)(target->id >> 24) == 2 &&
+                PlayerGetPossessor(target->id)->unk1500 < lbl_804D7CA4) {
+                return 0;
+            }
+            HudSlotFlagClear(self->unk64);
+            int nameA;
+            int nameB;
+            Query(&nameA, target->id, 0x41E, 0xDFF3097A);
+            Query(&nameB, target->id, 0x41E, 0x2DA8293C);
+            Fn800F7F5C(nameB, nameA, 0x7FAB1247, self->unk00->id, 0, lbl_804D7CA0);
+            Fn800F7F5C(nameB, nameA, 0xE452286F, self->unk00->id, (void*)1, lbl_804D7CA0);
+        }
+
+        self->unk04 = target;
+        self->active = 1;
+        self->unk78 = mode;
+
+        MsgC00 release;
+
+        switch (target->id >> 24) {
+        case 0x13:
+            if (OwnerIsFollowing(self->unk04) != 0) {
+                QueryTell(self->unk04->id, 0x1C1A4CC9, (int)self->unk00->id);
+            } else {
+                release.unk0 = target;
+                release.value = 3;
+                target->handler(0xC00, &release);
+                if (fn_802A1D04() != 0) {
+                    int queried;
+                    if (QuerySent(&queried, target->id, 0x7C18FE9E) != 0) {
+                        QueryTell(queried, 0x7C18FE9E, (int)self->unk00->id);
+                    }
+                }
+            }
+            ConditionUpdateBit((char*)self->unk04 + 0x270, 0xB, 1);
+            break;
+        case 2: {
+            Msg40D msg;
+            msg.unk0 = target;
+            msg.mode = 1;
+            msg.count = 2;
+            target->handler(0x40D, &msg);
+            break;
+        }
+        case 1:
+            release.unk0 = target;
+            release.value = 0;
+            target->handler(0xC00, &release);
+            break;
+        default:
             return 0;
         }
-        HudSlotFlagClear(self->unk64);
-        int nameA;
-        int nameB;
-        Query(&nameA, target->id, 0x41E, 0xDFF3097A);
-        Query(&nameB, target->id, 0x41E, 0x2DA8293C);
-        Fn800F7F5C(nameB, nameA, 0x7FAB1247, self->unk00->id, 0, lbl_804D7CA0);
-        Fn800F7F5C(nameB, nameA, 0xE452286F, self->unk00->id, (void*)1, lbl_804D7CA0);
-    }
 
-    self->unk04 = target;
-    self->active = 1;
-    self->unk78 = mode;
-
-    switch (target->id >> 24) {
-    case 2: {
-        Msg40D msg;
-        msg.unk0 = target;
-        msg.mode = 1;
-        msg.count = 2;
-        target->handler(0x40D, &msg);
-        break;
-    }
-    case 1: {
-        MsgC00 msg;
-        msg.unk0 = target;
-        msg.value = 0;
-        target->handler(0xC00, &msg);
-        break;
-    }
-    case 0x13:
-        if (OwnerIsFollowing(self->unk04) != 0) {
-            QueryMsg m;
-            *(int*)&m.result = (int)self->unk00->id;
-            m.hash = 0x1C1A4CC9;
-            m.unk8 = 0;
-            SendMsg(self->unk04->id, 0x41D, &m);
+        if (self->unk8C != 0) {
+            self->unk8C(self);
+        }
+        if (mode != 0) {
+            self->unk6C = fn_8007EFA4(self->unk64, 1, "Quick Flash", 0, 0, 0, 0);
+            self->unk70 = fn_8007EFA4(self->unk64, 1, "Repossess", 0, 0,
+                                      (int)fn_8015688C, (int)self);
+            if (self->unk70 == -1) {
+                GhostRunPossess(self);
+            }
+            self->unk74 = fn_8007EFA4(self->unk64, 1, "Focus", 0, 0, 0, 0);
+            fn_8007EFA4(self->unk64, 1, "Red Flash 2", 0, 0, 0, 0);
         } else {
-            MsgC00 msg;
-            msg.unk0 = target;
-            msg.value = 3;
-            target->handler(0xC00, &msg);
-            if (fn_802A1D04() != 0) {
-                int sent;
-                int queried;
-                {
-                    QueryMsg m;
-                    *(int*)&m.result = 0;
-                    m.hash = 0x7C18FE9E;
-                    m.unk8 = 0;
-                    sent = SendMsg(target->id, 0x41E, &m);
-                    queried = *(int*)&m.result;
-                }
-                if (sent != 0) {
-                    QueryMsg m2;
-                    *(int*)&m2.result = (int)self->unk00->id;
-                    m2.hash = 0x7C18FE9E;
-                    m2.unk8 = 0;
-                    SendMsg(queried, 0x41D, &m2);
-                }
-            }
+            GhostRunPossess(self);
+            self->active = 0;
         }
-        ConditionUpdateBit((char*)self->unk04 + 0x270, 0xB, 1);
-        break;
-    default:
-        return 0;
-    }
-
-    if (self->unk8C != 0) {
-        self->unk8C(self);
-    }
-    if (mode != 0) {
-        self->unk6C = fn_8007EFA4(self->unk64, 1, "Quick Flash", 0, 0, 0, 0);
-        self->unk70 = fn_8007EFA4(self->unk64, 1, "Repossess", 0, 0,
-                                  (int)fn_8015688C, (int)self);
-        if (self->unk70 == -1) {
-            if (self->unk90 != 0) {
-                self->unk90(self);
-            }
-            GhostPossessTick(self);
+        if (self->unk68 != 0) {
+            ActorRender((Actor*)self->unk68);
+            self->unk68 = 0;
         }
-        self->unk74 = fn_8007EFA4(self->unk64, 1, "Focus", 0, 0, 0, 0);
-        fn_8007EFA4(self->unk64, 1, "Red Flash 2", 0, 0, 0, 0);
-    } else {
-        if (self->unk90 != 0) {
-            self->unk90(self);
-        }
-        GhostPossessTick(self);
-        self->active = 0;
+        return 1;
     }
-    if (self->unk68 != 0) {
-        ActorRender((Actor*)self->unk68);
-        self->unk68 = 0;
-    }
-    return 1;
+    return 0;
 }
 
 // 0x80155A84: public "possess this target" entry point.  Refuses when an
