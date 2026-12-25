@@ -2,7 +2,7 @@
 // A six-state machine (idle, alert, chase, attack, stun, ...) driven from a state table of
 // {enter, canLeave, update, name} records.  The actor message handler answers the state-name,
 // owner and target queries, applies hit damage (with bone based multipliers) and saves/restores
-// the 0x5C byte behaviour block.  Names are descriptive guesses; unmatched against retail so far.
+// the 0x5C byte behaviour block.  Names are descriptive guesses.
 
 #include "game/types.h"
 #include "game/string.h"
@@ -45,7 +45,8 @@ struct Target {
 struct Actor {
     char pad0[0x24];
     int pos[3];             // 0x24
-    char pad30[8];          // 0x30
+    int (*msgFn)(int msg, void* data); // 0x30
+    char pad34[4];
     int handle;             // 0x38
     char pad3C[0x4C - 0x3C];
     u32 flags4C;            // 0x4C
@@ -62,7 +63,7 @@ struct Actor {
     char padF4[0xFC - 0xF4];
     void* unkFC;            // 0xFC
     char pad100[4];
-    int (*update)(Actor*);  // 0x104
+    int (*update)(void*);   // 0x104
     char pad108[4];
     void* unk10C;           // 0x10C
     char pad110[0x130 - 0x110];
@@ -117,18 +118,42 @@ struct FoeBeh {
     int bones[10];          // 0x34
 };
 
-typedef int (*EnterFn)(Actor*);
-typedef int (*LeaveFn)(Actor*);
-typedef int (*UpdateFn)(Actor*);
+typedef int (*StateFn)(Actor*);
 
 struct StateDef {
-    EnterFn enter;          // 0x00
-    LeaveFn canLeave;       // 0x04
-    UpdateFn update;        // 0x08
+    StateFn enter;          // 0x00
+    StateFn canLeave;       // 0x04
+    StateFn update;        // 0x08
     const char* name;       // 0x0C
 };
 
-extern StateDef gFoeStates[6];
+bool FoeUpdateStunCheck(Actor* a);
+int FoeLeaveStun(Actor* a);
+int FoeEnterStun(Actor* a);
+int FoeUpdateAttack(void* owner);
+int FoeLeaveAttack(Actor* a);
+int FoeEnterFire(Actor* a);
+int FoeLeaveFire(Actor* a);
+int FoeLeaveOk(void);
+int FoeEnterGuard(Actor* a);
+int FoeUpdateChase(Actor* a);
+int FoeEnterLook(Actor* a);
+int FoeEnterState2(Actor* a);
+int FoeUpdateState1(void* owner);
+int FoeEnterState1(Actor* a);
+int FoeEnterPlain(Actor* a);
+int FoeUpdateState0(Actor* a);
+int FoeLeaveAlways(void);
+int FoeEnterState0(void* p);
+
+StateDef gFoeStates[6] = {
+    { (StateFn)FoeEnterState0, (StateFn)FoeLeaveAlways, FoeUpdateState0, "" },
+    { FoeEnterPlain, FoeEnterState1, (StateFn)FoeUpdateState1, "" },
+    { FoeEnterState2, FoeEnterLook, FoeUpdateChase, "" },
+    { FoeEnterGuard, (StateFn)FoeLeaveOk, FoeLeaveFire, "" },
+    { FoeEnterFire, FoeLeaveAttack, (StateFn)FoeUpdateAttack, "" },
+    { FoeEnterStun, FoeLeaveStun, (StateFn)FoeUpdateStunCheck, "" },
+};
 
 // Message block seen by the actor message handler.
 struct Msg {
@@ -144,6 +169,18 @@ struct Msg {
     int arg44;              // 0x44
     char pad48[0x58 - 0x48];
     int arg58;              // 0x58
+};
+
+// The 0x41D command (value in the reply slot).
+struct CommandValue {
+    String text;
+};
+
+struct CommandMsg {
+    int unk0;               // 0x00
+    u32 key;                // 0x04
+    int unk8;               // 0x08
+    CommandValue value;     // 0x0C
 };
 
 struct EventMsg {
@@ -165,33 +202,31 @@ void fn_800CC984(void);
 int fn_8008EA9C(int a, int b);
 int fn_800BA84C(int n);
 void fn_800B20B8(Actor* a, int id);
-int fn_800B26B8(Actor* a);
+int fn_800B26B8(void* a);
 void fn_800B261C(Actor* a, int i, int* out);
 int fn_800B22F8(Actor* a, int i);
 int fn_800B1EF4(Actor* a, int i);
 void fn_800B2418(float f, Actor* a, int i);
-void fn_800B1F20(Actor* a, int i);
+void fn_800B1F20(void* a, int i);
 void fn_800B1AB8(float f, Actor* a, int i, int n);
 int fn_800B2454(Actor* a, int i);
 int fn_800B1ED4(Actor* a, int i);
 int fn_800B8D68(int a, int b, int c);
 u32 fn_800B7020(int a);
 int fn_800BEF9C(int a);
-int fn_800BAF40(Actor* a);
+int fn_800BAF40(void* a);
 void fn_800BC56C(Actor* a, int n);
-void fn_800C725C(Actor* a, void* msg);
+int fn_800C725C(Actor* a, void* msg);
 void fn_800C748C(void);
 int fn_800AFD20(Actor* a);
 int fn_80019F88(Msg* m, Actor* a);
-void fn_8003F15C(float f, int model, int bone, int d, void* c, int e);
+void fn_8003F15C(int model, int bone, int d, void* c, int e, float f);
+void fn_8028C188(void* dst, char* data, int length);
 int fn_8003A1F0(int model, float* pose, int anim);
-void fn_8018F880(float a, float b, float c, float d, int e, int f, int g, int h, int i, int j, int k, int l, int m);
-void fn_801EB188(const char* s);
 int fn_80049940(void);
-int fn_80049750(int p);
+float __fabsf(float x);
 int fn_8020B97C(void* p);
 int fn_8001F928(Actor* a, void* seg, u32 mask, int (*cb)(void), int n);
-void fn_800AA9FC(Actor* a, float* v);
 void fn_8016D440(float* dst, float* src);
 void fn_80230FA8(int p);
 void fn_80230504(int p, Msg* m);
@@ -203,7 +238,25 @@ void TextSetAlign(int a);
 void TextBegin(void);
 void Fn800901AC(int h, int n);
 void DebugTextPos(int a, int b, int c);
-int GetPlayer(void);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
+struct Player;
+Player* GetPlayer(void);
+int PlayerInHost(Actor* a);
+void GhostShotDrawSprite(int a, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 alpha, float f1, float f2, float f3,
+                         float t);                  // 0x8018F880
+void DebugText(const char* format, ...);            // 0x801EB188
+struct Skin;
+void* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+float ActorAngleToPos(void* a, Vec3* pos);          // 0x800AA9FC
+
+// The player, as far as it is read here.
+struct Player {
+    char pad0[0x38];
+    int handle;             // 0x38
+    char pad3C[0x26C4 - 0x3C];
+    u32* slots[8];          // 0x26C4: the two host slots first
+    Actor* held;            // 0x26E4
+};
 extern int ModelAnimate(int model, char* anim, int n);
 extern int OwnerId(Actor* a);
 extern int ActorPlayAnim(int h, u32 hash, int arg);
@@ -228,7 +281,6 @@ extern "C" int fn_80247EB0(void* p);
 extern int lbl_804D3568;        // sFoeBone
 extern int lbl_804D356C;    // sFoeHeadBone
 extern float lbl_804D54B8; // gFoeStunTimer
-extern float lbl_804D9B18;  // gFoeStunInit: (placeholder constant)
 extern float lbl_804D3570;         // gFoeA
 extern float lbl_804D3574;         // gFoeB
 extern float lbl_804D3578;         // gFoeC
@@ -240,236 +292,261 @@ u32 FoeNextState(void* a);
 int FoeQuery(Actor* a, Msg* m);
 int FoeStunDraw(Actor* a, Msg* m);
 
-extern unsigned char gCharMap[];
-extern unsigned char gSig[];
-
-// Hash of the stream signature string, via a character translation table.
-inline u32 SigHash(const unsigned char* s) {
-    u32 h = 0;
-    const unsigned char* p = s;
-    const unsigned char* q = s;
-    for (; *q != 0; q++) {
-        u32 c;
-        if (*p == 0xFF) {
-            c = 0xFFFFFFFF;
-        } else {
-            c = gCharMap[*p];
+// Hash of a name, upper-cased. Inline: same helper as in Extinguisher and other units; retail tests even the
+// address of a literal for null.
+inline u32 StrHash(const char* s) {
+    if (s == 0) {
+        return 0;
+    } else {
+        u32 h = 0;
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
         }
-        h = h * 31 + (c & 0xFF);
-        p++;
+        h %= 0xFFFFFFFF;
+        return h;
     }
-    return h % 0xFFFFFFFF;
 }
 
+// The same with a seed (HostRideABehavior in u_801F676C).
+inline u32 StrHashSeed(const char* s, u32 h) {
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+inline float Min(float a, float b) { return a < b ? a : b; }
+
+inline float Max(float a, float b) { return a > b ? a : b; }
+
+inline float Clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
+
 // 0x80244728: actor message handler.
+static inline void FoeStateName(void* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
+// Sends a command with an int argument. Inline: retail loads the id before it builds the message.
+static inline void FoeCommand(int id, u32 key, int value) {
+    CommandMsg q;
+    q.key = key;
+    *(int*)&q.value = value;
+    q.unk8 = 0;
+    SendMsg(id, 0x41D, &q);
+}
+
+// Consumes the save tag from the message's byte buffer and checks it. Retail sets a 1/0 result and tests it again
+// after the branch: an inline.
+static inline int FoeReadTag(Msg* m) {
+    if (m->arg0C < 4) {
+        return 0;
+    }
+    u32* tag = (u32*)m->arg08;
+    m->arg0C += 4;
+    m->key -= 4;
+    m->arg08 += 4;
+    if (*tag == StrHash("[CRDSAVE]")) {
+        return 1;
+    }
+    return 0;
+}
+
+// Draws the foe, red while the stun fades. Inline: the case has its own locals below the ones of the message handler.
+static inline int FoeDraw(FoeBeh* b, Msg* m) {
+    Actor* a = m->actor;
+    a->unk13C = 0.0f;
+    int model = fn_800AFD20(a);
+    int bone = fn_8003A1F0(model, a->pose, ModelAnimate(a->model, 0, 0));
+    void* skin = &m->arg10;
+    if (b->stunTimer < 1000.0f) {
+        skin = SkinBlendTint((Skin*)skin, 0xFF, 0, 0, Clamp01((1000.0f - b->stunTimer) / 1000.0f));
+    }
+    fn_8003F15C(model, bone, a->unkD0, skin, 0, 1.0f);
+    return 1;
+}
+
+// The 0x41D command. Inline: its message lies below the names of case 0x41E on the stack.
+static inline int FoeSetOption(Actor* a, FoeBeh* b, Msg* m) {
+    if (fn_80019F88(m, a) != 0) {
+        return 1;
+    }
+    switch (m->key) {
+    case 0x6B22F882:
+    case (int)0xB81E9CA6:
+        b->maxHp = (float)m->arg0C;
+        b->hp = b->maxHp;
+        return 1;
+    case 0x6CDD4580:
+        b->unk18 = m->arg0C;
+        return 1;
+    case (int)0xE7D45EFF:
+        if (b->link != -1 && m->arg0C == 0) {
+            FoeCommand(b->link, 0x3ECC2A7C, 1);
+            b->link = -1;
+        }
+        break;
+    }
+    return 0;
+}
+
 int FoeMsg(int msg, void* p) {
+    FoeBeh* b;
     Msg* m = (Msg*)p;
     Actor* a = m->actor;
-    FoeBeh* b = a->beh;
+
+    b = a->beh;
     switch (msg) {
+    case 0:
+        return FoeDraw(b, m);
+    case 0x400:
+        m->key = OwnerId(a);
+        m->arg0C = a->health > 0.0f ? 1 : 0;
+        *(float*)&m->arg10 = 1.0f;
+        *(float*)&m->arg14 = 1.0f;
+        m->arg18 = 2;
+        m->arg1C = 0;
+        return 1;
+    case 0x7102:
+        if (b != 0) {
+            if (m->key < 0x60) {
+                m->arg10 = 0;
+                return 1;
+            }
+            u32 tag = StrHash("[CRDSAVE]");
+            memcpy((void*)m->arg08, &tag, 4);
+            m->arg0C += 4;
+            m->key -= 4;
+            m->arg08 += 4;
+            memcpy((void*)m->arg08, b, 0x5C);
+            m->arg0C += 0x5C;
+            m->key -= 0x5C;
+            m->arg08 += 0x5C;
+            return 1;
+        }
+        return 1;
+    case 0x7103:
+        if (b != 0) {
+            if (m->arg0C < 0x60) {
+                m->arg10 = 0;
+                return 1;
+            }
+            if (!FoeReadTag(m)) {
+                return 1;
+            }
+            memcpy(b, (void*)m->arg08, 0x5C);
+            m->arg0C -= 0x5C;
+            m->arg08 += 0x5C;
+            return 1;
+        }
+        return 1;
+    case 0x41D:
+        return FoeSetOption(a, b, m);
     case 0x41E:
         switch (m->key) {
-        case 0x17A802E8:
-            m->arg0C = b->targetId;
+        case 0x63F94A69: {
+            Target* t = (Target*)FollowGetTargetObj(a->flags);
+            if (t != 0) {
+                m->arg0C = t->id;
+            } else {
+                m->arg0C = -1;
+            }
             return 1;
-        case -0x527A8906: {
-            String s1(gFoeStates[b->state].name);
-            String s2("");
-            return 0;
         }
-        case -0x7CD20AF6:
+        case (int)0x832DF50A:
             if (lbl_804D3568 == -1) {
                 lbl_804D3568 = AssetFind(0xF1754BF2, 0x21C5E0);
             }
             m->arg0C = lbl_804D3568;
             return 1;
-        case 0x63F94A69: {
-            Target* t = (Target*)FollowGetTargetObj(a->flags);
-            if (t == 0) {
-                m->arg0C = -1;
-            } else {
-                m->arg0C = t->id;
-            }
+        case (int)0xAD8576FA:
+            FoeStateName(&m->arg0C, gFoeStates[b->state].name);
+            return 0;
+        case 0x17A802E8:
+            m->arg0C = b->targetId;
             return 1;
-        }
         }
         return 0;
     case 0x407:
         return FoeSaveHit(a, m);
-    case 0x400: {
-        m->key = OwnerId(a);
-        m->arg0C = 0.0f < a->health;
-        m->arg10 = 1.0f;
-        m->arg14 = 1.0f;
-        m->arg18 = 2;
-        m->arg1C = 0;
-        return 1;
-    }
-    case 0:
-        a->unk13C = 0.0f;
-        {
-            int model = fn_800AFD20(a);
-            int bone = fn_8003A1F0(model, a->pose, ModelAnimate(a->model, 0, 0));
-            void* color = &m->arg10;
-            if (b->stunTimer < 1000.0f) {
-                float t = (1000.0f - b->stunTimer) / 1000.0f;
-                float lo = 0.0f;
-                if (lo <= t) {
-                    lo = t;
-                    if (1.0f < t) {
-                        lo = 1.0f;
-                    }
-                }
-                color = (void*)0;
-            }
-            fn_8003F15C(1.0f, model, bone, a->unkD0, color, 0);
-        }
-        return 1;
-    case 0x40A:
-        return FoeQuery(a, m);
-    case 0x409: {
-        int owner = OwnerId(a);
-        if (ActorPlayAnim(owner, m->arg0C, m->arg08) != 0) {
-            return 1;
-        }
-        if (m->arg0C != 0x272CAC) {
-            return 0;
-        }
-        if (gFoeStates[b->state].canLeave(a) != 0) {
-            FollowSetTargetObj(a->flags, (void*)m->key);
-            if (gFoeStates[5].enter(a) == 0) {
-                gFoeStates[b->state].enter(a);
-            }
-        }
-        return 1;
-    }
     case 0xC14:
         return FoeStunDraw(a, m);
     case 0x1800:
-        fn_800C725C(a, 0);
+        fn_800C725C(a, m);
         ConditionUpdateBit(a->flags, 4, 1);
         b->targetId = m->key;
         return 1;
+    case 0x40A:
+        return FoeQuery(a, m);
+    case 0x409:
+        if (ActorPlayAnim(OwnerId(a), m->arg0C, m->arg08) != 0) {
+            return 1;
+        }
+        switch (m->arg0C) {
+        case 0x272CAC:
+            if (gFoeStates[b->state].canLeave(a) != 0) {
+                FollowSetTargetObj(a->flags, (void*)m->key);
+                if (gFoeStates[5].enter(a) == 0) {
+                    gFoeStates[b->state].enter(a);
+                }
+            }
+            return 1;
+        }
+        return 0;
     case 0x3000:
         b->stunTimer = 1100.0f;
         return 0;
-    case 0x7102: {
-        u32 sig;
-        if (b == 0) {
-            return 1;
-        }
-        if (m->key < 0x60) {
-            m->arg10 = 0;
-            return 1;
-        }
-        sig = SigHash(gSig);
-        memcpy((void*)m->arg08, &sig, 4);
-        m->arg0C += 4;
-        m->key -= 4;
-        m->arg08 += 4;
-        memcpy((void*)m->arg08, b, 0x5C);
-        m->arg0C += 0x5C;
-        m->key -= 0x5C;
-        m->arg08 += 0x5C;
-        return 1;
-    }
-    case 0x7103: {
-        int ok;
-        if (b == 0) {
-            return 1;
-        }
-        if (m->arg0C < 0x60) {
-            m->arg10 = 0;
-            return 1;
-        }
-        if (m->arg0C < 4) {
-            ok = 0;
-        } else {
-            u32* got = (u32*)m->arg08;
-            m->arg0C += 4;
-            m->key -= 4;
-            m->arg08 += 4;
-            if (*got == SigHash(gSig)) {
-                ok = 1;
-            } else {
-                ok = 0;
-            }
-        }
-        if (ok == 0) {
-            return 1;
-        }
-        memcpy(b, (void*)m->arg08, 0x5C);
-        m->arg0C -= 0x5C;
-        m->arg08 += 0x5C;
-        return 1;
-    }
-    }
-    if (msg > 0x41C) {
-        if (fn_80019F88(m, a) != 0) {
-            return 1;
-        }
-        switch (m->key) {
-        case 0x6B22F882:
-        case -0x47E1635A:
-            b->maxHp = (float)m->arg0C;
-            b->hp = b->maxHp;
-            return 1;
-        case -0x182BA101:
-            if (b->link != -1 && m->arg0C == 0) {
-                String s;
-                SendMsg(b->link, 0x41D, &s);
-                b->link = -1;
-            }
-            break;
-        case 0x6CDD4580:
-            b->timerA = (float)m->arg0C;
-            return 1;
-        }
     }
     return 0;
 }
 
 // 0x80244F24: "QUERY" message: decides whether the actor wants to talk to the player.
+// The id of the object the player is in.
+static inline u32 PlayerSlotTag(Player* player) {
+    return *player->slots[PlayerInHost((Actor*)player)];
+}
+
 int FoeQuery(Actor* a, Msg* m) {
     struct {
         Actor* from;
         int owner;
+        int pad8[6];
     } req;
-    EventMsg e;
-    u32 h;
-    const unsigned char* name = (const unsigned char*)"QUERY";
-    const unsigned char* p;
-    const unsigned char* q;
-    int r;
+    Player* player;
+
     req.from = m->actor;
-    req.owner = OwnerId(0);
-    (*(void (**)(int, void*))((char*)m->actor + 0x30))(0x400, &req);
-    h = (u32)m->arg08;
-    p = name;
-    for (q = name; *q != 0; q++) {
-        u32 c;
-        if (*p == 0xFF) {
-            c = 0xFFFFFFFF;
-        } else {
-            c = gCharMap[*p];
-        }
-        h = h * 31 + (c & 0xFF);
-        p++;
-    }
-    r = ActorPlayAnim(OwnerId(a), h % 0xFFFFFFFF, m->key);
-    if (r != 0) {
+    req.owner = OwnerId(a);
+    m->actor->msgFn(0x400, &req);
+    if (ActorPlayAnim(OwnerId(a), StrHashSeed("QUERY", m->arg08), m->key) != 0) {
+        m->arg0C = 0;
         return 1;
     }
     if (fn_80049940() != 0) {
+        if ((u32)m->arg08 == 0x7C44EC3D) {
+            m->arg0C = (int)0xA53F7E23;
+            return 1;
+        }
         return 0;
     }
     if (MemFlagIsSet(a->flags, 0xB) != 0) {
-        return 0;
+        return 1;
     }
     if (HasCondition(a->flags, 10) != 0 || HasCondition(a->flags, 9) != 0) {
         return 0;
     }
-    if (m->arg08 == 0x3CA34BD6 && MemFlagIsSet(a->flags, 0x20) == 0) {
+    if ((u32)m->arg08 == 0x3CA34BD6 && MemFlagIsSet(a->flags, 0x20) == 0) {
         m->arg0C = 0x1379C466;
         return 1;
     }
@@ -479,82 +556,82 @@ int FoeQuery(Actor* a, Msg* m) {
     if (HasCondition(a->flags, 0xB) != 0) {
         return 0;
     }
-    {
-        int pl = GetPlayer();
-        if (pl == 0) {
-            return 0;
-        }
-        if (*(int*)(pl + 0x26E4) != 0 && (*(u32*)(*(int*)(pl + 0x26E4) + 0x38) >> 24) == 1) {
-            return 0;
-        }
-        if (**(int**)(pl + fn_80049750(pl) * 4 + 0x26C4) == 0x4624485 ||
-            **(int**)(pl + fn_80049750(pl) * 4 + 0x26C4) == 0x13C05 ||
-            **(int**)(pl + fn_80049750(pl) * 4 + 0x26C4) == -0x1F5464B1 ||
-            **(int**)(pl + fn_80049750(pl) * 4 + 0x26C4) == 0xFFF5) {
-            return 0;
-        }
+    player = GetPlayer();
+    if (player == 0) {
+        return 0;
+    }
+    if (player->held != 0 && (int)((u32)player->held->handle >> 24) == 1) {
+        return 0;
+    }
+    if (PlayerSlotTag(player) == 0x04624485 || PlayerSlotTag(player) == 0x13C05 ||
+        PlayerSlotTag(player) == 0xE0AB9B4F || PlayerSlotTag(player) == 0xFFF5) {
+        return 0;
     }
     if (MemFlagIsSet(a->flags, 0x1E) != 0) {
         return 0;
     }
-    if (m->arg08 == 0x7C44EC3D && fn_800B26B8(a) != 4 && fn_800B22F8(a, 0) < 2) {
-        return 0;
+    if ((u32)m->arg08 == 0x7C44EC3D) {
+        int slot = fn_800B26B8(a);
+        if (slot != 4 && fn_800B22F8(a, slot) <= 1) {
+            return 0;
+        }
     }
-    e.unk0 = 0;
-    e.key = 0xFFFFFFFF;
-    m->arg0C = 0x272CAC;
-    e.target = m->arg0C;
-    SendMsg(m->key, 0x40B, &e);
+    {
+        int block[5];
+        block[1] = 0;
+        block[3] = -1;
+        m->arg0C = 0x272CAC;
+        block[2] = m->arg0C;
+        SendMsg(m->key, 0x40B, block);
+    }
     return 1;
 }
 
 // 0x80245288: 0xC14 event (stun overlay and flag messages).
 int FoeStunDraw(Actor* a, Msg* m) {
     FoeBeh* b = a->beh;
-    float init = lbl_804D9B18;
-    int key = m->arg0C;
-    if (key == 0x7603EBEB) {
-        b->link = m->key;
+
+    switch (m->arg0C) {
+    case (int)0xB273F193: {
+        u8 red;
+        u8 green;
+        u8 blue;
+        float full = b->hp / b->maxHp;
+        float t = Max(Min(full, 1.0f), 0.0f);
+        if (b->state == 4) {
+            if (b->flags & 1) {
+                red = 0xFF;
+                green = 0x80;
+                blue = 0;
+            } else {
+                red = 0xFF;
+                green = 0;
+                blue = 0;
+            }
+            b->flags ^= 1;
+        } else {
+            red = 0xFF;
+            green = 0x80;
+            blue = 0;
+        }
+        GhostShotDrawSprite(-3, 0x140, 0x1A6, 0x140, 7, red, green, blue, 0xFF, 1.0f, 1.0f, 1.0f, t);
+        TextBegin();
+        TextSetSize(10);
+        DebugTextPos(0xA0, 0x1AE, 1);
+        TextSetColor(0xFF, 0xFF, 0, 0xFF);
+        TextSetAlign(1);
+        DebugText("Stun  ");
         return 1;
     }
-    if (key < 0x7603EBEB) {
-        if (key == -0x1E767F1D) {
-            b->unk30 = 1;
-            return 1;
-        }
-        if (key < -0x1E767F1D && key == -0x4D8C0E6D) {
-            float t = 1.0f;
-            float r;
-            int alpha;
-            if (b->hp / b->maxHp < 1.0f) {
-                t = b->hp / b->maxHp;
-            }
-            r = 0.0f;
-            if (r < t) {
-                r = t;
-            }
-            if (b->state == 4) {
-                if ((b->flags & 1) == 0) {
-                    alpha = 0;
-                } else {
-                    alpha = 0x80;
-                }
-                b->flags ^= 1;
-            } else {
-                alpha = 0x80;
-            }
-            fn_8018F880(1.0f, 1.0f, 1.0f, r, -3, 0x140, 0x1A6, 0x140, 7, 0xFF, alpha, 0, 0xFF);
-            TextBegin();
-            TextSetSize(10);
-            DebugTextPos(0xA0, 0x1AE, 1);
-            TextSetColor(0xFF, 0xFF, 0, 0xFF);
-            TextSetAlign(1);
-            fn_801EB188("Stun");
-            return 1;
-        }
-    } else if (key == 0x7BDA2B92) {
+    case 0x7603EBEB:
+        b->link = m->key;
+        return 1;
+    case (int)0xE18980E3:
+        b->unk30 = 1;
+        return 1;
+    case 0x7BDA2B92:
         a->flags4C &= ~8;
-        *(float*)&lbl_804D54B8 = init;
+        lbl_804D54B8 = 50.0f;
         return 1;
     }
     return 0;
@@ -721,42 +798,47 @@ int FoeSaveHit(Actor* a, Msg* m) {
 }
 
 // 0x80245AFC: per-frame update.
-int FoeUpdate(Actor* a) {
+int FoeUpdate(void* owner) {
+    Actor* a;
     FoeBeh* b;
-    int ok;
+    int changed;
+
+    a = (Actor*)owner;
     if (a == 0) {
         return 0;
     }
     b = a->beh;
     if (b->stunTimer < 1000.0f) {
-        b->stunTimer = b->stunTimer + a->dt;
+        b->stunTimer += a->dt;
     }
-    if (HasCondition(a->flags, 9) == 0 && HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 0xB) == 0) {
-        if (0.0f != lbl_804D54B8) {
-            lbl_804D54B8 = lbl_804D54B8 - a->dt;
-            if (lbl_804D54B8 < 0.0f) {
-                lbl_804D54B8 = 0.0f;
-                a->flags4C |= 8;
-            }
-        }
-        if (fn_800BEF9C(a->unk2C4) < a->unk268) {
-            a->unk268 = fn_800BEF9C(a->unk2C4);
-        }
-        ok = gFoeStates[b->state].update(a);
-        if (fn_800BAF40(a) == -1) {
-            a->unk288 = 0;
-            a->unk26C = 0;
-        }
+    if (HasCondition(a->flags, 9) != 0 || HasCondition(a->flags, 10) != 0 || HasCondition(a->flags, 0xB) != 0) {
         fn_80162658(a, a->sm);
-        if (ok != 0) {
-            int next = FoeNextState(a);
-            if (next != b->state && gFoeStates[b->state].canLeave(a) != 0 && gFoeStates[next].enter(a) == 0) {
+        return 1;
+    }
+    if (0.0f != lbl_804D54B8) {
+        lbl_804D54B8 -= a->dt;
+        if (lbl_804D54B8 < 0.0f) {
+            lbl_804D54B8 = 0.0f;
+            a->flags4C |= 8;
+        }
+    }
+    if (a->unk268 > fn_800BEF9C(a->unk2C4)) {
+        a->unk268 = fn_800BEF9C(a->unk2C4);
+    }
+    changed = gFoeStates[b->state].update(a);
+    if (fn_800BAF40(a) == -1) {
+        a->unk288 = 0;
+        a->unk26C = 0;
+    }
+    fn_80162658(a, a->sm);
+    if (changed != 0) {
+        int next = FoeNextState(a);
+        if (next != b->state && gFoeStates[b->state].canLeave(a) != 0) {
+            if (gFoeStates[next].enter(a) == 0) {
                 gFoeStates[b->state].enter(a);
             }
         }
-        return 1;
     }
-    fn_80162658(a, a->sm);
     return 1;
 }
 
@@ -813,42 +895,38 @@ void FoeCreate(Actor* a) {
 }
 
 // 0x80245F6C: enter-state check for the stun state (is the player allowed to interrupt?).
-u32 FoeUpdateStunCheck(Actor* a) {
-    FoeBeh* b;
+// Reports an animation result to an object. Inline: retail loads both ids before the test.
+static inline void FoeReply(int to, int id, int result) {
+    if (to != -1) {
+        EventMsg e;
+        e.target = id;
+        e.key = 0xAF699ED0;
+        e.value = result;
+        SendMsg(to, 0xC14, &e);
+    }
+}
+
+bool FoeUpdateStunCheck(Actor* a) {
     Target* t;
+    FoeBeh* b;
+
     if (a == 0) {
         return 0;
     }
     b = a->beh;
     t = (Target*)FollowGetTargetObj(a->flags);
-    if (t != 0 && (t->id >> 24) == 2) {
-        if ((b->flags & 2) == 0) {
-            int r;
-            b->flags |= 2;
-            r = ActorPlayAnim(a->handle, 0xDC35206A, t->id);
-            if (t->id != (u32)-1) {
-                EventMsg e;
-                e.key = 0xAF699ED0;
-                e.unk0 = r;
-                e.value = a->handle;
-                SendMsg(t->id, 0xC14, &e);
-            }
-        }
-        return fn_8020B97C(t) == 0;
-    }
-    {
-        int h = a->handle;
-        int pl = GetPlayer();
-        if (*(int*)(pl + 0x38) != -1) {
-            EventMsg e;
-            e.key = 0xAF699ED0;
-            e.unk0 = 0;
-            e.value = h;
-            SendMsg(*(int*)(pl + 0x38), 0xC14, &e);
-        }
+    if (t == 0 || (int)(t->id >> 24) != 2) {
+        int id = a->handle;
+        FoeReply(GetPlayer()->handle, id, 0);
         b->flags |= 2;
         return 1;
     }
+    if ((b->flags & 2) == 0) {
+        b->flags |= 2;
+        int result = ActorPlayAnim(a->handle, 0xDC35206A, t->id);
+        FoeReply(t->id, a->handle, result);
+    }
+    return fn_8020B97C(t) == 0;
 }
 
 // 0x8024608C: leave-state check for the stun state.
@@ -889,20 +967,19 @@ int FoeEnterStun(Actor* a) {
 }
 
 // 0x802461AC: update for the attack state (retarget, aim, recharge).
-int FoeUpdateAttack(Actor* a) {
+int FoeUpdateAttack(void* owner) {
+    Actor* a = (Actor*)owner;
     FoeBeh* b = a->beh;
-    int ret;
-    int target = 0;
+    Target* target = 0;
     int idx;
+
     if (MemFlagIsSet(a->flags, 5) != 0) {
         return 1;
     }
     idx = fn_800B26B8(a);
-    if (idx == 4) {
-        RangeResetPending(a->flags);
-    } else {
+    if (idx != 4) {
         if (fn_800B1EF4(a, idx) == 0) {
-            fn_800B261C(a, idx, &target);
+            fn_800B261C(a, idx, (int*)&target);
             fn_800B22F8(a, idx);
             if (target == 0 || fn_800B22F8(a, idx) > 1) {
                 RangeResetPending(a->flags);
@@ -914,42 +991,41 @@ int FoeUpdateAttack(Actor* a) {
         } else if (fn_800B2454(a, idx) == 0) {
             fn_800B2418(1000000.0f, a, idx);
         }
-        fn_800B261C(a, idx, &target);
-        if (target != (int)FollowGetTargetObj(a->flags)) {
-            FollowSetTargetObj(a->flags, (void*)target);
+        fn_800B261C(a, idx, (int*)&target);
+        if (target != FollowGetTargetObj(a->flags)) {
+            FollowSetTargetObj(a->flags, target);
         }
-    }
-    if (target != 0 && ((*(u32*)(target + 0x38)) >> 24) == 2 && fn_80049750(0) == 0) {
+    } else {
         RangeResetPending(a->flags);
     }
-    target = (int)FollowGetTargetObj(a->flags);
-    if (target == 0) {
-        ConditionUpdateBit(a->flags, 4, 0);
-    } else {
-        Vec3 v;
-        float d;
-        v.x = (float)*(int*)(target + 0x24);
-        v.y = (float)*(int*)(target + 0x28);
-        v.z = (float)*(int*)(target + 0x2C);
-        fn_800AA9FC(a, &v.x);
-        d = 0.0f;
+    if (target != 0 && (int)(target->id >> 24) == 2 && PlayerInHost((Actor*)target) == 0) {
+        RangeResetPending(a->flags);
+    }
+    target = (Target*)FollowGetTargetObj(a->flags);
+    if (target != 0) {
+        Vec3 pos;
+        float angle;
+        pos.x = (float)target->pos[0];
+        pos.y = (float)target->pos[1];
+        pos.z = (float)target->pos[2];
+        angle = ActorAngleToPos(a, &pos);
         if (MemFlagIsSet(a->flags, 4) == 0) {
-            static float sThresh = 45.0f;
-            if (d > sThresh) {
+            static float sTurnAngle = 45.0f;
+            if (__fabsf(angle) > sTurnAngle) {
                 ConditionUpdateBit(a->flags, 4, 1);
             }
-        } else if (d < 5.0f) {
+        } else if (__fabsf(angle) < 5.0f) {
             ConditionUpdateBit(a->flags, 4, 0);
         }
-    }
-    b->hp = 0.001f * 1000.0f * a->dt + b->hp;
-    if (b->hp < b->maxHp) {
-        ret = 0;
     } else {
-        b->hp = b->maxHp;
-        ret = 1;
+        ConditionUpdateBit(a->flags, 4, 0);
     }
-    return ret;
+    b->hp += 0.001f * (800.0f * a->dt);
+    if (b->hp >= b->maxHp) {
+        b->hp = b->maxHp;
+        return 1;
+    }
+    return 0;
 }
 
 // 0x80246494: leave the stun state (reset timers by remaining health).
@@ -973,8 +1049,17 @@ int FoeLeaveAttack(Actor* a) {
 }
 
 // 0x8024658C: enter the fire state (spawns the grenade/projectile).
+// Reply to message 0x411: the placement of a bone.
+struct BoneReply {
+    int unk0;               // 0x00
+    u32 key;                // 0x04
+    char pad08[0x10 - 0x08];
+    Placement bone;         // 0x10
+};
+
 int FoeEnterFire(Actor* a) {
     FoeBeh* b = a->beh;
+
     b->state = 4;
     fn_800BBCA8(a);
     a->unk288 = 0;
@@ -982,57 +1067,34 @@ int FoeEnterFire(Actor* a) {
     ConditionSetBit(a->flags, 5, 1);
     if (b->link == -1) {
         float speed;
+        PlaceF place;
+        BoneReply reply;
+        Vec3 delta;
         Vec3 dir;
-        Vec3 pos;
-        u32 h = 0;
-        const unsigned char* name = (const unsigned char*)"P_FIRE2";
-        const unsigned char* p = name;
-        const unsigned char* q;
-        float tmp[3];
-        struct {
-            int unk0;
-            u32 key;
-            char pad[0x34 - 8];
-            float pos[3];
-        } query;
-        if (a->health <= 0.667f * (float)a->info->maxHealth) {
-            if (a->health <= 0.333f * (float)a->info->maxHealth) {
-                speed = 3333.0f;
-            } else {
-                speed = 1666.0f;
-            }
-        } else {
+
+        if (a->health > 0.667f * (float)a->info->maxHealth) {
             speed = 555.0f;
+        } else if (a->health > 0.333f * (float)a->info->maxHealth) {
+            speed = 1666.0f;
+        } else {
+            speed = 3333.0f;
         }
-        for (q = name; *q != 0; q++) {
-            u32 c;
-            if (*p == 0xFF) {
-                c = 0xFFFFFFFF;
-            } else {
-                c = gCharMap[*p];
-            }
-            h = h * 31 + (c & 0xFF);
-            p++;
-        }
-        query.key = AssetFind(0xF1754BF2, h % 0xFFFFFFFF);
-        SendMsg(a->handle, 0x411, &query);
-        tmp[0] = query.pos[0] - a->p84[0];
-        tmp[1] = query.pos[1] - a->p84[1];
-        tmp[2] = query.pos[2] - a->p84[2];
-        fn_8016D440(&dir.x, tmp);
+        reply.key = AssetFind(0xF1754BF2, StrHash("WP_FIRE2"));
+        SendMsg(a->handle, 0x411, &reply);
+        ActorGetMatrix((Mtx34*)&place, (Actor*)&reply.bone);
+        delta.x = place.pos.x - a->p84[0];
+        delta.y = place.pos.y - a->p84[1];
+        delta.z = place.pos.z - a->p84[2];
+        fn_8016D440(&dir.x, &delta.x);
         dir.x = -20.0f;
         if (b->fire != -1) {
-            int pl = GetPlayer();
-            if (*(int*)(pl + 0x26E4) == 0 || *(int*)(*(int*)(pl + 0x26E4) + 0x38) != b->fire) {
-                String s;
-                SendMsg(b->fire, 0x41D, &s);
+            Player* player = GetPlayer();
+            if (player->held == 0 || player->held->handle != b->fire) {
+                FoeCommand(b->fire, 0x3ECC2A7C, 1);
                 b->fire = -1;
             }
         }
-        pos.x = query.pos[0];
-        pos.y = query.pos[1];
-        pos.z = query.pos[2];
-        b->fire = GrenadeSpawn(speed, a->handle, &pos, &dir, 0);
+        b->fire = GrenadeSpawn(speed, a->handle, &place.pos, &dir, 0);
         ActorPlayAnim(a->handle, 0x1F52224C, b->fire);
     }
     return 1;
@@ -1061,7 +1123,6 @@ int FoeEnterGuard(Actor* a) {
     return 1;
 }
 
-extern "C" float __fabsf(float);
 extern "C" double __frsqrte(double);
 extern "C" float __fres(float);
 
@@ -1088,23 +1149,6 @@ static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
         len = __fres(r);
     }
     return len;
-}
-
-// Hash of a name, upper-cased. Inline: same helper as in Extinguisher and other units; retail tests even the
-// address of a literal for null.
-inline u32 StrHash(const char* s) {
-    if (s == 0) {
-        return 0;
-    } else {
-        u32 h = 0;
-        int i;
-        for (i = 0; s[i] != 0; i++) {
-            h *= 31;
-            h += (unsigned char)toupper(s[i]);
-        }
-        h %= 0xFFFFFFFF;
-        return h;
-    }
 }
 
 // Picks the next path point of the foe's group: another one than the last, or -1 without a group. Inline: retail
@@ -1414,15 +1458,16 @@ int FoeEnterState2(Actor* a) {
 }
 
 // 0x80247974: update for state 1.
-int FoeUpdateState1(Actor* a) {
+int FoeUpdateState1(void* owner) {
+    Actor* a = (Actor*)owner;
     int idx;
     if (a == 0) {
         return 0;
     }
     idx = fn_800B26B8(a);
     if (idx != 4) {
-        int tmp[4];
-        fn_800B261C(a, idx, tmp);
+        int target;
+        fn_800B261C(a, idx, &target);
         if (fn_800B1EF4(a, idx) == 0) {
             if (fn_800B22F8(a, idx) <= 2) {
                 return 1;
@@ -1436,10 +1481,10 @@ int FoeUpdateState1(Actor* a) {
     if (a->unk220 == 2) {
         a->unk10C = (void*)fn_800C748C;
         if (FollowGetTargetObj(a->flags) != a->unk22C || a->unk288 != a->unk21C) {
-            FollowSetTargetObj(a->flags, 0);
+            FollowSetTargetObj(a->flags, a->unk22C);
             if (a->unk21C != 0) {
                 a->unk288 = a->unk21C;
-                fn_800BC56C(a, 0);
+                fn_800BC56C(a, (int)a->unk22C);
             }
         }
         if (fn_800BAF40(a) == -1 && a->unk21C != 0) {
@@ -1527,16 +1572,18 @@ int FoeEnterState0(void* p) {
 }
 
 // 0x80247CF0: choose the next state.
-u32 FoeNextState(void* aArg) {
-    Actor* a = (Actor*)aArg;
-    FoeBeh* b;
-    u32 cur;
+u32 FoeNextState(void* owner) {
+    Actor* a;
     int idx;
-    int cnt = 0;
-    int target = 0;
-    if (a == 0) {
+    FoeBeh* b;
+    int cnt;
+    int cur;
+    Target* target = 0;
+
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     b = a->beh;
     cur = b->state;
     idx = fn_800B26B8(a);
@@ -1544,40 +1591,35 @@ u32 FoeNextState(void* aArg) {
         cnt = fn_800B22F8(a, idx);
         fn_800B1ED4(a, idx);
     }
-    if (MemFlagIsSet(a->flags, 5) == 0 || (idx != 4 && a->unk220 == 0)) {
-        if (0.0f < b->hp) {
-            if (HasCondition(a->flags, 0x30) == 0) {
-                if (MemFlagIsSet(a->flags, 0x15) == 0 || a->unk220 == 0) {
-                    if (idx != 4) {
-                        fn_800B261C(a, idx, &target);
-                        fn_800B1ED4(a, idx);
-                        if (target == 0) {
-                            return 0;
-                        }
-                        if (cnt < 2) {
-                            return 2;
-                        }
-                        if (cnt == 3 && fn_800B1EF4(a, idx) == 0) {
-                            u32 now;
-                            fn_800B1F20(a, idx);
-                            now = b->state;
-                            return now & (int)((cur - now) | (now - cur)) >> 31;
-                        }
-                        fn_800B1F20(a, idx);
-                    }
-                    {
-                        u32 now = b->state;
-                        if (cur == now) {
-                            return ((0 - a->unk220) | a->unk220) >> 31;
-                        }
-                        return now;
-                    }
-                }
-                return 2;
-            }
-            return 3;
-        }
+    if (MemFlagIsSet(a->flags, 5) != 0 && (idx == 4 || a->unk220 != 0)) {
+        return 1;
+    }
+    if (b->hp <= 0.0f) {
         return 4;
     }
-    return 1;
+    if (HasCondition(a->flags, 0x30) != 0) {
+        return 3;
+    }
+    if (MemFlagIsSet(a->flags, 0x15) != 0 && a->unk220 != 0) {
+        return 2;
+    }
+    if (idx != 4) {
+        fn_800B261C(a, idx, (int*)&target);
+        fn_800B1ED4(a, idx);
+        if (target == 0) {
+            return 0;
+        }
+        if (cnt <= 1) {
+            return 2;
+        }
+        if (cnt == 3 && fn_800B1EF4(a, idx) == 0) {
+            fn_800B1F20(a, idx);
+            return cur != b->state ? b->state : 0;
+        }
+        fn_800B1F20(a, idx);
+    }
+    if (cur != b->state) {
+        return b->state;
+    }
+    return a->unk220 != 0;
 }

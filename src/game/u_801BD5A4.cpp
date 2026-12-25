@@ -131,7 +131,7 @@ int u801A28A4MsgHandler(int, int*);
 void GeistA28A4StateAttach(int);
 void FoeCreate(Actor*);
 void FoeDestroy(Actor*);
-void FoeUpdate(Actor*);
+void FoeUpdate(void*);
 int FoeMsg(int, void*);
 void FshSveCreateBehaviour(Actor*);
 void FshSveReleaseBehaviour(Actor*);
