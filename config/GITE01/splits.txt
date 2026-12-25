@@ -789,6 +789,9 @@ game/u_80187370.cpp:
 
 game/u_8018B31C.cpp:
 	.text       start:0x8018B31C end:0x8018C2F8
+	.rodata     start:0x80347010 end:0x80347068
+	.data       start:0x803A8F08 end:0x803A8F38
+	.sdata2     start:0x804D8440 end:0x804D84C8
 
 game/SplineGun.cpp:
 	.text       start:0x8018C2F8 end:0x8018D2D4
@@ -997,6 +1000,8 @@ game/u_801D4738.cpp:
 
 game/u_801D8134.cpp:
 	.text       start:0x801D8134 end:0x801D8768
+	.sbss       start:0x804D51D0 end:0x804D51E0
+	.sdata2     start:0x804D8C78 end:0x804D8C80
 
 game/u_801D8768.cpp:
 	.text       start:0x801D8768 end:0x801D8994
@@ -1059,6 +1064,10 @@ game/u_801E47D0.cpp:
 
 game/u_801E5B3C.cpp:
 	.text       start:0x801E5B3C end:0x801E65F0
+	.bss        start:0x8049B8E8 end:0x8049C1E8
+	.sdata      start:0x804D32F0 end:0x804D32F8
+	.sbss       start:0x804D5270 end:0x804D5280
+	.sdata2     start:0x804D8E80 end:0x804D8ED8
 
 game/u_801E65F0.cpp:
 	.text       start:0x801E65F0 end:0x801E72E0

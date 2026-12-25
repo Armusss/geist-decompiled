@@ -107,8 +107,6 @@ struct Msg400Flags {
     int unk1C;            // 0x1C
 };
 
-extern EffectType lbl_803A8F08;
-
 extern "C" {
 int SendMsg(int target, int msg, void* data);
 int rand();
@@ -172,6 +170,10 @@ int fn_8018B328(EffectObj* obj, int msg, int arg, void* data, float dt) {
     return 0;
 }
 
+EffectType lbl_803A8F08 = {
+    "SplineBullet", 0, {0, 0, 0}, 0, 0, fn_8018B328, fn_8018B31C, 0, 0, 0,
+};
+
 void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
     EffectType* type = &lbl_803A8F08;
     SplineShotSrc* shot;
@@ -213,12 +215,12 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
         VecAdd(&launch.vel, &launch.vel, &t);
         mtx = fn_800C6448();
         c1.x = 0.0f;
-        c1.y = 0.05025f;
-        c1.z = 0.134f;
-        c1.w = 0.469f;
+        c1.y = 0.67f * 0.075f;
+        c1.z = 0.67f * 0.2f;
+        c1.w = 0.67f * 0.7f;
         c2.x = 0.0f;
-        c2.y = 0.134f;
-        c2.z = 0.11725f;
+        c2.y = 0.67f * 0.2f;
+        c2.z = 0.67f * 0.175f;
         c2.w = 0.0f;
         ang.z = 0.0f;
         ang.x = 0.0f;

@@ -14,7 +14,7 @@ struct PropRec {
     Vec3 pos;                                  // 0x00: world position (converted to fixed point)
     Vec3 euler;                                // 0x0C
     Vec3 offA;                                 // 0x18
-    Vec3 offB;                                 // 0x24: offA + offB, scaled by 1/32768, is the local position
+    Vec3 offB;                                 // 0x24: bounds corners; their midpoint is the local position
     unsigned long asset;                       // 0x30
     int texture;                               // 0x34
     u8 pad38[8];                               // 0x38
@@ -108,9 +108,9 @@ static inline void PropSpawn(int i) {
     o->local.pos.x = r->offB.x + r->offA.x;
     o->local.pos.y = r->offB.y + r->offA.y;
     o->local.pos.z = r->offB.z + r->offA.z;
-    o->local.pos.x *= 3.0517578125e-05f;
-    o->local.pos.y *= 3.0517578125e-05f;
-    o->local.pos.z *= 3.0517578125e-05f;
+    o->local.pos.x *= 0.5f;
+    o->local.pos.y *= 0.5f;
+    o->local.pos.z *= 0.5f;
     PlacementToMatrix((Mtx34*)o, &o->local);
     o->place.pos.x = (int)r->pos.x;
     o->place.pos.y = (int)r->pos.y;
