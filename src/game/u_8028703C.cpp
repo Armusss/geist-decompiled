@@ -320,10 +320,9 @@ extern "C" AramPageFreeNode* lbl_804D56B0;
 
 // AramFreePageList: unlinks and frees every block on the ARAM page descriptor
 // free list. Kept under its placeholder name because u_80157730.cpp calls it.
-extern "C" void fn_802876F0(void)
+static inline void AramPageNodeFree(AramPageFreeNode* node)
 {
-    AramPageFreeNode* node = lbl_804D56B0;
-    while (node != 0) {
+    if (node != 0) {
         if (node->prev != 0) {
             node->prev->next = node->next;
         }
@@ -334,7 +333,13 @@ extern "C" void fn_802876F0(void)
             lbl_804D56B0 = node->next;
         }
         VFree(node);
-        node = lbl_804D56B0;
+    }
+}
+
+extern "C" void fn_802876F0(void)
+{
+    while (lbl_804D56B0 != 0) {
+        AramPageNodeFree(lbl_804D56B0);
     }
 }
 

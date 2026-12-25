@@ -161,19 +161,15 @@ extern "C" void fn_80012E6C(int* resident, int* total) {   // TurfCountSizes; ca
 
 // 0x80012ECC re-queues zones that finished loading but were not yet started.
 void TurfStartPending(void) {
-    int off;
     int i;
-    TurfZone* zone;
     if (lbl_804D4188 != 0 && lbl_804D2630 != 0) {
-        off = 0;
         lbl_804D4188 = 0;
         for (i = 0; i < lbl_804D417C; i++) {
-            zone = (TurfZone*)((u8*)lbl_804D416C + off);
+            TurfZone* zone = &lbl_804D416C[i];
             if (zone->state == 2) {
                 zone->state = 1;
-                StreamRead(0x2A, (StreamEntry*)&zone->state, TurfZoneCallback, 0);
+                StreamRead(0x2A, (StreamEntry*)&zone->state, TurfZoneCallback, zone);
             }
-            off += 0x48;
         }
     }
 }

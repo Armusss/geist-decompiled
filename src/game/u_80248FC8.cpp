@@ -534,7 +534,6 @@ void CordDestroy(Actor* a) {
 // 0x802498E4: create.
 void CordCreate(int unused, Actor* a) {
     CordBeh* b;
-    u32 sz;
     short id[8];
     if (a == 0) {
         return;
@@ -542,35 +541,35 @@ void CordCreate(int unused, Actor* a) {
     a->update = CordUpdate;
     a->unk118 = fn_800CDD10;
     b = (CordBeh*)VAlloc(0x38);
-    if (b != 0) {
-        a->beh = b;
-        if (HasCondition(a->flags, 10) != 0 || a->unk904 <= 0.0f) {
-            b->state = 0x20;
-            b->next = 0x21;
-        } else {
-            b->state = 3;
-            b->next = 3;
-        }
-        b->unk10 = 0;
-        b->unk18 = 0.0f;
-        b->fx = 0;
-        b->sound = -1;
-        lbl_804D35A8 = AssetFind(0xF2E2BEB8, 0x49BB30EF);
-        lbl_804D35B8 = AssetFind(0xF1754BF2, 0xD9404234);
-        lbl_804D35AC = FxFind("cord_hurt");
-        lbl_804D35B0 = FxFind("cord_mad");
-        lbl_804D35B4 = FxFind("cord_recover");
-        lbl_804D35BC = FxFind("Cord_Grenade_Beep");
-        lbl_804D35C0 = FxFind("Cord_Grenade_PowerUp");
-        lbl_804D35C4 = FxFind("Cord_Melee_Attack");
-        lbl_804D35A4 = AssetFind(0xF1754BF2, 0x3B5A8CE4);
-        lbl_804D35A4 = ModelFindBone(a->model, lbl_804D35A4);
-        id[0] = (short)lbl_804D35A8;
-        TextureLoad(id, 2);
-        fn_80090634(a->unkD4, 0, 0, 0);
+    if (b == 0) {
+        a->beh = 0;
         return;
     }
-    a->beh = 0;
+    a->beh = b;
+    if (HasCondition(a->flags, 10) != 0 || a->unk904 <= 0.0f) {
+        b->state = 0x20;
+        b->next = 0x21;
+    } else {
+        b->state = 3;
+        b->next = 3;
+    }
+    b->unk10 = 0;
+    b->unk18 = 0.0f;
+    b->fx = 0;
+    b->sound = -1;
+    lbl_804D35A8 = AssetFind(0xF2E2BEB8, 0x49BB30EF);
+    lbl_804D35B8 = AssetFind(0xF1754BF2, 0xD9404234);
+    lbl_804D35AC = FxFind("cord_hurt");
+    lbl_804D35B0 = FxFind("cord_mad");
+    lbl_804D35B4 = FxFind("cord_recover");
+    lbl_804D35BC = FxFind("Cord_Grenade_Beep");
+    lbl_804D35C0 = FxFind("Cord_Grenade_PowerUp");
+    lbl_804D35C4 = FxFind("Cord_Melee_Attack");
+    lbl_804D35A4 = AssetFind(0xF1754BF2, 0x3B5A8CE4);
+    lbl_804D35A4 = ModelFindBone(a->model, lbl_804D35A4);
+    id[0] = (short)lbl_804D35A8;
+    TextureLoad(id, 2);
+    fn_80090634(a->unkD4, 0, 0, 0);
 }
 
 inline void CordHitFx(Actor* o, int fxId) {

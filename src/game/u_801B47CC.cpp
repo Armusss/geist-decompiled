@@ -1153,12 +1153,13 @@ extern "C" void fn_801B78C4(Actor* a) {
     a->cb8C = (void*)fn_801B7B88;
     a->animFlagA4 = 1;
     AiAnimSet* set = a->set[idx];
+    int animID = set->a14;
     if (a->flags7B4 & 0x80000) {
         anim = set->a24;
     } else {
         anim = set->a1C;
     }
-    a->animF0 = fn_800A1BC8(set->a14, anim, lbl_803AAE98[0].byVariant[0], a->unk7D4, 0);
+    a->animF0 = fn_800A1BC8(animID, anim, lbl_803AAE98[0].byVariant[0], a->unk7D4, 0);
     if (a->animF0 == -1) {
         a->unk7D4 = 0;
         a->animF0 = fn_800A1BC8(a->set[idx]->a14, anim, lbl_803AAE98[0].byVariant[0], a->unk7D4, 0);
