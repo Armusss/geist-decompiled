@@ -2866,9 +2866,8 @@ static inline void PlayerSetMotionKind(Player* p, int kind)
 // the object to the host player's state. The name and the field meanings are
 // guesses; offsets, flag bits and constants are transcribed from retail
 // (0x8007215C).
-int PlayerUpdateMotionInput(float dt, void* owner)
+int PlayerUpdateMotionInput(float dt, Player* p)
 {
-    Player* p = (Player*)owner;
     Mtx34 back;
     Mtx34 mtx;
     Mtx34 inv;
