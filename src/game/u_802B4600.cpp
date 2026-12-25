@@ -14,8 +14,25 @@ typedef unsigned long u32;
 typedef unsigned char u8;
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+struct CrabActionEntry {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
+};
+
+static CrabActionEntry sActions[9] = {
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
 };
 
 extern "C" {
@@ -247,14 +264,35 @@ int ActorCount();
 Actor* ActorGet(int i);
 Actor* GetPlayer();
 
-// Data owned by other files.
-extern StateRec lbl_803C43A8[5];
-// Spark and debris particle parameter tables: this unit's own .data (retail reaches them from the unit data
-// base lbl_803C42D0 + 0x168/0x17C/0x1B4/0x1C8).
-extern float lbl_803C4438[5];
-extern float lbl_803C444C[14];
-extern float lbl_803C4484[5];
-extern float lbl_803C4498[14];
+int CrabEnter0(Actor* a);
+int CrabEnter1(Actor* a);
+int CrabEnter2(Actor* a);
+int CrabEnter3(Actor* a);
+int CrabEnter4(Actor* a);
+int CrabEnter5(Actor* a);
+int CrabLeaveA(Actor* a, int next);
+int CrabLeaveB(Actor* a, int next);
+int CrabUpdateIdle(Actor* a);
+int CrabUpdateStrafe(Actor* a);
+int CrabUpdateHold(Actor* a);
+int CrabAnimEventA(int key, void* p);
+int CrabAnimEventB(int key, void* p);
+
+// Behaviour states (0x803C43A8): animation key, enter, leave check, update, animation event, name.
+static StateRec sStates[6] = {
+    { 0x3333CFE5, CrabEnter0, CrabLeaveB, CrabUpdateIdle, (StateLeaveFn)CrabAnimEventB, "" },
+    { 0x7CDFDBA8, CrabEnter1, CrabLeaveA, CrabUpdateStrafe, (StateLeaveFn)CrabAnimEventB, "" },
+    { 0x0026787D, CrabEnter2, CrabLeaveA, CrabUpdateStrafe, (StateLeaveFn)CrabAnimEventB, "" },
+    { 0x1F1BB10B, CrabEnter3, CrabLeaveA, CrabUpdateStrafe, (StateLeaveFn)CrabAnimEventB, "" },
+    { 0x73B1E248, CrabEnter4, CrabLeaveA, CrabUpdateHold, (StateLeaveFn)CrabAnimEventA, "" },
+    { 0x045D9554, CrabEnter5, CrabLeaveA, CrabUpdateHold, (StateLeaveFn)CrabAnimEventA, "" },
+};
+
+// Spark and debris particle parameter tables.
+static float sSparkRange[5] = { 0.0f, 500.0f, 1500.0f, 1500.0f, 4000.0f };
+static float sSparkParams[14] = { 500.0f, 5000.0f, 0.8f, 0.8f, 0.8f, 0.0f, 0.8f, 0.8f, 0.8f, 1.0f, 0.3f, 0.3f, 0.3f, 0.2f };
+static float sDebrisRange[5] = { 0.0f, 4000.0f, 1000.0f, 1000.0f, 5000.0f };
+static float sDebrisParams[14] = { 3500.0f, 2500.0f, 0.2f, 0.9f, 0.8f, 0.9f, 0.2f, 0.9f, 0.8f, 0.8f, 0.0f, 0.4f, 0.2f, 0.2f };
 extern int lbl_804D3910;
 extern int lbl_804D3914;
 extern int lbl_804D3918;
@@ -328,7 +366,7 @@ int CrabMsg(int msg, int* data) {
         case 0xAD8576FA: {
             Msg41E* m = (Msg41E*)data;
 
-            CrabStateName(&m->result, lbl_803C43A8[b->state].name);
+            CrabStateName(&m->result, sStates[b->state].name);
             return 0;
         }
         }
@@ -403,10 +441,10 @@ int CrabUpdate(Actor* a) {
         next = b->state;
     }
     if (next < 0 || next == b->state) {
-        next = lbl_803C43A8[b->state].update(a);
+        next = sStates[b->state].update(a);
     }
-    if (next >= 0 && next != b->state && lbl_803C43A8[b->state].leave(a, next) != 0) {
-        lbl_803C43A8[next].enter(a);
+    if (next >= 0 && next != b->state && sStates[b->state].leave(a, next) != 0) {
+        sStates[next].enter(a);
     }
     fn_80211470(a->dt, b->sparks, 0x44, 0x20);
     fn_800A8500(a);
@@ -503,8 +541,8 @@ void CrabInit(int owner, Actor* a) {
 void CrabRender(Actor* a) {
     CrabBeh* b = a->beh;
 
-    fn_80210D80(b->sparks, 0x44, 0x20, lbl_804D3918, 0, lbl_803C4438, lbl_803C444C);
-    fn_80210D80(b->debris, 0x44, 0x40, lbl_804D391C, 0, lbl_803C4484, lbl_803C4498);
+    fn_80210D80(b->sparks, 0x44, 0x20, lbl_804D3918, 0, sSparkRange, sSparkParams);
+    fn_80210D80(b->debris, 0x44, 0x40, lbl_804D391C, 0, sDebrisRange, sDebrisParams);
 }
 
 // 0x802B4EDC: animation-event callback for the charge states.
@@ -517,8 +555,8 @@ int CrabAnimEventA(int key, void* p) {
         if (b->state == 5) {
             ConditionSetBit(a->st, 0x30, 0);
         }
-        lbl_803C43A8[b->state].leave(a, b->next);
-        lbl_803C43A8[b->next].enter(a);
+        sStates[b->state].leave(a, b->next);
+        sStates[b->next].enter(a);
         fn_80162610(a, a->animState, key);
         break;
     }
@@ -533,8 +571,8 @@ int CrabAnimEventB(int key, void* p) {
     switch (key) {
     case 0x1B83833F:
         fn_80162610(a, a->animState, 0x1B83833F);
-        lbl_803C43A8[b->state].leave(a, b->next);
-        lbl_803C43A8[b->next].enter(a);
+        sStates[b->state].leave(a, b->next);
+        sStates[b->next].enter(a);
         break;
     }
     return 1;
@@ -916,7 +954,7 @@ void CrabAnimate(Actor* a) {
 
     if (HasCondition(a->st, 0x1C) != 0 || fn_8008EA9C(a->anim, 0) == 0 || fn_8008EA9C(a->anim, 0) == 2) {
         if (HasCondition(a->st, 0xD) == 0) {
-            lbl_803C43A8[b->state].enter(a);
+            sStates[b->state].enter(a);
         }
         if (HasCondition(a->st, 0x1C) != 0 && HasCondition(a->st, 0xD) != 0 && fn_8008E964(a->anim) != 0) {
             ActorPlayAnim(a->id, 0xB2CB0AA4, a->id);
@@ -1074,7 +1112,7 @@ void CrabSetAnim(Actor* a, int flags) {
     if ((b->state == 2 || b->state == 3) && a->f28C > 0.0f) {
         speed = a->f28C / 7539.82275390625f;
     }
-    anim = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[b->state].key,
+    anim = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), sStates[b->state].key,
                        b->flag, 0);
     if (fn_8008E7D0(anim) != 0) {
         ConditionSetBit(a->st, 0x1C, 0);
@@ -1088,13 +1126,13 @@ void CrabSetAnim(Actor* a, int flags) {
         fn_8008F230(a->anim, 0, 1, 150.0f);
     }
     b->anim = anim;
-    fn_80090974(a->anim, 0, anim, speed, flags, (void*)lbl_803C43A8[b->state].onAnim, a);
+    fn_80090974(a->anim, 0, anim, speed, flags, (void*)sStates[b->state].onAnim, a);
     if (b->state == 2) {
-        int a1 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[2].key, 2, 0);
+        int a1 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), sStates[2].key, 2, 0);
         int a2;
 
         fn_80090974(a->anim, 1, a1, speed, flags, 0, 0);
-        a2 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[b->state].key,
+        a2 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), sStates[b->state].key,
                          3, 0);
         fn_80090974(a->anim, 2, a2, speed, flags, 0, 0);
         CrabStrafeBlend(a);
