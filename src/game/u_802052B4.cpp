@@ -871,6 +871,65 @@ static inline int TurretRefuseUse(Msg411* m)
     return 0;
 }
 
+// Puts the turret where another actor is. Inline: retail gives each case's actor the first free register, as the
+// inlined handlers of the sibling units do.
+static inline int TurretPlace(Msg413* m)
+{
+    Actor* a = m->dest;
+    if (a != 0) {
+        Mtx34 mtx;
+        ActorGetMatrix(&mtx, m->src);
+        PlacementToMatrix((Mtx34*)a, (PlaceF*)&mtx);
+        ActorSetPlacement(a, (PlaceF*)&mtx);
+        if (a->field11c != 0) {
+            fn_800A0168(&mtx, &mtx);
+            fn_801D52E0(a->field11c, &mtx);
+        }
+        a->fieldac |= 0x800000;
+        return 1;
+    }
+    return 0;
+}
+
+// Keeps the place the turret was moved to.
+static inline int TurretMoved(Msg413* m)
+{
+    int r;
+    Actor* a = m->dest;
+    TurretBeh* beh = a->beh;
+
+    r = ActorDefaultMsg((Actor*)a->id, 0xc07, m, 0);
+    ActorGetMatrix((Mtx34*)&beh->place, a);
+    return r;
+}
+
+// Answers with the matrix of one of the bones, or of the turret itself.
+static inline int TurretBoneMatrix(Msg411* m)
+{
+    Actor* a = m->actor;
+    if (a == 0) {
+        return 0;
+    }
+    if (a->model == -1) {
+        m->mat = *(Mat*)a->mat;
+        m->anim = 0;
+        m->base = 0;
+    } else {
+        u8* nodes = (u8*)ModelAnimate(a->model, 0, 0);
+        int base = fn_8003A3F0(a->model, a->field9c, (int)nodes);
+        if (m->index != -1 && nodes[m->index] != 0xff) {
+            m->mat = ((Mat*)base)[nodes[m->index]];
+            m->anim = base;
+            m->base = (int)nodes;
+        } else {
+            m->mat = *(Mat*)a->mat;
+            m->anim = 0;
+            m->base = 0;
+        }
+    }
+    return 1;
+}
+
 int TurretPossessableMsg(Actor* self, int msg, void* data, int arg)
 {
     switch (msg) {
@@ -903,57 +962,14 @@ int TurretPossessableMsg(Actor* self, int msg, void* data, int arg)
         }
         break;
 
-    case 0x413: {
-        Msg413* m = (Msg413*)data;
-        Actor* a = m->dest;
-        if (a != 0) {
-            Mtx34 mtx;
-            ActorGetMatrix(&mtx, m->src);
-            PlacementToMatrix((Mtx34*)a, (PlaceF*)&mtx);
-            ActorSetPlacement(a, (PlaceF*)&mtx);
-            if (a->field11c != 0) {
-                fn_800A0168(&mtx, &mtx);
-                fn_801D52E0(a->field11c, &mtx);
-            }
-            a->fieldac |= 0x800000;
-            return 1;
-        }
-        return 0;
-    }
+    case 0x413:
+        return TurretPlace((Msg413*)data);
 
-    case 0xc07: {
-        Actor* a = ((Msg413*)data)->dest;
-        TurretBeh* beh = a->beh;
-        int r = ActorDefaultMsg((Actor*)a->id, 0xc07, data, 0);
-        ActorGetMatrix((Mtx34*)&beh->place, a);
-        return r;
-    }
+    case 0xc07:
+        return TurretMoved((Msg413*)data);
 
-    case 0x411: {
-        Msg411* m = (Msg411*)data;
-        Actor* a = m->actor;
-        if (a == 0) {
-            return 0;
-        }
-        if (a->model == -1) {
-            m->mat = *(Mat*)a->mat;
-            m->anim = 0;
-            m->base = 0;
-        } else {
-            int anim = ModelAnimate(a->model, 0, 0);
-            int base = fn_8003A3F0(a->model, a->field9c, anim);
-            if (m->index != -1 && ((u8*)anim)[m->index] != 0xff) {
-                m->mat = ((Mat*)base)[((u8*)anim)[m->index]];
-                m->anim = base;
-                m->base = anim;
-            } else {
-                m->mat = *(Mat*)a->mat;
-                m->anim = 0;
-                m->base = 0;
-            }
-        }
-        return 1;
-    }
+    case 0x411:
+        return TurretBoneMatrix((Msg411*)data);
 
     case 0xc14:
         if (TurretWeaponMessage(data)) {
