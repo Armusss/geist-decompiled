@@ -717,17 +717,17 @@ int FSHSVEFollowUpdate(Actor* actor)
             st->unk2C = 1.0f;
         }
 
-        bool ready;
+        int ready;
         if ((st->unk24 & 2) == 0 && st->unk2C == 1.0f &&
             HasCondition(actor->unk270, 9) == 0 &&
             HasCondition(actor->unk270, 10) == 0 &&
             fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            ready = true;
+            ready = 1;
         } else {
-            ready = false;
+            ready = 0;
         }
 
-        if (ready && (st->unk24 & 2) == 0 && st->unk2C == 1.0f &&
+        if (ready && (actor->unk130->unk24 & 2) == 0 && actor->unk130->unk2C == 1.0f &&
             fn_8029B3B0(actor, 0x3c72b83) != 0) {
             st->unk24 |= 2;
             st->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
@@ -738,18 +738,19 @@ int FSHSVEFollowUpdate(Actor* actor)
         }
     }
 
-    if (fn_800A8CDC(1.0f, actor, target) == 0) {
-        if (fn_800BAF40(actor) == -1) {
-            fn_800BC56C(actor, target);
-            if (fn_800BAF40(actor) == -1) {
-                actor->unk288 = 0;
-                return 1;
-            }
-            actor->unk288 = 3;
-        }
-        return 0;
+    if (fn_800A8CDC(1.0f, actor, target) != 0) {
+        return 1;
     }
-    return 1;
+    if (fn_800BAF40(actor) == -1) {
+        fn_800BC56C(actor, target);
+        if (fn_800BAF40(actor) != -1) {
+            actor->unk288 = 3;
+        } else {
+            actor->unk288 = 0;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 // Name is a descriptive guess: aborts the "[FSHSVE]" follow state.
