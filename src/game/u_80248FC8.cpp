@@ -1487,14 +1487,14 @@ static inline void CordAddStep(Actor* a, Vec3* step, Mtx34* inv, PlaceF* place) 
 // Swings the upper body towards the target heading, braking in time to stop there. Inline: the identical block is in
 // fn_801C7D78 (u_801C02FC).
 inline void CordSwingHeading(Actor* a) {
+    float goal;
     float diff = a->targetHeading - a->heading;
     int sign = 1;
-    float goal;
 
     if ((int)diff < 0) {
         sign = -1;
     }
-    if (fabsf(diff) > 0.5f * fabsf(a->turnRate * a->turnRate) / 200.0f) {
+    if (0.5f * fabsf(a->turnRate * a->turnRate) / 200.0f < fabsf(diff)) {
         a->turnRate += 0.001f * (a->dt * (200.0f * SignF(diff)));
     } else if (a->turnRate > 1.1920929e-7f) {
         a->turnRate = MaxF(0.0f, a->turnRate - 0.001f * (200.0f * a->dt));
