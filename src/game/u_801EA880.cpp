@@ -1396,13 +1396,9 @@ void TextSetSize(int size)
 }
 
 // Clamps one text coordinate into [0, max] (guessed: TextClampCoord).
-static inline s16 TextClampCoord(int value, int max)
+static inline int TextClampCoord(int value, int max)
 {
-    if (value < 0)
-        return 0;
-    if (value > max)
-        return max;
-    return value;
+    return value < 0 ? 0 : (value > max ? max : value);
 }
 
 // Appends the rectangle command (id 10): four clamped screen coordinates and
@@ -1413,25 +1409,33 @@ void TextSetRect(int x, int y, int width, int height, int u, int v, int a,
     if (gTextCmdCursor - gTextCmdBuffer + 0x13 < 0x4000) {
         u8* p = gTextCmdCursor;
 
-        p[0] = 10;                              // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = TextClampCoord(x, 0x280);      // 0x1: x
-        gTextCmdCursor = p + 3;
-        *(u16*)(p + 3) = TextClampCoord(y, 0x280);      // 0x3: y
-        gTextCmdCursor = p + 5;
-        *(u16*)(p + 5) = TextClampCoord(width, 0x1E0);  // 0x5: width
-        gTextCmdCursor = p + 7;
-        *(u16*)(p + 7) = TextClampCoord(height, 0x1E0); // 0x7: height
-        gTextCmdCursor = p + 9;
-        *(u16*)(p + 9) = u;                     // 0x9
-        gTextCmdCursor = p + 0xB;
-        *(u16*)(p + 0xB) = v;                   // 0xB
-        gTextCmdCursor = p + 0xD;
-        *(u32*)(p + 0xD) = a;                   // 0xD
-        gTextCmdCursor = p + 0x11;
-        *(u32*)(p + 0x11) = b;                  // 0x11
-        gTextCmdCursor = p + 0x15;
-        p[0x15] = 0;                            // 0x15: terminator
+        *p++ = 10;                              // command id
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(x, 0x280);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(y, 0x280);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(width, 0x1E0);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(height, 0x1E0);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = u;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = v;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u32*)p = a;
+        p += 4;
+        gTextCmdCursor = p;
+        *(u32*)p = b;
+        p += 4;
+        gTextCmdCursor = p;
+        *p = 0;                                 // terminator
     }
 }
 
@@ -1442,17 +1446,21 @@ void TextSetBox(int x, int y, int width, int height)
     if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
         u8* p = gTextCmdCursor;
 
-        p[0] = 9;                               // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = TextClampCoord(x, 0x280);      // 0x1: x
-        gTextCmdCursor = p + 3;
-        *(u16*)(p + 3) = TextClampCoord(y, 0x280);      // 0x3: y
-        gTextCmdCursor = p + 5;
-        *(u16*)(p + 5) = TextClampCoord(width, 0x1E0);  // 0x5: width
-        gTextCmdCursor = p + 7;
-        *(u16*)(p + 7) = TextClampCoord(height, 0x1E0); // 0x7: height
-        gTextCmdCursor = p + 9;
-        p[9] = 0;                               // 0x9: terminator
+        *p++ = 9;                               // command id
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(x, 0x280);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(y, 0x280);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(width, 0x1E0);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(height, 0x1E0);
+        p += 2;
+        gTextCmdCursor = p;
+        *p = 0;                                 // terminator
     }
 }
 
