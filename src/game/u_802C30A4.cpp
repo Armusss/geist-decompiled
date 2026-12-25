@@ -187,7 +187,7 @@ extern "C" {
 void* VAlloc(int size);
 void fn_80090634(int anim, int a, int b, int c);
 int rand(void);
-int fn_8008E5CC(int a, int b);
+float fn_8008E5CC(int anim, int slot);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 void fn_800381F8(int model, int a, int r, int g, int b, int al);
 void fn_800CDD10(void);
@@ -206,11 +206,7 @@ extern float lbl_804D3A04;
 extern float lbl_804D3A18;
 
 static inline int ClampByte(int v) {
-    if (v < 0)
-        return 0;
-    if (v < 0x100)
-        return v;
-    return 0xFF;
+    return (v < 0) ? 0 : ((v > 0xFF) ? 0xFF : v);
 }
 
 // Flash fraction for a hit-flash timer (0 = no flash, 1 = full).
@@ -1096,14 +1092,9 @@ int BossStunTick(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
     if (s->type == 6) {
-        double t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
-        int a;
-        s->fade = (float)(1.0 - t);
-        a = (int)-(s->fade * (float)(0xFF - lbl_804D39F0) - 255.0f);
-        if (a < 0)
-            a = 0;
-        else if (a >= 0x100)
-            a = 0xFF;
+        float t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
+        s->fade = 1.0f - t;
+        int a = ClampByte((int)(255.0f - s->fade * (float)(0xFF - lbl_804D39F0)));
         fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
     }
     BossUpdateParts(b, s);
@@ -1154,14 +1145,8 @@ int BossHitTick(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
     if (s->type == 4) {
-        double t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
-        int a;
-        s->fade = (float)t;
-        a = (int)-(s->fade * (float)(0xFF - lbl_804D39F0) - 255.0f);
-        if (a < 0)
-            a = 0;
-        else if (a >= 0x100)
-            a = 0xFF;
+        s->fade = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
+        int a = ClampByte((int)(255.0f - s->fade * (float)(0xFF - lbl_804D39F0)));
         fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
     }
     BossUpdateParts(b, s);
@@ -1272,18 +1257,19 @@ int BossUpdateWalk(Boss* b) {
 int BossPickMove(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
-    if (HasCondition(&b->flags270, 0x31) == 0) {
-        if (__fabs(*(float*)((u8*)b + 0x284)) <= lbl_804DAEA4) {
-            if (HasCondition(&b->flags270, 0x2E) == 0) {
-                if (fn_8016325C((u8*)b + 0x894) == 4)
-                    return 2;
-                return s->type;
-            }
-            return 4;
-        }
+    if (HasCondition(&b->flags270, 0x31) != 0) {
+        return 3;
+    }
+    if (__fabsf(*(float*)((u8*)b + 0x284)) > lbl_804DAEA4) {
         return 1;
     }
-    return 3;
+    if (HasCondition(&b->flags270, 0x2E) != 0) {
+        return 4;
+    }
+    if (fn_8016325C((u8*)b + 0x894) == 4) {
+        return 2;
+    }
+    return s->type;
 }
 
 int BossEnterDeath(Boss* b) {
