@@ -955,6 +955,7 @@ void ScoreBoardDrawPlayers(void)
     int j;
     int rowY;
 
+    i = 1;
     teamCount = fn_800FD3DC();
     playerCount = fn_800FD3EC();
     alpha = (int)(255.0f * (1.0f - fn_8013E988()));
@@ -962,14 +963,13 @@ void ScoreBoardDrawPlayers(void)
     StatRank(0xe2d6a9c0, 0, players, 8, 1);
 
     int first = (int)StatGet(0xe2d6a9c0, 0, players[0]);
-    for (i = 1; i < playerCount; i++) {
-        if ((float)first != StatGet(0xe2d6a9c0, 0, players[i])) {
-            break;
-        }
+    while (i < playerCount && (float)first == StatGet(0xe2d6a9c0, 0, players[i])) {
+        i++;
     }
 
     if (i == 1) {
-        sprintf(buf, StrFindKeySkip(0xcb5e990e), fn_800FD334(players[0]));
+        const char* format = StrFindKeySkip(0xcb5e990e);
+        sprintf(buf, format, fn_800FD334(players[0]));
     } else {
         sprintf(buf, "%s ", StrFindKeySkip(0x4532b0cf));
         for (j = 0; j < i; j++) {
