@@ -945,15 +945,16 @@ extern "C" f32 lbl_804D3CFC;
 extern "C" f32 lbl_804D3D00;
 extern "C" int rand(void);
 
+// Random value in 0..1 (the same inline as in the sibling units).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 int RideEnterIntactType(void* argp)
 {
     RideActor* a = (RideActor*)argp;
     RideBehaviour* beh = a->behaviour;
 
     if (beh->type != 1) {
-        f32 r = (f32)rand() / 32767.0f;
-
-        beh->unk14 = (lbl_804D3D00 - lbl_804D3CFC) * r + lbl_804D3CFC;
+        beh->unk14 = (lbl_804D3D00 - lbl_804D3CFC) * RandUnit() + lbl_804D3CFC;
     }
     beh->type = 1;
     beh->unk04 = 1;
