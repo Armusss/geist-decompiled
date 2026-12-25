@@ -186,7 +186,7 @@ extern AnimRow lbl_803AAE98[];
 extern AnimRow lbl_803A00D0[];
 int PlayerGunAction(int action, void* p);
 extern int lbl_80496C98[16];
-u32 AssetFind(u32 table, u32 key);
+int AssetFind(u32 table, u32 key);
 extern "C" int fn_801B7B88(int action, void* p);
 
 // Per-enemy data block (descriptive guess; only the fields used here).
@@ -675,23 +675,21 @@ struct PhysObj {
 
 int EnemyCopyState(PhysObj* o) {
     PhysObj* msg[8];
-    int r;
     if (o == 0) {
-        r = 0;
-    } else if (SendMsg(o->link->handle, 0x400, msg) != 0 && msg[0] != 0) {
-        PhysObj* src = msg[0];
-        o->vel[0] = src->vel[0];
-        o->vel[1] = src->vel[1];
-        o->vel[2] = src->vel[2];
-        fn_8016D68C(o->v27C, src->v27C);
-        r = 1;
-        o->f2AC = src->f2AC;
-        o->f2A8 = src->f2A8;
-        o->f28C = src->f28C;
-    } else {
-        r = 1;
+        return 0;
     }
-    return r;
+    if (!(SendMsg(o->link->handle, 0x400, msg) != 0 && msg[0] != 0)) {
+        return 1;
+    }
+    PhysObj* src = msg[0];
+    o->vel[0] = src->vel[0];
+    o->vel[1] = src->vel[1];
+    o->vel[2] = src->vel[2];
+    fn_8016D68C(o->v27C, src->v27C);
+    o->f2AC = src->f2AC;
+    o->f2A8 = src->f2A8;
+    o->f28C = src->f28C;
+    return 1;
 }
 
 float EnemyZero() {
@@ -726,10 +724,10 @@ extern "C" float fn_801AEC68(void* oArg, Vec3* out) {
         out->x = a.x + b.x;
         out->y = a.y + b.y;
         out->z = a.z + b.z;
-        float absZ = __fabsf(out->z);
         float absX = __fabsf(out->x);
         float absY = __fabsf(out->y);
-        if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) == 0) {
+        float absZ = __fabsf(out->z);
+        if ((absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) + (absZ > 1.1920929e-07f) == 0) {
             return 0.0f;
         }
         return 0.4f;
@@ -864,10 +862,10 @@ extern "C" int fn_801AEEF0(void* oArg) {
     if (d->f3C >= 1.0f) {
         EnemySendRelease(d->f10, o->handle);
     }
-    float absZ = __fabsf(pos.z);
     float absX = __fabsf(pos.x);
     float absY = __fabsf(pos.y);
-    if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f)) {
+    float absZ = __fabsf(pos.z);
+    if ((absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) + (absZ > 1.1920929e-07f)) {
         pos.x -= o->x;
         pos.y -= o->y;
         pos.z -= o->z;
@@ -1718,9 +1716,8 @@ static inline int EnemyRandomRival(EnemyObj* o) {
     }
     int count = n + rand() % n;
     for (int i = 0; i < count; i++) {
-        int player = i % n;
-        int handle = fn_800FD6EC(player);
-        if (team != PlayerTeam(player) && handle != -1) {
+        int handle = fn_800FD6EC(i % n);
+        if (team != PlayerTeam(i % n) && handle != -1) {
             int reply;
             if (QueryGet(&reply, handle, 0xE321FA) != 0 && reply != -1) {
                 EnemyObj* msg[8];
@@ -1742,10 +1739,11 @@ static inline int EnemyRandomRival(EnemyObj* o) {
 
 // The same with the lowest OwnerValue instead; also inlined twice.
 static inline int EnemyNearestRival(EnemyObj* o) {
+    int i;
     float best = 3.4028235e38f;
     int found = -1;
     int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
-    for (int i = 0; i < fn_800FD3EC(); i++) {
+    for (i = 0; i < fn_800FD3EC(); i++) {
         int handle = fn_800FD6EC(i);
         if (team != PlayerTeam(i) && handle != -1) {
             int reply;
@@ -1919,18 +1917,16 @@ extern "C" int fn_801B2268(EnemyObj* o, EnemyDamageMsg* msg) {
     QueryGet(&reply, 0x4B000000, 0x0E83B88B);
     if (reply == 0 && msg->hash != 0x2EFC66CA) {
         if (msg->owner != OwnerId((Owner*)o)) {
-            int team = PlayerTeam(HandleToPlayer(msg->owner));
-            if (team == PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)))) {
+            if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)o))) == PlayerTeam(HandleToPlayer(msg->owner))) {
                 return 1;
             }
         }
     }
-    int bone = AssetFind(0xF1754BF2, 0x21C5E0);
-    if (bone == ModelBoneName(o->model, msg->bone)) {
-        msg->amount *= 3.0f;
+    if (ModelBoneName(o->model, msg->bone) == AssetFind(0xF1754BF2, 0x21C5E0)) {
+        msg->amount = 3.0f * msg->amount;
     }
     if (fn_800F7C64(o->itemState, 0x32819B90) != 0 || fn_800FC3B8(0x13) != 0) {
-        msg->amount *= 0.5f;
+        msg->amount = 0.5f * msg->amount;
     }
     switch (msg->hash) {
     case 0x2EFC66CA:
@@ -2553,9 +2549,12 @@ extern "C" int fn_801B3610(int msg, EnemyHandlerArgs* args) {
         return fn_801B331C(o, (EnemyReleaseMsg*)args);
     case 0x1501: {
         Vec3 delta;
-        delta.x = (float)o->pos.x - args->pos.x;
-        delta.y = (float)o->pos.y - args->pos.y;
-        delta.z = (float)o->pos.z - args->pos.z;
+        delta.x = (float)o->pos.x;
+        delta.y = (float)o->pos.y;
+        delta.z = (float)o->pos.z;
+        delta.x -= args->pos.x;
+        delta.y -= args->pos.y;
+        delta.z -= args->pos.z;
         if (__fabsf(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) > 90000.0f) {
             return 0;
         }
