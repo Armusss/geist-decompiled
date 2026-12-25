@@ -3,6 +3,7 @@
 
 #include "game/types.h"
 #include "game/string.h"
+#include "game/msg.h"
 
 typedef unsigned long u32;
 
@@ -71,7 +72,7 @@ extern int lbl_804D4C18;
 extern int lbl_804D4C1C;
 struct SplineNamedSlot {
     int unk0;
-    int handle;
+    u32 handle;
 };
 extern SplineNamedSlot lbl_803A59A8[4];
 
@@ -520,7 +521,7 @@ static inline void SplineGetVar(int target, u32 hash) {
 }
 
 static inline int SplineAskVar(int target, u32 hash) {
-    SplineQueryMsg q;
+    QueryMsg q;
 
     *(int*)&q.result = 0;
     q.hash = hash;
@@ -578,8 +579,8 @@ int SplineMsg(int owner, int msg, void* p) {
 
     switch (msg) {
     case 0xc14: {
-        int a = m->a;
         int b = m->b;
+        int a = m->a;
         switch (m->c) {
         case 0x53d74347: {
             int p1 = HandleToPlayer(a);
@@ -598,9 +599,9 @@ int SplineMsg(int owner, int msg, void* p) {
             return 1;
         }
         case 0x7c3f4e3e: {
-            if ((u32)a >> 24 == 1) {
+            if ((int)((u32)a >> 24) == 1) {
                 for (int i = 0; i < 4; i++) {
-                    if (b == lbl_803A59A8[i].handle) {
+                    if ((u32)b == lbl_803A59A8[i].handle) {
                         return 0;
                     }
                 }
