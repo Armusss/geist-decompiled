@@ -295,21 +295,22 @@ bool fn_80181644(void* behp, void* hostp) {
         msg.hash = kind->hash1C;
         msg.amount = amount;
         msg.force = kind->unk18;
-        msg.pos = hit.pos;
-        msg.normal = hit.normal;
         msg.dir.x = p->spawn.dir.x;
         msg.dir.y = p->spawn.dir.y;
         msg.dir.z = p->spawn.dir.z;
+        msg.pos = hit.pos;
         msg.surface = hit.surface;
         msg.unk14 = hit.unk14;
+        msg.normal = hit.normal;
         msg.unk18 = hit.unk18;
         msg.material = hit.material;
         target = hit.obj;
         msg.target = target;
-        int type = target->handle >> 24;
+        u32 handle = target->handle;
+        int type = handle >> 24;
         if (type == 0x13 && (int)((u32)owner >> 24) == 2) {
-            SweepHit h = hit;
             int handled = 0;
+            SweepHit h = hit;
             int v;
             if (target->unk908 == 0x8CD18EE1) {
                 return 0;
@@ -334,8 +335,7 @@ bool fn_80181644(void* behp, void* hostp) {
                 fn_801ED8CC(1, &h, 2000, 1, &dist, 0, 1, 300.0f, 100.0f);
             }
         } else if (type == 2 && (int)((u32)p->id >> 24) == 2 &&
-                   (int)target->handle != p->id) {
-            HitTarget* t = target;
+                   (int)handle != p->id) {
             SweepHit h = hit;
             int v;
             QueryName(&v, 0x4B000000, 0x0E83B88B);
@@ -346,10 +346,10 @@ bool fn_80181644(void* behp, void* hostp) {
             dist2.x = box[3] - box[0];
             dist2.y = box[4] - box[1];
             dist2.z = box[5] - box[2];
-            if (!PlayerInHost((Actor*)t)) {
+            if (!PlayerInHost((Actor*)target)) {
                 return 0;
             }
-            if (t->host == 0 || (int)(t->host->handle >> 24) != 0x13) {
+            if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
                 return 0;
             }
             fn_801ED8CC(1, &h, 2000, 1, &dist2, 0, 1, 300.0f, 100.0f);
@@ -376,9 +376,8 @@ static inline void VecSet(Vec3& v, float x, float y, float z) {
     v.z = z;
 }
 
-int fn_80181DDC(void* behp, void* hostp, float dt) {
+int fn_80181DDC(void* behp, Projectile* p, float dt) {
     BehKind* kind = (BehKind*)behp;
-    Projectile* p = (Projectile*)hostp;
     SweepCtx ctx;
     SweepHit hit;
 
@@ -456,7 +455,6 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
     } else {
         DamageMsg msg;
         float amount;
-        HitTarget* target;
 
         if (fn_80049940()) {
             amount = kind->count2 * p->scale;
@@ -470,6 +468,7 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
             }
         }
         msg.source = p;
+        msg.owner = p->id;
         msg.hash = kind->hash1C;
         msg.amount = amount;
         msg.force = kind->unk18;
@@ -483,7 +482,6 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
         msg.unk18 = hit.unk18;
         msg.material = hit.material;
         msg.target = hit.obj;
-        msg.owner = p->id;
         msg.result = 0;
         hit.obj->handler(0x407, &msg);
         if (msg.result == 1) {
@@ -532,14 +530,14 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
                 return 1;
             }
         }
-        target = hit.obj;
-        int group = target->handle >> 24;
+        HitTarget* target = hit.obj;
+        u32 handle = target->handle;
+        int group = handle >> 24;
         if (group == 0x13 && (int)((u32)p->id >> 24) == 2) {
             SweepHit h = hit;
             int handled = 0;
             IVec3 dist;
             int v;
-            int type;
             int other;
 
             if (target->unk908 == 0x8CD18EE1) {
@@ -553,25 +551,25 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
             dist.x = box[3] - box[0];
             dist.y = box[4] - box[1];
             dist.z = box[5] - box[2];
-            type = target->type[3];
-            other = kind->desc->hash == 0x3E8A8A7C;
-            if (type == 0x11BAC) {
+            other = (kind->desc->hash == 0x3E8A8A7C) ? 1 : 0;
+            if (target->type[3] == 0x11BAC) {
                 fn_801ED8CC(0, &h, 2000, 0, &dist, 1, !other, 300.0f, 100.0f);
                 handled = 1;
-            } else if (type == 0x4BD66AD8) {
+            } else if (target->type[3] == 0x4BD66AD8) {
                 fn_801ED8CC(2, &h, 2000, 0, &dist, 0, !other, 150.0f, 50.0f);
                 handled = 1;
-            } else if (type == 0x942B64F0 || type == 0x69C4FA75 || type == 0xE1ADBFE9) {
+            } else if (target->type[3] == 0x942B64F0 || target->type[3] == 0x69C4FA75 || target->type[3] == 0xE1ADBFE9) {
                 fn_801ED8CC(3, &h, 2000, 0, &dist, 0, !other, 150.0f, 50.0f);
                 handled = 1;
-            } else if (type == 0xB4870625 || type == 0x66B15822 || type == 0x737CF478 || target->type[0] == 0x1EFDFF) {
+            } else if (target->type[3] == 0xB4870625 || target->type[3] == 0x66B15822 || target->type[3] == 0x737CF478 || target->type[0] == 0x1EFDFF) {
                 handled = 1;
             }
             if (!handled) {
                 fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
+                h = hit;
             }
         } else if (group == 2 && (int)((u32)p->id >> 24) == 2 &&
-                   (int)target->handle != p->id) {
+                   (int)handle != p->id) {
             SweepHit h = hit;
             IVec3 dist;
             int v;
@@ -585,7 +583,7 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
             dist.x = box[3] - box[0];
             dist.y = box[4] - box[1];
             dist.z = box[5] - box[2];
-            other = kind->desc->hash == 0x3E8A8A7C;
+            other = (kind->desc->hash == 0x3E8A8A7C) ? 1 : 0;
             if (!PlayerInHost((Actor*)target)) {
                 return 0;
             }
@@ -593,6 +591,7 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
                 return 0;
             }
             fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
+            h = hit;
         }
     }
     return 0;
@@ -656,7 +655,6 @@ int fn_80182BB0(void* behp, void* hostp) {
     } else {
         DamageMsg msg;
         float amount;
-        HitTarget* target;
 
         if (fn_80049940()) {
             amount = kind->count2 * p->scale;
@@ -670,6 +668,7 @@ int fn_80182BB0(void* behp, void* hostp) {
             }
         }
         msg.source = p;
+        msg.owner = p->id;
         msg.hash = kind->hash1C;
         msg.amount = amount;
         msg.force = kind->unk18;
@@ -683,7 +682,6 @@ int fn_80182BB0(void* behp, void* hostp) {
         msg.unk18 = hit.unk18;
         msg.material = hit.material;
         msg.target = hit.obj;
-        msg.owner = p->id;
         msg.result = 0;
         hit.obj->handler(0x407, &msg);
         if (msg.result == 1) {
@@ -732,14 +730,14 @@ int fn_80182BB0(void* behp, void* hostp) {
                 return 1;
             }
         }
-        target = hit.obj;
-        int group = target->handle >> 24;
+        HitTarget* target = hit.obj;
+        u32 handle = target->handle;
+        int group = handle >> 24;
         if (group == 0x13 && (int)((u32)p->id >> 24) == 2) {
             SweepHit h = hit;
             int handled = 0;
             IVec3 dist;
             int v;
-            int type;
             int other;
 
             if (target->unk908 == 0x8CD18EE1) {
@@ -753,25 +751,25 @@ int fn_80182BB0(void* behp, void* hostp) {
             dist.x = box[3] - box[0];
             dist.y = box[4] - box[1];
             dist.z = box[5] - box[2];
-            type = target->type[3];
-            other = kind->desc->hash == 0x3E8A8A7C;
-            if (type == 0x11BAC) {
-                fn_801ED8CC(0, &h, 2000, 0, &dist, 1, !other, 300.0f, 100.0f);
+            other = (kind->desc->hash == 0x3E8A8A7C) ? 1 : 0;
+            if (target->type[3] == 0x11BAC) {
                 handled = 1;
-            } else if (type == 0x4BD66AD8) {
+            } else if (target->type[3] == 0x4BD66AD8) {
                 fn_801ED8CC(2, &h, 2000, 0, &dist, 0, !other, 150.0f, 50.0f);
                 handled = 1;
-            } else if (type == 0x942B64F0 || type == 0x69C4FA75 || type == 0xE1ADBFE9) {
+            } else if (target->type[3] == 0x942B64F0 || target->type[3] == 0x69C4FA75 || target->type[3] == 0xE1ADBFE9) {
                 fn_801ED8CC(3, &h, 2000, 0, &dist, 0, !other, 150.0f, 50.0f);
                 handled = 1;
-            } else if (type == 0xB4870625 || type == 0x66B15822 || type == 0x737CF478 || target->type[0] == 0x1EFDFF) {
+            } else if (target->type[3] == 0xB4870625 || target->type[3] == 0x66B15822 || target->type[3] == 0x737CF478 ||
+                       target->type[3] == 0x3DCD3AD9 || target->type[0] == 0x1EFDFF) {
                 handled = 1;
             }
             if (!handled) {
                 fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
+                h = hit;
             }
         } else if (group == 2 && (int)((u32)p->id >> 24) == 2 &&
-                   (int)target->handle != p->id) {
+                   (int)handle != p->id) {
             SweepHit h = hit;
             IVec3 dist;
             int v;
@@ -785,7 +783,7 @@ int fn_80182BB0(void* behp, void* hostp) {
             dist.x = box[3] - box[0];
             dist.y = box[4] - box[1];
             dist.z = box[5] - box[2];
-            other = kind->desc->hash == 0x3E8A8A7C;
+            other = (kind->desc->hash == 0x3E8A8A7C) ? 1 : 0;
             if (!PlayerInHost((Actor*)target)) {
                 return 0;
             }
@@ -793,6 +791,7 @@ int fn_80182BB0(void* behp, void* hostp) {
                 return 0;
             }
             fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
+            h = hit;
         }
     }
     return 0;
