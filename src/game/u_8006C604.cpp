@@ -583,6 +583,23 @@ void Fn8006CE5C(Player* player, int item, int index, int flags, int speed,
     fn_800913EC(player->heldB.handle, 1.0f, 0);
 }
 
+// Shows the pending entries of the third slot group, as PlayerUpdateHeldSlots does for the other two.
+static inline void PlayerRefreshHeldC(Player* p)
+{
+    int i;
+
+    for (i = 0; i < 3; i++)
+    {
+        fn_8008F230(p->heldC.handle, i, 1, 0.0f);
+
+        if (p->heldC.nextItem[i] != -1)
+            fn_80090778(p->heldC.handle, i, p->heldC.nextItem[i], p->heldC.nextFlags[i], p->id, p,
+                        (float)p->heldC.nextSpeed[i] / 4096.0f);
+        else
+            fn_80090390(p->heldC.handle, i);
+    }
+}
+
 // Stores one pending held-slot entry into both slot groups and refreshes the
 // three stream slots (name is a guess; offsets are from retail).
 void fn_8006CF44(void* owner, int item, int index, unsigned int flags, int speed,
@@ -601,16 +618,7 @@ void fn_8006CF44(void* owner, int item, int index, unsigned int flags, int speed
     else
         p->heldC.unk48 = item;
 
-    for (int i = 0; i < 3; i++)
-    {
-        fn_8008F230(p->heldC.handle, i, 1, 0.0f);
-
-        if (p->heldC.nextItem[i] != -1)
-            fn_80090778(p->heldC.handle, i, p->heldC.nextItem[i], p->heldC.nextFlags[i], p->id, p,
-                        (float)p->heldC.nextSpeed[i] / 4096.0f);
-        else
-            fn_80090390(p->heldC.handle, i);
-    }
+    PlayerRefreshHeldC(p);
 }
 
 // Enters the player's held-slot action state 0x0D and refreshes the slots
@@ -3684,7 +3692,8 @@ int PlayerSlideByVar(void* owner)
     PlayerQueryName(&nameA, p->id, 0x2DA8293C);
     PlayerQueryName(&nameB, p->id, 0xDFF3097A);
 
-    t = (float)(u32)Fn800F7DEC(nameA, nameB, 0x6FAB23FE, fn_800498D0(p), 0) / 1500.0f;
+    t = (float)(u32)Fn800F7DEC(nameA, nameB, 0x6FAB23FE, fn_800498D0(p), 0);
+    t /= 1500.0f;
     scale = 0.0f;
     if (t > scale)
         scale = t;
@@ -5161,7 +5170,8 @@ extern "C" void fn_800769A0(u8* p, float dt)
         {
             if (dt > *(float*)(p + 0x6FC))
             {
-                float rest = dt - *(float*)(p + 0x6FC);
+                float rest = *(float*)(p + 0x6FC);
+                rest = dt - rest;
                 *(float*)(p + 0x6FC) = 0.0f;
                 *(float*)(p + 0x704) -= rest;
             }
