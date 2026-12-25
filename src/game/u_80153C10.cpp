@@ -263,6 +263,17 @@ check_done:
     return 0;
 }
 
+// Sends the possessor's id to `to` (message 0xC14). Retail reads both ids before testing the target.
+static inline void GhostSendC14(int to, unsigned long value) {
+    if (to != -1) {
+        MsgC14 msg;
+        msg.value = value;
+        msg.hash = 0x672F35C2;
+        msg.arg = 0;
+        SendMsg(to, 0xC14, &msg);
+    }
+}
+
 // 0x80153F88: notify a ghost that `target` should be (re)possessed.  The
 // target is either the ghost itself (kind 2, possess its unk04 partner) or an
 // actor of kind 0x13 found through fn_80116DC4.
@@ -272,9 +283,8 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
         return 0;
     }
     for (int i = 0; i < lbl_804D4E20; i++) {
-        GhostSlot* s = lbl_803A5968[i];
-        if (s->unk00 == target) {
-            slot = s;
+        if (lbl_803A5968[i]->unk00 == target) {
+            slot = lbl_803A5968[i];
             break;
         }
     }
@@ -284,7 +294,7 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
     self->unk7C = 1;
     if (self->unk04 != 0 && self->unk60 == 0) {
         self->unk60 = 1;
-        if ((self->unk00->id >> 24) == 2) {
+        if ((int)(self->unk00->id >> 24) == 2) {
             if (self->unk04 != 0) {
                 ActorPlayAnim(self->unk04->id, 0xBCC6ABCD, self->unk00->id);
             }
@@ -297,13 +307,65 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
         GhostPossessEnd(self);
         self->unk88 = 1;
     }
-    unsigned long kind = target->id >> 24;
-    if (kind != 2) {
-        if (kind != 0x13) {
-            return 1;
+    int kind = target->id >> 24;
+    if (kind == 2) {
+        GhostSlot* other = slot->unk04;
+        self->unk58 = 1;
+        for (int i = 0; i < 4; i++) {
+            if (lbl_803A59A8[i * 2] == 0) {
+                lbl_803A59A8[i * 2 + 1] = other->id;
+                lbl_803A59A8[i * 2] = self->unk00->id;
+                break;
+            }
         }
+        if (slot->unk60 == 0) {
+            slot->unk60 = 1;
+            if ((int)(slot->unk00->id >> 24) == 2) {
+                if (slot->unk04 != 0) {
+                    ActorPlayAnim(slot->unk04->id, 0xBCC6ABCD, slot->unk00->id);
+                }
+                Msg40D msg;
+                msg.unk0 = slot->unk00;
+                msg.mode = 1;
+                msg.count = 0x1000002;
+                slot->unk00->handler(0x40D, &msg);
+            }
+            if (mode != 0) {
+                slot->unk6C = fn_8007EFA4(slot->unk64, 1, "Red Flash", 0, 0, 0, 0);
+                slot->unk70 = fn_8007EFA4(slot->unk64, 1, "Repossess", 0, 0, (int)GhostPossessMenuNotify, (int)slot);
+                if (slot->unk70 == -1) {
+                    GhostPossessEnd(slot);
+                }
+                slot->unk74 = fn_8007EFA4(slot->unk64, 1, "Focus", 0, 0, 0, 0);
+            } else {
+                GhostPossessEnd(slot);
+                slot->unk88 = 1;
+            }
+        }
+        for (int i = 0; i < lbl_804D4E20; i++) {
+            GhostSlot* s = lbl_803A5968[i];
+            if (s->active != 0 && s->unk04 == other) {
+                goto done;
+            }
+        }
+        if (fn_802A1D04() == 8) {
+            QueryMsg m;
+            *(int*)&m.result = (int)other;
+            m.hash = 0xA92756;
+            m.unk8 = 0;
+            SendMsg(0x4B000000, 0x41E, &m);
+            if (*(int*)&m.result == 0) {
+                goto done;
+            }
+        }
+        fn_801554E0(self, other, mode);
+    done:
+        if (other != 0 && (int)(other->id >> 24) == 0x13) {
+            other->unk924 = 1;
+        }
+    } else if (kind == 0x13) {
         GhostSlot* other = fn_80116DC4(target);
-        if (other != 0 && (other->id >> 24) == 0x13) {
+        if (other != 0 && (int)(other->id >> 24) == 0x13) {
             other->unk924 = 1;
         }
         for (int i = 0; i < 4; i++) {
@@ -335,75 +397,10 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
         {
             int answer;
             Query(&answer, 0x4B000000, 0x41E, 0x896F8C7F);
-            if (fn_802A1D04() == 0) {
-                return 1;
-            }
-            if (answer != 1) {
-                return 1;
-            }
-            MsgC14 msg;
-            msg.value = self->unk00->id;
-            if ((int)other->id != -1) {
-                msg.hash = 0x672F35C2;
-                msg.arg = 0;
-                SendMsg(other->id, 0xC14, &msg);
+            if (fn_802A1D04() != 0 && answer == 1) {
+                GhostSendC14(other->id, self->unk00->id);
             }
         }
-        return 1;
-    }
-    GhostSlot* other = slot->unk04;
-    self->unk58 = 1;
-    for (int i = 0; i < 4; i++) {
-        if (lbl_803A59A8[i * 2] == 0) {
-            lbl_803A59A8[i * 2 + 1] = other->id;
-            lbl_803A59A8[i * 2] = self->unk00->id;
-            break;
-        }
-    }
-    if (slot->unk60 == 0) {
-        slot->unk60 = 1;
-        if ((slot->unk00->id >> 24) == 2) {
-            if (slot->unk04 != 0) {
-                ActorPlayAnim(slot->unk04->id, 0xBCC6ABCD, slot->unk00->id);
-            }
-            Msg40D msg;
-            msg.unk0 = slot->unk00;
-            msg.mode = 1;
-            msg.count = 0x1000002;
-            slot->unk00->handler(0x40D, &msg);
-        }
-        if (mode == 0) {
-            GhostPossessEnd(slot);
-            slot->unk88 = 1;
-        } else {
-            slot->unk6C = fn_8007EFA4(slot->unk64, 1, "Red Flash", 0, 0, 0, 0);
-            slot->unk70 = fn_8007EFA4(slot->unk64, 1, "Repossess", 0, 0, (int)GhostPossessMenuNotify, (int)slot);
-            if (slot->unk70 == -1) {
-                GhostPossessEnd(slot);
-            }
-            slot->unk74 = fn_8007EFA4(slot->unk64, 1, "Focus", 0, 0, 0, 0);
-        }
-    }
-    for (int i = 0; i < lbl_804D4E20; i++) {
-        GhostSlot* s = lbl_803A5968[i];
-        if (s->active != 0 && s->unk04 == other) {
-            goto done;
-        }
-    }
-    if (fn_802A1D04() == 8) {
-        QueryMsg m;
-        *(int*)&m.result = (int)other;
-        m.hash = 0xA92756;
-        m.unk8 = 0;
-        SendMsg(0x4B000000, 0x41E, &m);
-        if (*(int*)&m.result == 0) {
-            goto done;
-        }
-    }
-    fn_801554E0(self, other, mode);
-done:
-    if (other != 0 && (other->id >> 24) == 0x13) {
-        other->unk924 = 1;
     }
     return 1;
 }
