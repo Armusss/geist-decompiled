@@ -368,22 +368,23 @@ void DogActorReleaseAi(Actor* actor) {
     }
 }
 
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
 // Recomputes a name hash: h = h * 31 + c through the game's upper-case map,
 // with 0xff mapping to -1, followed by a 32-bit modulo.
 static inline u32 SplineNameHash(const char* name) {
-    u32 hash = 0;
-    char c = *name;
-    while (c != 0) {
-        u32 value;
-        if (c == -1)
-            value = 0xFFFFFFFF;
-        else
-            value = __upper_map[(u8)c];
-        hash = hash * 31 + value;
-        name++;
-        c = *name;
+    const char* p;
+    u32 hash;
+
+    if (name == 0) {
+        return 0;
     }
-    return hash % 0xFFFFFFFF;
+    hash = 0;
+    for (p = name; *p != 0; p++) {
+        hash = hash * 31 + (u8)toupper(*p);
+    }
+    hash = hash % 0xFFFFFFFF;
+    return hash;
 }
 
 // Allocates the actor's AI state block, installs the per-frame update callbacks
@@ -393,14 +394,8 @@ void DogActorInitBehaviour(void* owner, Actor* actor) {
         return;
 
     SplineClearNameHashes(lbl_803AAAB8, 2);
-    if (lbl_803AAAB8[0].name == 0)
-        lbl_803AAAB8[0].hash = 0;
-    else
-        lbl_803AAAB8[0].hash = SplineNameHash(lbl_803AAAB8[0].name);
-    if (lbl_803AAAB8[1].name == 0)
-        lbl_803AAAB8[1].hash = 0;
-    else
-        lbl_803AAAB8[1].hash = SplineNameHash(lbl_803AAAB8[1].name);
+    lbl_803AAAB8[0].hash = SplineNameHash(lbl_803AAAB8[0].name);
+    lbl_803AAAB8[1].hash = SplineNameHash(lbl_803AAAB8[1].name);
 
     {
         ActorContext* ctx = actor->context;
