@@ -802,6 +802,11 @@ int fn_80182BB0(const void* behp, Projectile* p) {
     return 1;
 }
 
+// Ends of the two long trails in the projectile's own space (0x80346FE8, 0x80346FF4: in front of the short
+// trail's own literal, so they are file constants).
+static const Vec3 sBackTrail = {0.0f, -1536.0f, 0.0f};
+static const Vec3 sLongTrail = {0.0f, 2048.0f, 0.0f};
+
 void fn_801837FC(BehKind* kind, Projectile* p) {
     Mtx34 m;
     void* mtx;
@@ -842,7 +847,7 @@ void fn_801838F8(BehKind* kind, Projectile* p) {
 }
 
 void fn_801839D4(BehKind* kind, Projectile* p) {
-    Vec3 off = {0.0f, 2048.0f, 0.0f};
+    Vec3 off = sLongTrail;
     PlaceF m;
     Vec3 end;
     float t = Clamp(1.0f - p->age / 1500.0f, 0.0f, 1.0f);
@@ -868,7 +873,7 @@ void fn_801839D4(BehKind* kind, Projectile* p) {
 }
 
 void fn_80183B98(BehKind* kind, Projectile* p) {
-    Vec3 off = {0.0f, -1536.0f, 0.0f};
+    Vec3 off = sBackTrail;
     PlaceF m;
     Vec3 end;
     float t = (p->state & 0x10) ? Clamp(1.0f - p->age / 800.0f, 0.0f, 1.0f)
