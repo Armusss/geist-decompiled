@@ -171,7 +171,7 @@ struct FshSveState {
 extern FshSveState gFshSveStates[];
 extern u8    __upper_map[];
 
-extern u32 fn_80049940(void);
+extern int fn_80049940(void);
 extern s32 fn_801625C8(void* self, void* list, int msg, void* args);
 extern u32 fn_80019F88(MsgArg* args, Actor* self);
 extern void fn_8028C188(void* out, char* data, int length);
@@ -244,176 +244,256 @@ static inline f32 RandUnit() { return (f32)rand() / 32767.0f; }
 
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
-static inline u32 FshNameHash(u32 hash, const char* name) {
-    const char* p;
+static inline u32 FshNameHash(const char* name, u32 hash) {
+    int i;
 
     if (name == 0) {
         return 0;
     }
-    for (p = name; *p != 0; p++) {
-        hash = hash * 0x1F + (u8)toupper(*name++);
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 0x1F;
+        hash += (u8)toupper(name[i]);
     }
-    return hash % 0xFFFFFFFFu;
+    hash %= 0xFFFFFFFF;
+    return hash;
+}
+
+// The same without a seed: each branch has its own zero.
+static inline u32 FshTagHash(const char* name) {
+    u32 hash;
+    int i;
+
+    if (name == 0) {
+        return 0;
+    }
+    hash = 0;
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 0x1F;
+        hash += (u8)toupper(name[i]);
+    }
+    hash %= 0xFFFFFFFF;
+    return hash;
+}
+
+// The message handler's cases. Each reads the actor from the message again (retail keeps it in r31 for them and has the
+// handler's own copy in r3 for the default case): inlines, like the cases of HandleFSHSVEMessages (u_801AADA8).
+static inline int FshSveQuery(MsgArg* args)
+{
+    Actor* self = (Actor*)args[0].p;
+
+    args[1].i = OwnerId((Owner*)self);
+    args[3].i = self->unk904 > 0.0f ? 1 : 0;
+    args[4].f = 1.0f;
+    args[5].f = 1.0f;
+    args[6].i = fn_80049940() == 0 ? 2 : 3;
+    args[7].i = 0;
+    return 1;
+}
+
+static inline int FshSveSave(MsgArg* args)
+{
+    Actor* self = (Actor*)args[0].p;
+    BehData* bd = self->beh;
+
+    if (bd != 0) {
+        if (args[1].i < 0x58) {
+            args[4].i = 0;
+            return 1;
+        }
+        u32 tag = FshTagHash("[FSHSVE]");
+        memcpy(args[2].p, &tag, 4);
+        args[3].i += 4;
+        args[1].i -= 4;
+        args[2].p = (u8*)args[2].p + 4;
+        memcpy(args[2].p, bd, 0x54);
+        args[3].i += 0x54;
+        args[1].i -= 0x54;
+        args[2].p = (u8*)args[2].p + 0x54;
+        return 1;
+    }
+    return 1;
+}
+
+// Consumes the save tag from the message's byte buffer and checks it. Retail sets a 1/0 result and tests it again
+// after the branch: an inline (the same helper as in u_801AADA8).
+static inline int FshSveReadTag(MsgArg* args)
+{
+    if (args[3].i < 4) {
+        return 0;
+    }
+    u32* p = (u32*)args[2].p;
+    args[3].i += 4;
+    args[1].i -= 4;
+    args[2].p = (u8*)args[2].p + 4;
+    if (*p == FshTagHash("[FSHSVE]")) {
+        return 1;
+    }
+    return 0;
+}
+
+static inline int FshSveLoad(MsgArg* args)
+{
+    Actor* self = (Actor*)args[0].p;
+    BehData* bd = self->beh;
+
+    if (bd != 0) {
+        if (args[3].i < 0x58) {
+            args[4].i = 0;
+            return 1;
+        }
+        if (!FshSveReadTag(args)) {
+            return 1;
+        }
+        memcpy(bd, args[2].p, 0x54);
+        args[3].i -= 0x54;
+        args[2].p = (u8*)args[2].p + 0x54;
+    }
+    return 1;
+}
+
+static inline int FshSveCommand(MsgArg* args)
+{
+    Actor* self = (Actor*)args[0].p;
+
+    return fn_80019F88(args, self) != 0;
+}
+
+static inline int FshSveInfo(MsgArg* args)
+{
+    Actor* self = (Actor*)args[0].p;
+    BehData* bd = self->beh;
+
+    switch (args[1].i) {
+    case 0x832DF50A:
+        args[3].i = lbl_804D3970;
+        return 1;
+    case 0xAD8576FA: {
+        String name(gFshSveStates[bd->state].name);
+        String newline("\n");
+        const String& text = name + newline;
+        fn_8028C188(&args[3], text.mData, text.mLength);
+        return 0;
+    }
+    case 0x2EAA5F62:
+        args[3].i = self->unk91C > 1.0f ? 1 : 0;
+        return 1;
+    }
+    return 0;
+}
+
+// Reports the played animation to the object that asked for it. Inline: retail loads both ids before the test.
+static inline void FshSveReply(int to, void* id, int anim)
+{
+    if (to != -1) {
+        struct {
+            s32 unk00;
+            s32 who;
+            void* what;
+            u32 type;
+        } ack;
+        ack.who = anim;
+        ack.what = id;
+        ack.type = 0xAF699ED0;
+        SendMsg(to, 0xC14, &ack);
+    }
+}
+
+static inline int FshSveAnim(MsgArg* args)
+{
+    Actor* self = (Actor*)args[0].p;
+
+    if (ActorPlayAnim(OwnerId((Owner*)self), args[3].i, args[2].i) != 0) {
+        return 1;
+    }
+    switch (args[3].i) {
+    case 0x272CAC: {
+        int anim = ActorPlayAnim((int)self->unk38, 0xDC35206A, args[2].i);
+        FshSveReply(args[2].i, self->unk38, anim);
+        return 1;
+    }
+    }
+    return 0;
+}
+
+static inline int FshSveNotify(MsgArg* args)
+{
+    Actor* self = (Actor*)args[0].p;
+    BehData* bd = self->beh;
+
+    switch (args[3].i) {
+    case 0x2EFC66CA:
+        bd->unk14 = 0.0f;
+        self->unk91C = 1.0f;
+        bd->unk18 = 1;
+        return 0;
+    case 0x39CB0CB0:
+        if ((int)(args[2].u >> 24) == 0x13)
+            bd->unk50 = 1;
+        return 0;
+    }
+    return 0;
+}
+
+static inline int FshSveHit(MsgArg* args)
+{
+    Actor* self = (Actor*)args[0].p;
+    BehData* bd = self->beh;
+
+    if ((int)(args[2].u >> 24) != 2)
+        return 1;
+    switch (args[5].i) {
+    case 0x2EFC66CA:
+        bd->unk40 = 0.0f;
+        self->unk91C = 1.0f;
+        break;
+    case 0xB9FC42F5:
+        if (bd->unk50 == 0)
+            args[3].f = lbl_804D39C0 * (f32)self->unkC4->unk30;
+        break;
+    }
+    if (args[5].u != 0x403548D0)
+        bd->unk2C += args[3].f;
+    {
+        f32 limit = lbl_804D39C4 * (f32)self->unkC4->unk30;
+        f32 total = bd->unk2C;
+        if (total > limit) {
+            bd->unk2C = total - limit;
+            bd->unk30 = 1;
+        }
+    }
+    bd->unk50 = 0;
+    return 0;
 }
 
 // message handler / query entry point
 u32 fn_802BB1F4(int msg, MsgArg* args)
 {
     Actor* self = (Actor*)args[0].p;
-    BehData* bd;
 
     switch (msg) {
     case 0x400:
-        args[1].i = OwnerId((Owner*)self);
-        args[3].i = (0.0f < self->unk904);
-        args[4].f = 1.0f;
-        args[5].f = 1.0f;
-        args[6].i = 3 - ((__cntlzw(fn_80049940()) >> 5) & 1);
-        args[7].i = 0;
-        return 1;
-
+        return FshSveQuery(args);
     case 0:
         return FshSveFrameUpdate(args);
-
     case 0x7102:
-        bd = self->beh;
-        if (bd != 0) {
-            if (args[1].i < 0x58) {
-                args[4].i = 0;
-                return 1;
-            } else {
-                u32 tag = FshNameHash(0, "[FSHSVE]");
-                memcpy(args[2].p, &tag, 4);
-                args[3].i += 4;
-                args[1].i -= 4;
-                args[2].p = (u8*)args[2].p + 4;
-                memcpy(args[2].p, bd, 0x54);
-                args[3].i += 0x54;
-                args[1].i -= 0x54;
-                args[2].p = (u8*)args[2].p + 0x54;
-                return 1;
-            }
-        }
-        return 1;
-
+        return FshSveSave(args);
     case 0x7103:
-        bd = self->beh;
-        if (bd != 0) {
-            if (args[3].i < 0x58) {
-                args[4].i = 0;
-                return 1;
-            } else {
-                u32* value = (u32*)args[2].p;
-                int ok;
-                if (args[3].i < 4) {
-                    ok = 0;
-                } else {
-                    args[3].i += 4;
-                    args[1].i -= 4;
-                    args[2].p = (u8*)args[2].p + 4;
-                    ok = (*value == FshNameHash(0, "[FSHSVE]"));
-                }
-                if (ok) {
-                    memcpy(bd, args[2].p, 0x54);
-                    args[3].i -= 0x54;
-                    args[2].p = (u8*)args[2].p + 0x54;
-                }
-                return 1;
-            }
-        }
-        return 1;
-
+        return FshSveLoad(args);
     case 0x41D:
-        return fn_80019F88(args, self) != 0;
-
+        return FshSveCommand(args);
     case 0x41E:
-        bd = self->beh;
-        switch (args[1].i) {
-        case 0x832DF50A:
-            args[3].i = lbl_804D3970;
-            return 1;
-        case 0xAD8576FA: {
-            String s1(gFshSveStates[bd->state].name);
-            String s2("\n");
-            const String& s3 = s1 + s2;
-            fn_8028C188(&args[3], s3.mData, s3.mLength);
-            return 0;
-        }
-        case 0x2EAA5F62:
-            args[3].i = (1.0f < self->unk91C);
-            return 1;
-        }
-        return 0;
-
+        return FshSveInfo(args);
     case 0x40A:
         return FshSveQueryResponse(args);
-
-    case 0x409: {
-        if (ActorPlayAnim(OwnerId((Owner*)self), args[3].i, args[2].i) != 0) {
-            return 1;
-        }
-        switch (args[3].i) {
-        case 0x272CAC: {
-            struct {
-                s32 unk00;
-                s32 who;
-                void* what;
-                u32 type;
-            } ack;
-            ack.who = ActorPlayAnim((int)self->unk38, 0xDC35206A, args[2].i);
-            ack.what = self->unk38;
-            if (args[2].i != -1) {
-                ack.type = 0xAF699ED0;
-                SendMsg(args[2].i, 0xC14, &ack);
-            }
-            return 1;
-        }
-        }
-        return 0;
-    }
-
+    case 0x408:
+        break;
+    case 0x409:
+        return FshSveAnim(args);
     case 0xC14:
-        bd = self->beh;
-        switch (args[3].i) {
-        case 0x2EFC66CA:
-            bd->unk14 = 0.0f;
-            self->unk91C = 1.0f;
-            bd->unk18 = 1;
-            return 0;
-        case 0x39CB0CB0:
-            if ((u32)args[2].i >> 24 == 0x13)
-                bd->unk50 = 1;
-            return 0;
-        }
-        return 0;
-
+        return FshSveNotify(args);
     case 0x407:
-        bd = self->beh;
-        if ((u32)args[2].i >> 24 != 2)
-            return 1;
-        switch (args[5].i) {
-        case 0x2EFC66CA:
-            bd->unk40 = 0.0f;
-            self->unk91C = 1.0f;
-            break;
-        case 0xB9FC42F5:
-            if (bd->unk50 == 0)
-                args[3].f = lbl_804D39C0 * (f32)self->unkC4->unk30;
-            break;
-        }
-        if (args[5].u != 0x403548D0)
-            bd->unk2C = bd->unk2C + args[3].f;
-        {
-            f32 limit = lbl_804D39C4 * (f32)self->unkC4->unk30;
-            if (bd->unk2C > limit) {
-                bd->unk2C = bd->unk2C - limit;
-                bd->unk30 = 1;
-            }
-        }
-        bd->unk50 = 0;
-        return 0;
+        return FshSveHit(args);
     }
-
     return fn_801625C8(self, self->unk894, msg, args) != 0;
 }
 
@@ -1856,6 +1936,7 @@ struct FshSceneQuery {
     u32 unk04; // 0x04
     u32 hash;  // 0x08
     s32 unk0C; // 0x0c
+    u32 unk10; // 0x10
 };
 
 int           PlayerInHost(Actor* self);
@@ -1879,16 +1960,13 @@ u32 FshSveQueryResponse(MsgArg* args)
     Actor* actor = (Actor*)args[0].p;
     BehData* beh = actor->beh;
     FshPlayerObj* player;
-    u32 hash;
     s32 mode;
 
-    q.actor = actor;
-    q.owner = OwnerId((Owner*)actor);
-    ((FshOwnerObj*)actor)->msg(0x400, &q);
+    q.actor = (Actor*)args[0].p;
+    q.owner = OwnerId((Owner*)args[0].p);
+    ((FshOwnerObj*)args[0].p)->msg(0x400, &q);
 
-    hash = FshNameHash(args[2].u, "QUERY");
-
-    if (ActorPlayAnim(OwnerId((Owner*)actor), hash, args[1].i) != 0) {
+    if (ActorPlayAnim(OwnerId((Owner*)actor), FshNameHash("QUERY", args[2].u), args[1].i) != 0) {
         args[3].u = 0;
         return 1;
     }

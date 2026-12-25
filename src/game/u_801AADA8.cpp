@@ -129,20 +129,7 @@ struct StateEntry {
     const char* unk0C;           // 0x0C
 };
 
-// Shared name/data block at lbl_80348490 (type name plus assorted literals).
-struct TypeNameData {
-    u8 unk00[0x48];              // 0x00
-    char name[9];                // 0x48 "[FSHSVE]"
-    char newline[2];             // 0x51 "\n"
-    char standAttack[14];        // 0x53 "Stand Attack\n"
-    char dashin[7];              // 0x61 "dashin"
-    char dashout[8];             // 0x68 "dashout"
-    char shMove[8];              // 0x70 "SH_Move"
-    char query[6];               // 0x78 "QUERY"
-};
-
 extern StateEntry lbl_803AAD30[];
-extern TypeNameData lbl_80348490;
 extern unsigned char __upper_map[];
 
 extern float lbl_804D30C8;
@@ -660,9 +647,9 @@ void FSHSVEBlockInit(Actor* actor)
 
     result = AssetFind(0xF1754BF2, 0x21C5E0);
     lbl_804D30B8 = result;
-    lbl_804D30BC = FxFind(lbl_80348490.dashin);
-    lbl_804D30C0 = FxFind(lbl_80348490.dashout);
-    lbl_804D30C4 = FxFind(lbl_80348490.shMove);
+    lbl_804D30BC = FxFind("dashin");
+    lbl_804D30C0 = FxFind("dashout");
+    lbl_804D30C4 = FxFind("SH_Move");
 
     fn_800C9C68(actor);
 }
@@ -1549,22 +1536,24 @@ PlayerObject* GetPlayer(void);
 int PlayerInHost(Actor* actor);
 int ActorAnimState(int actor, u32 anim);
 
-// Seeded form of the lazy name hash: the message's own hash is folded in first.
-static inline u32 NameHashSeed(u32 hash, const char* name)
+// Seeded form of the lazy name hash: the message's own hash is folded in first (StrHash of u_801F676C).
+static inline u32 NameHashSeed(const char* name, u32 hash)
 {
-    const char* p;
+    int i;
 
     if (name == 0) {
         return 0;
     }
-    for (p = name; *p != 0; p++) {
-        hash = hash * 31 + (u8)NameToUpper(*name++);
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 31;
+        hash += (u8)NameToUpper(name[i]);
     }
-    return hash % 0xffffffff;
+    hash %= 0xffffffff;
+    return hash;
 }
 
 // Asset tag of the actor in the player's current host slot.
-static inline int PlayerSlotTag(PlayerObject* player)
+static inline u32 PlayerSlotTag(PlayerObject* player)
 {
     return *player->unk26C4[PlayerInHost((Actor*)player)];
 }
@@ -1579,12 +1568,11 @@ int FSHSVETargetFollowCheck(int* args)
     FollowTargetInfo info;
     PlayerObject* player;
 
-    info.obj = actor;
-    info.unk04 = OwnerId(actor);
-    ((ProbeOwner*)actor)->unk30(0x400, &info);
+    info.obj = (Actor*)args[0];
+    info.unk04 = OwnerId((Actor*)args[0]);
+    ((ProbeOwner*)args[0])->unk30(0x400, &info);
 
-    u32 hash = NameHashSeed((u32)args[2], lbl_80348490.query);
-    if (ActorPlayAnim(OwnerId(actor), hash, args[1]) != 0) {
+    if (ActorPlayAnim(OwnerId(actor), NameHashSeed("QUERY", args[2]), args[1]) != 0) {
         args[3] = 0;
         return 1;
     }
@@ -1629,13 +1617,13 @@ int FSHSVETargetFollowCheck(int* args)
     }
 
     if (player->unk26E4 != 0 &&
-        (*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1) {
+        (int)(*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1) {
         return 0;
     }
 
     if (PlayerSlotTag(player) == 0x4624485 ||
         PlayerSlotTag(player) == 0x13C05 ||
-        PlayerSlotTag(player) == (int)0xE0AB9B4F ||
+        PlayerSlotTag(player) == 0xE0AB9B4F ||
         PlayerSlotTag(player) == 0xFFF5) {
         return 0;
     }
@@ -1646,13 +1634,13 @@ int FSHSVETargetFollowCheck(int* args)
 
     if (args[2] == 0x7C44EC3D) {
         int kind = fn_800B26B8(actor);
-        if (kind != 4 && fn_800B22F8(actor, kind) < 2) {
+        if (kind != 4 && fn_800B22F8(actor, kind) <= 1) {
             return 0;
         }
     }
 
     {
-        int block[4];
+        int block[5];
         block[1] = 0;
         block[3] = -1;
         args[3] = 0x272CAC;
