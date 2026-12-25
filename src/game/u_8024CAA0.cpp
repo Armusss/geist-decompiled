@@ -138,6 +138,12 @@ static inline void VecSub(Vec3* out, const Vec3* a, const Vec3* b) {
     out->z = a->z - b->z;
 }
 
+static inline void VecSet(Vec3* v, float x, float y, float z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
 static inline float Clamp(float x, float lo, float hi) {
     return x < lo ? lo : (x > hi ? hi : x);
 }
@@ -289,11 +295,6 @@ struct CamQuery {
     s32 endX, endY, endZ;       // 0x0c
 };
 
-// Point/delta pair returned by fn_8016F120.
-struct Pos3 {
-    s32 x, y, z;
-};
-
 // Owner-side rail callback object reachable from CamObj::f44.
 struct Obj44 {
     u8 pad00[0x0c];
@@ -326,7 +327,7 @@ extern "C" void fn_8016D648(Vec3* out, const Vec3* a, const Vec3* b);
 extern "C" void fn_8016D6A8(Vec3* v);
 extern "C" void fn_8016E13C(void* m, Vec3i* v, int flag);
 extern "C" void fn_8016EDD8(s32 id, s32* pos);
-extern "C" int fn_8016F120(void* obj, void* out);
+extern "C" int fn_8016F120(void* obj, Vec3i* pos);
 extern "C" void fn_80027690(void* p);
 extern "C" void fn_8016EEF4(s32 id);
 void* VAlloc(int size);
@@ -364,6 +365,7 @@ extern u32 lbl_804D3044;
 // its own target, then either report a contact (message 0x407) or create a
 // hazard spline. 0x8024CF24.
 bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
+    s32 rx, ry, rz;
     u8 color[4];
     QueryCtx ctx;
     Vec3 euler;
@@ -401,7 +403,6 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
 
     Player* p = actor->owner;
     if (p) {
-        s32 rx, ry, rz;
         Msg412 buf;
         float f = 50.0f;
         int flag = 0;
@@ -495,8 +496,8 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
                 }
             }
             msg.actor = actor;
-            msg.unk14 = obj->i1c;
             msg.unk08 = actor->unkcc;
+            msg.unk14 = obj->i1c;
             msg.speed = speed;
             msg.f4c = obj->f18;
             msg.rx = (s32)actor->rot.x;
@@ -534,11 +535,7 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
             float ang = (float)(rand() % 360);
             float rad = fn_800A127C(15.0f * t + 10.0f);
             float sc = 8.0f * fn_800E1020(&actor->rot);
-            float vz = rad * fn_800A1418(ang);
-            float vx = rad * fn_800A1394(ang);
-            v38.x = vx;
-            v38.y = 1.0f;
-            v38.z = vz;
+            VecSet(&v38, rad * fn_800A1394(ang), 1.0f, rad * fn_800A1418(ang));
             fn_8016D440(&v20, &v38);
             v38.x = -actor->rot.x;
             v38.y = -actor->rot.y;
@@ -639,7 +636,7 @@ struct RailMsg41E {
 // its 0x41e parameter, scales the actor's rotation by it and spawns the
 // "demonboss_fireloop" effect at the actor's position. 0x8024DAB0.
 int RailFireloopStart(int owner, CamActor* actor) {
-    Pos3 line;
+    Vec3i line;
     ActorHandle* h = (ActorHandle*)VAlloc(0x10);
     actor->ff0 = h;
     if (!h) {
