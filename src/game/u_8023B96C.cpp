@@ -538,14 +538,12 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
 
 // 0x8023D5AC: draw the phase banner and the per-player scores.
 void RulesDraw(Game* g, int sel) {
-    int i;
-
     if (lbl_804D5480 != 0 && sel == -1) {
         switch (lbl_804A28A0.phase) {
         case 0:
             if (lbl_804D5488 == 0) {
                 lbl_804D5488 = 1;
-                for (i = 0; i < g->count; i++) {
+                for (int i = 0; i < g->count; i++) {
                     SendVar(fn_800FD6EC(i), 0xDE3EAAD7, 0);
                 }
             }
@@ -581,7 +579,7 @@ void RulesDraw(Game* g, int sel) {
             if (lbl_804D5494 == 0) {
                 if (lbl_804D548C == 1) {
                     lbl_804D548C = 0;
-                    for (i = 0; i < g->count; i++) {
+                    for (int i = 0; i < g->count; i++) {
                         SendVar(fn_800FD6EC(i), 0xDE3EAAD7, 1);
                     }
                 }
@@ -599,10 +597,10 @@ void RulesDraw(Game* g, int sel) {
             lbl_804D5494 = 0;
             break;
         }
-        for (i = 0; i < g->count; i++) {
+        for (int i = 0; i < g->count; i++) {
             u32 h = fn_800FD6EC(i);
 
-            if ((h >> 24) == 2) {
+            if ((int)(h >> 24) == 2) {
                 int pos[4];
                 int score;
                 float* col;
