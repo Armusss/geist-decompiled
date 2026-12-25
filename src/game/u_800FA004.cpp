@@ -206,7 +206,6 @@ extern char lbl_8039CF68[];       // gTeamNames: (name table, "PH_Blue", ...)
 extern TeamBaseData lbl_8039CFE8[4];  // gTeamSplineBase
 extern u32 lbl_804D2D7C;      // gTeamSplineLen
 extern "C" {
-void SplineBitClearSpan(void* a, void* b, int c, void* d);          // 0x801020B4
 void fn_800913EC(int anim, float time, Vec3* out);                  // 0x800913EC
 int ActorDefaultMsg(int a, int msg, void* data);                    // 0x800E4C64
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
@@ -224,6 +223,7 @@ void ActorUpdate(Actor* a, float dt);                               // ActorUpda
 int ActorDefaultMsg(Actor* a, int msg, void* data, int arg);        // ActorDefaultMsg__FP5ActoriPvi
 void ModelNodeSetup(int model, int node, int a, int b);
 struct SplineNameEntry;
+void SplineBitClearSpan(int a, int b, int c, u32* d);               // 0x801020B4
 int SplineAssetResolve(SplineNameEntry* names, int n, int i);       // 0x80101FC8
 void SplineClearNameHashes(SplineNameEntry* names, int n);          // 0x80101F3C
 void* SplineSlotAlloc(void* base, int len, u32* d, int n);         // 0x801020E0
@@ -266,7 +266,7 @@ void TeamBaseDestroy(TeamBase* a) {
     if (d->active == 1) {
         TeamBaseStop(a);
     }
-    SplineBitClearSpan(a->data, lbl_8039CFE8, 0x5B4, &lbl_804D2D7C);
+    SplineBitClearSpan((int)a->data, (int)lbl_8039CFE8, 0x5B4, &lbl_804D2D7C);
     SplineClearNameHashes((SplineNameEntry*)lbl_8039CF68, 8);
 }
 
