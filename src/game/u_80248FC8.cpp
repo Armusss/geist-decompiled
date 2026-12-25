@@ -825,14 +825,16 @@ float __fabsf(float x);
 inline float fabsf(float x) { return __fabsf(x); }
 
 // Movement class of the actor: 0 still, 1 moving, 2 forced.
-inline int MoveClass(Actor* a) {
+enum Movement { MOVE_STILL, MOVE_WALKING, MOVE_FORCED };
+
+inline Movement MoveClass(Actor* a) {
     if (a->unk288 != 0) {
-        return 2;
+        return MOVE_FORCED;
     }
     if (__fabsf(a->speed) > 25.0f) {
-        return 1;
+        return MOVE_WALKING;
     }
-    return 0;
+    return MOVE_STILL;
 }
 
 // Animation-end bookkeeping shared by the walk/run states.
@@ -910,6 +912,13 @@ int CordUpdateLedge(Actor* a) {
 }
 
 // 0x8024A5BC: update for the run states.
+inline int VecNonZero(const Vec3* v) {
+    float az = fabsf(v->z);
+    float ay = fabsf(v->y);
+    float ax = fabsf(v->x);
+    return (ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f);
+}
+
 int CordUpdateRun(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
@@ -933,8 +942,7 @@ int CordUpdateRun(Actor* a) {
         ConditionSetBit(a->flags, 0, 0);
     }
     if (fn_8016325C(a->sm) == 0 &&
-        (next != 2 || (fabsf(a->vel.x) > 1.1920929e-07f) + (fabsf(a->vel.y) > 1.1920929e-07f) +
-                          (fabsf(a->vel.z) > 1.1920929e-07f) != 0)) {
+        (next != 2 || VecNonZero(&a->vel) != 0)) {
         if (HasCondition(a->flags, 0x30) != 0) {
             if (rand() / 32767.0f < 0.666f) {
                 return 0x17;
@@ -1042,30 +1050,27 @@ int CordUpdateCrouch(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
     CordAdvance(a);
-    if (HasCondition(a->flags, 5) == 0) {
-        SmStep(a);
-        if (HasCondition(a->flags, 0x2F) == 0) {
-            if (fn_8016325C(a->sm) == 5) {
-                next = 0x16;
-            } else if (HasCondition(a->flags, 0x10) == 0) {
-                if (MemFlagIsSet(a->flags, 3) == 0) {
-                    if (b->next == next) {
-                        next = b->state;
-                    }
-                } else {
-                    next = next + 3;
-                }
-            } else {
-                next = 0x15;
-            }
-        } else {
-            ConditionSetBit(a->flags, 0x2F, 0);
-            next = next + 0xF;
-        }
-    } else {
-        next = 0x1A;
+    if (HasCondition(a->flags, 5) != 0) {
+        return 0x1A;
     }
-    return next;
+    SmStep(a);
+    if (HasCondition(a->flags, 0x2F) != 0) {
+        ConditionSetBit(a->flags, 0x2F, 0);
+        return next + 0xF;
+    }
+    if (fn_8016325C(a->sm) == 5) {
+        return 0x16;
+    }
+    if (HasCondition(a->flags, 0x10) != 0) {
+        return 0x15;
+    }
+    if (MemFlagIsSet(a->flags, 3) != 0) {
+        return next + 3;
+    }
+    if (b->prevInput != next) {
+        return next;
+    }
+    return b->state;
 }
 
 // 0x8024AF6C
