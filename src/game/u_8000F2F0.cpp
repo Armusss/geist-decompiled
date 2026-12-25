@@ -112,6 +112,15 @@ void* fn_80115A34(int a, int b, short* rect);
 
 void TextureSlotDone(int result, void* arg, void* slotp);
 
+// The table index in a texture id. Retail has this block in most functions of this unit.
+static inline int TextureIndex(int id) {
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        return idx;
+    }
+    return id;
+}
+
 // Total and resident streaming memory.
 void fn_8000F2F0(int* resident, int* total) {
     TexSlot* s = lbl_804D4138;
@@ -193,127 +202,59 @@ void TextureSlotDone(int result, void* arg, void* slotp) {
     }
 }
 
-// Mark a list of texture ids (and their chains) for release.
-void fn_8000F550(short* ids, int n) {
-    for (int i = 0; i < n; i++) {
-        int v = *ids;
-        int idx = v & 0xFFF;
-        lbl_804D4144 = 1;
-        if (idx != 0xFFF) {
-            v = idx;
-        }
-        while (v >= 0 && v < lbl_804D4134) {
-            TexEntry* e = &lbl_804D4130[v];
-            GunStateTimerTick8017BAD0((char*)e->res + 8);
-            v = e->link;
-            idx = v & 0xFFF;
-            if (idx != 0xFFF) {
-                v = idx;
-            }
-        }
-        ids++;
-    }
-}
-
-void fn_8000F60C(int id) {
-    lbl_804D4144 = 1;
-    int idx = id & 0xFFF;
-    if (idx != 0xFFF) {
-        id = idx;
-    }
-    while (id >= 0 && id < lbl_804D4134) {
-        TexEntry* e = &lbl_804D4130[id];
-        GunStateTimerTick8017BAD0((char*)e->res + 8);
-        id = e->link;
-        int idx = id & 0xFFF;
-        if (idx != 0xFFF) {
-            id = idx;
-        }
-    }
-}
-
-void TexturePrefetchIds(short* ids, int n) {
-    for (int i = 0; i < n; i++) {
-        int v = *ids;
-        int idx = v & 0xFFF;
-        lbl_804D4140 = 1;
-        if (idx != 0xFFF) {
-            v = idx;
-        }
-        while (v >= 0 && v < lbl_804D4134) {
-            TexEntry* e = &lbl_804D4130[v];
-            TexRes* r = e->res;
-            r->prio = 1;
-            GunStateStep8017BBBC((char*)r + 8);
-            v = e->link;
-            idx = v & 0xFFF;
-            if (idx != 0xFFF) {
-                v = idx;
-            }
-        }
-        ids++;
-    }
-}
-
-void TextureLoad(short* ids, int n) {
-    for (int i = 0; i < n; i++) {
-        int v = *ids;
-        int idx = v & 0xFFF;
-        lbl_804D4140 = 1;
-        if (idx != 0xFFF) {
-            v = idx;
-        }
-        while (v >= 0 && v < lbl_804D4134) {
-            TexEntry* e = &lbl_804D4130[v];
-            TexRes* r = e->res;
-            r->prio = 0;
-            GunStateStep8017BBBC((char*)r + 8);
-            v = e->link;
-            idx = v & 0xFFF;
-            if (idx != 0xFFF) {
-                v = idx;
-            }
-        }
-        ids++;
-    }
-}
-
-void fn_8000F7E4(int id, char prio) {
+// Queues one texture and its chain for streaming.
+static inline void TextureRequest(int id, char prio) {
     lbl_804D4140 = 1;
-    int idx = id & 0xFFF;
-    if (idx != 0xFFF) {
-        id = idx;
-    }
+    id = TextureIndex(id);
     while (id >= 0 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
         TexRes* r = e->res;
         r->prio = prio;
         GunStateStep8017BBBC((char*)r + 8);
-        id = e->link;
-        int idx = id & 0xFFF;
-        if (idx != 0xFFF) {
-            id = idx;
-        }
+        id = TextureIndex(e->link);
     }
 }
 
-void fn_8000F874(int id) {
-    lbl_804D4140 = 1;
-    int idx = id & 0xFFF;
-    if (idx != 0xFFF) {
-        id = idx;
-    }
+// Marks one texture and its chain for release.
+static inline void TextureDrop(int id) {
+    lbl_804D4144 = 1;
+    id = TextureIndex(id);
     while (id >= 0 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
-        TexRes* r = e->res;
-        r->prio = 0;
-        GunStateStep8017BBBC((char*)r + 8);
-        id = e->link;
-        int idx = id & 0xFFF;
-        if (idx != 0xFFF) {
-            id = idx;
-        }
+        GunStateTimerTick8017BAD0((char*)e->res + 8);
+        id = TextureIndex(e->link);
     }
+}
+
+// Mark a list of texture ids (and their chains) for release.
+void fn_8000F550(short* ids, int n) {
+    for (int i = 0; i < n; i++) {
+        TextureDrop(ids[i]);
+    }
+}
+
+void fn_8000F60C(int id) {
+    TextureDrop(id);
+}
+
+void TexturePrefetchIds(short* ids, int n) {
+    for (int i = 0; i < n; i++) {
+        TextureRequest(ids[i], 1);
+    }
+}
+
+void TextureLoad(short* ids, int n) {
+    for (int i = 0; i < n; i++) {
+        TextureRequest(ids[i], 0);
+    }
+}
+
+void fn_8000F7E4(int id, char prio) {
+    TextureRequest(id, prio);
+}
+
+void fn_8000F874(int id) {
+    TextureRequest(id, 0);
 }
 
 int fn_8000F904(int id) {
@@ -948,15 +889,6 @@ extern int lbl_804D25F4;    // kind 7
 extern int lbl_804D25F8;    // kind 8
 extern int lbl_804D25FC;    // kind 10
 extern int lbl_804D2600;    // kind 9
-
-// The table index in a texture id. Retail has this same block three times in fn_80010AEC.
-static inline int TextureIndex(int id) {
-    int idx = id & 0xFFF;
-    if (idx != 0xFFF) {
-        return idx;
-    }
-    return id;
-}
 
 // The frame of an animated texture to show: from its time table and the clock, or else the requested frame wrapped to
 // its frame count. Retail has this same block twice in fn_80010AEC.
