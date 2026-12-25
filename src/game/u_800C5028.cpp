@@ -46,7 +46,7 @@ extern int lbl_804D489C;              // entries in the table
 extern int lbl_804D48A0;
 extern PendingMsg* lbl_804D4890;      // queued messages
 extern PendingMsg* lbl_804D4894;      // free pool
-extern PendingMsg lbl_8044F600[64];   // message pool
+extern PendingMsg lbl_8044F600[128];  // message pool
 
 // The camera slots: lbl_8039B760 maps a view number to a slot (-1 when unused).
 struct Vec3 {
@@ -319,8 +319,8 @@ void ActorPendingMsgsFlush()
     lbl_804D4890 = 0;
     while (m != 0) {
         ActorPlayAnim(m->target, m->arg0, m->arg1);
-        done = m;
         if (m != 0) {
+            done = m;
             m = m->next;
             done->next = lbl_804D4894;
             lbl_804D4894 = done;
@@ -341,10 +341,10 @@ void ActorPendingMsgsInit()
     PendingMsg* head;
 
     memset(lbl_8044F600, 0, 0x800);
-    lbl_804D4890 = 0;
-    lbl_804D4894 = 0;
     head = 0;
-    for (i = 0; i < 64; i++) {
+    lbl_804D4890 = 0;
+    lbl_804D4894 = head;
+    for (i = 0; i < 128; i++) {
         lbl_8044F600[i].next = head;
         head = &lbl_8044F600[i];
     }
