@@ -13,10 +13,27 @@ typedef signed int s32;
 typedef float f32;
 typedef double f64;
 
-// From a shared header: names of the ghost actions (the table itself is unused here). It opens this
-// file's string pool at 0x8034C308; the file's own strings follow from +0x48.
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+// From a shared header: the ghost actions (unused here). It opens this file's string pool at 0x8034C308 and its
+// .data at 0x803C54D8; the file's own strings follow from +0x48.
+struct RideActionEntry {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
+};
+
+static RideActionEntry sActions[9] = {
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
 };
 
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
@@ -114,22 +131,11 @@ struct RideAnim {
 // Entry of the per-behaviour-type table at 0x803C5664 (0x18 bytes each).
 struct RideBehaviourType {
     u32 unk00;                                  // 0x00
-    void (*unk04)(void* owner);                 // 0x04
+    int  (*unk04)(void* owner);                 // 0x04
     int  (*unk08)(void* owner, int type);       // 0x08
     int  (*unk0C)(void* owner);                 // 0x0C
-    u32 unk10;                                  // 0x10
+    u32 unk10;                                  // 0x10: message handler
     const char* name;                           // 0x14
-};
-
-// Static tables shared by this unit's handlers (0x803C54D8).
-struct RideActorTables {
-    u8  pad000[0xD8];      // 0x000
-    s32 nodeShow4[4];      // 0x0D8  node ids shown for the four primary parts
-    s32 nodeHide4[4];      // 0x0E8  node ids hidden when a primary part breaks
-    s32 boneName[4];       // 0x0F8  primary part bone name hashes
-    s32 nodeName[11];      // 0x108  secondary part bone name hashes
-    s32 nodeShow[11];      // 0x134  node ids enabled when a part is intact
-    s32 nodeHide[11];      // 0x160  node ids enabled when a part breaks (-1: none)
 };
 
 // Per-actor behaviour data (RideActor::behaviour).
@@ -225,9 +231,37 @@ struct RideEvent {
     s32 unk58;             // 0x58
 };
 
-extern "C" RideActorTables lbl_803C54D8;
-extern "C" s32 lbl_803C560C[];
-extern "C" RideBehaviourType lbl_803C5664[];
+int RideEnterIdleType(void* argp);
+int RideBehaviourSetIndex(void* argp, int value);
+int RideStreamUpdateHandler(void* argp);
+int RideHandleBehaviourMsg(int msg, void* argp);
+int RideEnterIntactType(void* argp);
+int RideStreamStateHandler(void* argp);
+int RideEnterDamagedType(void* argp);
+int RideUpdateAndGetType(void* argp);
+int RideHostMsgHandler(int msg, void* argp);
+int RideEnterBrokenType(void* argp);
+int RideRefreshStreamState(void* argp);
+int RideStartHandler(void* argp);
+int RideBehaviourGetType(void* argp);
+
+// Node and bone tables of the ride's parts (0x803C55B0), filled by RideInitBehaviour.
+static s32 sNodeShow4[4] = {-1};      // node ids shown for the four primary parts
+static s32 sNodeHide4[4] = {-1};      // node ids hidden when a primary part breaks
+static s32 sBoneName[4] = {-1};       // primary part bone name hashes
+static s32 sNodeName[11] = {-1};      // secondary part bone name hashes
+static s32 sNodeShow[11] = {-1};      // node ids enabled when a part is intact
+static s32 sNodeHide[11] = {-1};      // node ids enabled when a part breaks (-1: none)
+
+// Behaviour types (0x803C5664).
+static RideBehaviourType sTypes[6] = {
+    { 0x3333CFE5, RideEnterIdleType, RideBehaviourSetIndex, RideStreamUpdateHandler, (u32)RideHandleBehaviourMsg, "" },
+    { 0x002433D1, RideEnterIntactType, RideBehaviourSetIndex, RideStreamStateHandler, (u32)RideHandleBehaviourMsg, "" },
+    { 0x806E6EB5, RideEnterDamagedType, RideBehaviourSetIndex, RideUpdateAndGetType, (u32)RideHostMsgHandler, "" },
+    { 0x03E7CF0D, RideEnterBrokenType, RideBehaviourSetIndex, RideRefreshStreamState, (u32)RideHandleBehaviourMsg, "" },
+    { 0x001FF464, RideStartHandler, RideBehaviourSetIndex, RideBehaviourGetType, (u32)RideHandleBehaviourMsg, "" },
+};
+
 extern "C" f32 lbl_804D3D04;
 extern "C" f32 lbl_804D3D0C;
 extern "C" f32 lbl_804D5808;
@@ -297,16 +331,16 @@ int RideEventHandler(int msg, void* argp)
         switch (e->name) {
         case -0x30FB04BF:
             if (beh->value[10] > 0.0f) {
-                ModelNodeSetup(a->model, lbl_803C560C[2], 1, 1);
+                ModelNodeSetup(a->model, sNodeShow[2], 1, 1);
             }
             if (beh->value[11] > 0.0f) {
-                ModelNodeSetup(a->model, lbl_803C560C[3], 1, 1);
+                ModelNodeSetup(a->model, sNodeShow[3], 1, 1);
             }
             fn_8016F120(lbl_804D3D18, &a->cell);
             break;
         case 0x119A6C2D:
-            ModelNodeSetup(a->model, lbl_803C560C[2], 0, 1);
-            ModelNodeSetup(a->model, lbl_803C560C[3], 0, 1);
+            ModelNodeSetup(a->model, sNodeShow[2], 0, 1);
+            ModelNodeSetup(a->model, sNodeShow[3], 0, 1);
             break;
         case 0x1B83833F:
             if ((fn_8008DCDC(a->unk0D4, 0, 0, 0) & 0x10) != 0) {
@@ -367,7 +401,7 @@ int RideEventHandler(int msg, void* argp)
     case 0x803: {
         RideBehaviour* beh = e->owner->behaviour;
         if (beh != 0) {
-            lbl_803C5664[beh->type].unk04(e->owner);
+            sTypes[beh->type].unk04(e->owner);
         }
         return 0;
     }
@@ -384,7 +418,7 @@ int RideEventHandler(int msg, void* argp)
         RideBehaviour* beh = e->owner->behaviour;
         switch (e->name) {
         case -0x527A8906: {
-            String name(lbl_803C5664[beh->type].name);
+            String name(sTypes[beh->type].name);
             String suffix("\n");
             const String& text = name + suffix;
 
@@ -416,8 +450,7 @@ int RideApplyDamage(void* argp)
     RideEvent* e = (RideEvent*)argp;
     RideActor* a = e->owner;
     RideBehaviour* beh = a->behaviour;
-    RideActorTables* t = &lbl_803C54D8;
-
+    
     if (MemFlagIsSet(a->unk270, 10)) {
         return 1;
     }
@@ -432,7 +465,7 @@ int RideApplyDamage(void* argp)
 
     // Primary parts: health drains while the actor is still mobile.
     for (int i = 0; i < 4; i++) {
-        if (bone != t->boneName[i]) {
+        if (bone != sBoneName[i]) {
             continue;
         }
         if (beh->value[i] <= 0.0f) {
@@ -447,13 +480,7 @@ int RideApplyDamage(void* argp)
         if (beh->unk6C != 0) {
             f32 v = beh->value[i] - lbl_804D3D04;
             if (e->word.f > v) {
-                f32 nv;
-                if (v > 0.0f) {
-                    nv = v;
-                } else {
-                    nv = 0.0f;
-                }
-                e->word.f = nv;
+                e->word.f = v > 0.0f ? v : 0.0f;
             }
         }
         beh->value[i] -= e->word.f;
@@ -481,7 +508,7 @@ int RideApplyDamage(void* argp)
 
     // Secondary parts: timers count down to the part coming back.
     for (int i = 0; i < 11; i++) {
-        if (bone != t->nodeName[i]) {
+        if (bone != sNodeName[i]) {
             continue;
         }
         if (beh->value[8 + i] <= 0.0f) {
@@ -489,9 +516,9 @@ int RideApplyDamage(void* argp)
         }
         beh->value[8 + i] -= e->word.f;
         if (beh->value[8 + i] <= 0.0f) {
-            ModelNodeSetup(a->model, t->nodeShow[i], 0, 1);
-            if (t->nodeHide[i] != -1) {
-                ModelNodeSetup(a->model, t->nodeHide[i], 1, 1);
+            ModelNodeSetup(a->model, sNodeShow[i], 0, 1);
+            if (sNodeHide[i] != -1) {
+                ModelNodeSetup(a->model, sNodeHide[i], 1, 1);
             }
         }
         return 1;
@@ -513,49 +540,46 @@ static inline f32 RideClamp(f32 v, f32 lo, f32 hi) {
 // type state machine (enter type 3, idle, then update/transition).
 int RideUpdatePartVisuals(void* argp)
 {
-    RideActor* a = (RideActor*)argp;
-    if (a == 0) {
+    if (argp == 0) {
         return 0;
     }
+    RideActor* a = (RideActor*)argp;
     RideBehaviour* beh = a->behaviour;
-    s32* show = lbl_803C54D8.nodeShow4;
-    s32* hide = lbl_803C54D8.nodeHide4;
-    RideBehaviourType* types = lbl_803C5664;
+    int next;
 
     for (int i = 0; i < 4; i++) {
         if (beh->value[i] <= 0.0f) {
-            ModelNodeSetup(a->model, show[i], 0, 1);
+            ModelNodeSetup(a->model, sNodeShow4[i], 0, 1);
         }
         if (i == 3) {
             if (beh->value[2] > 0.0f || beh->value[3] <= 0.0f) {
-                ModelNodeSetup(a->model, show[i], 0, 1);
+                ModelNodeSetup(a->model, sNodeShow4[i], 0, 1);
             } else {
-                ModelNodeSetup(a->model, show[i], 1, 1);
+                ModelNodeSetup(a->model, sNodeShow4[i], 1, 1);
             }
         }
         if (beh->value[i + 4] > 0.0f) {
             f32 t = RideClamp(3.0f * (beh->value[i + 4] / lbl_804D3D0C), 0.0f, 1.0f);
-            f32 r = fn_800A1394(9e+01f * t);
-            u8 shade = (u8)(s32)(255.0f * (1.0f - r));
-            fn_80037EC0(a->model, show[i], 1, 0xFF, shade, shade, 0xFF);
+            u8 shade = (u8)(s32)(255.0f * (1.0f - fn_800A1394(9e+01f * t)));
+            fn_80037EC0(a->model, sNodeShow4[i], 1, 0xFF, shade, shade, 0xFF);
             beh->value[i + 4] -= a->unk138;
             if (beh->value[i + 4] <= 0.0f) {
-                fn_80037EC0(a->model, show[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
-                ModelNodeSetup(a->model, hide[i], 0, 1);
+                fn_80037EC0(a->model, sNodeShow4[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
+                ModelNodeSetup(a->model, sNodeHide4[i], 0, 1);
             }
         }
     }
 
     if (HasCondition(a->unk270, 9) != 0 && beh->type != 3 && beh->type != 4) {
-        types[beh->type].unk08(a, 3);
-        types[3].unk04(a);
+        sTypes[beh->type].unk08(a, 3);
+        sTypes[3].unk04(a);
     }
 
     if (HasCondition(a->unk270, 0x1C) != 0 ||
         fn_8008EA9C(a->unk0D4, 0) == 0 || fn_8008EA9C(a->unk0D4, 0) == 2) {
         if (HasCondition(a->unk270, 0xD) == 0 && HasCondition(a->unk270, 9) == 0 &&
             HasCondition(a->unk270, 0xA) == 0 && HasCondition(a->unk270, 0xB) == 0) {
-            types[beh->type].unk04(a);
+            sTypes[beh->type].unk04(a);
         }
         if (HasCondition(a->unk270, 0x1C) != 0 && HasCondition(a->unk270, 0xD) != 0 &&
             fn_8008E964(a->unk0D4) != 0) {
@@ -564,16 +588,15 @@ int RideUpdatePartVisuals(void* argp)
         }
     }
 
-    int next;
     if (a->unk220 == 4) {
         RideHostUpdate(a);
         next = beh->type;
     } else {
-        next = types[beh->type].unk0C(a);
+        next = sTypes[beh->type].unk0C(a);
     }
     if (next != beh->type) {
-        if (types[beh->type].unk08(a, next) != 0) {
-            types[next].unk04(a);
+        if (sTypes[beh->type].unk08(a, next) != 0) {
+            sTypes[next].unk04(a);
         }
     }
     return 1;
@@ -602,8 +625,7 @@ extern "C" f32 lbl_804D3D08;
 // seeds the part health, cooldown timers and node visibility.
 void RideInitBehaviour(void* arg0, void* argp)
 {
-    RideActorTables* t = &lbl_803C54D8;
-    RideActor* a = (RideActor*)argp;
+        RideActor* a = (RideActor*)argp;
 
     if (a == 0) {
         return;
@@ -628,51 +650,51 @@ void RideInitBehaviour(void* arg0, void* argp)
     }
 
     // Primary part node ids (shown while intact, hidden once broken).
-    t->nodeShow4[0] = (s32)AssetFind(0xD9044CBB, 0xA05ECF4F);
-    t->nodeShow4[1] = (s32)AssetFind(0xD9044CBB, 0xA05ECF55);
-    t->nodeShow4[2] = (s32)AssetFind(0xD9044CBB, 0x9FAF456B);
-    t->nodeShow4[3] = (s32)AssetFind(0xD9044CBB, 0x40C493BD);
-    t->nodeHide4[0] = (s32)AssetFind(0xD9044CBB, 0x84EE32BE);
-    t->nodeHide4[1] = (s32)AssetFind(0xD9044CBB, 0xC2539644);
-    t->nodeHide4[2] = (s32)AssetFind(0xD9044CBB, 0xB0BCA3DA);
-    t->nodeHide4[3] = (s32)AssetFind(0xD9044CBB, 0xB0BCA3DA);
+    sNodeShow4[0] = (s32)AssetFind(0xD9044CBB, 0xA05ECF4F);
+    sNodeShow4[1] = (s32)AssetFind(0xD9044CBB, 0xA05ECF55);
+    sNodeShow4[2] = (s32)AssetFind(0xD9044CBB, 0x9FAF456B);
+    sNodeShow4[3] = (s32)AssetFind(0xD9044CBB, 0x40C493BD);
+    sNodeHide4[0] = (s32)AssetFind(0xD9044CBB, 0x84EE32BE);
+    sNodeHide4[1] = (s32)AssetFind(0xD9044CBB, 0xC2539644);
+    sNodeHide4[2] = (s32)AssetFind(0xD9044CBB, 0xB0BCA3DA);
+    sNodeHide4[3] = (s32)AssetFind(0xD9044CBB, 0xB0BCA3DA);
 
     // Part bone name hashes.
-    t->boneName[0] = (s32)AssetFind(0xF1754BF2, 0xA05ECF4F);
-    t->boneName[1] = (s32)AssetFind(0xF1754BF2, 0xA05ECF55);
-    t->boneName[2] = (s32)AssetFind(0xF1754BF2, 0x9FAF456B);
-    t->boneName[3] = (s32)AssetFind(0xF1754BF2, 0x40C493BD);
+    sBoneName[0] = (s32)AssetFind(0xF1754BF2, 0xA05ECF4F);
+    sBoneName[1] = (s32)AssetFind(0xF1754BF2, 0xA05ECF55);
+    sBoneName[2] = (s32)AssetFind(0xF1754BF2, 0x9FAF456B);
+    sBoneName[3] = (s32)AssetFind(0xF1754BF2, 0x40C493BD);
 
     // Secondary part bone name hashes.
-    t->nodeName[0] = (s32)AssetFind(0xF1754BF2, 0x43340A56);
-    t->nodeName[1] = (s32)AssetFind(0xF1754BF2, 0xBCCEA45C);
-    t->nodeName[2] = (s32)AssetFind(0xF1754BF2, 0xD5650569);
-    t->nodeName[3] = (s32)AssetFind(0xF1754BF2, 0xD565056F);
-    t->nodeName[4] = (s32)AssetFind(0xF1754BF2, 0x83ED00BC);
-    t->nodeName[5] = (s32)AssetFind(0xF1754BF2, 0x83ED00BD);
-    t->nodeName[6] = (s32)AssetFind(0xF1754BF2, 0x83ED00BE);
-    t->nodeName[7] = (s32)AssetFind(0xF1754BF2, 0x63E20FC6);
-    t->nodeName[8] = (s32)AssetFind(0xF1754BF2, 0x63E20FC7);
-    t->nodeName[9] = (s32)AssetFind(0xF1754BF2, 0x63E20FC8);
-    t->nodeName[10] = (s32)AssetFind(0xF1754BF2, 0x63E20FC9);
+    sNodeName[0] = (s32)AssetFind(0xF1754BF2, 0x43340A56);
+    sNodeName[1] = (s32)AssetFind(0xF1754BF2, 0xBCCEA45C);
+    sNodeName[2] = (s32)AssetFind(0xF1754BF2, 0xD5650569);
+    sNodeName[3] = (s32)AssetFind(0xF1754BF2, 0xD565056F);
+    sNodeName[4] = (s32)AssetFind(0xF1754BF2, 0x83ED00BC);
+    sNodeName[5] = (s32)AssetFind(0xF1754BF2, 0x83ED00BD);
+    sNodeName[6] = (s32)AssetFind(0xF1754BF2, 0x83ED00BE);
+    sNodeName[7] = (s32)AssetFind(0xF1754BF2, 0x63E20FC6);
+    sNodeName[8] = (s32)AssetFind(0xF1754BF2, 0x63E20FC7);
+    sNodeName[9] = (s32)AssetFind(0xF1754BF2, 0x63E20FC8);
+    sNodeName[10] = (s32)AssetFind(0xF1754BF2, 0x63E20FC9);
 
     // Secondary part node ids: shown while intact, hidden once broken.
-    t->nodeShow[0] = (s32)AssetFind(0xD9044CBB, 0x43340A56);
-    t->nodeShow[1] = (s32)AssetFind(0xD9044CBB, 0xBCCEA45C);
-    t->nodeShow[2] = (s32)AssetFind(0xD9044CBB, 0xD5650569);
-    t->nodeShow[3] = (s32)AssetFind(0xD9044CBB, 0xD565056F);
-    t->nodeShow[4] = (s32)AssetFind(0xD9044CBB, 0x83ED00BC);
-    t->nodeShow[5] = (s32)AssetFind(0xD9044CBB, 0x83ED00BD);
-    t->nodeShow[6] = (s32)AssetFind(0xD9044CBB, 0x83ED00BE);
-    t->nodeShow[7] = (s32)AssetFind(0xD9044CBB, 0x63E20FC6);
-    t->nodeShow[8] = (s32)AssetFind(0xD9044CBB, 0x63E20FC7);
-    t->nodeShow[9] = (s32)AssetFind(0xD9044CBB, 0x63E20FC8);
-    t->nodeShow[10] = (s32)AssetFind(0xD9044CBB, 0x63E20FC9);
+    sNodeShow[0] = (s32)AssetFind(0xD9044CBB, 0x43340A56);
+    sNodeShow[1] = (s32)AssetFind(0xD9044CBB, 0xBCCEA45C);
+    sNodeShow[2] = (s32)AssetFind(0xD9044CBB, 0xD5650569);
+    sNodeShow[3] = (s32)AssetFind(0xD9044CBB, 0xD565056F);
+    sNodeShow[4] = (s32)AssetFind(0xD9044CBB, 0x83ED00BC);
+    sNodeShow[5] = (s32)AssetFind(0xD9044CBB, 0x83ED00BD);
+    sNodeShow[6] = (s32)AssetFind(0xD9044CBB, 0x83ED00BE);
+    sNodeShow[7] = (s32)AssetFind(0xD9044CBB, 0x63E20FC6);
+    sNodeShow[8] = (s32)AssetFind(0xD9044CBB, 0x63E20FC7);
+    sNodeShow[9] = (s32)AssetFind(0xD9044CBB, 0x63E20FC8);
+    sNodeShow[10] = (s32)AssetFind(0xD9044CBB, 0x63E20FC9);
 
-    t->nodeHide[0] = (s32)AssetFind(0xD9044CBB, 0x75C15C70);
-    t->nodeHide[1] = (s32)AssetFind(0xD9044CBB, 0x90E5D9F6);
+    sNodeHide[0] = (s32)AssetFind(0xD9044CBB, 0x75C15C70);
+    sNodeHide[1] = (s32)AssetFind(0xD9044CBB, 0x90E5D9F6);
     for (int i = 2; i < 11; i++) {
-        t->nodeHide[i] = -1;
+        sNodeHide[i] = -1;
     }
 
     lbl_804D3D10 = FxFind("Impact_Truck");
@@ -682,7 +704,7 @@ void RideInitBehaviour(void* arg0, void* argp)
     f32 health = -1.0f;
     for (int i = 0; i < 4; i++) {
         beh->value[4 + i] = health;
-        ModelNodeSetup(a->model, t->nodeHide4[i], 0, 1);
+        ModelNodeSetup(a->model, sNodeHide4[i], 0, 1);
     }
 
     beh->value[0] = 8e+02f;
@@ -692,8 +714,8 @@ void RideInitBehaviour(void* arg0, void* argp)
 
     for (int i = 0; i < 11; i++) {
         beh->value[8 + i] = lbl_804D3D08;
-        if (t->nodeHide[i] != -1) {
-            ModelNodeSetup(a->model, t->nodeHide[i], 0, 1);
+        if (sNodeHide[i] != -1) {
+            ModelNodeSetup(a->model, sNodeHide[i], 0, 1);
         }
     }
 
@@ -715,8 +737,8 @@ int RideHandleBehaviourMsg(int msg, void* argp)
 
     switch (msg) {
     case 0x1B83833F:
-        lbl_803C5664[beh->type].unk08((RideActor*)argp, beh->unk04);
-        lbl_803C5664[beh->unk04].unk04((RideActor*)argp);
+        sTypes[beh->type].unk08((RideActor*)argp, beh->unk04);
+        sTypes[beh->unk04].unk04((RideActor*)argp);
         break;
     case 0x04A5C9FC:
     case 0x00239807:
@@ -742,8 +764,8 @@ int RideHostMsgHandler(int msg, void* argp)
 
     switch (msg) {
     case 0x1B83833F:
-        lbl_803C5664[beh->type].unk08(a, beh->unk04);
-        lbl_803C5664[beh->unk04].unk04(a);
+        sTypes[beh->type].unk08(a, beh->unk04);
+        sTypes[beh->unk04].unk04(a);
         if (fn_8016325C(a->stream) != 0) {
             fn_80162610(a, a->stream, 0x1B83833F);
         }
@@ -887,12 +909,12 @@ static inline void RidePlayTypeAnim(RideActor* a, int idx)
             fn_8008F378(a->unk0D4);
             fn_8008F4EC(a->unk0D4, 0);
         }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C, lbl_803C5664[b->type].unk00);
+        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C, sTypes[b->type].unk00);
         if (count != 0) {
             if (idx < 0 || idx >= count) {
                 idx = Rand() % count;
             }
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C, lbl_803C5664[b->type].unk00, idx, 0);
+            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C, sTypes[b->type].unk00, idx, 0);
             if (fn_8008E7D0() != 0) {
                 ConditionSetBit(a->unk270, 0x1C, 0);
                 if (HasCondition(a->unk270, 0xE) != 0 || anim == b->unk08) {
@@ -901,7 +923,7 @@ static inline void RidePlayTypeAnim(RideActor* a, int idx)
                 } else {
                     fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
                 }
-                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
+                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, sTypes[b->type].unk10, a);
                 b->unk08 = anim;
             }
         }
