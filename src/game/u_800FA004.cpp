@@ -219,6 +219,9 @@ void AnimApply(int h, char* pose, int anim, int d);                 // 0x8008F63
 void ActorGetMatrix(Mtx34* m, const Actor* a);                      // 0x8009ED70
 void ModelSetMatrix(int model, Mtx34* m, char* pose);               // 0x8003A66C
 void ActorUpdate(Actor* a, float dt);                               // ActorUpdate__FP5Actorf
+// The symbol takes a fourth argument. Retail passes 0 on the 0xC00 path and leaves r6 untouched on the others
+// (the handler itself most likely has a fourth parameter; see the report).
+int ActorDefaultMsg(Actor* a, int msg, void* data, int arg);        // ActorDefaultMsg__FP5ActoriPvi
 void ModelNodeSetup(int model, int node, int a, int b);
 struct SplineNameEntry;
 int SplineAssetResolve(SplineNameEntry* names, int n, int i);       // 0x80101FC8
@@ -345,23 +348,55 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
     ActorUpdate((Actor*)a, dt);
 }
 
+// Event sent to the minigame and to the HUD (message 0xC14).
+struct TeamEvent {
+    int unk0;               // 0x00
+    int kind;               // 0x04
+    int id;                 // 0x08
+    u32 hash;               // 0x0C
+};
+
+// Sends a pad event. Inline: retail repeats the block, each time with a payload of its own.
+static inline int TeamSendEvent(int to, int kind, int id, u32 hash) {
+    TeamEvent e;
+    e.id = id;
+    e.hash = hash;
+    e.kind = kind;
+    return SendMsg(to, 0xC14, &e);
+}
+
 // Message handler of a team pad: answers the team queries (0x41E) and the colour flags (0x400).
 int TeamBaseMsg(int self, int msg, int* m) {
     TeamBase* a = (TeamBase*)m[0];
-    if (msg == 0x41E) {
-        int key = m[1];
-        if (key == 0x5C8F66F9) {
+
+    switch (msg) {
+    case 0xC14: {
+        TeamBaseData* d = a->data;
+
+        if (m[3] == 0x44A2E959) {
+            return TeamSendEvent(0x4B000000, a->id, m[1], 0x7C3F4E3E);
+        }
+        if (m[3] == -0x14611E68) {
+            d->owner = m[1];
+            return 1;
+        }
+        return 0;
+    }
+    case 0x41E: {
+        TeamBaseData* d = a->data;
+
+        switch (m[1]) {
+        case -0x642B10FA:
+            m[3] = d->team;
+            return 1;
+        case 0x5C8F66F9:
             m[3] = 0x1AF27550;
             return 1;
-        }
-        if (key == -0x642B10FA) {
-            m[3] = a->data->team;
-            return 1;
-        }
-        if (key == 0x5ED5BF20) {
-            switch (a->data->team) {
-            case 0: m[3] = 0x188FEED7; break;
+        case 0x5ED5BF20:
+            switch (d->team) {
+            case -1: m[3] = 0x74C335AA; break;
             case 1: m[3] = -0x1E62EE0; break;
+            case 0: m[3] = 0x188FEED7; break;
             case 2: m[3] = 0x704EDEE; break;
             case 3: m[3] = 0x5FDBBEFD; break;
             case 4: m[3] = 0x891A39B; break;
@@ -374,80 +409,38 @@ int TeamBaseMsg(int self, int msg, int* m) {
         }
         return 0;
     }
-    if (msg < 0x41E) {
-        if (msg == 0x400) {
-            TeamBaseData* d = a->data;
-            ActorDefaultMsg(a->handle, 0x400, m);
-            m[6] = 2;
-            switch (d->team) {
-            case 0: m[6] |= 4; break;
-            case 1: m[6] |= 8; break;
-            case 2: m[6] |= 0x10; break;
-            case 3: m[6] |= 0x20; break;
-            case 4: m[6] |= 0x40; break;
-            case 5: m[6] |= 0x80; break;
-            case 6: m[6] |= 0x100; break;
-            case 7: m[6] |= 0x200; break;
-            default: m[6] |= 0x200; break;
-            }
-            return 1;
+    case 0x41D:
+        return fn_800FBE88(a, m);
+    case 0x400: {
+        TeamBaseData* d = a->data;
+
+        ActorDefaultMsg(a->handle, 0x400, m);
+        m[6] = 2;
+        switch (d->team) {
+        case 1: m[6] |= 8; break;
+        case 0: m[6] |= 4; break;
+        case 2: m[6] |= 0x10; break;
+        case 3: m[6] |= 0x20; break;
+        case 4: m[6] |= 0x40; break;
+        case 5: m[6] |= 0x80; break;
+        case 6: m[6] |= 0x100; break;
+        case 7: m[6] |= 0x200; break;
+        case -1:
+        default: m[6] |= 0x200; break;
         }
-        if (msg < 0x400) {
-            if (msg == 4) {
-                return 0;
-            }
-        } else if (msg > 0x41C) {
-            return fn_800FBE88(a, m);
+        return 1;
+    }
+    case 0xC00:
+        if (m[1] == 1) {
+            TeamSendEvent(0x53000000, 1, a->id, 0x2840341C);
+        } else {
+            TeamSendEvent(0x53000000, 1, a->id, 0xEB4A0875);
         }
-    } else {
-        if (msg == 0xC14) {
-            if (m[3] == 0x44A2E959) {
-                int reply[4];
-                reply[1] = a->id;
-                reply[2] = m[1];
-                reply[3] = 0x7C3F4E3E;
-                return SendMsg(0x4B000000, 0xC14, reply);
-            }
-            if (m[3] == -0x14611E68) {
-                a->data->owner = m[1];
-                return 1;
-            }
-            return 0;
-        }
-        if (msg < 0xC14 && msg == 0xC00) {
-            int reply[4];
-            if (m[1] == 1) {
-                reply[1] = a->id;
-                reply[2] = 0x2840341C;
-                reply[0] = 1;
-                SendMsg(0x53000000, 0xC14, reply);
-            } else {
-                reply[1] = a->id;
-                reply[2] = 0xEB4A0875;
-                reply[0] = 1;
-                SendMsg(0x53000000, 0xC14, reply);
-            }
-            return ActorDefaultMsg(a->handle, 0xC00, m);
-        }
+        return ActorDefaultMsg((Actor*)a->handle, 0xC00, m, 0);
+    case 4:
+        return 0;
     }
     return ActorDefaultMsg(self, msg, m);
-}
-
-// Event sent to the minigame and to the HUD (message 0xC14).
-struct TeamEvent {
-    int unk0;               // 0x00
-    int kind;               // 0x04
-    int id;                 // 0x08
-    u32 hash;               // 0x0C
-};
-
-// Sends a pad event. Inline: retail repeats the block, each time with a payload of its own.
-static inline void TeamSendEvent(int to, int kind, int id, u32 hash) {
-    TeamEvent e;
-    e.id = id;
-    e.hash = hash;
-    e.kind = kind;
-    SendMsg(to, 0xC14, &e);
 }
 
 // Creates a team pad: allocates its data, hides the colour nodes, picks the team colour from
