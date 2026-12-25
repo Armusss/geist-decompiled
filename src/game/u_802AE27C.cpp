@@ -522,9 +522,8 @@ extern "C" void fn_8008F230(void* handle, int a, int b, float f);
 // Starts a ghost behaviour state's emitter cue: clears the pending cue flag,
 // arms the held flag, resets the emitter and plays the state's effect callback
 // with the state's animation id.  `loop` selects a looping animation set.
-static inline void GhostCueStart(void* actorPtr, int loop)
+static inline void GhostCueStart(BehActor* a, int loop)
 {
-    BehActor* a = (BehActor*)actorPtr;
     BehParams* beh;
     MsgBuf* buf;
 
@@ -1581,8 +1580,8 @@ int BehParamsGhostState3(void* actorPtr)
 // clears the "fading" condition and starts the state's emitter cue once.
 int BehParamsGhostState2(void* actorPtr)
 {
-    BehActor* a = (BehActor*)actorPtr;
     BehParams* beh;
+    BehActor* a = (BehActor*)actorPtr;
 
     if (a == 0) {
         return 0;
