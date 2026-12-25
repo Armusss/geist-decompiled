@@ -4004,6 +4004,36 @@ static inline float ClampMotion(float value, float limit) {
     return value < lo ? lo : (value > limit ? limit : value);
 }
 
+// Turns the model towards the goal heading, speeding up and slowing down by 200 degrees/s^2 (inlined in fn_801C7D78:
+// written there, the heading and its rate get each other's registers).
+static inline void HostTurnHeading(Actor* a) {
+    float diff = a->headingGoal - a->heading;
+    int sign = 1;
+    if ((int)diff < 0) {
+        sign = -1;
+    }
+    if (fabsf(diff) > 0.5f * fabsf(a->headingRate * a->headingRate) / 200.0f) {
+        a->headingRate += 0.001f * (a->dt * (200.0f * (diff < 0.0f ? -1.0f : 1.0f)));
+    } else if (a->headingRate > 1.1920929e-07f) {
+        float rate = a->headingRate - 0.001f * (200.0f * a->dt);
+        a->headingRate = (0.0f > rate) ? 0.0f : rate;
+    } else if (a->headingRate < 1.1920929e-07f) {
+        float rate = a->headingRate + 0.001f * (200.0f * a->dt);
+        a->headingRate = (0.0f < rate) ? 0.0f : rate;
+    } else {
+        a->headingRate = 0.0f;
+    }
+    a->headingRate = (a->headingRate < -300.0f)  ? -300.0f
+                     : (a->headingRate > 300.0f) ? 300.0f
+                                                 : a->headingRate;
+    a->heading += 0.001f * (a->headingRate * a->dt);
+    float goal = a->headingGoal;
+    if ((float)sign != (goal - a->heading < 0.0f ? -1.0f : 1.0f) || fabsf(a->heading - goal) < 2.0f) {
+        a->heading = goal;
+        a->headingRate = 0.0f;
+    }
+}
+
 // 0x801C7D78: per-frame animation and movement of the host: advances the animation, turns the model towards its
 // goal heading and moves the actor by the animation's root motion.
 void fn_801C7D78(Actor* a) {
@@ -4050,34 +4080,8 @@ void fn_801C7D78(Actor* a) {
         root->y = 0.0f;
         root->z = 0.0f;
 
-        // Turn the model towards the goal heading, speeding up and slowing down by 200 degrees/s^2.
         if (MemFlagIsSet(a->cond, 0x16) || 0.0f != a->heading) {
-            float goal;
-            float diff = a->headingGoal - a->heading;
-            int sign = 1;
-            if ((int)diff < 0) {
-                sign = -1;
-            }
-            if (fabsf(diff) > 0.5f * fabsf(a->headingRate * a->headingRate) / 200.0f) {
-                a->headingRate += 0.001f * (a->dt * (200.0f * (diff < 0.0f ? -1.0f : 1.0f)));
-            } else if (a->headingRate > 1.1920929e-07f) {
-                float rate = a->headingRate - 0.001f * (200.0f * a->dt);
-                a->headingRate = (0.0f > rate) ? 0.0f : rate;
-            } else if (a->headingRate < 1.1920929e-07f) {
-                float rate = a->headingRate + 0.001f * (200.0f * a->dt);
-                a->headingRate = (0.0f < rate) ? 0.0f : rate;
-            } else {
-                a->headingRate = 0.0f;
-            }
-            a->headingRate = (a->headingRate < -300.0f)  ? -300.0f
-                             : (a->headingRate > 300.0f) ? 300.0f
-                                                         : a->headingRate;
-            a->heading += 0.001f * (a->headingRate * a->dt);
-            goal = a->headingGoal;
-            if ((float)sign != (goal - a->heading < 0.0f ? -1.0f : 1.0f) || fabsf(a->heading - goal) < 2.0f) {
-                a->heading = goal;
-                a->headingRate = 0.0f;
-            }
+            HostTurnHeading(a);
         }
 
         if (b->f24 == 0 && !HasCondition(a->cond, 0) && !MemFlagIsSet(a->cond, 4) &&
