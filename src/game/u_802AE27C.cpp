@@ -800,38 +800,38 @@ int BehParamsGhostWaitState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 2;
-        }
-        if (a->unk26c != 0) {
-            return 9;
-        }
-        if (fn_8016325C(a->unk894) == 4 || fn_8016325C(a->unk894) == 5) {
-            return 1;
-        }
-        turn = a->turn.z;
-        if (turn < 0.0f) {
-            turn = -turn;
-        }
-        if (turn > 35.0f) {
-            return 3;
-        }
-        if (beh->state != 8) {
-            timer = beh->unk50 - a->unk138;
-            beh->unk50 = timer;
-            if (timer <= 0.0f) {
-                return 8;
-            }
-        }
-        return beh->state;
+    if (HasCondition(a->cond, 9) != 0 && HasCondition(a->cond, 10) == 0 &&
+        HasCondition(a->cond, 0xb) == 0) {
+        return 0xb;
     }
-    return 0xb;
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 2;
+    }
+    if (a->unk26c != 0) {
+        return 9;
+    }
+    if (fn_8016325C(a->unk894) == 4 || fn_8016325C(a->unk894) == 5) {
+        return 1;
+    }
+    turn = a->turn.z;
+    if (turn < 0.0f) {
+        turn = -turn;
+    }
+    if (turn > 35.0f) {
+        return 3;
+    }
+    if (beh->state != 8) {
+        timer = beh->unk50 - a->unk138;
+        beh->unk50 = timer;
+        if (timer <= 0.0f) {
+            return 8;
+        }
+    }
+    return beh->state;
 }
 
 struct MsgBuf {

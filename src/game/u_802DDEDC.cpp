@@ -1662,16 +1662,18 @@ int fn_802E1728(int* m, int flagB) {
 // CardChanged (called by other units under its placeholder name)
 int fn_802E1B38(int* m) {
     int r = CARDProbe(m[0]);
-    if (m[3] == (int)0xDEADF00D || r == m[3]) {
-        return 0;
+    int old = m[3];
+
+    if (old != (int)0xDEADF00D && r != old) {
+        m[3] = r;
+        ((CardSaveDesc*)m[0x2E])->saved = 0;
+        ((int*)m[4])[0x2C / 4] = 1;
+        if (((int**)m[4])[0x28 / 4] != NULL) {
+            *((int**)m[4])[0x28 / 4] = 1;
+        }
+        return 1;
     }
-    m[3] = r;
-    ((CardSaveDesc*)m[0x2E])->saved = 0;
-    ((int*)m[4])[0x2C / 4] = 1;
-    if (((int**)m[4])[0x28 / 4] != NULL) {
-        *((int**)m[4])[0x28 / 4] = 1;
-    }
-    return 1;
+    return 0;
 }
 
 // Starts an operation on an idle manager.

@@ -3803,16 +3803,16 @@ int GunPoolFreeSize8017BA2C(void) {
     int d;
     int e;
 
-    if (sLastPool == -1) {
-        fileSize = FileOlcSize();
-        fn_80012E6C(&a, 0);
-        fn_8003CE8C(&b, 0);
-        fn_8000F2F0(&c, 0);
-        fn_8002FA84(&d, 0);
-        fn_8009305C(&e, 0);
-        return (0xA80000 - fileSize) - (a + b + c + d);
+    if (sLastPool != -1) {
+        return 0;
     }
-    return 0;
+    fileSize = FileOlcSize();
+    fn_80012E6C(&a, 0);
+    fn_8003CE8C(&b, 0);
+    fn_8000F2F0(&c, 0);
+    fn_8002FA84(&d, 0);
+    fn_8009305C(&e, 0);
+    return (0xA80000 - fileSize) - (a + b + c + d);
 }
 
 // Name is a guess: state word plus a countdown timer, the layout reached
