@@ -95,12 +95,12 @@ extern "C" void fn_8010FE38(int actor, int a);
 int ActorGet(int i);
 void Fn80140778();
 extern "C" void fn_801408C8();
-extern "C" void Fn801ED0C8();
-extern "C" void Fn801ED2A0(int a);
-extern "C" void Fn801ED1E4(int r, int g, int b, int a);
-extern "C" void Fn801ED1A0(int a);
-extern "C" void Fn801ED3FC(int a, int b, int c, int d);
-extern "C" void Fn801EB188(const char* s, ...);
+void TextBegin();
+void TextSetSize(int size);
+void TextSetColor(int r, int g, int b, int a);
+void TextSetMode(int mode);
+void TextSetBox(int x0, int x1, int y0, int y1);
+void DebugText(const char* fmt, ...);
 extern "C" int fn_80116DC4();
 extern "C" void fn_8012E5A8(int a);
 void StatRank(int a, int b, int* out, int c, int d);
@@ -515,7 +515,7 @@ static inline int SplineAskVar(int target, u32 hash) {
 }
 
 static inline void SplineSetVar(int target, u32 hash, int value, int mode) {
-    SplineQueryMsg q;
+    QueryMsg q;
 
     q.hash = hash;
     *(int*)&q.result = value;
@@ -662,60 +662,23 @@ int SplineMsg(int owner, int msg, void* p) {
 
 // Per-frame mode logic of the spline race.
 void SplineModeUpdate(SplineGroup* g, int msg) {
-    int i;
-    int t;
-    SplineQueryMsg q;
-
-    if (lbl_804D4C08 == 0 || msg != -1) {
-        return;
-    }
-    if (lbl_8045E768.unk00 == 2) {
-        for (i = 0; i < g->count; i++) {
-            if ((g->ids[i] >> 24) == 2 && *(int*)(OwnerGetInfo(g->ids[i]) + 0x358) == 1 &&
-                g->ids[i] != -1) {
-                SplineCmdMsg out;
-                out.a = 1;
-                out.b = 0x4b000000;
-                out.c = 0xf8629c97;
-                SendMsg(g->ids[i], 0xc14, &out);
-            }
-        }
-        if (lbl_804D4C1C == 0) {
-            if (lbl_804D4C14 == 1) {
-                lbl_804D4C14 = 0;
-                for (i = 0; i < g->count; i++) {
-                    int target = fn_800FD6EC(i);
-                    q.hash = 0xde3eaad7;
-                    q.unk8 = 0;
-                    *(int*)&q.result = 1;
-                    SendMsg(target, 0x41d, &q);
-                }
-            }
-            lbl_804D4C1C = 1;
-        }
-        if (lbl_8039F6B0[1] != 0) {
-            fn_801403D0(lbl_8045E768.unk04, 0, 0);
-        }
-    } else if (lbl_8045E768.unk00 < 2) {
-        if (lbl_8045E768.unk00 == 0) {
+    if (lbl_804D4C08 != 0 && msg == -1) {
+        switch (lbl_8045E768.unk00) {
+        case 0:
             if (lbl_804D4C10 == 0) {
                 lbl_804D4C10 = 1;
-                for (i = 0; i < g->count; i++) {
-                    int target = fn_800FD6EC(i);
-                    q.hash = 0xde3eaad7;
-                    q.unk8 = 0;
-                    *(int*)&q.result = 0;
-                    SendMsg(target, 0x41d, &q);
+                for (int i = 0; i < g->count; i++) {
+                    SplineSetVar(fn_800FD6EC(i), 0xde3eaad7, 0, 0);
                 }
             }
-            Fn801ED0C8();
-            Fn801ED2A0(0x14);
-            Fn801ED1E4(0xff, 0xff, 0xff, 0xff);
-            Fn801ED1A0(2);
-            Fn801ED3FC(0, 0x280, 0, 0x150);
-            StrFindKeySkip(0xbaac06c9);
-            Fn801EB188(0);
-        } else if (lbl_8045E768.unk00 >= 0) {
+            TextBegin();
+            TextSetSize(0x14);
+            TextSetColor(0xff, 0xff, 0xff, 0xff);
+            TextSetMode(2);
+            TextSetBox(0, 0x280, 0, 0x150);
+            DebugText((const char*)StrFindKeySkip(0xbaac06c9));
+            break;
+        case 1:
             if (lbl_804D4C18 == 0) {
                 if (lbl_804D4C10 == 1) {
                     lbl_804D4C10 = 0;
@@ -725,25 +688,49 @@ void SplineModeUpdate(SplineGroup* g, int msg) {
             if (lbl_804D4C14 == 0) {
                 lbl_804D4C14 = 1;
             }
-            Fn801ED0C8();
-            Fn801ED2A0(0x14);
-            t = (int)(255.0f * (lbl_8045E768.unk08 / 1200.0f));
-            Fn801ED1E4(0xff, 0xff, 0xff, t & 0xff);
-            Fn801ED1A0(2);
-            Fn801ED3FC(0, 0x280, 0, 0x150);
-            StrFindKeySkip(0xbaac06c9);
-            Fn801EB188(0);
+            TextBegin();
+            TextSetSize(0x14);
+            TextSetColor(0xff, 0xff, 0xff, (int)(255.0f * (lbl_8045E768.unk08 / 1200.0f)) & 0xff);
+            TextSetMode(2);
+            TextSetBox(0, 0x280, 0, 0x150);
+            DebugText((const char*)StrFindKeySkip(0xbaac06c9));
+            break;
+        case 2:
+            for (int i = 0; i < g->count; i++) {
+                if ((int)((u32)g->ids[i] >> 24) == 2 && *(int*)(OwnerGetInfo(g->ids[i]) + 0x358) == 1 &&
+                    g->ids[i] != -1) {
+                    SplineCmdMsg out;
+                    out.b = 0x4b000000;
+                    out.c = 0xf8629c97;
+                    out.a = 1;
+                    SendMsg(g->ids[i], 0xc14, &out);
+                }
+            }
+            if (lbl_804D4C1C == 0) {
+                if (lbl_804D4C14 == 1) {
+                    lbl_804D4C14 = 0;
+                    for (int i = 0; i < g->count; i++) {
+                        SplineSetVar(fn_800FD6EC(i), 0xde3eaad7, 1, 0);
+                    }
+                }
+                lbl_804D4C1C = 1;
+            }
+            if (lbl_8039F6B0[1] != 0) {
+                fn_801403D0(lbl_8045E768.unk04, 0, 0);
+            }
+            break;
+        case 3:
+            if (lbl_804D4C0C == 1) {
+                lbl_804D4C0C = 0;
+            }
+            lbl_804D4C18 = 0;
+            lbl_804D4C1C = 0;
+            break;
         }
-    } else if (lbl_8045E768.unk00 < 4) {
-        if (lbl_804D4C0C == 1) {
-            lbl_804D4C0C = 0;
-        }
-        lbl_804D4C18 = 0;
-        lbl_804D4C1C = 0;
-    }
-    for (i = 0; i < g->count; i++) {
-        if ((u32)fn_800FD6EC(i) >> 24 == 2) {
-            SplineEntryUpdate(g, i);
+        for (int i = 0; i < g->count; i++) {
+            if ((int)((u32)fn_800FD6EC(i) >> 24) == 2) {
+                SplineEntryUpdate(g, i);
+            }
         }
     }
 }
@@ -1076,12 +1063,12 @@ void SplineEntryUpdate(SplineGroup* g, int index) {
         lbl_8039EB70[0x10 + index] = 1;
         lbl_8045E7BC[index] = score;
     }
-    Fn801ED0C8();
-    Fn801ED1E4((int)(255.0f * color[0]) & 0xff, (int)(255.0f * color[1]) & 0xff,
+    TextBegin();
+    TextSetColor((int)(255.0f * color[0]) & 0xff, (int)(255.0f * color[1]) & 0xff,
                (int)(255.0f * color[2]) & 0xff, 0xff);
     TextSizeScaled(text[3]);
     DebugTextPos(text[0], text[1], 2);
-    Fn801EB188(" %02d", score);
+    DebugText(" %02d", score);
     if (score != lbl_8045E7BC[index]) {
         lbl_8045E7BC[index] = score;
     }
@@ -1098,10 +1085,10 @@ void SplineEntryUpdate(SplineGroup* g, int index) {
             if (s != lbl_8045E7DC[index]) {
                 lbl_8045E7DC[index] = s;
             }
-            Fn801ED1E4((int)(255.0f * color[0]) & 0xff,
+            TextSetColor((int)(255.0f * color[0]) & 0xff,
                        (int)(255.0f * color[1]) & 0xff,
                        (int)(255.0f * color[2]) & 0xff, 0xff);
-            Fn801EB188("+%d", s);
+            DebugText("+%d", s);
         }
         if (s == 0) {
             lbl_8045E7DC[index] = 0;
