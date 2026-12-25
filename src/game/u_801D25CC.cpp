@@ -298,7 +298,6 @@ int RoomGeomSphereCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, 
     Vec3 q;
     float surface;
     int count;
-    int off;
     int i;
     int ntris;
 
@@ -323,7 +322,6 @@ int RoomGeomSphereCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, 
         return 0;
     }
     count = 0;
-    off = 0;
     lo = 3.0f * -r;
     hi = 2.0f * r;
     for (i = 0; i < ntris; i++) {
@@ -349,15 +347,17 @@ int RoomGeomSphereCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, 
         n.z /= len;
         n.d /= len;
         d = r + (n.d - (cx * n.x + cy * n.y + cz * n.z));
-        if (lo <= d && d <= hi) {
-            q.x = cx - n.x * r;
-            q.y = cy - n.y * r;
-            q.z = cz - n.z * r;
+        if (d >= lo && d <= hi) {
+            q.x = n.x * r;
+            q.y = n.y * r;
+            q.z = n.z * r;
+            q.x = cx - q.x;
+            q.y = cy - q.y;
+            q.z = cz - q.z;
             if (RoomGeomPointInTri(&q, &n, &tri)) {
-                ContactGeom* c = (ContactGeom*)((u8*)contacts + off);
+                ContactGeom* c = (ContactGeom*)((u8*)contacts + count * skip);
 
                 count++;
-                off += skip;
                 c->pos[0] = 0.0023818625f * q.x;
                 c->pos[1] = 0.0023818625f * q.y;
                 c->pos[2] = 0.0023818625f * q.z;
