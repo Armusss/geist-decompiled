@@ -2722,7 +2722,7 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
 }
 
 int PlayerUpdateGunSway(void*, int, float dt);
-int PlayerUpdateMotionBrake(void*, int, float dt);
+int PlayerUpdateMotionBrake(Player*, int, float dt);
 int PlayerUpdateMotionPath(void*, float);
 extern "C" void fn_80074018(u8* p, int mode, float dt);
 
@@ -2746,7 +2746,7 @@ void PlayerSelectCollisionUpdate(void* owner, float dt)
     {
         *(int*)(p + 0x634) = 0;
         *(u32*)(p + 0x7B4) |= 8;
-        PlayerUpdateMotionBrake(p, 1, dt);
+        PlayerUpdateMotionBrake((Player*)p, 1, dt);
     }
     else if (flags & 0x8000000)
     {
@@ -2779,7 +2779,7 @@ void PlayerDispatchMotionUpdate(void* owner, int mode, float dt)
     {
         *(int*)(p + 0x634) = 0;
         *(u32*)(p + 0x7B4) |= 8;
-        PlayerUpdateMotionBrake(p, mode, dt);
+        PlayerUpdateMotionBrake((Player*)p, mode, dt);
     }
     else if (flags & 0x8000000)
     {
@@ -3145,9 +3145,8 @@ extern "C" float lbl_804D290C;
 extern "C" float lbl_804D2910;
 extern "C" float fn_80221100(void*);
 
-int PlayerUpdateMotionBrake(void* owner, int mode, float dt)
+int PlayerUpdateMotionBrake(Player* p, int mode, float dt)
 {
-    Player* p = (Player*)owner;
     Mtx34 inv;
     Mtx34 mtx;
     Vec3 vel;
