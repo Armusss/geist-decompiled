@@ -34,7 +34,6 @@ u32 Crc32Compute(unsigned char* data, int size);
 void LinkTableBuild(int index, int arg);
 float fn_80017084(float x);
 #else
-extern "C" void* memset(void* dst, int val, u32 n);
 #endif
 
 #ifdef __cplusplus
