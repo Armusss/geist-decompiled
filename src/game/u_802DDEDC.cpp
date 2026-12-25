@@ -1833,50 +1833,55 @@ struct CardMgr {
 
 // Chooses the next state after the check-file pass.
 void CardInitStatCheck(int* m) {
-    int mode = m[0x14 / 4];
-    if (mode == 2) {
+    if (m[0x14 / 4] == 2) {
         m[8 / 4] = CardGuide1CheckFile((CardCheck*)(m + 0x34 / 4), 0);
     } else {
         m[8 / 4] = CardGuide1CheckFile((CardCheck*)(m + 0x34 / 4), 1);
     }
     switch (m[8 / 4]) {
-    case 2:
-        m[4 / 4] = 2;
-        break;
-    case 0:
-        m[4 / 4] = 0xA1;
-        break;
     case 1:
-        mode = m[0x14 / 4];
-        if (mode == 2) {
-            m[4 / 4] = 0xA4;
-        } else if (mode >= 1 && mode < 2) {
+        switch (m[0x14 / 4]) {
+        case 1:
             m[4 / 4] = 1;
-        } else if (mode > 2 && mode < 4) {
+            break;
+        case 3:
             m[4 / 4] = 0xA3;
-        } else {
+            break;
+        case 2:
+            m[4 / 4] = 0xA4;
+            break;
+        default:
             OSPanic("MemCard.c", 0x1F1, "Bad Command in FUNC_INIT_STAT_CHECK\n");
+            break;
+        }
+        break;
+    case 3:
+        switch (m[0x14 / 4]) {
+        case 1:
+            m[4 / 4] = 3;
+            break;
+        case 3:
+            m[4 / 4] = 0xA3;
+            break;
+        case 2:
+            m[4 / 4] = 3;
+            break;
+        default:
+            OSPanic("MemCard.c", 0x208, "Bad Command in FUNC_INIT_STAT_CHECK\n");
+            break;
         }
         break;
     case 4:
         m[4 / 4] = 4;
         break;
-    case 3:
-        mode = m[0x14 / 4];
-        if (mode == 2) {
-            m[4 / 4] = 3;
-        } else if (mode >= 1 && mode < 2) {
-            m[4 / 4] = 3;
-        } else if (mode > 2 && mode < 4) {
-            m[4 / 4] = 0xA3;
-        } else {
-            OSPanic("MemCard.c", 0x208, "Bad Command in FUNC_INIT_STAT_CHECK\n");
-        }
+    case 0:
+        m[4 / 4] = 0xA1;
         break;
-    default:
-        if (m[8 / 4] < 0 && m[8 / 4] > -2) {
-            m[4 / 4] = 0xA2;
-        }
+    case 2:
+        m[4 / 4] = 2;
+        break;
+    case -1:
+        m[4 / 4] = 0xA2;
         break;
     }
 }
@@ -1900,33 +1905,6 @@ int fn_802E1728(int* m, int flagB) {
     m[0x2D] = flagB;
     state = m[1];
     switch (state) {
-    case 5:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 5;
-    case 2:
-        m[1] = 0xA1;
-        m[5] = 0;
-        return 2;
-    case 3:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 3;
-    case 4:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 4;
-    case 0:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 0;
-    case 1:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 1;
-    case 0xA2:
-        CardInitStatCheck(m);
-        break;
     case 0xA0:
         m[9] = 0xB0;
         m[6] = m[0];
@@ -1941,57 +1919,110 @@ int fn_802E1728(int* m, int flagB) {
         m[0x68] = m[0];
         m[0x69] = m[4];
         m[2] = -1;
-        if (m[5] == 2) {
-            m[1] = 0xA4;
-        } else if (m[5] == 0) {
-            m[1] = 0xA0;
-        } else if (m[5] >= 0 && m[5] < 2) {
+        switch (m[5]) {
+        case 1:
             m[1] = 0xA1;
-        } else if (m[5] < 4) {
+            break;
+        case 3:
             m[1] = 0xA3;
+            break;
+        case 2:
+            m[1] = 0xA4;
+            break;
+        case 0:
+            m[1] = 0xA0;
+            break;
         }
         break;
     case 0xA1:
         m[2] = CardGuideFig2((CardFig2Ctx*)m);
-        if (m[2] == 2) {
-            m[1] = 2;
-        } else if (m[2] > 0 && m[2] < 2) {
+        switch (m[2]) {
+        case 1:
             m[3] = CARDProbe(m[0]);
             if (m[5] == 2) {
                 m[1] = 0xA4;
             } else {
                 m[1] = 0xA2;
             }
+            break;
+        case 2:
+            if (m[5] == 2) {
+                m[1] = 2;
+            } else if (m[5] == 3) {
+                m[1] = 2;
+            } else {
+                m[1] = 2;
+            }
+            break;
+        }
+        break;
+    case 0xA2:
+        CardInitStatCheck(m);
+        break;
+    case 0xA3:
+        m[2] = CardGuide1SaveFile((CardSave*)m);
+        switch (m[2]) {
+        case 1:
+            m[1] = 1;
+            break;
+        case 0:
+            m[1] = 0xA1;
+            break;
+        case -1:
+            m[1] = 0xA3;
+            break;
+        case 2:
+            m[1] = 2;
+            break;
+        case 5:
+            m[1] = 5;
+            break;
         }
         break;
     case 0xA4:
         m[2] = CardGuide1ReadFile((CardRead*)(m + 0x68));
-        if (m[2] == 1) {
+        switch (m[2]) {
+        case 1:
             m[1] = 1;
-        } else if (m[2] == -1) {
-            m[1] = 0xA4;
-        } else if (m[2] < 1 && m[2] > -2) {
-            m[1] = 0xA1;
-        } else if (m[2] == 3) {
+            break;
+        case 3:
             m[1] = 3;
-        } else if (m[2] < 3) {
-            m[1] = 2;
-        }
-        break;
-    case 0xA3:
-        m[2] = CardGuide1SaveFile((CardSave*)m);
-        if (m[2] == 2) {
-            m[1] = 2;
-        } else if (m[2] == 0) {
+            break;
+        case 0:
             m[1] = 0xA1;
-        } else if (m[2] < 0 && m[2] > -2) {
-            m[1] = 0xA3;
-        } else if (m[2] > 0 && m[2] < 2) {
-            m[1] = 1;
-        } else if (m[2] == 5) {
-            m[1] = 5;
+            break;
+        case -1:
+            m[1] = 0xA4;
+            break;
+        case 2:
+            m[1] = 2;
+            break;
         }
         break;
+    case 1:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 1;
+    case 3:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 3;
+    case 4:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 4;
+    case 0:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 0;
+    case 2:
+        m[1] = 0xA1;
+        m[5] = 0;
+        return 2;
+    case 5:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 5;
     default:
         OSPanic("MemCard.c", 0x164, "Illegal state in CARDGuide1Init\n");
         return 0;
