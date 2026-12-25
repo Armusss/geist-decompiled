@@ -77,7 +77,7 @@ typedef BufferPtrArray<ShardPool> ShardList;
 extern ShardList* lbl_804D544C;  // gShardArray
 extern int lbl_804D5448;          // gShardInit
 extern float lbl_804D9848;        // gShardZero
-extern float lbl_804D9838;         // gShardOne
+extern const float lbl_804D9838;   // gShardOne
 extern short lbl_804D349C;       // gGlassTexId
 extern int lbl_804D3498;          // gGlassFxId
 extern int lbl_804D4084;        // gGfxDisabled
@@ -849,6 +849,7 @@ void fn_80233A20(float dt) {
     float scaled = dt * fn_802A2080();
     while (it != (void**)lbl_804D544C->End()) {
         ShardPool* p = (ShardPool*)*it;
+        char* shards = p->shards;
         if ((p->flags & 0x20000) != 0) {
             dt = raw;
         } else {
@@ -856,7 +857,7 @@ void fn_80233A20(float dt) {
         }
         p->life -= dt;
         if (p->life > 0.0f &&
-            ShardUpdate(dt, p->step, p->shards, 0xEC, p->count, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
+            ShardUpdate(dt, p->step, shards, 0xEC, p->count, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
             it++;
         } else {
             if (((ShardPool*)*it)->unk74 != -1) {
