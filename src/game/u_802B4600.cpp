@@ -158,7 +158,10 @@ struct HitInfo {
     int pos[3];             // 0x18
     int dir[3];             // 0x24
     int back[3];            // 0x30
-    char pad3C[0x5C - 0x3C];
+    char pad3C[0x4C - 0x3C];
+    float unk4C;            // 0x4C
+    float unk50;            // 0x50
+    char pad54[0x5C - 0x54];
 };
 
 extern "C" {
@@ -292,8 +295,8 @@ static inline void CrabClearEffects(CrabBeh* b) {
     int i;
 
     for (i = 0; i < 0x40; i++) {
+        b->debris[i].life = 0.0f;
         b->debris[i].size = 0.0f;
-        b->debris[i].x = 0.0f;
         if (b->hazard[i] != -1) {
             HazardDestroy(b->hazard[i]);
             b->hazard[i] = -1;
@@ -318,37 +321,28 @@ int CrabMsg(int msg, int* data) {
     Actor* a = (Actor*)data[0];
 
     switch (msg) {
-    case 0x41E:
-        if (data[1] == 0xAD8576FA) {
+    case 0x41E: {
+        CrabBeh* b = a->beh;
+
+        switch (data[1]) {
+        case 0xAD8576FA: {
             Msg41E* m = (Msg41E*)data;
 
-            CrabStateName(&m->result, lbl_803C43A8[a->beh->state].name);
+            CrabStateName(&m->result, lbl_803C43A8[b->state].name);
             return 0;
         }
-        return 0;
-    case 6: {
-        short ids[2];
-
-        ids[0] = (short)lbl_804D3918;
-        ids[1] = (short)lbl_804D391C;
-        if (data[1] == 0) {
-            fn_8000F550(ids, 2);
-        } else {
-            TextureLoad(ids, 2);
         }
         return 0;
     }
-    case 0:
-        DeferAdd(1, (Vec3*)&a->fx, (void (*)(void*))CrabRender, 0);
-        return 1;
     case 0x41D: {
         CrabBeh* b = a->beh;
 
-        if (data[1] == 0x20A5E84A) {
-            if (data[3] == 0) {
-                b->flags &= ~1;
-            } else {
+        switch (data[1]) {
+        case 0x20A5E84A:
+            if (data[3] != 0) {
                 b->flags |= 1;
+            } else {
+                b->flags &= ~1;
             }
             return 1;
         }
@@ -357,7 +351,8 @@ int CrabMsg(int msg, int* data) {
     case 0xC14: {
         CrabBeh* b = a->beh;
 
-        if (data[3] == 0x90F4B327) {
+        switch (data[3]) {
+        case 0x90F4B327:
             if ((float)rand() / 32767.0f < 0.5f) {
                 b->hurtTimer = 1500.0f;
             }
@@ -365,6 +360,21 @@ int CrabMsg(int msg, int* data) {
         }
         return 0;
     }
+    case 6: {
+        short ids[2];
+
+        ids[0] = (short)lbl_804D3918;
+        ids[1] = (short)lbl_804D391C;
+        if (data[1] != 0) {
+            TextureLoad(ids, 2);
+        } else {
+            fn_8000F550(ids, 2);
+        }
+        return 0;
+    }
+    case 0x3000:
+        CrabClearEffects(a->beh);
+        return 0;
     case 0xC00: {
         CrabBeh* b = a->beh;
 
@@ -373,26 +383,24 @@ int CrabMsg(int msg, int* data) {
         }
         return 0;
     }
-    case 0x3000:
-        CrabClearEffects(a->beh);
-        return 0;
+    case 0:
+        DeferAdd(1, (Vec3*)&a->fx, (void (*)(void*))CrabRender, a);
+        return 1;
     }
     return 0;
 }
 
 // 0x802B4950: per-frame update.
 int CrabUpdate(Actor* a) {
-    CrabBeh* b = a->beh;
     int next = -1;
+    CrabBeh* b = a->beh;
     int i;
 
-    if (HasCondition(a->st, 4) == 0 || HasCondition(a->st, 9) != 0 || HasCondition(a->st, 10) != 0) {
-        if (HasCondition(a->st, 0xD) != 0) {
-            CrabAnimate(a);
-            next = b->state;
-        }
-    } else {
+    if (HasCondition(a->st, 4) != 0 && HasCondition(a->st, 9) == 0 && HasCondition(a->st, 10) == 0) {
         ConditionSetBit(a->st, 4, 0);
+    } else if (HasCondition(a->st, 0xD) != 0) {
+        CrabAnimate(a);
+        next = b->state;
     }
     if (next < 0 || next == b->state) {
         next = lbl_803C43A8[b->state].update(a);
@@ -406,11 +414,14 @@ int CrabUpdate(Actor* a) {
         if (b->sparks[i].life > 0.0f && b->sparks[i].size > 0.0f) {
             int v[3];
 
-            v[0] = (int)b->sparks[i].x - a->x;
-            v[1] = (int)b->sparks[i].y - a->y;
-            v[2] = (int)b->sparks[i].z - a->z;
+            v[0] = (int)b->sparks[i].x;
+            v[1] = (int)b->sparks[i].y;
+            v[2] = (int)b->sparks[i].z;
+            v[0] -= a->x;
+            v[1] -= a->y;
+            v[2] -= a->z;
             fn_8009F44C(v, a, v);
-            fn_8016E13C(a->st + 0x20, v, 1);
+            fn_8016E13C(a->pad90, v, 1);
         }
     }
     fn_80211470(a->dt, b->debris, 0x44, 0x40);
@@ -418,11 +429,14 @@ int CrabUpdate(Actor* a) {
         if (b->debris[i].life > 0.0f && b->debris[i].size > 0.0f) {
             int v[3];
 
-            v[0] = (int)b->debris[i].x - a->x;
-            v[1] = (int)b->debris[i].y - a->y;
-            v[2] = (int)b->debris[i].z - a->z;
+            v[0] = (int)b->debris[i].x;
+            v[1] = (int)b->debris[i].y;
+            v[2] = (int)b->debris[i].z;
+            v[0] -= a->x;
+            v[1] -= a->y;
+            v[2] -= a->z;
             fn_8009F44C(v, a, v);
-            fn_8016E13C(a->st + 0x20, v, 1);
+            fn_8016E13C(a->pad90, v, 1);
         }
         if (b->hazard[i] != -1 && b->debris[i].size <= 0.0f) {
             HazardDestroy(b->hazard[i]);
@@ -545,14 +559,12 @@ static inline void CrabStrafeBlend(Actor* a) {
     if (b->state == 2) {
         float cur = b->strafe;
 
-        if (b->strafeGoal <= cur) {
-            if (b->strafeGoal < cur) {
-                b->strafe = -(100.0f * 0.0010000000474974513f * a->dt - cur);
-                b->strafe = (b->strafe < b->strafeGoal) ? b->strafeGoal : b->strafe;
-            }
-        } else {
-            b->strafe = 100.0f * 0.0010000000474974513f * a->dt + cur;
-            b->strafe = (b->strafeGoal < b->strafe) ? b->strafeGoal : b->strafe;
+        if (b->strafeGoal > cur) {
+            b->strafe = 100.0f * (0.001f * a->dt) + cur;
+            b->strafe = (b->strafe < b->strafeGoal) ? b->strafe : b->strafeGoal;
+        } else if (b->strafeGoal < cur) {
+            b->strafe = -(100.0f * (0.001f * a->dt) - cur);
+            b->strafe = (b->strafe > b->strafeGoal) ? b->strafe : b->strafeGoal;
         }
         {
             float k = ClampF(b->strafe / 40.0f + b->lean / 20.0f, -1.0f, 1.0f);
@@ -591,7 +603,7 @@ int CrabUpdateStrafe(Actor* a) {
         }
         fn_80037EC0(a->model, lbl_804D395C, 1, 0xFF, 0xFF, (int)(255.0f * b->rage), 0xFF);
     }
-    if (0.0f < a->f28C) {
+    if (a->f28C > 0.0f) {
         float k = 1.2000000476837158f * (a->f28C / 7539.82275390625f);
 
         if (b->rage < 1.0f) {
@@ -1059,7 +1071,7 @@ void CrabSetAnim(Actor* a, int flags) {
         fn_8008F4EC(a->anim, 0);
     }
     speed = 1.0f;
-    if ((b->state == 2 || b->state == 3) && 0.0f < a->f28C) {
+    if ((b->state == 2 || b->state == 3) && a->f28C > 0.0f) {
         speed = a->f28C / 7539.82275390625f;
     }
     anim = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[b->state].key,
@@ -1069,11 +1081,11 @@ void CrabSetAnim(Actor* a, int flags) {
         ConditionSetBit(a->st, 0x1D, 1);
     }
     ConditionSetBit(a->st, 0, (flags >> 3) & 1);
-    if (HasCondition(a->st, 0xE) == 0) {
-        fn_8008F230(a->anim, 0, 1, 150.0f);
-    } else {
+    if (HasCondition(a->st, 0xE) != 0) {
         fn_8008F230(a->anim, 0, 0, 0.0f);
         ConditionSetBit(a->st, 0xE, 0);
+    } else {
+        fn_8008F230(a->anim, 0, 1, 150.0f);
     }
     b->anim = anim;
     fn_80090974(a->anim, 0, anim, speed, flags, (void*)lbl_803C43A8[b->state].onAnim, a);
@@ -1094,13 +1106,16 @@ void CrabSetAnim(Actor* a, int flags) {
 
 // 0x802B6F38: zone-walk callback; knocks back actors touched by the boss's legs.
 int CrabHitCb(u32 unused, Actor* other, Actor* self) {
-    u32 kind;
+    int kind;
 
     if (other == 0 || self == 0) {
         return 0;
     }
     kind = (u32)other->id >> 24;
-    if (kind == 2 || kind == 1) {
+    if (kind != 2 && kind != 1) {
+        return 1;
+    }
+    {
         if (kind == 1 && (*(int**)((char*)other + 0x88) == 0 || **(int**)((char*)other + 0x88) != (int)0xDCC384C1)) {
             return 1;
         } else {
@@ -1120,7 +1135,13 @@ int CrabHitCb(u32 unused, Actor* other, Actor* self) {
                 memset(&hit, 0, 0x5C);
                 hit.source = self->id;
                 hit.key = 0x1BA3EE4A;
-                hit.force = (self->i26C == 3) ? 2000.0f : 1400.0f;
+                hit.unk4C = 10.0f;
+                hit.unk50 = 1.5f;
+                if (self->i26C == 3) {
+                    hit.force = 2000.0f;
+                } else {
+                    hit.force = 1400.0f;
+                }
                 hit.pos[0] = self->x;
                 hit.pos[1] = self->y;
                 hit.pos[2] = self->z;
@@ -1132,7 +1153,8 @@ int CrabHitCb(u32 unused, Actor* other, Actor* self) {
                 hit.back[1] = -hit.dir[1];
                 hit.back[2] = -hit.dir[2];
                 SendMsg(other->id, 0x407, &hit);
-                if (((u32)other->id >> 24) == 2) {
+                kind = (u32)other->id >> 24;
+                if (kind == 2) {
                     FxStart(lbl_804D3914, 0, 0);
                     b->hitDelay = 2000.0f;
                 }

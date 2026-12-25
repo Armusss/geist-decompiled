@@ -192,37 +192,58 @@ int StrGetIndex(int asset, unsigned long* out);
 extern "C" void FxStart(void* name, int arg1, int arg2);
 extern "C" void fn_8016F120(void* name, void* data);
 
+// Message 0x400: asks the owner which object the emitter sits on (the handler
+// may replace the pointer).
+struct FxObjectMsg {
+    void* object;
+    char unk04[0x1C];
+};
+
+// Asks the owner for the effect's sound name; returns the message result.
+static inline int FxQuerySound(int target, unsigned long hash, int* name)
+{
+    FxNameMsg msg;
+    int result;
+
+    msg.hash = hash;
+    *(int*)&msg.name = 0;
+    msg.unused = 0;
+    result = SendMsg(target, 0x41E, &msg);
+    *name = *(int*)&msg.name;
+    return result;
+}
+
+// Starts the owner's effect sound, attached to the owner's position when it has one.
+static inline void FxPlayOwnerSound(FxActor* actor)
+{
+    FxObjectMsg reply;
+    int name;
+
+    if (FxQuerySound(actor->cfg.unk08, 0x17F428F8, &name) != 0 && name != -1) {
+        if (SendMsg(actor->cfg.unk08, 0x400, &reply) != 0 && reply.object != 0) {
+            fn_8016F120((void*)name, (char*)reply.object + 0x24);
+        } else {
+            FxStart((void*)name, 0, 0);
+        }
+    }
+}
+
 // Looks up the effect asset for the given id and starts it on the actor.
 void FxEmitterSetAsset(FxActor* actor, unsigned long id)
 {
-    FxNameMsg msg;
-    void* name;
-    int started;
-    int out;
-
     actor->cfg.unk2A = 0;
     if (id == 0xBFD420DA) {
         return;
     }
-    if (id == 0) {
-        actor->cfg.handle = 0;
-    } else {
+    if (id != 0) {
         actor->cfg.handle = StrGetIndex((int)AssetFind(0xBAA22E62, id), &actor->cfg.nameIdx);
+    } else {
+        actor->cfg.handle = 0;
     }
-    if (actor->cfg.handle == 0) {
+    if ((const char*)actor->cfg.handle == 0) {
         actor->cfg.handle = StrGetIndex((int)AssetFind(0xBAA22E62, 0x1A347905), &actor->cfg.nameIdx);
     }
-    msg.hash = 0x17F428F8;
-    msg.unused = 0;
-    started = SendMsg(actor->cfg.unk08, 0x41E, &msg);
-    name = *(void**)&msg.name;
-    if (started != 0 && name != (void*)-1) {
-        if (SendMsg(actor->cfg.unk08, 0x400, &out) == 0 || out == 0) {
-            FxStart(name, 0, 0);
-        } else {
-            fn_8016F120(name, (char*)out + 0x24);
-        }
-    }
+    FxPlayOwnerSound(actor);
     actor->cfg.flags |= 2;
 }
 
@@ -270,6 +291,7 @@ extern "C" void fn_800A0030(float* vec, void* mtx, float* out);
 extern "C" float fn_800E1020(float* vec);
 extern "C" float fn_800A109C(float value);
 extern "C" unsigned char __upper_map[];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 void PlayerResetGunMotion(void* actor);
 
@@ -324,7 +346,7 @@ struct FxMsgSrc {
     int unk2C;
 };
 
-// Message broadcast with id 0x409 (six words long).
+// Message broadcast with id 0x409 (eight words long).
 struct FxMsg409 {
     void* host;             // 0x00
     void* actor;            // 0x04
@@ -332,29 +354,110 @@ struct FxMsg409 {
     int unk0C;              // 0x0C
     int unk10;              // 0x10
     int unk14;              // 0x14
+    int unk18;              // 0x18
+    int unk1C;              // 0x1C
 };
 
 // Player view record reached through the actor's view pointer.
 struct FxViewRec {
     char pad00[0x1C];
-    int unk1C;
+    unsigned long unk1C;
 };
+
+// Moves the emitter actor onto its owner. (The same block is used by the setup
+// and by the per-frame update.)
+static inline void FxPlaceOnOwner(FxActor* actor, int owner)
+{
+    FxMsg msg;
+    FxObjectMsg reply;
+    float x;
+    float y;
+    float z;
+    int kind;
+
+    if (!(actor->cfg.flags & 0x2000)) {
+        reply.object = actor;
+        SendMsg(owner, 0x400, &reply);
+        kind = (unsigned int)owner >> 24;
+        if (kind == 2 || kind == 4 || kind == 0x13 || kind == 1) {
+            msg.asset = AssetFind(0xF1754BF2, 0x21C5E0);
+            SendMsg(owner, 0x411, &msg);
+            x = (float)((int)(actor->posZ - (float)actor->unk2c) - (msg.z - ((FxMsgSrc*)msg.unk00)->unk2C));
+            y = (float)msg.y;
+            z = (float)msg.z + lbl_804D33C0 * (float)msg.x;
+        } else {
+            FxActor* object = (FxActor*)reply.object;
+
+            x = (float)object->unk24;
+            y = (float)object->unk28;
+            z = (float)object->unk2c;
+        }
+        actor->cfg.x = x;
+        actor->cfg.y = y;
+        actor->cfg.z = z;
+        actor->flags |= 2;
+        actor->flags |= 0x1000000;
+        actor->flags |= 0x800000;
+        actor->unk260 = 0.0f;
+        PlayerResetGunMotion(actor);
+    }
+}
+
+// Seeded name hash (the same inline as in other units).
+static inline unsigned long FxStrHash(unsigned long h, const char* s)
+{
+    if (s == 0) {
+        return 0;
+    }
+    for (const char* p = s; *p != 0; p++) {
+        h = h * 31 + (unsigned char)toupper(*s++);
+    }
+    return h % 0xFFFFFFFF;
+}
+
+// Field of view that frames the owner from the pelvis to a point above it;
+// other kinds of owner keep the current one.
+static inline int FxTargetFov(FxActor* actor)
+{
+    int kind = (unsigned int)actor->cfg.unk08 >> 24;
+
+    if (kind == 2 || kind == 4 || kind == 0x13) {
+        FxVec to;
+        FxVec from;
+        FxMsg msg;
+        float mtx[12];
+        float angle;
+
+        msg.asset = AssetFind(0xF1754BF2, FxStrHash(0, "Pelvis"));
+        SendMsg(actor->cfg.unk08, 0x411, &msg);
+        from.x = (float)msg.x;
+        from.y = (float)msg.y;
+        from.z = (float)msg.z;
+        to = from;
+        to.z = from.z + (float)lbl_804D3400;
+        fn_800A0168(mtx, actor->unk1C0);
+        from.x -= actor->posX;
+        from.y -= actor->posY;
+        from.z -= actor->posZ;
+        to.x -= actor->posX;
+        to.y -= actor->posY;
+        to.z -= actor->posZ;
+        fn_800A0030(&to.x, mtx, &to.x);
+        fn_800A0030(&from.x, mtx, &from.x);
+        angle = fn_800A109C((from.x * to.x + from.y * to.y + from.z * to.z) /
+                            (fn_800E1020(&to.x) * fn_800E1020(&from.x)));
+        angle = angle > 1.0f ? angle : 1.0f;
+        return (short)angle;
+    }
+    return fn_800F9614(actor->unk184);
+}
 
 // Full emitter setup: resets the effect state, asks the owner for the asset
 // name and places the spawn points. (fn_8020BBF8)
 void FxEmitterSetup(FxActor* actor, int owner)
 {
-    FxVec from;
-    FxVec to;
     FxMsg409 msg409;
-    FxMsg msg;
-    float mtx[16];
-    FxTypeDesc* type;
-    const char* name;
-    unsigned long hash;
-    int view;
-    int z;
-    int srcZ;
+    unsigned long view;
 
     if (actor->unk1D68 == 0) {
         return;
@@ -370,58 +473,7 @@ void FxEmitterSetup(FxActor* actor, int owner)
     actor->cfg.unk938 = 0.0f;
     actor->cfg.state = fn_800F9614(actor->unk184);
 
-    if (((unsigned int)owner >> 24) == 2 || ((unsigned int)owner >> 24) == 4 ||
-        ((unsigned int)owner >> 24) == 0x13) {
-        hash = 0;
-        type = &lbl_80349748;
-        name = type->name;
-        if (name != 0) {
-            for (const char* p = name; *p != 0; p++) {
-                int c = *p;
-                unsigned long v;
-
-                if (c == -1) {
-                    v = 0xFFFFFFFF;
-                } else {
-                    v = __upper_map[c & 0xFF];
-                }
-                hash *= 31;
-                hash += v & 0xFF;
-            }
-            hash %= 0xFFFFFFFF;
-        }
-        msg.asset = AssetFind(0xF1754BF2, hash);
-        SendMsg(owner, 0x411, &msg);
-        from.x = (float)msg.x;
-        from.y = (float)msg.y;
-        from.z = (float)msg.z;
-        to.x = from.x;
-        to.y = from.y;
-        to.z = from.z;
-        to.z = from.z + (float)lbl_804D3400;
-        from.x -= actor->posX;
-        from.y -= actor->posY;
-        from.z -= actor->posZ;
-        to.x -= actor->posX;
-        to.y -= actor->posY;
-        to.z -= actor->posZ;
-        fn_800A0168(mtx, actor->unk1C0);
-        fn_800A0030(&to.x, mtx, &to.x);
-        fn_800A0030(&from.x, mtx, &from.x);
-        {
-            float lenTo = fn_800E1020(&to.x);
-            float lenFrom = fn_800E1020(&from.x);
-            float dot = from.x * to.x + from.y * to.y + from.z * to.z;
-            float angle = fn_800A109C(dot / (lenTo * lenFrom));
-
-            if (angle <= 1.0f) {
-                angle = 1.0f;
-            }
-            actor->cfg.state2 = (short)angle;
-        }
-    } else {
-        actor->cfg.state2 = fn_800F9614(actor->unk184);
-    }
+    actor->cfg.state2 = FxTargetFov(actor);
     actor->cfg.unk94C = 9999.99f;
 
     if ((actor->cfg.flags & 1) == 0) {
@@ -435,18 +487,17 @@ void FxEmitterSetup(FxActor* actor, int owner)
     actor->flags |= 2;
     actor->flags |= 0x1000000;
     actor->flags |= 0x800000;
-    fn_8006B360(actor->unk26F4);
+    fn_8006B360(actor->unk264 + 0x90);
 
     msg409.host = actor->unk1D68;
-    msg409.actor = actor;
     msg409.unk0C = actor->unk1D9C;
+    msg409.actor = actor;
+    msg409.unk10 = msg409.unk08 = fn_800498D0(actor);
     msg409.unk14 = 0;
-    msg409.unk08 = fn_800498D0(actor);
-    msg409.unk10 = msg409.unk08;
     SendMsg(((FxHost*)msg409.host)->unk38, 0x409, &msg409);
 
     if (PlayerInHost((Actor*)actor) != 0) {
-        if ((actor->unk26E4->unk38 >> 24) == 1) {
+        if ((int)(actor->unk26E4->unk38 >> 24) == 1) {
             view = ((FxViewRec*)actor->unk26E4->unk84)->unk1C;
             if (view == 0 || view == 0xA82 || view == 0x942B64F0) {
                 actor->cfg.flags |= 0x2000;
@@ -454,28 +505,7 @@ void FxEmitterSetup(FxActor* actor, int owner)
         }
     }
 
-    if ((actor->cfg.flags & 0x2000) == 0) {
-        SendMsg(owner, 0x400, &actor);
-        if (((unsigned int)owner >> 24) == 2 || ((unsigned int)owner >> 24) == 4 ||
-            ((unsigned int)owner >> 24) == 0x13 || ((unsigned int)owner >> 24) == 1) {
-            msg.asset = AssetFind(0xF1754BF2, 0x21C5E0);
-            SendMsg(owner, 0x411, &msg);
-            srcZ = ((FxMsgSrc*)msg.unk00)->unk2C;
-            z = (int)(actor->posZ - (float)actor->unk2c);
-            actor->cfg.x = (float)(z - (msg.z - srcZ));
-            actor->cfg.y = (float)msg.y;
-            actor->cfg.z = (float)msg.z + lbl_804D33C0 * (float)msg.x;
-        } else {
-            actor->cfg.x = (float)actor->unk24;
-            actor->cfg.y = (float)actor->unk28;
-            actor->cfg.z = (float)actor->unk2c;
-        }
-        actor->flags |= 2;
-        actor->flags |= 0x1000000;
-        actor->flags |= 0x800000;
-        actor->unk260 = 0.0f;
-        PlayerResetGunMotion(actor);
-    }
+    FxPlaceOnOwner(actor, owner);
 }
 
 // Draws the emitter's timing bar and the pop-up text that goes with it.
@@ -486,8 +516,10 @@ void FxEmitterDrawText(FxActor* actor)
         float progress = actor->cfg.unk93C / lbl_804D33F4;
 
         if (progress > 0.0f) {
+            float fill;
             float bar = 480.0f - (float)lbl_804D33EC * progress;
-            float fill = (float)lbl_804D33F0 * progress;
+
+            fill = (float)lbl_804D33F0 * progress;
 
             Draw2DBegin();
             DrawTexQuad(-3, 0.0f, 480.0f, 640.0f, bar, 0, 0, 0, 0xff);
@@ -496,12 +528,15 @@ void FxEmitterDrawText(FxActor* actor)
         }
     }
 
-    if ((actor->cfg.flags & 1) && (actor->cfg.flags & 2) && actor->cfg.handle != 0 &&
+    if ((actor->cfg.flags & 1) && (actor->cfg.flags & 2) && (const char*)actor->cfg.handle != 0 &&
         (actor->cfg.flags & 0x60) == 0) {
+        int left;
+        int right;
         int height = gFxTextBottom - gFxTextTop;
         int half = gFxTextWidth / 2;
-        int left = (0x140 - half) + gFxTextOffsetX;
-        int right = half + gFxTextOffsetX + 0x140;
+
+        left = (0x140 - half) + gFxTextOffsetX;
+        right = half + gFxTextOffsetX + 0x140;
 
         TextSetRect(left, right, height, gFxTextBottom, actor->cfg.unk958, actor->cfg.unk95A,
                     (int)FxTextRectUpdate, (int)actor);
@@ -533,204 +568,138 @@ void FxEmitterDrawText(FxActor* actor)
 // lifetime phases (spawn placement, fade-out, text roll-out and restart).
 // (fn_8020C424)
 // ---------------------------------------------------------------------------
-extern "C" void fn_800F95A0(float value, int handle);
+void CameraSetFov(int camera, float fov);
 extern "C" float fn_800A1418(float value);
 void FxEmitterRollText(float dt, FxActor* actor);
 extern "C" int lbl_804D33C4;
 extern "C" int lbl_804D33C8;
 
+// Ends the effect and plays the owner's closing animation. (The same block ends
+// both the interrupted and the faded-out emitter.)
+static inline void FxStop(FxActor* actor)
+{
+    actor->flags &= ~2;
+    actor->flags &= ~0x1000000;
+    actor->flags &= ~0x800000;
+    actor->cfg.flags &= ~1;
+    ActorPlayAnim(actor->cfg.unk08, 0x60096007, actor->unk38);
+}
+
+// Runs the bar timer up; true when it is full.
+static inline int FxTimerUp(FxActor* actor, float dt)
+{
+    actor->cfg.unk93C = actor->cfg.unk93C + dt < lbl_804D33F4 ? actor->cfg.unk93C + dt : lbl_804D33F4;
+    return actor->cfg.unk93C < lbl_804D33F4 ? 0 : 1;
+}
+
+// Runs the bar timer down; true when it is empty.
+static inline int FxTimerDown(FxActor* actor, float dt)
+{
+    actor->cfg.unk93C = actor->cfg.unk93C - dt > 0.0f ? actor->cfg.unk93C - dt : 0.0f;
+    return actor->cfg.unk93C != 0.0f ? 0 : 1;
+}
+
+// Sets the camera to the eased position between the two effect fields of view.
+static inline void FxZoomBlend(FxActor* actor)
+{
+    float t = -(0.5f * fn_800A1418(180.0f * (actor->cfg.unk938 / lbl_804D33F4)) - 0.5f);
+    int fov = (int)((float)actor->cfg.state * (1.0f - t) + (float)actor->cfg.state2 * t);
+
+    CameraSetFov(actor->unk184, (float)fov);
+}
+
+// Zooms towards the effect field of view; true when it has arrived.
+static inline int FxZoomIn(FxActor* actor, float dt)
+{
+    if (!(actor->cfg.flags & 0x80)) {
+        actor->cfg.unk938 = actor->cfg.unk938 + dt < lbl_804D33F4 ? actor->cfg.unk938 + dt : lbl_804D33F4;
+        if (actor->cfg.unk938 < lbl_804D33F4) {
+            FxZoomBlend(actor);
+            return 0;
+        }
+        CameraSetFov(actor->unk184, (float)actor->cfg.state2);
+    }
+    return 1;
+}
+
+// Zooms back to the normal field of view; true when it has arrived.
+static inline int FxZoomOut(FxActor* actor, float dt)
+{
+    if (actor->cfg.flags & 0x2000) {
+        actor->cfg.unk938 = 0.0f;
+        return 1;
+    }
+    actor->cfg.unk938 = actor->cfg.unk938 - dt > 0.0f ? actor->cfg.unk938 - dt : 0.0f;
+    if (actor->cfg.unk938 != 0.0f) {
+        FxZoomBlend(actor);
+        return 0;
+    }
+    CameraSetFov(actor->unk184, (float)actor->cfg.state);
+    return 1;
+}
+
 int FxEmitterStateUpdate(FxActor* actor)
 {
-    FxMsg msg;
-    unsigned short state;
-    int owner;
-    unsigned int kind;
-    int srcZ;
-    int z;
-
-    state = actor->cfg.flags;
-    if (!(state & 1)) {
+    if (!(actor->cfg.flags & 1)) {
         return 0;
     }
     if (actor->unk9E4 != 0 || actor->unk960 != 0 || actor->unk964 != 0) {
-        actor->flags &= ~2;
-        actor->flags &= ~0x1000000;
-        actor->flags &= ~0x800000;
-        actor->cfg.flags &= ~1;
-        ActorPlayAnim(actor->cfg.unk08, 0x60096007, actor->unk38);
+        FxStop(actor);
         return 1;
     }
 
-    if ((state & 0x100) && !(state & 0x2000)) {
-        owner = actor->cfg.unk08;
-        SendMsg(owner, 0x400, &actor);
-        kind = (unsigned int)owner >> 24;
-        if (kind == 2 || kind == 4 || kind == 0x13 || kind == 1) {
-            msg.asset = AssetFind(0xF1754BF2, 0x21C5E0);
-            SendMsg(owner, 0x411, &msg);
-            srcZ = ((FxMsgSrc*)msg.unk00)->unk2C;
-            z = (int)(actor->posZ - (float)actor->unk2c);
-            actor->cfg.x = (float)(z - (msg.z - srcZ));
-            actor->cfg.y = (float)msg.y;
-            actor->cfg.z = (float)msg.z + lbl_804D33C0 * (float)msg.x;
+    if (actor->cfg.flags & 0x100) {
+        FxPlaceOnOwner(actor, actor->cfg.unk08);
+    }
+
+    if (actor->cfg.flags & 0x20) {
+        int done = 1;
+
+        done &= FxEmitterAimUpdate(actor->unk14FC, actor);
+        done &= FxTimerUp(actor, actor->unk14FC);
+        if (actor->cfg.unk94C < 10.0f) {
+            done &= FxZoomIn(actor, actor->unk14FC);
         } else {
-            actor->cfg.x = (float)actor->unk24;
-            actor->cfg.y = (float)actor->unk28;
-            actor->cfg.z = (float)actor->unk2c;
-        }
-        actor->flags |= 2;
-        actor->flags |= 0x1000000;
-        actor->flags |= 0x800000;
-        actor->unk260 = 0.0f;
-        PlayerResetGunMotion(actor);
-    }
-
-    state = actor->cfg.flags;
-    if ((state & 0x20) == 0) {
-        if (state & 0x40) {
-            int done1;
-            int done2;
-
-            actor->cfg.unk93C -= actor->unk14FC;
-            if (actor->cfg.unk93C < 0.0f) {
-                actor->cfg.unk93C = 0.0f;
-            }
-            done1 = actor->cfg.unk93C == 0.0f;
-            if (!(actor->cfg.flags & 0x2000)) {
-                actor->cfg.unk938 -= actor->unk14FC;
-                if (actor->cfg.unk938 < 0.0f) {
-                    actor->cfg.unk938 = 0.0f;
-                }
-                if (actor->cfg.unk938 == 0.0f) {
-                    fn_800F95A0((float)actor->cfg.state, actor->unk184);
-                    done2 = 1;
-                } else {
-                    float t = -(0.5f *
-                                fn_800A1418(180.0f *
-                                            (actor->cfg.unk938 / lbl_804D33F4)) -
-                                0.5f);
-                    int v = (int)((float)actor->cfg.state * (1.0f - t) +
-                                  (float)actor->cfg.state2 * t);
-
-                    fn_800F95A0((float)v, actor->unk184);
-                    done2 = 0;
-                }
-            } else {
-                done2 = 1;
-                actor->cfg.unk938 = 0.0f;
-            }
-            if (!(done1 && done2)) {
-                return 1;
-            }
-            actor->flags &= ~2;
-            actor->flags &= ~0x1000000;
-            actor->flags &= ~0x800000;
-            actor->cfg.flags &= ~1;
-            ActorPlayAnim(actor->cfg.unk08, 0x60096007, actor->unk38);
-            return 1;
-        }
-
-        if (state & 2) {
-            int inc;
-
-            fn_800F95A0((float)actor->cfg.state2, actor->unk184);
-            inc = (int)(255.0f * 0.001f * actor->unk14FC *
-                        (float)lbl_804D33C8);
-            if (inc == 0) {
-                inc = lbl_804D33C8;
-            }
-            lbl_804D33C4 += inc;
-            if (lbl_804D33C4 < 0xFF) {
-                if (lbl_804D33C4 < 0x9C) {
-                    lbl_804D33C4 = 0x9B;
-                    lbl_804D33C8 = 1;
-                }
-            } else {
-                lbl_804D33C4 = 0xFF;
-                lbl_804D33C8 = -1;
-            }
-            FxEmitterRollText(actor->unk14FC, actor);
-            FxEmitterAimUpdate(actor->unk14FC, actor);
-            return 1;
-        }
-
-        actor->cfg.unk2A += (short)(int)actor->unk14FC;
-        fn_800F95A0((float)actor->cfg.state2, actor->unk184);
-        FxEmitterAimUpdate(actor->unk14FC, actor);
-        if (actor->cfg.unk2A < 0x2711) {
-            return 1;
-        }
-        actor->cfg.unk2A = 0;
-        actor->cfg.handle = 0;
-        if (actor->cfg.handle == 0) {
-            actor->cfg.handle =
-                StrGetIndex((int)AssetFind(0xBAA22E62, 0x1A347905), &actor->cfg.nameIdx);
-        }
-        {
-            FxNameMsg nmsg;
-            void* name;
-            int started;
-
-            nmsg.hash = 0x17F428F8;
-            nmsg.unused = 0;
-            started = SendMsg(actor->cfg.unk08, 0x41E, &nmsg);
-            name = *(void**)&nmsg.name;
-            if (started != 0 && name != (void*)-1) {
-                int out;
-
-                if (SendMsg(actor->cfg.unk08, 0x400, &out) == 0 || out == 0) {
-                    FxStart(name, 0, 0);
-                } else {
-                    fn_8016F120(name, (char*)out + 0x24);
-                }
-            }
-        }
-        actor->cfg.flags |= 2;
-        return 1;
-    }
-
-    {
-        int alive = FxEmitterAimUpdate(actor->unk14FC, actor);
-        int full;
-        int done;
-
-        actor->cfg.unk93C += actor->unk14FC;
-        if (actor->cfg.unk93C > lbl_804D33F4) {
-            actor->cfg.unk93C = lbl_804D33F4;
-        }
-        full = lbl_804D33F4 <= actor->cfg.unk93C;
-        if (10.0f <= actor->cfg.unk94C) {
             done = 0;
-        } else {
-            if (!(actor->cfg.flags & 0x80)) {
-                actor->cfg.unk938 += actor->unk14FC;
-                if (actor->cfg.unk938 > lbl_804D33F4) {
-                    actor->cfg.unk938 = lbl_804D33F4;
-                }
-                if (lbl_804D33F4 <= actor->cfg.unk938) {
-                    fn_800F95A0((float)actor->cfg.state2, actor->unk184);
-                    done = 1;
-                } else {
-                    float t = -(0.5f *
-                                fn_800A1418(180.0f *
-                                            (actor->cfg.unk938 / lbl_804D33F4)) -
-                                0.5f);
-                    int v = (int)((float)actor->cfg.state * (1.0f - t) +
-                                  (float)actor->cfg.state2 * t);
-
-                    fn_800F95A0((float)v, actor->unk184);
-                    done = 0;
-                }
-            } else {
-                done = 1;
-            }
-            done = alive & 1 & full & done;
         }
-        if (done != 0) {
+        if (done) {
             actor->cfg.flags &= ~0x20;
         }
-        return 1;
+    } else if (actor->cfg.flags & 0x40) {
+        int done = 1;
+
+        done &= FxTimerDown(actor, actor->unk14FC);
+        done &= FxZoomOut(actor, actor->unk14FC);
+        if (done) {
+            FxStop(actor);
+        }
+    } else if (!(actor->cfg.flags & 2)) {
+        actor->cfg.unk2A += (int)actor->unk14FC;
+        CameraSetFov(actor->unk184, (float)actor->cfg.state2);
+        FxEmitterAimUpdate(actor->unk14FC, actor);
+        if (actor->cfg.unk2A > 10000) {
+            FxEmitterSetAsset(actor, 0);
+        }
+    } else {
+        int step;
+
+        CameraSetFov(actor->unk184, (float)actor->cfg.state2);
+        step = (int)(255.0f * (0.001f * actor->unk14FC) * (float)lbl_804D33C8);
+        if (step == 0) {
+            step = lbl_804D33C8;
+        }
+        lbl_804D33C4 += step;
+        if (lbl_804D33C4 >= 0xFF) {
+            lbl_804D33C4 = 0xFF;
+            lbl_804D33C8 = -1;
+        } else if (lbl_804D33C4 <= 0x9B) {
+            lbl_804D33C4 = 0x9B;
+            lbl_804D33C8 = 1;
+        }
+        FxEmitterRollText(actor->unk14FC, actor);
+        FxEmitterAimUpdate(actor->unk14FC, actor);
     }
+    return 1;
 }
 
 // Empty effect callback, stored in a state table as a no-op. (fn_8020CC14)
@@ -772,35 +741,39 @@ void FxEmitterRollText(float dt, FxActor* actor)
             actor->cfg.unk95A = 0x7fff;
         } else {
             actor->cfg.unk2A -= (short)dt;
-            while (actor->cfg.unk2A < 1) {
+            while (actor->cfg.unk2A <= 0) {
                 actor->cfg.unk2A += lbl_804D33CC;
                 actor->cfg.unk95A++;
             }
         }
     } else if (flags & 4) {
-        if (actor->cfg.unk95C == 0) {
-            actor->cfg.flags |= 0x10;
-        } else {
+        if (actor->cfg.unk95C != 0) {
             actor->cfg.unk95C--;
             actor->cfg.unk2A = 0;
+        } else {
+            actor->cfg.flags |= 0x10;
         }
     } else {
         actor->cfg.flags |= 0x10;
     }
 
     if ((actor->cfg.flags & 0x10) && PadPressed(actor->unk58C, 0, 3) == 1) {
-        if (!(actor->cfg.flags & 4)) {
+        if (actor->cfg.flags & 4) {
+            actor->cfg.unk958 += actor->cfg.unk954;
+            FxStart((void*)FxFind("text_page"), 0, 0);
+            ActorPlayAnim(actor->cfg.unk08, 0x4D04426C, actor->unk38);
+        } else {
             FxAnimMsg amsg;
 
             ActorPlayAnim(actor->cfg.unk08, 0xCFE9C6DC, actor->unk38);
             if (actor->unk38 != -1) {
-                amsg.unk04 = 0;
                 amsg.handle = actor->cfg.unk08;
                 amsg.hash = 0x268BA0FF;
+                amsg.unk04 = 0;
                 SendMsg(actor->unk38, 0xC14, &amsg);
             }
             if (!(actor->cfg.flags & 0x20)) {
-                if (PlayerInHost((Actor*)actor) == 0) {
+                if (PlayerInHost((Actor*)actor) != 0) {
                     actor->cfg.state = 0x41;
                 } else {
                     actor->cfg.state = 0x41;
@@ -808,19 +781,10 @@ void FxEmitterRollText(float dt, FxActor* actor)
                 actor->cfg.flags |= 0x40;
                 FxStart((void*)FxFind("text_out"), 0, 0);
                 actor->cfg.flags |= 0x40;
-                {
-                    FxNameMsg msg;
-
-                    SendMsg(actor->cfg.unk08, 0x41E, &msg);
-                    if (*(void**)&msg.name != 0) {
-                        actor->cfg.flags |= 0x1000;
-                    }
+                if (FxQueryName(actor->cfg.unk08, 0x18E1630C) != 0) {
+                    actor->cfg.flags |= 0x1000;
                 }
             }
-        } else {
-            actor->cfg.unk958 += actor->cfg.unk954;
-            FxStart((void*)FxFind("text_page"), 0, 0);
-            ActorPlayAnim(actor->cfg.unk08, 0x4D04426C, actor->unk38);
         }
     }
 }
@@ -880,98 +844,82 @@ static inline void NormalizeFxVector(Vec3* v)
 
 int FxEmitterAimUpdate(float dt, FxActor* actor)
 {
-    Vec3 dir;
-    Vec3 euler;
-    Vec3 axis;
-    Vec3 source;
-    Vec3 cross;
-    Mtx34 mtx;
-    Quat dirQuat;
-    Quat baseQuat;
-    Quat blended;
-    float threshold;
-    float angle;
-    float progress;
-    float t;
-    float dot;
+    if (!(actor->cfg.flags & 0x80) && !(actor->cfg.flags & 0x2000)) {
+        Mtx34 mtx;
+        Vec3 dir;
+        Vec3 axis;
+        Vec3 cross;
+        Quat dirQuat;
+        Quat baseQuat;
+        Quat blended;
+        Vec3 source;
+        Vec3 euler;
+        float threshold;
+        float dot;
+        float angle;
+        float progress;
+        float t;
 
-    if ((actor->cfg.flags & 0x80) || (actor->cfg.flags & 0x2000)) {
-        actor->cfg.unk94C = 0.0f;
-        return 1;
-    }
-
-    if (actor->unk26E4 != 0 && (actor->unk26E4->unk38 >> 24) == 1) {
-        threshold = (float)(int)*(float*)((char*)actor->unk26E4->unk84 + 0x34);
-        if (threshold < 0.0f) {
+        if (actor->unk26E4 != 0 && (int)(actor->unk26E4->unk38 >> 24) == 1) {
+            threshold = (float)(int)*(float*)((char*)actor->unk26E4->unk84 + 0x34);
+            if (threshold < 0.0f) {
+                threshold = (float)(int)*(float*)((char*)actor->unk738 + 0x3C);
+            }
+        } else {
             threshold = (float)(int)*(float*)((char*)actor->unk738 + 0x3C);
         }
+
+        dir.x = actor->cfg.x - actor->posX;
+        dir.y = actor->cfg.y - actor->posY;
+        dir.z = actor->cfg.z - actor->posZ;
+        NormalizeFxVector(&dir);
+
+        fn_8009F7A8(&mtx, &dir);
+        MtxGetEuler(&euler, &mtx);
+        BoneSetMatrix(&dirQuat, &mtx);
+
+        if (fabsf(euler.x) > threshold) {
+            actor->cfg.unk94C = 0.0f;
+            return 1;
+        }
+
+        Vec3Set(&source, actor->unk688.z, actor->unk1F0, 0.0f);
+        MtxSetEuler(&mtx, &source);
+        fn_800A025C(&axis, &mtx, 1);
+        BoneSetMatrix(&baseQuat, &mtx);
+
+        dot = dir.x * axis.x + dir.y * axis.y + dir.z * axis.z;
+        angle = fn_800A109C(dot < -1.0f ? -1.0f : (dot > 1.0f ? 1.0f : dot));
+        actor->cfg.unk94C = angle;
+
+        cross.x = dir.y * axis.z - dir.z * axis.y;
+        cross.y = dir.z * axis.x - dir.x * axis.z;
+        cross.z = dir.x * axis.y - dir.y * axis.x;
+        NormalizeFxVector(&cross);
+
+        progress = dt * (lbl_804D33F8 * fn_800A1394(angle * 0.5f) + lbl_804D33FC);
+        t = progress >= angle ? 1.0f : 1.0f - (angle - progress) / angle;
+
+        C_QUATSlerp(&baseQuat, &dirQuat, &blended, t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t));
+
+        BoneGetMatrix(&mtx, &blended);
+        MtxGetEuler(&source, &mtx);
+        actor->unk1F0 = source.x;
+        actor->unk688.z = source.z;
+
+        MtxSetEuler(&mtx, &actor->unk688);
+        mtx.m[2][1] = (float)actor->unk24;
+        mtx.m[2][2] = (float)actor->unk28;
+        mtx.m[2][3] = (float)actor->unk2c;
+        PlacementToMatrix((PlaceF*)actor, &mtx);
+
+        if (fabsf(dirQuat.x - blended.x + dirQuat.y - blended.y +
+                  dirQuat.z - blended.z + dirQuat.w - blended.w) > 0.001f) {
+            WhiteOutEffectQuery(actor->unk38);
+            return 0;
+        }
     } else {
-        threshold = (float)(int)*(float*)((char*)actor->unk738 + 0x3C);
-    }
-
-    dir.x = actor->cfg.x - actor->posX;
-    dir.y = actor->cfg.y - actor->posY;
-    dir.z = actor->cfg.z - actor->posZ;
-    NormalizeFxVector(&dir);
-
-    fn_8009F7A8(&mtx, &dir);
-    MtxGetEuler(&euler, &mtx);
-    BoneSetMatrix(&dirQuat, &mtx);
-
-    if (fabsf(euler.x) > threshold) {
         actor->cfg.unk94C = 0.0f;
-        return 1;
-    }
-
-    Vec3Set(&source, actor->unk688.z, actor->unk1F0, 0.0f);
-    MtxSetEuler(&mtx, &source);
-    fn_800A025C(&axis, &mtx, 1);
-    BoneSetMatrix(&baseQuat, &mtx);
-
-    dot = dir.x * axis.x + dir.y * axis.y + dir.z * axis.z;
-    if (dot < -1.0f) {
-        dot = -1.0f;
-    } else if (dot > 1.0f) {
-        dot = 1.0f;
-    }
-    angle = fn_800A109C(dot);
-    actor->cfg.unk94C = angle;
-
-    cross.x = dir.y * axis.z - dir.z * axis.y;
-    cross.y = dir.z * axis.x - dir.x * axis.z;
-    cross.z = dir.x * axis.y - dir.y * axis.x;
-    NormalizeFxVector(&cross);
-
-    progress = lbl_804D33F8 * fn_800A1394(angle * 0.5f) + lbl_804D33FC;
-    progress *= dt;
-    if (progress >= angle) {
-        t = 1.0f;
-    } else {
-        t = 1.0f - (angle - progress) / angle;
-    }
-    if (t < 0.0f) {
-        t = 0.0f;
-    } else if (t > 1.0f) {
-        t = 1.0f;
-    }
-
-    C_QUATSlerp(&baseQuat, &dirQuat, &blended, t);
-
-    BoneGetMatrix(&mtx, &blended);
-    MtxGetEuler(&source, &mtx);
-    actor->unk1F0 = source.x;
-    actor->unk688.z = source.z;
-
-    MtxSetEuler(&mtx, &actor->unk688);
-    mtx.m[2][1] = (float)actor->unk24;
-    mtx.m[2][2] = (float)actor->unk28;
-    mtx.m[2][3] = (float)actor->unk2c;
-    PlacementToMatrix((PlaceF*)actor, &mtx);
-
-    if (fabsf(dirQuat.x - blended.x + dirQuat.y - blended.y +
-              dirQuat.z - blended.z + dirQuat.w - blended.w) > 0.001f) {
-        WhiteOutEffectQuery(actor->unk38);
-        return 0;
     }
     return 1;
 }

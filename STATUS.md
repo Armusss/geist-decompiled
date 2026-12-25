@@ -188,6 +188,25 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-24 opus-1 p93 (close-the-gaps round; all units stay NonMatching; diffs = unit.py counts):
+  - u_8028865C (13->16/25): ClockInitRenderState, fn_802886B4, ClockEmitParticlePage matched (.bss globals defined here,
+    sdata2 literals). ClockCheckProximityTrigger 85->20 (retail preloads camera y,z), fn_80288CE0 195->157 (vector
+    neg/scale schedule), fn_80289EB4 156->115, fn_80289CEC 108 (retail keeps pb[3] in memory), fn_8028A554 20->6,
+    fn_8028A4BC 7 (r29/r30). ClockComputeViewTransform/ClockSetupPageBasis need VecNormalize; report fell 0.5 (literals).
+    The split of the 0x470 object (gClockTevPass, gClockTevPassB) needs symbols.txt and a .bss split to flip.
+  - u_80222D60 (4->7/12): CamTuneInit, CamTuneSet, RivetVarSet matched. CamTuneUpdate 491->88 (zero in f1 vs f2),
+    RivetCreate 132->33 (RivetAdd d/found swap), RivetMsg 197->174 (StrHash r5/r6, state switch ladder),
+    RivetUpdate barely tried, RivetSelect report 39.57->39.54.
+  - u_802B4600 (14->15/21): CrabHitCb matched; CrabMsg 193->2; CrabUpdate 139->37 (a/b in r30/r31); CrabSetAnim
+    139->129; CrabUpdateStrafe report 85.5->88.4; CrabRender is .data pooling only; CrabAnimate untried.
+  - u_8020B77C: FxEmitterSetAsset 93->10, FxEmitterSetup 359->314, FxEmitterStateUpdate 547->50, FxEmitterRollText
+    166->8, FxEmitterDrawText 114->107, FxEmitterAimUpdate report 63->69 (needs asm VecNormalize). The strings at
+    "lbl_80349748" are pooled literals ("Pelvis").
+  - u_80153C10: fn_801554E0 318->77, GhostFlashSpotPlace 208->61 (DashAim form; 16 bytes of frame left),
+    GhostFlashNotify 11 (declaration order does not move the blend matrix).
+  - u_8027D3EC (6->7/15): ActorCreateEffects matched; PossessedEffectMsg 326->8 (handler inlines; order of the three
+    fctiwz); PossessionEffectWhiteOut report 68->97 (retail string pool starts with the action-name table and
+    "Rocket", which only shifts the "White Out" address). WhiteOutShutdown 16 (r29/r30), unchanged.
 - 2026-12-24 opus-1 p88 (complete half-written game functions; all units stay NonMatching; report fuzzy % before -> after):
   - u_802A9824: AllyTargetFilter 30.4->56.9, AllyMsg 16.6->81.9, AllyUpdate 54.4->93.0 (C copies of the VecNormalize and
     FastSqrt stand-ins from u_8022A180). u_802BB1F4: fn_802BB1F4 ->88.1. u_802C30A4: BossInit 70.6->70.5 (explicit AssetFind
