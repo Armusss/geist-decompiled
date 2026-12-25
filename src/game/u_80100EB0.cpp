@@ -380,6 +380,7 @@ struct ItemColorDrawMsg {
 };
 
 // Puts player `player`'s item-colour menu into mode 0 with two entries.
+#pragma auto_inline off
 void ItemColorSendMode0(int player) {
     ItemColorDrawMsg msg;
 
@@ -387,8 +388,10 @@ void ItemColorSendMode0(int player) {
     msg.count = 2;
     SendMsg(fn_800FD6EC(player), 0x40d, &msg);
 }
+#pragma auto_inline on
 
 // Puts player `player`'s item-colour menu into mode 1 with two entries.
+#pragma auto_inline off
 void ItemColorSendMode1(int player) {
     ItemColorDrawMsg msg;
 
@@ -396,6 +399,7 @@ void ItemColorSendMode1(int player) {
     msg.count = 2;
     SendMsg(fn_800FD6EC(player), 0x40d, &msg);
 }
+#pragma auto_inline on
 
 // One 0x10-byte name entry: asset group, cached name hash and resolved asset id.
 struct SplineNameEntry {
@@ -737,76 +741,67 @@ void SplineModeUpdate(SplineGroup* g, int msg) {
 
 // Advances the spline race timers; when the countdown expires it moves to the next mode.
 void SplineTick(float time, SplineGroup* g) {
-    int i;
-    int done;
-
     if (lbl_804D4C08 == 0) {
         return;
     }
-    if (lbl_8045E768.unk00 == 2) {
-        done = 0;
+    switch (lbl_8045E768.unk00) {
+    default:
+        lbl_8045E768.unk00 = 2;
+        break;
+    case 0:
+        lbl_8045E768.unk08 -= time;
+        if (lbl_8045E768.unk08 <= 0.0f) {
+            lbl_8045E768.unk00 = 1;
+            lbl_8045E768.unk08 = 1200.0f;
+        }
+        break;
+    case 1:
+        lbl_8045E768.unk08 -= time;
+        if (lbl_8045E768.unk08 <= 0.0f) {
+            lbl_8045E768.unk08 = 0.0f;
+            lbl_8045E768.unk00 = 2;
+            for (int i = 0; i < g->count; i++) {
+                ItemColorSendMode0(i);
+            }
+        }
+        break;
+    case 2: {
+        int done = 0;
         if (lbl_8039F6B0[1] != 0) {
-            lbl_8045E768.unk04 = lbl_8045E768.unk04 - time;
+            lbl_8045E768.unk04 -= time;
             if (lbl_8045E768.unk04 <= 0.0f) {
                 lbl_8045E768.unk04 = 0.0f;
                 done = 1;
             }
         }
         if (lbl_8039F6B0[0] > 0) {
-            for (i = 0; i < 8; i++) {
+            for (int i = 0; i < 8; i++) {
                 if ((g->unk128 & (4 << i)) != 0) {
-                    if (lbl_8039F6B0[0] <= (int)StatGet(0xe2d6a9c0, 1, i)) {
+                    if ((int)StatGet(0xe2d6a9c0, 1, i) >= lbl_8039F6B0[0]) {
                         done = 1;
                     }
                 }
             }
         }
-        if (done) {
-            SplineQueryMsg q;
-            SplineCmdMsg out;
-            for (i = 0; i < g->count; i++) {
+        if (done == 1) {
+            for (int i = 0; i < g->count; i++) {
                 ItemColorSendMode1(i);
-                q.hash = 0x640d1f4d;
-                q.unk8 = 0;
-                *(int*)&q.result = 0;
-                SendMsg(g->ids[i], 0x41d, &q);
+                SplineSetVar(g->ids[i], 0x640d1f4d, 0, 0);
             }
-            HudSlotFlagSet(0xffffffff);
+            HudSlotFlagSet(-1);
             lbl_8045E768.unk00 = 3;
             lbl_8045E768.unk08 = 5000.0f;
-            out.a = 1;
+            SplineCmdMsg out;
             out.b = 0x4b000000;
             out.c = 0xf8629c97;
+            out.a = 1;
             SendMsg(0x20000000, 0xc14, &out);
         }
-    } else {
-        if (lbl_8045E768.unk00 < 2) {
-            if (lbl_8045E768.unk00 == 0) {
-                if (0.0f < lbl_8045E768.unk08 - time) {
-                    lbl_8045E768.unk08 = lbl_8045E768.unk08 - time;
-                    return;
-                }
-                lbl_8045E768.unk00 = 1;
-                lbl_8045E768.unk08 = 1200.0f;
-                return;
-            }
-            if (lbl_8045E768.unk00 >= 0) {
-                if (0.0f < lbl_8045E768.unk08 - time) {
-                    lbl_8045E768.unk08 = lbl_8045E768.unk08 - time;
-                    return;
-                }
-                lbl_8045E768.unk08 = 0.0f;
-                lbl_8045E768.unk00 = 2;
-                for (i = 0; i < g->count; i++) {
-                    ItemColorSendMode0(i);
-                }
-                return;
-            }
-        } else if (lbl_8045E768.unk00 < 4) {
-            SplineSceneUnload(g);
-            return;
-        }
-        lbl_8045E768.unk00 = 2;
+        break;
+    }
+    case 3:
+        SplineSceneUnload(g);
+        break;
     }
 }
 
