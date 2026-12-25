@@ -419,7 +419,6 @@ void ListRemoveFree(void* p, void** list, u32* bits, int count) {
 
 inline s32 FindFreeBit(u32* bits, s32 max) {
     s32 words = max / 32 + (max % 32 != 0);
-    s32 found = -1;
     for (s32 i = 0; i < words; i++) {
         u32 w = bits[i];
         if (w == 0xffffffff)
@@ -428,39 +427,17 @@ inline s32 FindFreeBit(u32* bits, s32 max) {
             if (!(w & (1u << j))) {
                 s32 idx = j + (i << 5);
                 if (idx < max)
-                    found = idx;
-                else
-                    found = -1;
-                goto done;
+                    return idx;
+                return -1;
             }
         }
     }
-done:
-    return found;
+    return -1;
 }
 
 void* ListAlloc(void** arr, int size, u32* bits, int max) {
     if (arr) {
-        s32 words = (max % 32 != 0) + max / 32;
-        s32 found;
-        u32* p = bits;
-        for (s32 i = 0; i < words; i++, p++) {
-            u32 w = *p;
-            if (w == 0xffffffff)
-                continue;
-            for (s32 j = 0; j < 32; j++) {
-                if (!(w & (1u << j))) {
-                    s32 idx = j + (i << 5);
-                    if (idx < max)
-                        found = idx;
-                    else
-                        found = -1;
-                    goto done;
-                }
-            }
-        }
-        found = -1;
-    done:
+        s32 found = FindFreeBit(bits, max);
         if (found == -1)
             return 0;
         arr[found] = VAlloc(size);
