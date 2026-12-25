@@ -472,8 +472,9 @@ void AnimTrackFrameUpdate(float dt) {
                     found = 0;
                 }
             } else if (q.b != q.c) {
-                found -= q.c;
-                found = found < 0 ? 0 : found;
+                int ahead = found - q.c;
+
+                found = ahead < 0 ? 0 : ahead;
             }
             if (found == -1) {
                 if (lbl_804D461C > 0) {
