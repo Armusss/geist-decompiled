@@ -94,7 +94,7 @@ extern "C" void fn_8010FE64(int actor, int hash);
 extern "C" void fn_8010FE38(int actor, int a);
 int ActorGet(int i);
 void Fn80140778();
-extern "C" void Fn801408C8();
+extern "C" void fn_801408C8();
 extern "C" void Fn801ED0C8();
 extern "C" void Fn801ED2A0(int a);
 extern "C" void Fn801ED1E4(int r, int g, int b, int a);
@@ -840,6 +840,7 @@ void SplineTick(float time, SplineGroup* g) {
 
 // Frees the spline slot flags and resets the sub-state flags.
 void SplineShutdown(void) {
+    SplineFlagBlock* flags = &lbl_8039EA78;
     int* p138;
     int* p118;
     int* p158;
@@ -849,9 +850,9 @@ void SplineShutdown(void) {
         return;
     }
     lbl_804D4C08 = 0;
-    p138 = lbl_8039EA78.unk138;
-    p118 = lbl_8039EA78.unk118;
-    p158 = lbl_8039EA78.unk158;
+    p138 = flags->unk138;
+    p118 = flags->unk118;
+    p158 = flags->unk158;
     for (i = 0; i < 8; i++) {
         if (*p138 == 1) {
             *p138 = 0;
@@ -876,7 +877,7 @@ void SplineShutdown(void) {
         lbl_804D4C0C = 0;
     }
     Fn80140778();
-    Fn801408C8();
+    fn_801408C8();
 }
 
 extern "C" void fn_80127D7C();
