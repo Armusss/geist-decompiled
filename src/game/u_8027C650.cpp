@@ -153,7 +153,7 @@ int ModelBoneNodeChain(int model, int name, int* out, int max);
 int HasCondition(void* conds, int id);
 void PlayerSetActionMode(void* p, int mode);
 void PlayerSetHeldSlotIndex(void* p, int i);
-void PlayerUpdateMotionSeek(float dt, void* p);
+void PlayerUpdateMotionSeek(float dt, Player* p);
 int GhostNotify(void* p, int mode, int unused);
 
 extern "C" {

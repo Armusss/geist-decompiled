@@ -132,7 +132,7 @@ void PlayerDashCheck(Actor* a);
 void LargeActorResetFlags(LargeActor* a);
 void PlayerSelectCollisionUpdate(void* p, float dt);
 void PlayerSetValue4(void* p, int v);
-void PlayerUpdateMotionInput(float dt, void* p);
+void PlayerUpdateMotionInput(float dt, Player* p);
 int PlayerInHost(Actor* a);
 void HostAction(Actor* a);
 int ModelBoneName(int model, int bone);

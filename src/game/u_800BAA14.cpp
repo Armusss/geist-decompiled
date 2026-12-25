@@ -223,7 +223,8 @@ int ConditionUpdateBit(void* cond, int bit, int set);
 int HasCondition(void* cond, int bit);
 extern "C" int fn_8001F45C(Actor* actor, RouteBounds* box, Actor* self, u32 mask, int a, int b);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
-void ActorFn8002378C(Actor* actor, int id, int placement, int msgFn, int boundsMin, int boundsMax, int flags);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 
 extern NavTuning lbl_8039B728; // nav tuning block, also read by u_800B1834 as a u32 table // 0x8039B728
 extern u8 lbl_804D2B90[8];      // 0x804D2B90
@@ -3285,8 +3286,8 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
             gRouteBlocks[i].list[j] = -1;
         }
         fn_8009F76C(place.rot);
-        ActorFn8002378C((Actor*)gRouteList[i], 0x12000000 | (i & 0xFFFFFF), (int)&place, (int)NavRouteEvent,
-                        (int)&gRouteList[i]->bounds, (int)&gRouteList[i]->bounds, 0);
+        ActorFn8002378C((Actor*)gRouteList[i], 0x12000000 | (i & 0xFFFFFF), &place, (ActorHandler)NavRouteEvent,
+                        &gRouteList[i]->bounds, &gRouteList[i]->bounds, 0);
     }
     bool hasLinks = size > 0 && gRoutes->linkCount * sizeof(RouteLink) != 0;
     lbl_804D4850 = (RouteLink*)(hasLinks ? data : 0);
@@ -3341,7 +3342,7 @@ extern "C" void fn_800C451C(int kind, void* buf, int size) {
         }
         NavPlacement place;
         fn_8009F76C(place.rot);
-        ActorFn8002378C((Actor*)gRouteItems[i], 0x11000000 | (i & 0xFFFFFF), (int)&place, (int)NavItemEvent, 0, 0, 0);
+        ActorFn8002378C((Actor*)gRouteItems[i], 0x11000000 | (i & 0xFFFFFF), &place, NavItemEvent, 0, 0, 0);
     }
 }
 

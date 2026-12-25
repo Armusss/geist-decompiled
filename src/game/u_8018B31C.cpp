@@ -134,10 +134,9 @@ int GhostShotFire2(float a, float b, float c, int d, Vec3* p5, Vec3* p6, int sta
 
 extern "C" {
 
-inline void VecScale(Vec3* out, Vec3* v, float k) {
-    out->x = v->x * k;
-    out->y = v->y * k;
-    out->z = v->z * k;
+// Random value in 0..1 (the same inline as in the sibling units).
+inline float RandUnit() {
+    return (float)rand() / 32767.0f;
 }
 
 inline float Min(float a, float b) {
@@ -180,8 +179,6 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
     Vec3 rot;
     float dist;
     float off;
-    int charged;
-    int life;
     Vec3 t;
 
     EffectTypeHash(type);
@@ -209,7 +206,10 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
 
         SendMsg(target, 0x400, &info);
         owner = (Shooter*)info.p;
-        VecScale(&t, PlayerGetGunVec(owner), 1000.0f);
+        t = *PlayerGetGunVec(owner);
+        t.x *= 1000.0f;
+        t.y *= 1000.0f;
+        t.z *= 1000.0f;
         VecAdd(&launch.vel, &launch.vel, &t);
         mtx = fn_800C6448();
         c1.x = 0.0f;
@@ -222,8 +222,8 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
         c2.w = 0.0f;
         ang.z = 0.0f;
         ang.x = 0.0f;
-        ang.y = 5.0f * (8.0f * (rand() / 32767.0f)) - 20.0f;
-        if (rand() / 32767.0f < 0.5f) {
+        ang.y = 5.0f * (8.0f * RandUnit()) - 20.0f;
+        if (RandUnit() < 0.5f) {
             ang.y += 180.0f;
         }
         tgt = owner->target;
@@ -240,7 +240,7 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
             if (fire->charged == 0) {
                 MtxSetEuler(&m1, &ang);
                 fn_800A0168(&m2, (Mtx34*)mtx);
-                VecSet(&up, 1.0f, 10.0f * (rand() / 32767.0f - 0.5f), 0.0f);
+                VecSet(&up, 1.0f, 10.0f * (RandUnit() - 0.5f), 0.0f);
                 fn_8009FC6C(&m2, &m2, &m1);
                 fn_800A0030(&up, &m2, &up);
             } else {
@@ -263,7 +263,7 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
             d.y = -d.y;
             d.z = -d.z;
             if (dist > 5000.0f) {
-                off = 4000.0f * (rand() / 32767.0f);
+                off = 4000.0f * RandUnit();
                 if (fire->charged != 0) {
                     off = 0.0f;
                 } else {
@@ -279,16 +279,10 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
                 } else {
                     fn_800E1098(&up, &up, 0.5f * off);
                 }
-                charged = fire->charged;
-                life = 0x177;
-                if (charged != 0) {
-                    life = 0x96;
-                }
-                dist = Min(5.0f * dist, 125000.0f);
-                GhostShotFire2(dist, 133.0f, 2000.0f, fn_800498D0(owner), &fire->shot->pos, &up, tgt->handle, &side,
-                               &c1, &c2, 0xCF0262AA, life, charged, fire->arg, &d);
+                GhostShotFire2(Min(5.0f * dist, 125000.0f), 133.0f, 2000.0f, fn_800498D0(owner), &fire->shot->pos, &up, tgt->handle, &side,
+                               &c1, &c2, 0xCF0262AA, fire->charged ? 0x96 : 0x177, fire->charged, fire->arg, &d);
             } else {
-                off = 4000.0f * (rand() / 32767.0f);
+                off = 4000.0f * RandUnit();
                 if (fire->charged != 0) {
                     off = 0.0f;
                 } else {
@@ -304,13 +298,8 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
                 } else {
                     fn_800E1098(&up, &up, 0.0f);
                 }
-                charged = fire->charged;
-                life = 0x177;
-                if (charged != 0) {
-                    life = 0x96;
-                }
                 GhostShotFire2(7.0f * dist, 10.0f + 120.0f * dist / 5000.0f, 2000.0f, fn_800498D0(owner),
-                               &fire->shot->pos, &up, tgt->handle, &side, &c1, &c2, 0xCF0262AA, life, charged,
+                               &fire->shot->pos, &up, tgt->handle, &side, &c1, &c2, 0xCF0262AA, fire->charged ? 0x96 : 0x177, fire->charged,
                                fire->arg, &d);
             }
         } else {
@@ -318,7 +307,7 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
             if (fire->charged == 0) {
                 MtxSetEuler(&m1, &ang);
                 fn_800A0168(&m2, (Mtx34*)mtx);
-                VecSet(&up, 1.0f, 10.0f * (rand() / 32767.0f - 0.5f), 0.0f);
+                VecSet(&up, 1.0f, 10.0f * (RandUnit() - 0.5f), 0.0f);
                 fn_8009FC6C(&m2, &m2, &m1);
                 fn_800A0030(&up, &m2, &up);
             } else {
@@ -339,7 +328,7 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
             d.y = -d.y;
             d.z = -d.z;
             if (dist > 5000.0f) {
-                off = 4000.0f * (rand() / 32767.0f);
+                off = 4000.0f * RandUnit();
                 if (fire->charged != 0) {
                     off = 0.0f;
                 } else {
@@ -355,16 +344,10 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
                 } else {
                     fn_800E1098(&up, &up, 0.0f);
                 }
-                int charged = fire->charged;
-                int life = 0x177;
-                if (charged != 0) {
-                    life = 0x96;
-                }
-                dist = Min(5.0f * dist, 35000.0f);
-                GhostShotFire(dist, 133.0f, 2000.0f, fn_800498D0(owner), &fire->shot->pos, &up, &p, &side, &c1, &c2,
-                              0xCF0262AA, life, charged, fire->arg, &d);
+                GhostShotFire(Min(5.0f * dist, 35000.0f), 133.0f, 2000.0f, fn_800498D0(owner), &fire->shot->pos, &up, &p, &side, &c1, &c2,
+                              0xCF0262AA, fire->charged ? 0x96 : 0x177, fire->charged, fire->arg, &d);
             } else {
-                off = 4000.0f * (rand() / 32767.0f);
+                off = 4000.0f * RandUnit();
                 if (fire->charged != 0) {
                     off = 0.0f;
                 } else {
@@ -380,13 +363,8 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
                 } else {
                     fn_800E1098(&up, &up, 0.0f);
                 }
-                int charged = fire->charged;
-                int life = 0x177;
-                if (charged != 0) {
-                    life = 0x96;
-                }
                 GhostShotFire(2.0f * dist, 10.0f + 120.0f * dist / 5000.0f, 2000.0f, fn_800498D0(owner),
-                              &fire->shot->pos, &up, &p, &side, &c1, &c2, 0xCF0262AA, life, charged, fire->arg, &d);
+                              &fire->shot->pos, &up, &p, &side, &c1, &c2, 0xCF0262AA, fire->charged ? 0x96 : 0x177, fire->charged, fire->arg, &d);
             }
         }
     } else if (mode == 1) {
@@ -406,7 +384,10 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
 
         SendMsg(target, 0x400, &info);
         host = (ShooterHost*)info.p;
-        VecScale(&t, &host->gunVel, 1000.0f);
+        t = host->gunVel;
+        t.x *= 1000.0f;
+        t.y *= 1000.0f;
+        t.z *= 1000.0f;
         VecAdd(&launch.vel, &launch.vel, &t);
         mtx = fn_800C6448();
         c1.x = 0.25f;
@@ -419,8 +400,8 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
         c2.w = 0.0f;
         ang.z = 0.0f;
         ang.x = 0.0f;
-        ang.y = 5.0f * (8.0f * (rand() / 32767.0f)) - 20.0f;
-        if (rand() / 32767.0f < 0.5f) {
+        ang.y = 5.0f * (8.0f * RandUnit()) - 20.0f;
+        if (RandUnit() < 0.5f) {
             ang.y += 180.0f;
         }
         tgt = (HomeTarget*)FollowGetTargetObj(host->follow);
@@ -455,7 +436,7 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
             d.y = -d.y;
             d.z = -d.z;
             if (dist > 5000.0f) {
-                off = dist * (0.25f + rand() / 32767.0f);
+                off = dist * (0.25f + RandUnit());
                 if (fire->charged == 0) {
                     off *= 0.5f;
                 }
@@ -464,7 +445,7 @@ void fn_8018B3B0(int target, int mode, SplineFire* fire, int unused) {
                 GhostShotFire2(Min(5.0f * dist, 25000.0f), 133.0f, 1500.0f, host->handle, &host->pos, &up,
                                tgt->handle, &side, &c1, &c2, 0xCF0262AA, 0x96, fire->charged, fire->arg, &d);
             } else {
-                off = 3.0f * dist * (0.25f + rand() / 32767.0f);
+                off = 3.0f * dist * (0.25f + RandUnit());
                 if (fire->charged == 0) {
                     off *= 0.75f;
                 }

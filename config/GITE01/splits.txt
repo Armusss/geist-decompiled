@@ -79,6 +79,8 @@ game/u_8003CC90.cpp:
 
 game/u_800448D0.cpp:
 	.text       start:0x800448D0 end:0x800451D8
+	.sdata      start:0x804D26D8 end:0x804D26E0
+	.sdata2     start:0x804D6278 end:0x804D6280
 
 game/Store.c:
 	.text       start:0x800451D8 end:0x80045EBC

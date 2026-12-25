@@ -240,7 +240,7 @@ struct QueryMsg {
 };
 
 extern "C" {
-int FollowLineCheck(void* self, void* target);
+int FollowLineCheck(Actor* self, Actor* target);
 u32 fn_800B1ED4(Creature* c, int slot);
 float fn_800AA050(Creature* c, void* target);
 void fn_800BBCA8(Creature* c);
@@ -927,7 +927,7 @@ int CreatureStartShoot(void* p) {
     fn_800B261C(c, slot, who);
     if (who[0] == 0)
         return 0;
-    if (FollowLineCheck(c, who[0]) == 0)
+    if (FollowLineCheck((Actor*)c, (Actor*)who[0]) == 0)
         return 0;
     fn_800B1F20(c, slot);
     if (ActorPlayAnim(*(int*)((u8*)c + 0x38), 0x7C794AB6, *(int*)((u8*)who[0] + 0x38)) != 0)

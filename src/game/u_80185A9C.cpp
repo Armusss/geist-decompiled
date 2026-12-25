@@ -26,7 +26,8 @@ int ActorFn80022FD8(Actor* a);
 void ActorUnlinkOwnerObjects(Actor* a);
 void ActorRelinkOwners(Actor* a);
 void ActorFn800231A8(Actor* a);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ListRemoveFree(void* p, void** list, u32* bits, int count);
 void* ListAlloc(void** list, int size, u32* bits, int count);
 void MtxSetEuler(Mtx34* m, const Vec3* euler);
@@ -565,7 +566,7 @@ int fn_80186A88(int row, ProjSpawn* spawn, int id, int owner, int state, float s
         if (!(kind->desc->flags & 2)) {
             p->shape = *(ProjShape*)fn_8003A1C0(kind->model);
         }
-        ActorFn8002378C((Actor*)p, p->self, (int)&place, (int)fn_80185AEC, (int)&p->shape, (int)&p->shape, 0);
+        ActorFn8002378C((Actor*)p, p->self, &place, (ActorHandler)fn_80185AEC, &p->shape, &p->shape, 0);
         if (kind->desc != 0 && kind->desc->start != 0 && !kind->desc->start(kind, p)) {
             if (p->link != -1) {
                 fn_800390F4(p->link);

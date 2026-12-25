@@ -1193,6 +1193,9 @@ int HydraEnterBehaviourState4(Actor* actor)
 // number against the chosen cumulative table and stores the result in the
 // behaviour block counter. A zero count aborts the guard (state 5). Descriptive
 // name; retail: 0x8024195C.
+// Random value in 0..1 (the same inline as in the sibling units).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 int HydraEnterBehaviourState3(Actor* actor)
 {
     Behaviour* beh = actor->mBehaviour;
@@ -1205,7 +1208,7 @@ int HydraEnterBehaviourState3(Actor* actor)
         total = 0.0f;
         ConditionUpdateBit(actor->mCondition, 0, 1);
         beh->mFlags &= ~8;
-        roll = (float)rand() / 32767.0f;
+        roll = RandUnit();
         if (actor->mUnk904 < (float)(int)actor->mDataC4->mValue30 * lbl_804D3558) {
             table = lbl_803BE6F8[2];
         } else if (actor->mUnk904 < (float)(int)actor->mDataC4->mValue30 * lbl_804D355C) {
@@ -1233,7 +1236,7 @@ int HydraEnterBehaviourState3(Actor* actor)
             beh->mFlags |= 8;
         }
         beh->mTime14 =
-            400.0f * ((float)rand() / 32767.0f) + 900.0f;
+            400.0f * RandUnit() + 900.0f;
     }
     beh->mState = 3;
     beh->mNextState = 3;

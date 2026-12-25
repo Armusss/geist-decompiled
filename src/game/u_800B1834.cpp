@@ -117,12 +117,13 @@ class Actor;
 
 extern "C" void* fn_800A3990(u32 handle);
 extern "C" int fn_800BA7FC(int type);
-void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
+void DebugDrawSphere(float x, float y, float z, float radius, int r, int g, int b, int a);
 
 void BoneGetMatrix(Mtx34* out, void* bone);
 void PlacementToMatrix(Mtx34* out, const PlaceF* in);
 void ActorFn800231A8(Actor* actor);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorRefreshHostState(Actor* actor, int state);
 void ObjSendC00(void* object, int value);
 int  SelectionSetTest(u32 id);
@@ -837,11 +838,13 @@ struct ActorReply {
 // Age the four animation entries: each entry's timer counts down with the
 // owner frame time and, once it expires, the entry's actor reference is
 // dropped unless the actor is still alive.
-int OwnerExpireAnimActors(Owner* owner)
+int OwnerExpireAnimActors(void* actor)
 {
-    if (owner == 0) {
+    if (actor == 0) {
         return 0;
     }
+
+    Owner* owner = (Owner*)actor;
 
     for (int i = 0; i < 4; i++) {
         if (owner->anims[i].time > 0.0f) {
@@ -1609,8 +1612,7 @@ extern "C" void fn_800B4414(float dt)
             if (FlagTest((u32*)&lbl_804D4820, i)) {
                 ResetSlot1* sphere = &lbl_80449610[i];
                 u8* c = colors[sphere->priority];
-                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z,
-                                1000.0f);
+                DebugDrawSphere(sphere->pos.x, sphere->pos.y, sphere->pos.z, 1000.0f, c[0], c[1], c[2], c[3]);
             }
         }
     }
@@ -1802,8 +1804,8 @@ extern "C" void fn_800B4D94(float dt)
             if (FlagTest((u32*)&lbl_804D4828, i)) {
                 ResetSlot2* sphere = &lbl_804497D0[i];
                 u8* c = colors[sphere->priority];
-                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z,
-                                sphere->radius);
+                DebugDrawSphere(sphere->pos.x, sphere->pos.y, sphere->pos.z, sphere->radius, c[0], c[1], c[2],
+                                c[3]);
             }
         }
     }

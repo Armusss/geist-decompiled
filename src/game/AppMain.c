@@ -1423,7 +1423,7 @@ void EmitterUpdate(float dt);
 void ActorPendingMsgsFlush(float dt);
 void FlickerUpdateAll(float dt);
 void TimerUpdate(float dt);
-void FxListUpdate(double dt);
+void FxListUpdate(float dt);
 void HazardSplineUpdateAll(float dt);
 void ActorsUpdate(float dt);
 void CamTuneUpdate(float dt);

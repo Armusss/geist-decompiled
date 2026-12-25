@@ -199,8 +199,7 @@ extern "C" void fn_80044948(DbgList*);
 extern "C" void fn_800A0100(void*);
 extern "C" void fn_800A0094(Vec3*, Vec3*);
 
-void DebugDrawSphere(int r, int g, int b, int a, f32 cx, f32 cy, f32 cz,
-                     f32 rad) {
+void DebugDrawSphere(f32 cx, f32 cy, f32 cz, f32 rad, int r, int g, int b, int a) {
     DbgTri tris[32];
     DbgVertex verts[20];
     const f32* src = lbl_80342208;

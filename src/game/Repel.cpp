@@ -35,7 +35,7 @@ int ActorCount(void);                                     // 0x80049930
 Actor* ActorGet(int i);                                   // 0x802A2024
 int ActorIsActive(Actor* a);                              // 0x80022D80
 int ActorRepel(Actor* other, Actor* a, float strength, float a1, float a2, float r1, float r2); // 0x800695A0
-void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius); // 0x80023C9C
+void DebugDrawSphere(float x, float y, float z, float radius, int r, int g, int b, int a); // 0x80023C9C
 void WorldToScreen(Vec3* in, Vec3* out);                  // 0x8007E7FC
 void DebugTextPos(int x, int y, int size);                // 0x8007E570
 void DebugText(const char* format, ...);                  // 0x801EB188
@@ -111,8 +111,10 @@ int RepelMsg(Actor* a, int msg, void* data, int arg) {
         Actor* t = *(Actor**)data;
         Vec3 v;
 
-        DebugDrawSphere(255, 0, 0, 64, t->place.pos.x, t->place.pos.y, t->place.pos.z, ((RepelInfo*)t->info)->radius1);
-        DebugDrawSphere(0, 255, 0, 64, t->place.pos.x, t->place.pos.y, t->place.pos.z, ((RepelInfo*)t->info)->radius2);
+        DebugDrawSphere(t->place.pos.x, t->place.pos.y, t->place.pos.z, ((RepelInfo*)t->info)->radius1, 255, 0,
+                        0, 64);
+        DebugDrawSphere(t->place.pos.x, t->place.pos.y, t->place.pos.z, ((RepelInfo*)t->info)->radius2, 0, 255,
+                        0, 64);
         v.x = t->place.pos.x;
         v.y = t->place.pos.y;
         v.z = t->place.pos.z;

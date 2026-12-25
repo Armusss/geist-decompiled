@@ -692,7 +692,8 @@ extern float lbl_804D3C84;
 int AssetFind(unsigned long a, unsigned long b);
 int ActorCount();
 RingPlayer* ActorGet(int i);
-void ActorFn8002378C(Actor* a, int b, int c, int d, int e, int f, int g);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorFn800231A8(Actor* a);
 
 // Spawns a ring, registers it in the global ring list and returns its handle; every player is then given
@@ -706,6 +707,7 @@ extern "C" int fn_802D1640(float rStart, float rEnd, float f84, float growTime, 
     Vec3 aimF;
     Vec3 euler;
     Vec3 d;
+    int* box;
     int h;
     int rz;
     int i;
@@ -736,13 +738,14 @@ extern "C" int fn_802D1640(float rStart, float rEnd, float f84, float growTime, 
     if (h > 100) {
         rz = h;
     }
-    o->box[4] = o->box[3] = (int)rEnd;
-    o->box[5] = rz;
-    o->box[0] = -o->box[3];
-    o->box[1] = -o->box[4];
-    o->box[2] = -o->box[5];
-    ActorFn8002378C((Actor*)o, (lbl_804D57E4 & 0xFFFFFF) | 0x1A000000, (int)&place, (int)fn_802CFC54,
-                    (int)&o->box, (int)&o->box, 0);
+    box = o->box;
+    box[4] = box[3] = (int)rEnd;
+    box[5] = rz;
+    box[0] = -box[3];
+    box[1] = -box[4];
+    box[2] = -box[5];
+    ActorFn8002378C((Actor*)o, (lbl_804D57E4 & 0xFFFFFF) | 0x1A000000, &place, fn_802CFC54,
+                    box, box, 0);
     ActorFn800231A8((Actor*)o);
     o->flags4C = 0x44;
     if (width > 1.1920929e-07f) {

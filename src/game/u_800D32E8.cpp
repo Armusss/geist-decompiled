@@ -266,7 +266,8 @@ void EmitterSubScaleParams(EmitterSub* sub);
 Emitter* EmitterBuildFromSub(EmitterDesc* sub);
 
 void PlacementToMatrix(Mtx34* out, const PlaceF* place);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorFn800231A8(Actor* actor);
 int SelectionSetTest(u32 handle);
 void ObjSendC00(void* object, int value);
@@ -2865,9 +2866,9 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     em->bounds.maxZ = half;
     em->handle = ((u32)(em - lbl_804D4960) & 0xFFFFFF) | 0x14000000;
 
-    ActorFn8002378C((Actor*)em, em->handle, (int)&placement,
-                    (int)EmitterResolveHandle, (int)&em->bounds,
-                    (int)&em->bounds, 0);
+    ActorFn8002378C((Actor*)em, em->handle, &placement,
+                    (ActorHandler)EmitterResolveHandle, &em->bounds,
+                    &em->bounds, 0);
     ActorFn800231A8((Actor*)em);
     ActorFn80022D98((Actor*)em, 1);
     em->flags |= 1;

@@ -1580,3 +1580,19 @@ game/Cube, 66/112 -> 67/112:
 - Tricks: a `struct p; p = *src;` assignment in an inline gives the split block copy; an inline taking `void* data` cast on its first line puts the
   message copy inside the case; `x / 2.0f` vs `x * 0.5f` changes the constant's operand place; a named `dist` before FastSqrt fixes stack slots;
   signed `/ 0x1000` gives srawi/addze.
+
+- 2026-12-25 opus (p94), argument lists and near misses. main.dol unchanged.
+  - Argument lists corrected (0 diffs with the new one unless noted): ActorFn8002378C (pointers; 23 files), ParticleStep and FxListUpdate (float), FollowLineCheck,
+    PlayerUpdateHeldSlots/Stun/MotionInput/Seek/Brake/Path/GunSway (Player*), PlayerGunFxUpdate(void*, float), DebugDrawSphere (floats first), OwnerExpireAnimActors(void*),
+    HazardTargetAimDir(void*, Vec3*), HazardSplineZoneCheck (int before the float; 96.4 %), (HazardTrackTarget: (ulong, ulong, float, int) and (float, int, void*, void*) both give 0, typed pointers do not; not renamed, open question): measured with the FastSqrt asm (scratch only)
+    the typed pointers give 23, integers 0 and (float, int, void*, void*) also 0, so the code rules out the typed pointers only; integers come from ZoneWalkNodes' callback type.
+    With the C square root all lists give the same code. Not changed: LightFxSetFlash (22 either way), PlayerModelAnimUpdate (matches as is).
+  - u_800448D0 Matching (172nd file). Its counter lbl_804D4004 stays extern: it is in the first file's .sbss block. u_801D8134 8/8, u_801E5B3C 10/10 (BeamVertex inline taking the
+    colour pointer), u_8018B31C 3/3 (RandUnit, arguments written in the calls): need data splits / a test link before a flip.
+  - u_800B5028 31/45, three new (fn_800B969C, fn_800B9528, GroupMessageHandler; GroupCreate inline); fn_800B98F8 29 (registers).
+  - FearActor fn_80050894 matches (GhostMaxMeter returns the value: ascending query slots), fn_8004FDE0 24 -> 6 (node/bone registers), fn_8004C710 11 -> 4 (abs r0 / limit r6).
+  - RandUnit instead of the division in place: RideEnterIntactType, HydraEnterBehaviourState3, HandleItemStatusEvent, HandleItemDropEvent match.
+  - No fix, tried by hand: FearUpdate 39 (pending block as inline, local orders, helpers), RetinalTrigger 33 (scratch form Retinal.62.cpp has the second block right), SAMReadCallback 39,
+    MirrorObjRegister 11, u_8009DE94 AnimBank* 10/23 (all from the first Find: id r6 / items r3 in retail), fn_800A2DE8 5, u_800B1834 fn_800B21EC 4 / fn_800B22F8 7
+    (limit r3 / record r4), u_801D9A70's six 2-diff functions (typed parameters are worse), fn_802C24E4 / SpawnEffectParticleTinted 28 (one shared `1`).
+  - u_80221100: ~BufferArray out of class without `inline` gives retail's order but is then not inlined into ~BufferPtrArray; every inline form leaves it after BeesInit.

@@ -123,7 +123,7 @@ void* FxFind(const char* name);
 extern "C" void* FxStart(void* fx, int a, int b);
 
 int PlayerInHost(Actor* actor);
-void PlayerUpdateMotionSeek(float seek, void* player);
+void PlayerUpdateMotionSeek(float seek, Player* player);
 void PlayerSelectCollisionUpdate(void* player, float seek);
 void PlayerApplyFrameOffset(Player* player);
 void PlayerSetActionMode(void* player, int mode);

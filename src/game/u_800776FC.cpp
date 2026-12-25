@@ -174,7 +174,7 @@ void* VAlloc(int size);
 void VFree(void* p);
 void MtxSetEuler(Mtx34* m, const Vec3* rot);
 void PlacementToMatrix(Mtx34* m, const PlaceF* p);
-void ActorFn8002378C(Actor* a, int id, int placement, int cb, int p1, int p2, int p3);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorFn800231A8(Actor* a);
 int SelectionSetTest(u32 sel);
 void ActorRefreshHostState(Actor* a, int v);
@@ -351,7 +351,7 @@ void LightFxBuild(int index) {
     place.pos.x = (int)((PlaceF*)&inst->pad50)->pos.x;
     place.pos.y = (int)((PlaceF*)&inst->pad50)->pos.y;
     place.pos.z = (int)((PlaceF*)&inst->pad50)->pos.z;
-    ActorFn8002378C(&inst->base, id, (int)&place, (int)LightFxMsg, (int)inst->boundsB0, (int)inst->boundsB0, 0);
+    ActorFn8002378C(&inst->base, id, &place, (ActorHandler)LightFxMsg, inst->boundsB0, inst->boundsB0, 0);
     ActorFn800231A8(&inst->base);
     {
         int a = AssetFind(0xFFFFFFFF, inst->hash130);
@@ -896,7 +896,7 @@ inline void FxInstUpdate(FxInst* inst, float dt) {
 }
 
 // Per-frame update of every instance: sends the 0x801 update message and fades f58 toward zero.
-int FxListUpdate(double dt) {
+int FxListUpdate(float dt) {
     int i;
     for (i = 0; i < lbl_804D4578; i++) {
         FxInstUpdate(&lbl_804D4574[i], dt);
@@ -939,8 +939,8 @@ static inline void FxCreate(int i, FxDef* def, FxInst* inst) {
     inst->rgba[3] = 0xFF;
     inst->f58 = 0.0f;
     inst->h60 = -1;
-    ActorFn8002378C(&inst->base, (i & 0xFFFFFF) | 0xA000000, (int)&mt, (int)FxMsg, (int)def->bounds,
-                    (int)def->bounds, def->hash3C);
+    ActorFn8002378C(&inst->base, (i & 0xFFFFFF) | 0xA000000, &mt, (ActorHandler)FxMsg, def->bounds,
+                    def->bounds, def->hash3C);
     ActorFn800231A8(&inst->base);
     if ((inst->base.flags4C & 0x10000) != 0)
         ActorFn80022D98(&inst->base, 0);
@@ -1983,8 +1983,8 @@ static inline void FlickerCreate(FlickerDef* def, int i) {
     init.flags4C = def->base.flags4C;
     init.unk3C = fn_8003A1C0(def->model5C);
     init.model40 = fn_8003A18C(def->model5C);
-    ActorFn8002378C(&def->base, (i & 0xFFFFFF) | 0x6000000, (int)&init, (int)FlickerLightMsg, init.unk3C,
-                    init.model40, init.flags4C);
+    ActorFn8002378C(&def->base, (i & 0xFFFFFF) | 0x6000000, &init, (ActorHandler)FlickerLightMsg, (void*)init.unk3C,
+                    (void*)init.model40, init.flags4C);
     ActorFn800231A8(&def->base);
     ActorFn80022D98(&def->base, def->enabled);
     if (SelectionSetTest(def->select) == 0) {
@@ -2445,7 +2445,7 @@ int FlickerEntryRun(float dt, FlickerEntry* e) {
 }
 
 struct Particle;
-int ParticleStep(double dt, Particle* p, u32 mask);
+int ParticleStep(float dt, Particle* p, u32 mask);
 
 struct Particle {
     Vec3 pos;               // 0x00
@@ -2461,7 +2461,7 @@ int fn_8007C5C8(float dt, Particle* p, u32 mask) {
 }
 
 // Integrates a particle for dt; mask bit 1 keeps rotation, 2 keeps velocity, 4 keeps position.
-int ParticleStep(double dt, Particle* p, u32 mask) {
+int ParticleStep(float dt, Particle* p, u32 mask) {
     Vec3 vel;
     Vec3 pos;
     Vec3 rot;

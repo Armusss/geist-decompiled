@@ -56,7 +56,8 @@ struct BeamPosMsg {
 int TrailCreate(TrailDesc* desc);
 void TrailDestroy(int trail);
 void ActorFn800231A8(Actor* a);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorUnlinkOwnerObjects(Actor* a);
 void ActorRelinkOwners(Actor* a);
 int AssetFind(u32 table, u32 key);
@@ -138,7 +139,7 @@ int fn_801E5B3C(int owner, int key, int life, u8 r, u8 g, u8 b) {
             p->bounds[4] = 0x30;
             p->bounds[5] = 0x30;
             fn_8009F76C(p);
-            ActorFn8002378C((Actor*)p, handle, 0, (int)fn_801E623C, (int)p->bounds, 0, 0);
+            ActorFn8002378C((Actor*)p, handle, 0, (ActorHandler)fn_801E623C, p->bounds, 0, 0);
             ActorFn800231A8((Actor*)p);
             d.owner = handle;
             d.unk8 = -1;
@@ -284,6 +285,14 @@ int fn_801E623C(int msg, Beam** pp) {
     return 0;
 }
 
+// One corner of the beam quad. Inline: retail repeats this block four times; taking the colour by pointer gives its registers.
+inline void BeamVertex(const u8* color, int alpha, float x, float z, float u, float v) {
+    GXPosition3f32(x, 0.0f, z);
+    GXColor4u8(color[0], color[1], color[2], alpha);
+    GXTexCoord2f32(u, v);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
+
 // Deferred draw: a camera-facing quad in the beam's colour, fading out over the last quarter of its life.
 void fn_801E62BC(Beam* p) {
     int alpha;
@@ -322,22 +331,10 @@ void fn_801E62BC(Beam* p) {
     GfxSetCullMode(GX_CULL_NONE);
     CubeTevSetupWarp(p->phase);
     GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 4);
-    GXPosition3f32(-48.0f, 0.0f, -48.0f);
-    GXColor4u8(p->color[0], p->color[1], p->color[2], alpha);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(48.0f, 0.0f, -48.0f);
-    GXColor4u8(p->color[0], p->color[1], p->color[2], alpha);
-    GXTexCoord2f32(1.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(-48.0f, 0.0f, 48.0f);
-    GXColor4u8(p->color[0], p->color[1], p->color[2], alpha);
-    GXTexCoord2f32(0.0f, 1.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(48.0f, 0.0f, 48.0f);
-    GXColor4u8(p->color[0], p->color[1], p->color[2], alpha);
-    GXTexCoord2f32(1.0f, 1.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
+    BeamVertex(p->color, alpha, -48.0f, -48.0f, 0.0f, 0.0f);
+    BeamVertex(p->color, alpha, 48.0f, -48.0f, 1.0f, 0.0f);
+    BeamVertex(p->color, alpha, -48.0f, 48.0f, 0.0f, 1.0f);
+    BeamVertex(p->color, alpha, 48.0f, 48.0f, 1.0f, 1.0f);
 }
 
 // Whether the last updated beam is still young (age <= 1100).

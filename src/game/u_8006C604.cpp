@@ -188,9 +188,13 @@ struct Player
     /*0x7B4*/ u32 flags;
     /*0x7B8*/ u8 pad7B8[0x18];
     /*0x7D0*/ int heldSlotIndex;
-    /*0x7D4*/ u8 pad7D4[0xC];
+    /*0x7D4*/ u8 pad7D4[4];
+    /*0x7D8*/ float unk7D8;         // timer
+    /*0x7DC*/ u8 pad7DC[4];
     /*0x7E0*/ int unk7E0;
-    /*0x7E4*/ u8 pad7E4[0x28];
+    /*0x7E4*/ u8 pad7E4[0x20];
+    /*0x804*/ float unk804;         // timer
+    /*0x808*/ u8 pad808[4];
     /*0x80C*/ PlayerSlotCallbacks callbacks;
     /*0x82C*/ u8 pad82C[0x960 - 0x82C];
     /*0x960*/ int unk960;
@@ -199,7 +203,9 @@ struct Player
     /*0x9E4*/ int unk9E4;
     /*0x9E8*/ u8 pad9E8[4];
     /*0x9EC*/ void* bees;            // slows the player down while set
-    /*0x9F0*/ u8 pad9F0[0x12B4 - 0x9F0];
+    /*0x9F0*/ u8 pad9F0[0xA14 - 0x9F0];
+    /*0xA14*/ int unkA14;
+    /*0xA18*/ u8 padA18[0x12B4 - 0xA18];
     /*0x12B4*/ int spineBoneB;       // indices into the bone map of the body model
     /*0x12B8*/ int headBone;
     /*0x12BC*/ u8 pad12BC[8];
@@ -256,50 +262,48 @@ static inline int VecIsZero(const Vec3* v)
 
 // Per-frame update of the stun/freeze timers of a player-like object
 // (name is a guess; offsets are transcribed from the retail code).
-void PlayerUpdateStun(float dt, void* owner, void* arg)
+void PlayerUpdateStun(float dt, Player* p, void* arg)
 {
-    u8* p = (u8*)owner;
+    fn_80064EE4(&p->held);
+    fn_80064EE4(&p->heldB);
 
-    fn_80064EE4(p + 0x7C);
-    fn_80064EE4(p + 0xD4);
-
-    u32 flags = *(u32*)(p + 0x7B4);
+    u32 flags = p->flags;
     if ((flags & 0x80000) != 0 && (flags & 0x2000000) == 0 && PlayerGunVecNonZero(p) != 0)
     {
-        *(float*)(p + 0x804) -= dt;
-        if (*(float*)(p + 0x804) <= 0.0f)
+        p->unk804 -= dt;
+        if (p->unk804 <= 0.0f)
         {
             QueryMsg m;
             m.hash = 0x7FFCFD4F;
             *(int*)&m.result = 0xE6669026;
             SendMsg(fn_800498D0(p), 0x41D, &m);
-            *(float*)(p + 0x804) = 10000.0f;
+            p->unk804 = 10000.0f;
         }
     }
     else
     {
-        *(float*)(p + 0x804) = 5000.0f;
+        p->unk804 = 5000.0f;
     }
 
-    if (*(u32*)(p + 0x7B4) & 1)
+    if (p->flags & 1)
     {
-        *(u32*)(p + 0x7B4) &= ~0x20u;
-        *(u32*)(p + 0x7B4) &= ~0x40u;
-        *(u32*)(p + 0x7B4) &= ~0x100u;
-        *(u32*)(p + 0x7B4) &= ~0x200u;
+        p->flags &= ~0x20u;
+        p->flags &= ~0x40u;
+        p->flags &= ~0x100u;
+        p->flags &= ~0x200u;
     }
 
-    *(float*)(p + 0x7D8) -= dt;
-    if (*(float*)(p + 0x7D8) < 0.0f)
-        *(float*)(p + 0x7D8) = 0.0f;
+    p->unk7D8 -= dt;
+    if (p->unk7D8 < 0.0f)
+        p->unk7D8 = 0.0f;
 
-    if (fn_8020B97C(p) != 0 || *(int*)(p + 0x960) == 1 || fn_80049940() != 0)
-        *(float*)(p + 0x7D8) = 10000.0f;
+    if (fn_8020B97C(p) != 0 || p->unk960 == 1 || fn_80049940() != 0)
+        p->unk7D8 = 10000.0f;
 
-    (*(void (**)(float, void*, void*))(p + 0x810))(dt, p, arg);
+    p->callbacks.update(dt, p, arg);
 
-    if (*(u32*)(p + 0x7B4) & 0x80000)
-        *(float*)(p + 0x64C) = (float)(-*(int*)(p + 0xA14));
+    if (p->flags & 0x80000)
+        p->ground.offset = (float)(-p->unkA14);
 }
 
 extern "C" void fn_8008F230(int slots, int index, int flag, float value);
@@ -310,9 +314,8 @@ extern "C" void fn_80090974(int slots, int index, int a, float value, int b, Slo
 
 // Refreshes the two groups of three player slots from their pending values
 // (name is a guess; the offsets are transcribed from the retail code).
-void PlayerUpdateHeldSlots(void* owner)
+void PlayerUpdateHeldSlots(Player* p)
 {
-    Player* p = (Player*)owner;
     int i;
 
     for (i = 0; i < 3; i++)
@@ -416,7 +419,7 @@ void PlayerResetHeldSlots(void* owner)
     if (*(void (**)(void*))((u8*)owner + 0x80C) != 0)
         (*(void (**)(void*))((u8*)owner + 0x80C))(owner);
 
-    PlayerUpdateHeldSlots(owner);
+    PlayerUpdateHeldSlots((Player*)owner);
 
     fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
@@ -439,7 +442,7 @@ void PlayerEnterIdle(void* owner)
     if (*(void (**)(void*))(p + 0x80C) != 0)
         (*(void (**)(void*))(p + 0x80C))(p);
 
-    PlayerUpdateHeldSlots(p);
+    PlayerUpdateHeldSlots((Player*)p);
 
     fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -474,7 +477,7 @@ void PlayerApplyHeldSlotState(void* owner)
         if (*(void (**)(void*))(p + 0x80C) != 0)
             (*(void (**)(void*))(p + 0x80C))(p);
 
-        PlayerUpdateHeldSlots(p);
+        PlayerUpdateHeldSlots((Player*)p);
 
         fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
         fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -493,7 +496,7 @@ void PlayerApplyHeldSlotState(void* owner)
         if (*(void (**)(void*))(p + 0x80C) != 0)
             (*(void (**)(void*))(p + 0x80C))(p);
 
-        PlayerUpdateHeldSlots(p);
+        PlayerUpdateHeldSlots((Player*)p);
 
         fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
         fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -628,7 +631,7 @@ void fn_8006D038(void* owner)
     if (*(void (**)(void*))(p + 0x80C) != 0)
         (*(void (**)(void*))(p + 0x80C))(p);
 
-    PlayerUpdateHeldSlots(p);
+    PlayerUpdateHeldSlots((Player*)p);
 
     fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -649,7 +652,7 @@ void PlayerExitHeldSlotState0C(void* owner)
     if (*(void (**)(void*))(p + 0x80C) != 0)
         (*(void (**)(void*))(p + 0x80C))(p);
 
-    PlayerUpdateHeldSlots(p);
+    PlayerUpdateHeldSlots((Player*)p);
 
     fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -701,7 +704,7 @@ void PlayerSetHeldSlotMode(void* owner, int mode)
     if (*(void (**)(void*))((u8*)owner + 0x80C) != 0)
         (*(void (**)(void*))((u8*)owner + 0x80C))(owner);
 
-    PlayerUpdateHeldSlots(owner);
+    PlayerUpdateHeldSlots((Player*)owner);
 
     fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
@@ -723,7 +726,7 @@ void PlayerSetActionMode(void* owner, int mode)
     if (*(void (**)(void*))((u8*)owner + 0x80C) != 0)
         (*(void (**)(void*))((u8*)owner + 0x80C))(owner);
 
-    PlayerUpdateHeldSlots(owner);
+    PlayerUpdateHeldSlots((Player*)owner);
 
     fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
@@ -1116,7 +1119,7 @@ inline float fabsf(float x) { return __fabsf(x); }
 static inline float RandUnit() { return (float)rand() / 32767.0f; }
 
 void PlayerCollisionMove(void*, float*);
-void PlayerGunFxUpdate(float, void*);
+void PlayerGunFxUpdate(void*, float);
 extern "C" void fn_80075F94(float dt, u8* p, float* move);
 extern "C" void fn_80075560(u8* p, float dt);
 
@@ -1389,7 +1392,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
         }
     }
 
-    PlayerGunFxUpdate(dt, p);
+    PlayerGunFxUpdate(p, dt);
 
     if (p->speedScale < 1.0f)
     {
@@ -1615,7 +1618,7 @@ static inline void PlayerFxVolumeApproach(int* volume, int limit, float dt)
 // effects and ramps their intensity toward a speed-dependent cap. Field
 // offsets, effect ids and constants are transcribed from retail; the name and
 // the field meanings are guesses.
-void PlayerGunFxUpdate(float dt, void* owner)
+void PlayerGunFxUpdate(void* owner, float dt)
 {
     u8* p = (u8*)owner;
     int limit;
@@ -2718,9 +2721,9 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
     return 1;
 }
 
-int PlayerUpdateGunSway(void*, int, float dt);
-int PlayerUpdateMotionBrake(void*, int, float dt);
-int PlayerUpdateMotionPath(void*, float);
+int PlayerUpdateGunSway(Player*, int, float dt);
+int PlayerUpdateMotionBrake(Player*, int, float dt);
+int PlayerUpdateMotionPath(Player*, float);
 extern "C" void fn_80074018(u8* p, int mode, float dt);
 
 // Picks the post-collision update path from the movement flags at +0x7B4. A
@@ -2737,17 +2740,17 @@ void PlayerSelectCollisionUpdate(void* owner, float dt)
     {
         *(int*)(p + 0x634) = 0;
         *(u32*)(p + 0x7B4) |= 8;
-        PlayerUpdateGunSway(p, 1, dt);
+        PlayerUpdateGunSway((Player*)p, 1, dt);
     }
     else if (flags & 0x4000000)
     {
         *(int*)(p + 0x634) = 0;
         *(u32*)(p + 0x7B4) |= 8;
-        PlayerUpdateMotionBrake(p, 1, dt);
+        PlayerUpdateMotionBrake((Player*)p, 1, dt);
     }
     else if (flags & 0x8000000)
     {
-        PlayerUpdateMotionPath(p, dt);
+        PlayerUpdateMotionPath((Player*)p, dt);
     }
     else
     {
@@ -2770,17 +2773,17 @@ void PlayerDispatchMotionUpdate(void* owner, int mode, float dt)
     {
         *(int*)(p + 0x634) = 0;
         *(u32*)(p + 0x7B4) |= 8;
-        PlayerUpdateGunSway(p, mode, dt);
+        PlayerUpdateGunSway((Player*)p, mode, dt);
     }
     else if (flags & 0x4000000)
     {
         *(int*)(p + 0x634) = 0;
         *(u32*)(p + 0x7B4) |= 8;
-        PlayerUpdateMotionBrake(p, mode, dt);
+        PlayerUpdateMotionBrake((Player*)p, mode, dt);
     }
     else if (flags & 0x8000000)
     {
-        PlayerUpdateMotionPath(p, dt);
+        PlayerUpdateMotionPath((Player*)p, dt);
     }
     else
     {
@@ -2863,9 +2866,8 @@ static inline void PlayerSetMotionKind(Player* p, int kind)
 // the object to the host player's state. The name and the field meanings are
 // guesses; offsets, flag bits and constants are transcribed from retail
 // (0x8007215C).
-int PlayerUpdateMotionInput(float dt, void* owner)
+int PlayerUpdateMotionInput(float dt, Player* p)
 {
-    Player* p = (Player*)owner;
     Mtx34 back;
     Mtx34 mtx;
     Mtx34 inv;
@@ -2972,9 +2974,8 @@ int PlayerUpdateMotionInput(float dt, void* owner)
 // instead of taking a stick-derived velocity. Name and field meanings are
 // guesses; offsets, flag bits and constants are transcribed from retail
 // (0x800725F8).
-int PlayerUpdateMotionSeek(float dt, void* owner)
+int PlayerUpdateMotionSeek(float dt, Player* p)
 {
-    Player* p = (Player*)owner;
     Mtx34 back;
     Mtx34 mtx;
     Mtx34 inv;
@@ -3144,9 +3145,8 @@ extern "C" float lbl_804D290C;
 extern "C" float lbl_804D2910;
 extern "C" float fn_80221100(void*);
 
-int PlayerUpdateMotionBrake(void* owner, int mode, float dt)
+int PlayerUpdateMotionBrake(Player* p, int mode, float dt)
 {
-    Player* p = (Player*)owner;
     Mtx34 inv;
     Mtx34 mtx;
     Vec3 vel;
@@ -3229,10 +3229,8 @@ int PlayerUpdateMotionBrake(void* owner, int mode, float dt)
 // the move flags are cleared and 1 returned. Name and field meanings are
 // guesses; offsets, flag bits and constants are transcribed from retail
 // (0x80072F60).
-int PlayerUpdateMotionPath(void* owner, float dt)
+int PlayerUpdateMotionPath(Player* p, float dt)
 {
-    Player* p = (Player*)owner;
-
     switch (p->jumpState)
     {
     case 0:
@@ -3463,9 +3461,8 @@ extern "C" float fn_80221100(void*);
 // collision helpers on the hand position and applies the resulting aim sway.
 // Message ids, hashes, offsets and constants are transcribed from retail; the
 // name and the field meanings are guesses.
-int PlayerUpdateGunSway(void* owner, int useInput, float dt)
+int PlayerUpdateGunSway(Player* p, int useInput, float dt)
 {
-    Player* p = (Player*)owner;
     Mtx34 inv;
     Mtx34 mtx;
     int name;

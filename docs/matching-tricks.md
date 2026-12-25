@@ -543,3 +543,12 @@ Commit<Slot>/Append<Slot> are compiled. u_8008DCDC has the first shape too (fn_8
 AnimRecSet emits ~BufferArray<AnimItem> after it; retail has it after the last function, fn_80093990). Both
 retail files put the array destructor right after the last file function, where a deadstripped weak function
 (the implicit ~Slot) followed by its immediate destructor would sit, but no source form here reproduces that.
+
+## Random numbers, arguments and pointers (p94, 2026-12-25)
+- `(float)rand() / 32767.0f` written in place numbers the FP registers differently from an inline `RandUnit()` returning it. When a near miss with `rand` differs only in
+  FPRs or constant load order, use the inline (fn_8018B3B0, RideEnterIntactType, HydraEnterBehaviourState3, HandleItemStatusEvent, HandleItemDropEvent).
+- A conditional or `Min(...)` retail computes just before a call may stand in the argument list: a named local gave other callee-saved registers (fn_8018B3B0).
+- A vertex inline that takes the colour bytes by pointer instead of the whole object gave retail's registers (fn_801E62BC).
+- `int* box = o->box;` used for the stores and as call argument changes the order the arguments are set up (fn_802D1640, fn_800B969C).
+- Judge an argument list with the unit's asm helpers in place, not their C stand-ins: with the C square root every list of HazardTrackTarget gave the same code, with the asm the
+  typed pointers gave 23 and untyped or integer parameters copied to a typed local 0. Compile the alternatives too: 0 diffs with one list does not exclude another.

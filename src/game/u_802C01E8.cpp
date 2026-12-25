@@ -522,7 +522,7 @@ static inline int PossessedNextPoint(Owner* owner)
     if (current != -1) {
         PlayerActor* player = GetPlayer();
 
-        if ((float)rand() / 32767.0f < 0.2f) {
+        if (RandUnit() < 0.2f) {
             next = fn_800B912C(route, 0, player->id, 0, PossessedStatusCompareTarget, owner);
         } else {
             RouteNextMsg m;
@@ -1138,7 +1138,7 @@ extern "C" bool fn_802C24E4(int* start, int* dir) {
     p->y += pos[1];
     p->z += pos[2];
     memcpy(p->color, color, 4);
-    p->unk24 = 360.0f * ((float)rand() / 32767.0f);
+    p->unk24 = 360.0f * RandUnit();
     p->unk1C = 200.0f;
     p->unk20 = 200.0f;
     p->scale = 0.0f;
@@ -1182,7 +1182,7 @@ bool SpawnEffectParticleTinted(int* start, int* dir) {
     p->y += pos[1];
     p->z += pos[2];
     memcpy(p->color, color, 4);
-    p->unk24 = 360.0f * ((float)rand() / 32767.0f);
+    p->unk24 = 360.0f * RandUnit();
     p->unk1C = 300.0f;
     p->unk20 = 300.0f;
     p->scale = 500.0f;
@@ -1226,7 +1226,7 @@ extern "C" bool fn_802C28EC(int* pos, int* dir) {
     p->y += posf[1];
     p->z += posf[2];
     memcpy(p->color, color, 4);
-    p->unk24 = 360.0f * ((float)rand() / 32767.0f);
+    p->unk24 = 360.0f * RandUnit();
     p->unk1C = 200.0f;
     p->unk20 = 200.0f;
     p->scale = 0.0f;
@@ -1268,7 +1268,7 @@ extern "C" bool fn_802C2AEC(int* start, int* dir, float scale, float speed, floa
     p->y += pos[1];
     p->z += pos[2];
     memcpy(p->color, color, 4);
-    p->unk24 = 360.0f * ((float)rand() / 32767.0f);
+    p->unk24 = 360.0f * RandUnit();
     p->unk1C = size;
     p->unk20 = size;
     p->scale = scale;

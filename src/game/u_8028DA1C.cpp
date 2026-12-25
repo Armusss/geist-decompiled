@@ -263,7 +263,7 @@ void PlacementToMatrix(Mtx34* m, const Actor* a);
 void BoneAddRotX(void* n, int bone, float f);
 void SplineQuatRotateRamp(Node* n, float f, int a, int b, u32 key);
 void TextureLoad(short* id, int n);
-void OwnerExpireAnimActors(Actor* o);
+int OwnerExpireAnimActors(void* actor);
 void OwnerUpdateSlots(Actor* o);
 
 // Data owned by other files.

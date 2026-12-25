@@ -469,7 +469,7 @@ s32 HazardZoneNodeCheck(s32 unused, f32 dist, void* walkerPtr, void* ownerPtr) {
 void* VAlloc(s32 size);
 struct HazardSplineActor;
 struct HazardSplineZone;
-s32 HazardSplineZoneCheck(f32, HazardSplineActor*, HazardSplineZone*);
+s32 HazardSplineZoneCheck(s32, f32, HazardSplineActor*, HazardSplineZone*);
 void ZoneSetCallback(void*, s32, s32 (*)(s32, Actor*, Actor*), s32, Actor*);
 
 // Dynamic list of hazard spline instances. The file's vtables 0x8039F4E8 (base array) and 0x8039F508 (this
@@ -1096,7 +1096,7 @@ static inline f32 HazardClamp(f32 v, f32 lo, f32 hi) { return v < lo ? lo : v > 
 
 // Zone hit callback: refreshes the spline radius from the probe distance,
 // tests the colliding actor and sends it the resulting hit message. Returns 1.
-s32 HazardSplineZoneCheck(f32 distSq, HazardSplineActor* actor, HazardSplineZone* zone) {
+s32 HazardSplineZoneCheck(s32 event, f32 distSq, HazardSplineActor* actor, HazardSplineZone* zone) {
     if (zone == 0) {
         return 1;
     }
@@ -1316,7 +1316,7 @@ struct Owner {
 s32 OwnerId(Owner*);
 s32 HandleToPlayer(s32);
 s32 PlayerTeam(s32);
-int FollowLineCheck(void* self, void* target);
+int FollowLineCheck(Actor* self, Actor* target);
 
 // Returns 1 when `handle` is a live, hostile target of `self`. Twin of fn_8012E648 and IsValidAttackTarget.
 s32 HazardCheckTarget(Owner* self, s32 handle) {
@@ -1445,7 +1445,7 @@ extern "C" s32 fn_80162940(void*, s32);
 extern "C" void fn_80162610(void*, void*, s32);
 extern "C" s32 rand();
 
-f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out);
+f32 HazardTargetAimDir(void* actor, Vec3* out);
 
 // Reply of the 0x400 message: word 0 is the object the target belongs to.
 struct HazardTargetProbe {
@@ -1522,7 +1522,7 @@ s32 HazardTrackTarget(f32 distSq, s32 type, HazardMsgPort* port, HazardTrackActo
         QueryNameOut(&name, q.ownerId, 0x5C8F66F9);
         if (q.actor != 0 && name == 0xBE8E7AFD) {
             if (!HazardTargetFind(owner->list, q.ownerId)) {
-                if (HazardSqrt(distSq) < 5500.0f && FollowLineCheck(actor, q.actor) != 0) {
+                if (HazardSqrt(distSq) < 5500.0f && FollowLineCheck((Actor*)actor, (Actor*)q.actor) != 0) {
                     HazardTargetAdd(owner->list, q.ownerId);
                 }
             } else if (HazardSqrt(distSq) > 5500.0f) {
@@ -1564,12 +1564,13 @@ static inline void SegmentPoint(Vec3* out, const Vec3* from, const Vec3* to, f32
 
 // Sums a steering direction away from the tracked targets ahead of the hazard and returns the accumulated
 // weight. Writes the direction into out (0 when none).
-f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out) {
+f32 HazardTargetAimDir(void* actor, Vec3* out) {
     s32 i;
+    HazardTrackActor* self = (HazardTrackActor*)actor;
     HazardTrackOwner* owner = self->owner;
     HazardTargetList* list = owner->list;
 
-    if (self == 0) {
+    if (actor == 0) {
         return 0.0f;
     }
     if (list == 0) {
@@ -1715,7 +1716,7 @@ static inline s32 HazardGoalVisible(HazardTrackActor* self, HazardTargetList* li
 
         memset(&q, 0, sizeof(q));
         if (SendMsg(list->target, 0x400, &q) != 0) {
-            return FollowLineCheck(self, q.actor);
+            return FollowLineCheck((Actor*)self, (Actor*)q.actor);
         }
         return 0;
     }

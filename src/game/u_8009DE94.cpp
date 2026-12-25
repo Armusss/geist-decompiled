@@ -2604,7 +2604,6 @@ static inline AgentTemplate* AgentFindDef(unsigned long key)
         }
     }
     return 0;
-    return 0;
 }
 
 static inline void AgentSpawnCopy(AgentSpawn* dst, const AgentSpawn* src)
@@ -3911,7 +3910,8 @@ extern "C" void fn_800A6054(int type, void* data, int size)
 
 int MinigameGetScratch(void);
 int ZoneHasFlags(const char* name, unsigned long mask);
-void ActorFn8002378C(Actor* actor, int id, int placement, int msgFn, int boundsMin, int boundsMax, int flags);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 int ActorMessageDispatch(int msg, int* data);
 int Fn800F840C(int emitter, int a, int b);
 int Rand(void);
@@ -4080,8 +4080,8 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     agent->fF8 = 9999999.0f;
     agent->hashes = new HashList;
     agent->f918 = -999999.0f;
-    ActorFn8002378C((Actor*)agent, AgentSlotHandle(agent), 0, (int)ActorMessageDispatch, (int)agent->bounds,
-                    (int)agent->bounds2, agent->spawn->flags);
+    ActorFn8002378C((Actor*)agent, AgentSlotHandle(agent), 0, (ActorHandler)ActorMessageDispatch, agent->bounds,
+                    agent->bounds2, agent->spawn->flags);
     agent->models = agent->def->models;
     agent->fEC = 0;
     agent->state = 2;

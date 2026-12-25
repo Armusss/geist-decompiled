@@ -267,7 +267,7 @@ float fn_800A109C(float x);
 void BitClear(u32* bits, int bit);
 struct Owner;
 void OwnerUpdateSlots(Owner* owner);
-int OwnerExpireAnimActors(Owner* owner);
+int OwnerExpireAnimActors(void* actor);
 extern "C" {
 void fn_800B2E34(void* owner, int a, int b);
 void fn_800B3164(void* owner, int a, int b);
@@ -1799,7 +1799,7 @@ extern "C" int fn_800CE538(MoveOwner* o) {
         fn_800B2E34(o, 0, 1);
         fn_800B3164(o, 0, 1);
         MoveUpdateSlot1(o, 1);
-        OwnerExpireAnimActors((Owner*)o);
+        OwnerExpireAnimActors(o);
     } else {
         OwnerUpdateSlots((Owner*)o);
     }
@@ -1830,7 +1830,7 @@ extern "C" int fn_800CE96C(MoveOwner* o) {
         fn_800B2E34(o, 0, 1);
         fn_800B3164(o, 0, 1);
         MoveUpdateSlot1(o, 0);
-        OwnerExpireAnimActors((Owner*)o);
+        OwnerExpireAnimActors(o);
     } else {
         OwnerUpdateSlots((Owner*)o);
     }

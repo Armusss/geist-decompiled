@@ -54,7 +54,8 @@ extern IBox lbl_8049F380;        // bounding box shared by all of them
 
 void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 void ActorGetMatrix(Mtx34* m, const Actor* actor);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 int ActorSetOwnerLayer(Actor* actor, int layer);
 void ActorUnlinkOwnerObjects(Actor* actor);
 void* VAlloc(int size);
@@ -658,8 +659,8 @@ extern "C" Actor* fn_80228D0C(int count, PlaceF* place) {
     actor->life = 0.0f;
     actor->texture = -1;
     PlacementToMatrix(&mtx, place);
-    ActorFn8002378C(actor, (slot & 0xFFFFFF) | 0x19000000, (int)&mtx, (int)fn_80228F14, (int)&lbl_8049F380,
-                    (int)&lbl_8049F380, 0);
+    ActorFn8002378C(actor, (slot & 0xFFFFFF) | 0x19000000, &mtx, (ActorHandler)fn_80228F14, &lbl_8049F380,
+                    &lbl_8049F380, 0);
     if (!ActorSetOwnerLayer(actor, 2)) {
         VFree(actor);
         return NULL;
