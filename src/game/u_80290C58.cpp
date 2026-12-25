@@ -1054,7 +1054,8 @@ extern "C" int  fn_800B2454(void* owner, int type);
 extern "C" void fn_800B1AB8(float value, void* owner, int type, int flag);
 
 void RangeResetPending(void* state);
-void FollowLineCheck(void* state, void* target);
+struct Actor;
+int FollowLineCheck(Actor* self, Actor* target);
 int  FollowLineCheckActorDist(void* state, void* target, float distance);
 float OwnerValue(Owner* owner, void* target);
 
@@ -1124,7 +1125,7 @@ int HostFollowLineUpdate(void* owner)
         host->f248 = 0.0f;
         return 1;
     }
-    FollowLineCheck(host, target);
+    FollowLineCheck((Actor*)host, (Actor*)target);
     return HostCountDown(host, behaviour);
 }
 

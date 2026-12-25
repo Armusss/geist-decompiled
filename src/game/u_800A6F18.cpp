@@ -1194,10 +1194,8 @@ static inline int ProbeLine(Actor* self, IVec3* seg, void* target)
 
 // Whether this owner can see another actor: from its own look point (its position when the model has none) to the
 // target's.  A set "already handled" flag at +0x2f short-circuits to true.  The condition bit 0x1a keeps the result.
-int FollowLineCheck(void* self, void* target)
+int FollowLineCheck(Actor* actor, Actor* other)
 {
-    Actor* other = (Actor*)target;
-    Actor* actor = (Actor*)self;
     AssetActorMsg msg;
     IVec3 seg[2];
 

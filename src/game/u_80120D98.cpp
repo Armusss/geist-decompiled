@@ -1316,7 +1316,7 @@ struct Owner {
 s32 OwnerId(Owner*);
 s32 HandleToPlayer(s32);
 s32 PlayerTeam(s32);
-int FollowLineCheck(void* self, void* target);
+int FollowLineCheck(Actor* self, Actor* target);
 
 // Returns 1 when `handle` is a live, hostile target of `self`. Twin of fn_8012E648 and IsValidAttackTarget.
 s32 HazardCheckTarget(Owner* self, s32 handle) {
@@ -1522,7 +1522,7 @@ s32 HazardTrackTarget(f32 distSq, s32 type, HazardMsgPort* port, HazardTrackActo
         QueryNameOut(&name, q.ownerId, 0x5C8F66F9);
         if (q.actor != 0 && name == 0xBE8E7AFD) {
             if (!HazardTargetFind(owner->list, q.ownerId)) {
-                if (HazardSqrt(distSq) < 5500.0f && FollowLineCheck(actor, q.actor) != 0) {
+                if (HazardSqrt(distSq) < 5500.0f && FollowLineCheck((Actor*)actor, (Actor*)q.actor) != 0) {
                     HazardTargetAdd(owner->list, q.ownerId);
                 }
             } else if (HazardSqrt(distSq) > 5500.0f) {
@@ -1715,7 +1715,7 @@ static inline s32 HazardGoalVisible(HazardTrackActor* self, HazardTargetList* li
 
         memset(&q, 0, sizeof(q));
         if (SendMsg(list->target, 0x400, &q) != 0) {
-            return FollowLineCheck(self, q.actor);
+            return FollowLineCheck((Actor*)self, (Actor*)q.actor);
         }
         return 0;
     }

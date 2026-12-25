@@ -149,7 +149,7 @@ inline void QueryNameOut(int* out, int target, u32 hash) {
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
 
-int FollowLineCheck(void* a, void* b);
+int FollowLineCheck(Actor* a, Actor* b);
 
 // 0x8012E648: whether the object may go after `handle`: a live target (state 1) that is not the object itself,
 // not a friend (except the listed cases in mode 3) and not already excluded by the 0x41E name queries.
@@ -288,7 +288,7 @@ extern "C" int fn_8012E9C0(u32 kind, u32 node, float distSq, int arg) {
         QueryNameOut(&name, q.handle, 0x5C8F66F9);
         if (q.obj != 0 && name == 0xBE8E7AFD) {
             if (!FoeHasId(o, b, q.handle)) {
-                if (FoeSqrt(distSq) < 5500.0f && FollowLineCheck(o, q.obj) != 0) {
+                if (FoeSqrt(distSq) < 5500.0f && FollowLineCheck((Actor*)o, (Actor*)q.obj) != 0) {
                     FoeAddId(b->data, q.handle);
                 }
             } else if (FoeSqrt(distSq) > 5500.0f) {

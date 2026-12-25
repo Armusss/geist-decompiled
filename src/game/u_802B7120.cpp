@@ -162,7 +162,7 @@ struct ObjectPosition {
 extern "C" void fn_800C748C(void* owner);
 extern "C" void fn_800BC56C(void* owner, void* target);
 extern "C" int fn_800BAF40(void* owner);
-int FollowLineCheck(void* a, void* b);
+int FollowLineCheck(Actor* a, Actor* b);
 float ActorAngleToPos(void* owner, Vec3* pos);
 float OwnerValue(Owner* owner, void* value);
 

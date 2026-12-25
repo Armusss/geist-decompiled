@@ -2311,7 +2311,7 @@ extern "C" void fn_800BC56C(void* actor, void* target);
 extern "C" void fn_800BC5A8(void* actor, Vec3* pos);
 float OwnerValue(Owner* o, void* target);
 float OwnerValue(Owner* o, Vec3* pos);
-int FollowLineCheck(void* actor, void* target);
+int FollowLineCheck(Actor* actor, Actor* target);
 int FollowLineCheckPos(void* actor, float* pos);
 
 // Value of the followed target as the actor sees it, or -1.
@@ -2341,7 +2341,7 @@ static inline int LookLineCheck(LookActor* a, LookData* d) {
     case 2: {
         Msg400 q;
         SendMsg(d->t.target, 0x400, &q);
-        return FollowLineCheck(a, q.actor);
+        return FollowLineCheck((Actor*)a, (Actor*)q.actor);
     }
     case 1:
         return FollowLineCheckPos(a, (float*)&d->t.pos);
