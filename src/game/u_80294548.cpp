@@ -244,7 +244,7 @@ static const char* sCarrierLayerNames[3] = { "Complete", "Refraction", "Aura" };
 extern "C" {
 void fn_80297CDC(void* p);
 void fn_80294564(CarrierData* d, void* p);
-void fn_80298718(void* p, int a, int b, float t);
+void fn_80298718(Owner* o, int a, int flags, float t);
 }
 int HasCondition(void* conditions, int bit);
 void ConditionSetBit(void* cond, int bit, int value);
@@ -1632,7 +1632,7 @@ int fn_802975A8(void* p) {
     d->state = 9;
     d->next = 10;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     fn_8016F120(lbl_804D382C, &((Owner*)p)->place.pos);
     return 1;
 }
@@ -1648,7 +1648,7 @@ int fn_80297618(void* p) {
     d->state = 8;
     d->next = 12;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1663,7 +1663,7 @@ int fn_80297674(void* p) {
     d->state = 7;
     d->next = 12;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1678,7 +1678,7 @@ int fn_802976D0(void* p) {
     d->state = 6;
     d->next = 6;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1693,7 +1693,7 @@ int fn_80297728(void* p) {
     d->state = 5;
     d->next = 6;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     d->unk48 = Rand() % 2 + 4;
     return 1;
 }
@@ -1709,7 +1709,7 @@ int fn_802977A8(void* p) {
     d->state = 20;
     d->next = 20;
     d->unk24 = 2;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1724,7 +1724,7 @@ int fn_80297800(void* p) {
     d->state = 19;
     d->next = 19;
     d->unk24 = 1;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1739,7 +1739,7 @@ int fn_80297858(void* p) {
     d->state = 21;
     d->next = 21;
     d->unk24 = 3;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1754,7 +1754,7 @@ int fn_802978B0(void* p) {
     d->state = 18;
     d->next = 18;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1773,7 +1773,7 @@ int fn_80297908(void* p) {
     d->next = 0x11;
     r = fn_8016325C(b);
     if (r == 4 || r == 5) {
-        fn_80298718(p, 0, 0, 1.0f);
+        fn_80298718((Owner*)p, 0, 0, 1.0f);
     }
     return 1;
 }
@@ -1790,7 +1790,7 @@ int fn_80297980(void* p) {
     d->next = 16;
     d->unk20 = 1;
     d->unk24 = 3;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1806,7 +1806,7 @@ int fn_802979E0(void* p) {
     d->next = 15;
     d->unk20 = 1;
     d->unk24 = 2;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1822,7 +1822,7 @@ int fn_80297A40(void* p) {
     d->next = 14;
     d->unk20 = 1;
     d->unk24 = 1;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1838,7 +1838,7 @@ int fn_80297A9C(void* p) {
     d->next = 13;
     d->unk20 = 1;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1853,7 +1853,7 @@ int fn_80297AFC(void* p) {
     d->state = 12;
     d->next = 12;
     d->unk20 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1895,7 +1895,7 @@ extern "C" int fn_80297BF4(void* p) {
     n = AnimBankGetSetCount(info->bank, info->set, lbl_803C2CE0[d->state].anim);
     fn_8016F120(lbl_804D381C, &((Owner*)p)->place.pos);
     if (n > 0) {
-        fn_80298718(p, rand() % n, 0, 1.0f);
+        fn_80298718((Owner*)p, rand() % n, 0, 1.0f);
     } else {
         fn_80297AFC(p);
     }
@@ -2079,8 +2079,7 @@ void fn_80297CDC(void* p) {
     }
 }
 // Message handler of the state 11 effect actor: keeps the carried host at the carrier.
-extern "C" int fn_80298550(void* p) {
-    Owner* o = (Owner*)p;
+extern "C" int fn_80298550(Owner* o) {
     CarriedData* c;
     CarrierData* d;
 
@@ -2096,10 +2095,10 @@ extern "C" int fn_80298550(void* p) {
         Vec3 v;
 
         fn_800913EC(o->unkD4, o->dt, &v);
-        AnimApply(o->unkD4, (char*)o->nodeF0, ModelAnimate(o->model, (char*)o->nodeF0, 1), o->anim);
+        int frame = ModelAnimate(o->model, (char*)o->nodeF0, 1);
+        AnimApply(o->unkD4, (char*)o->nodeF0, frame, o->anim);
         if (d->hosted) {
-            o->place.rot = c->place.rot;
-            o->place.pos = c->place.pos;
+            o->place = c->place;
         }
         Mtx34 mtx;
         ActorGetMatrix(&mtx, (Actor*)o);
@@ -2108,8 +2107,7 @@ extern "C" int fn_80298550(void* p) {
     return 1;
 }
 // Starts the current state's animation (on the carrier and on the carried host).
-void fn_80298718(void* p, int a, int flags, float t) {
-    Owner* o = (Owner*)p;
+void fn_80298718(Owner* o, int a, int flags, float t) {
     int done = 0;
     int carriedDone = 0;
 
