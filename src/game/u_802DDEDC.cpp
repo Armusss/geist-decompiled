@@ -1072,6 +1072,7 @@ int CardGuideFig2(CardFig2Ctx* c) {
         case 2:
             c->state = 0xB0;
             break;
+        case 0:
         default:
             c->state = -0xD;
             break;
@@ -1503,6 +1504,7 @@ int CardGuide1SaveFile(CardSave* c) {
         case 2:
             c->state = 1;
             break;
+        case 0:
         default:
             c->state = -0x3B;
             break;
