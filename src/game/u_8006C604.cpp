@@ -2974,9 +2974,8 @@ int PlayerUpdateMotionInput(float dt, Player* p)
 // instead of taking a stick-derived velocity. Name and field meanings are
 // guesses; offsets, flag bits and constants are transcribed from retail
 // (0x800725F8).
-int PlayerUpdateMotionSeek(float dt, void* owner)
+int PlayerUpdateMotionSeek(float dt, Player* p)
 {
-    Player* p = (Player*)owner;
     Mtx34 back;
     Mtx34 mtx;
     Mtx34 inv;
