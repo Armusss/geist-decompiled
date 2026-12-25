@@ -61,7 +61,7 @@ float fn_802A2080(void);
 void fn_80026660(int msg, void* fn, int arg);
 int fn_800F1138(int a, void* pos, void* fn, void* arg);
 void ActorGetMatrix(void* m, const void* actor);
-void fn_80122370(void);
+void HazardDestroy(int hazard);
 void fn_8021284C(int id);
 void fn_8000F874(int tex);
 void fn_801123E4(int a, int b);
@@ -86,11 +86,11 @@ extern int lbl_804D4084;        // gGfxDisabled
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 inline u32 StrHash(const char* s) {
-    u32 h = 0;
     int i;
     if (s == 0) {
         return 0;
     }
+    u32 h = 0;
     for (i = 0; s[i] != 0; i++) {
         h *= 31;
         h += (unsigned char)toupper(s[i]);
@@ -846,20 +846,22 @@ void fn_80233928(void) {
 // ShardPoolsUpdate
 void fn_80233A20(float dt) {
     void** it = (void**)lbl_804D544C->Begin();
+    float raw = dt;
     float scaled = dt * fn_802A2080();
     float zero = lbl_804D9848;
     while (it != (void**)lbl_804D544C->End()) {
         ShardPool* p = (ShardPool*)*it;
-        float step = scaled;
         if ((p->flags & 0x20000) != 0) {
-            step = dt;
+            dt = raw;
+        } else {
+            dt = scaled;
         }
-        p->life = p->life - step;
+        p->life -= dt;
         if (p->life <= zero ||
-            ShardUpdate(step, p->step, p->shards, 0xEC, p->count, p, p->flags,
+            ShardUpdate(dt, p->step, p->shards, 0xEC, p->count, p, p->flags,
                         (u32*)((char*)p + 0x5C)) == 0) {
             if (((ShardPool*)*it)->unk74 != -1) {
-                fn_80122370();
+                HazardDestroy(((ShardPool*)*it)->unk74);
             }
             fn_8021284C(*(int*)((char*)p + 0x38));
             VFree(*it);
