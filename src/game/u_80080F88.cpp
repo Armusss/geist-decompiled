@@ -1072,15 +1072,13 @@ int AnimTrackStart(int level, u32 handle, u32 trackId) {
     walk = (char*)lbl_804D4634;
     for (i = 0; i < lbl_804D4630->count; i++) {
         walk += 8;
-        if (group->id == trackId) {
+        if ((int)group->id == (int)trackId) {
             lbl_804D4638 = (AnimTrackTable*)group;
             break;
         }
-        slot = (AnimEventSlot*)walk;
         for (j = 0; j < group->count; j++) {
-            walk += slot->count * 4;
+            walk += ((AnimEventSlot*)walk)->count * 4;
             walk += 0x18;
-            slot = (AnimEventSlot*)walk;
         }
         group = (AnimSlotGroup*)walk;
     }
