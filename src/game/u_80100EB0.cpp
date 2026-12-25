@@ -150,14 +150,14 @@ int SplineHermiteEval(float t, Vec3* p0, Vec3* m0, Vec3* p1, Vec3* m1, Vec3* out
 // index clears the tint). The first handle covers the five table entries in lbl_8039EA60, the
 // second the extra asset id in lbl_804D2DA0.
 void ItemColorApply(int handle1, int handle2, int colorIndex) {
-    int hasColor;
     int r, g, b, a;
+    int hasColor;
     int i;
     int asset;
 
     if (colorIndex < 0) {
-        hasColor = 0;
         r = 0xff;
+        hasColor = 0;
         g = r;
         b = r;
         a = r;
