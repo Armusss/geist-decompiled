@@ -471,15 +471,187 @@ struct CardCheck {
     int flagB;              // 0x78
 };
 
-int CardGuide1CheckFile(CardCheck* c, int flagB) {
-    int r;
+// One helper per step of the check-file machine. Retail pools their OSReport strings last step first,
+// so they are defined in that order.
+static inline void CardCheckSpace(CardCheck* c) {
     int bytesFree;
     int filesFree;
-    CARDFileInfo info;
-    CARDFileInfo tmpInfo;
-    CARDStat stat;
-    int need;
+    int r = CARDFreeBlocks(c->chan, &bytesFree, &filesFree);
+    int need = c->desc->size;
 
+    OSReport(" CARDFreeBlocks(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD7;
+        break;
+    case 0:
+        if (filesFree > 0 && need <= bytesFree) {
+            c->state = 1;
+        } else if (c->flagA != 0) {
+            c->state = -0x1C;
+        } else {
+            c->state = -0x1D;
+        }
+        break;
+    case -3:
+    case -6:
+    case -0x80:
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static inline void CardCheckDeleteTemp(CardCheck* c) {
+    int r;
+
+    if (c->tmpFileNo == -1) {
+        r = 0;
+    } else {
+        r = CARDFastDelete(c->chan, c->tmpFileNo);
+    }
+    OSReport(" CARDFastDelete(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD6;
+        break;
+    case 0:
+        c->state = 1;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static inline void CardCheckRestoreTemp(CardCheck* c) {
+    int r = CARDRename(c->chan, c->tmpName, c->name);
+
+    if (r == 0) {
+        c->fileNo = c->tmpFileNo;
+    }
+    OSReport(" CARDRename(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD5;
+        break;
+    case 0:
+        c->state = 1;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static inline void CardCheckDeleteFile(CardCheck* c) {
+    int r;
+
+    if (c->fileNo == -1) {
+        r = 0;
+    } else {
+        r = CARDFastDelete(c->chan, c->fileNo);
+    }
+    OSReport(" CARDFastDelete(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD4;
+        break;
+    case 0:
+        c->state = 0xD5;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static inline void CardCheckTemp(CardCheck* c) {
+    CARDStat stat;
+    int r = CARDGetStatus(c->chan, c->tmpFileNo, &stat);
+
+    OSReport(" CARDGetStatus(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD3;
+        break;
+    case 0:
+        if (stat.commentAddr <= stat.length - 0x40U) {
+            c->state = 0xD4;
+        } else {
+            c->state = 0xD6;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static inline void CardCheckOpenTemp(CardCheck* c) {
+    CARDFileInfo info;
+    int r = CARDOpen(c->chan, c->tmpName, &info);
+
+    if (r == 0) {
+        c->tmpFileNo = info.fileNo;
+    } else {
+        c->tmpFileNo = -1;
+    }
+    OSReport(" CARDOpen(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD2;
+        break;
+    case 0:
+        c->state = 0xD3;
+        break;
+    case -4:
+        if (c->tmpFileNo == -1 && c->fileNo == -1) {
+            c->state = 0xD7;
+        } else {
+            c->state = 1;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static inline void CardCheckOpenFile(CardCheck* c) {
+    CARDFileInfo info;
+    int r;
+
+    memset(&info, 0, sizeof(info));
+    r = CARDOpen(c->chan, c->name, &info);
+    if (r == 0) {
+        c->fileNo = info.fileNo;
+    } else {
+        c->fileNo = -1;
+    }
+    OSReport(" CARDOpen(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD1;
+        break;
+    case 0:
+    case -4:
+        c->state = 0xD2;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+int CardGuide1CheckFile(CardCheck* c, int flagB) {
     c->flagB = flagB;
     CardCheckPrintState(c->state);
     switch (c->state) {
@@ -489,176 +661,82 @@ int CardGuide1CheckFile(CardCheck* c, int flagB) {
         c->state = 0xD1;
         return -1;
     case 0xD1:
-        memset(&info, 0, sizeof(info));
-        r = CARDOpen(c->chan, c->name, &info);
-        if (r == 0) {
-            c->fileNo = info.fileNo;
-        } else {
-            c->fileNo = -1;
-        }
-        OSReport(" CARDOpen(): %d\n", r);
-        if (r == -1) {
-            c->state = 0xD1;
-            return -1;
-        }
-        if (r == -4 || (r > -2 && r < 1)) {
-            c->state = 0xD2;
-            return -1;
-        }
-        OSReport("Unexpected Error %d\n", r);
-        c->state = 0;
+        CardCheckOpenFile(c);
         return -1;
     case 0xD2:
-        r = CARDOpen(c->chan, c->tmpName, &tmpInfo);
-        if (r == 0) {
-            c->tmpFileNo = tmpInfo.fileNo;
-        } else {
-            c->tmpFileNo = -1;
-        }
-        OSReport(" CARDOpen(): %d\n", r);
-        if (r == -1) {
-            c->state = 0xD2;
-        } else if (r == -4) {
-            if (c->tmpFileNo == -1 && c->fileNo == -1) {
-                c->state = 0xD7;
-                return -1;
-            }
-            c->state = 1;
-            return -1;
-        } else if (r > -2 && r < 1) {
-            c->state = 0xD3;
-            return -1;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckOpenTemp(c);
         return -1;
     case 0xD3:
-        r = CARDGetStatus(c->chan, c->tmpFileNo, &stat);
-        OSReport(" CARDGetStatus(): %d\n", r);
-        if (r == 0) {
-            if (stat.length - 0x40U < stat.commentAddr) {
-                c->state = 0xD6;
-            } else {
-                c->state = 0xD4;
-            }
-        } else if (r < 0 && r > -2) {
-            c->state = 0xD3;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckTemp(c);
         return -1;
     case 0xD4:
-        if (c->fileNo == -1) {
-            r = 0;
-        } else {
-            r = CARDFastDelete(c->chan, c->fileNo);
-        }
-        OSReport(" CARDFastDelete(): %d\n", r);
-        if (r == 0) {
-            c->state = 0xD5;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xD4;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckDeleteFile(c);
         return -1;
     case 0xD5:
-        r = CARDRename(c->chan, c->tmpName, c->name);
-        if (r == 0) {
-            c->fileNo = c->tmpFileNo;
-        }
-        OSReport(" CARDRename(): %d\n", r);
-        if (r == 0) {
-            c->state = 1;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xD5;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckRestoreTemp(c);
         return -1;
     case 0xD6:
-        if (c->tmpFileNo == -1) {
-            r = 0;
-        } else {
-            r = CARDFastDelete(c->chan, c->tmpFileNo);
-        }
-        OSReport(" CARDFastDelete(): %d\n", r);
-        if (r == 0) {
-            c->state = 1;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xD6;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckDeleteTemp(c);
         return -1;
     case 0xD7:
         if (c->flagB == 0) {
             c->state = 1;
-            return -1;
+        } else {
+            CardCheckSpace(c);
         }
-        r = CARDFreeBlocks(c->chan, &bytesFree, &filesFree);
-        need = c->desc->size;
-        OSReport(" CARDFreeBlocks(): %d\n", r);
-        if (r != -3 && r > -4) {
-            if (r == 0) {
-                if (filesFree > 0 && need <= bytesFree) {
-                    c->state = 1;
-                    return -1;
-                }
-                if (c->flagA != 0) {
-                    c->state = -0x1C;
-                    return -1;
-                }
-                c->state = -0x1D;
-                return -1;
-            }
-            if (r < 0 && r > -2) {
-                c->state = 0xD7;
-                return -1;
-            }
-        }
-        OSReport("Unexpected Error %d\n", r);
-        c->state = 0;
         return -1;
     case -0x1A:
-        if (c->mode == 1) {
+        switch (c->mode) {
+        case 1:
             c->state = 0xD6;
-        } else {
+            break;
+        default:
             c->state = -0x1A;
+            break;
         }
         return -0x1A;
     case -0x1B:
-        if (c->mode == 1) {
+        switch (c->mode) {
+        case 1:
             c->state = 0xD4;
-        } else {
+            break;
+        default:
             c->state = -0x1B;
+            break;
         }
         return -0x1B;
     case -0x1D:
-        if (c->mode == 3) {
+        switch (c->mode) {
+        case 3:
             c->state = 2;
-        } else if (c->mode == 5) {
-            c->state = 4;
-        } else if (c->mode == 4) {
+            break;
+        case 4:
             c->state = 0xD0;
-        } else {
+            break;
+        case 5:
+            c->state = 4;
+            break;
+        case 0:
+        default:
             c->state = -0x1D;
+            break;
         }
         return -0x1D;
     case -0x1C:
-        if (c->mode == 3) {
+        switch (c->mode) {
+        case 3:
             c->state = 2;
-        } else if (c->mode == 5) {
-            c->state = 4;
-        } else if (c->mode == 4) {
+            break;
+        case 4:
             c->state = 0xD0;
-        } else {
+            break;
+        case 5:
+            c->state = 4;
+            break;
+        case 0:
+        default:
             c->state = -0x1C;
+            break;
         }
         return -0x1C;
     case 4:
