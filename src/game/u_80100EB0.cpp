@@ -98,7 +98,7 @@ extern "C" void FxStart(int a, int b, int c);
 // HUD element layout record (same layout as in u_8013CA38.cpp).
 struct HudLayout {
     int x, y, w, h;
-    unsigned char r, g, b, a;
+    int r, g, b, a;
 };
 extern "C" void fn_8013E998(u32 key, HudLayout* out);
 extern "C" void fn_800B949C(u32 hash, void* out, int a, int b);
@@ -1049,8 +1049,8 @@ void SplineSceneUnload(SplineGroup* g) {
 
 // Draws the per-player spline HUD entry: timer, position and score.
 void SplineEntryUpdate(SplineGroup* g, int index) {
-    int team;
     int score;
+    int team;
     HudLayout layout;
     float* color;
 
