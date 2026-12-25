@@ -821,6 +821,9 @@ int CordUpdateAdvance2(Actor* a) {
     return b->state;
 }
 
+float __fabsf(float x);
+inline float fabsf(float x) { return __fabsf(x); }
+
 // Movement class of the actor: 0 still, 1 moving, 2 forced.
 inline int MoveClass(Actor* a) {
     if (a->unk288 != 0) {
@@ -922,33 +925,29 @@ int CordUpdateRun(Actor* a) {
         MemCopyVec3((float*)a->flags, zero);
         fn_800BBCA8(a);
     }
-    if (HasCondition(a->flags, 5) == 0) {
-        SmStep(a);
-        if (fn_8016325C(a->sm) == 0) {
-            ConditionSetBit(a->flags, 0, 0);
-        }
-        if (fn_8016325C(a->sm) == 0 &&
-            (next != 2 || ((1.1920929e-07f < __fabs(a->vel.x)) + (1.1920929e-07f < __fabs(a->vel.y)) +
-                           (1.1920929e-07f < __fabs(a->vel.z))) != 0)) {
-            if (HasCondition(a->flags, 0x30) == 0) {
-                if (MemFlagIsSet(a->flags, 3) != 0) {
-                    next = next + (dir & (int)~((next - 2) | (2 - next)) >> 31) + 3;
-                }
-            } else {
-                if ((float)rand() / 32767.0f >= 0.666f) {
-                    next = 0x18;
-                } else {
-                    next = 0x17;
-                }
-            }
-        } else {
-            CordAdvance(a);
-            next = b->state;
-        }
-    } else {
-        next = 0x1A;
+    if (HasCondition(a->flags, 5) != 0) {
+        return 0x1A;
     }
-    return next;
+    SmStep(a);
+    if (fn_8016325C(a->sm) == 0) {
+        ConditionSetBit(a->flags, 0, 0);
+    }
+    if (fn_8016325C(a->sm) == 0 &&
+        (next != 2 || (fabsf(a->vel.x) > 1.1920929e-07f) + (fabsf(a->vel.y) > 1.1920929e-07f) +
+                          (fabsf(a->vel.z) > 1.1920929e-07f) != 0)) {
+        if (HasCondition(a->flags, 0x30) != 0) {
+            if (rand() / 32767.0f < 0.666f) {
+                return 0x17;
+            }
+            return 0x18;
+        }
+        if (MemFlagIsSet(a->flags, 3) != 0) {
+            return next + (next == 2 ? dir : 0) + 3;
+        }
+        return next;
+    }
+    CordAdvance(a);
+    return b->state;
 }
 
 // 0x8024A854: update for the walk states.
@@ -1402,8 +1401,6 @@ int CordEnterIdle(Actor* a) {
     return 1;
 }
 
-float __fabsf(float x);
-inline float fabsf(float x) { return __fabsf(x); }
 
 inline float ClampF(float lo, float v, float hi) {
     if (v < lo) {
