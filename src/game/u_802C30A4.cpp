@@ -266,15 +266,19 @@ void BossUpdateParts(Boss* b, BossState* s);
 void BossPartInit(Boss* b);
 
 extern "C" {
-double fn_800A127C(double a);
-double fn_800A1418(double a);
+float fn_800A127C(float a);
+float fn_800A1418(float a);
 }
 int ModelFindBone(int model, int node);
 extern float lbl_804D3A04;
 extern float lbl_804D3A18;
 
+static inline int MinByte(int v) {
+    return (v > 0xFF) ? 0xFF : v;
+}
+
 static inline int ClampByte(int v) {
-    return (v < 0) ? 0 : ((v > 0xFF) ? 0xFF : v);
+    return (v < 0) ? 0 : MinByte(v);
 }
 
 // Retail repeats this clamp in both fade branches of BossFadeTick.
@@ -284,15 +288,8 @@ static inline float Clamp01(float v) {
 
 // Flash fraction for a hit-flash timer (0 = no flash, 1 = full).
 static inline float FlashFrac(float t) {
-    float f;
-    if (lbl_804D3A18 <= t) {
-        f = 1.0f;
-        if (lbl_804D3A14 - lbl_804D3A18 < t)
-            f = (lbl_804D3A14 - t) / lbl_804D3A18;
-    } else {
-        f = t / lbl_804D3A18;
-    }
-    return f;
+    return t < lbl_804D3A18 ? t / lbl_804D3A18
+                            : (t > lbl_804D3A14 - lbl_804D3A18 ? (lbl_804D3A14 - t) / lbl_804D3A18 : 1.0f);
 }
 
 extern "C" {
@@ -1184,54 +1181,47 @@ int BossHitTick(Boss* b) {
 
 // Tints the four parts and the heart: pulsing while armoured, red flash when hit.
 void BossUpdateParts(Boss* b, BossState* s) {
-    bool anyPart = false;
-    float pulseScale = 1.0f;
-    int pulse;
+    int anyPart = 0;
     int i;
-    if (s->hitTimer < lbl_804D3A04) {
-        double w = fn_800A127C(45.0f * ((lbl_804D3A04 - s->hitTimer) / lbl_804D3A04));
-        pulseScale = (float)(14.0 * w + 1.0);
-    }
-    s->fade2 = 360.0f * 0.001f * *(float*)((u8*)b + 0x138) * pulseScale + s->fade2;
-    pulse = ClampByte((int)(127.0f * (float)(1.0 + fn_800A1418(s->fade2))));
-    s->phaseAngle = (int)(10.0f * 360.0f * 0.001f * *(float*)((u8*)b + 0x138) + (float)s->phaseAngle);
+    float pulseScale = s->hitTimer < lbl_804D3A04
+        ? 14.0f * fn_800A127C(45.0f * ((lbl_804D3A04 - s->hitTimer) / lbl_804D3A04)) + 1.0f
+        : 1.0f;
+    s->fade2 = 360.0f * (0.001f * *(float*)((u8*)b + 0x138)) * pulseScale + s->fade2;
+    int pulse = ClampByte((int)(127.0f * (1.0f + fn_800A1418(s->fade2))));
+    s->phaseAngle = (int)(10.0f * (360.0f * (0.001f * *(float*)((u8*)b + 0x138))) + (float)s->phaseAngle);
     for (i = 0; i < 4; i++) {
         int node = ModelFindBone(b->model, sPartNodesB[i]);
-        bool active = false;
         int r;
         int g;
         int bl;
+        int active = 0;
         if (s->slots[0] == node)
-            active = true;
+            active = 1;
         else if (s->slots[1] == node)
-            active = true;
+            active = 1;
         else if (s->slots[2] == node)
-            active = true;
+            active = 1;
         else if (s->slots[3] == node)
-            active = true;
+            active = 1;
         if (active) {
-            r = ClampByte((int)(127.0f * (float)(1.0 + fn_800A1418((float)s->phaseAngle))));
+            r = ClampByte((int)(127.0f * (1.0f + fn_800A1418((float)s->phaseAngle))));
             g = 0;
             bl = 0;
         } else {
-            int base;
             float t;
-            if (s->partHp[i] <= 0.0f) {
-                base = 0;
+            if (s->partHp[i] > 0.0f) {
+                r = g = bl = pulse;
+                anyPart = 1;
             } else {
-                anyPart = true;
-                base = pulse;
+                r = g = bl = 0;
             }
-            r = base;
-            g = base;
-            bl = base;
             t = s->partFlash[i];
-            if (0.0f <= t) {
+            if (t >= 0.0f) {
                 float f = FlashFrac(t);
                 float inv = 1.0f - f;
-                r = ClampByte((int)(255.0f * f + (float)base * inv));
-                g = ClampByte((int)((float)base * inv));
-                bl = ClampByte((int)((float)base * inv));
+                r = ClampByte((int)(255.0f * f + (float)r * inv));
+                g = ClampByte((int)((float)g * inv));
+                bl = ClampByte((int)((float)bl * inv));
             }
         }
         fn_80037EC0(b->model, sPartNodesA[i], 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
@@ -1239,22 +1229,22 @@ void BossUpdateParts(Boss* b, BossState* s) {
     if (anyPart) {
         fn_80037EC0(b->model, lbl_804D3AB0, 1, 200, 200, 200, 0xFF);
     } else {
-        int base = pulse;
         int r;
         int g;
         int bl;
-        float t = s->heartFlash;
-        if (s->heartHp <= 0.0f)
-            base = 0;
-        r = base;
-        g = base;
-        bl = base;
-        if (0.0f <= t) {
+        float t;
+        if (s->heartHp > 0.0f) {
+            r = g = bl = pulse;
+        } else {
+            r = g = bl = 0;
+        }
+        t = s->heartFlash;
+        if (t >= 0.0f) {
             float f = FlashFrac(t);
             float inv = 1.0f - f;
-            r = ClampByte((int)(255.0f * f + (float)base * inv));
-            g = ClampByte((int)((float)base * inv));
-            bl = ClampByte((int)((float)base * inv));
+            r = ClampByte((int)(255.0f * f + (float)r * inv));
+            g = ClampByte((int)((float)g * inv));
+            bl = ClampByte((int)((float)bl * inv));
         }
         fn_80037EC0(b->model, lbl_804D3AB0, 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
     }
