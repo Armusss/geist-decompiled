@@ -738,9 +738,17 @@ void RoomGeomBoxCorners(float* center, float* half, Mtx34* m, float* out) {
 }
 
 // Clips a polygon against a plane (keeps the side where n.p - d >= 0).
+// The point where the edge from `a` (distance da) to `b` (distance db) crosses the clip plane.
+static inline void ClipEdge(float* out, const float* a, const float* b, float da, float db) {
+    float t = da / (da - db);
+    out[0] = t * (b[0] - a[0]) + a[0];
+    out[1] = t * (b[1] - a[1]) + a[1];
+    out[2] = t * (b[2] - a[2]) + a[2];
+}
+
 void RoomGeomClipPoly(float d, float* plane, Poly* poly) {
     float dist[8];
-    Poly out;
+    float out[8][4];
     int first = -1;
     int in = 0;
     int outside = 0;
@@ -759,77 +767,61 @@ void RoomGeomClipPoly(float d, float* plane, Poly* poly) {
             outside++;
         }
     }
-    if (in <= 0) {
-        poly->n = 0;
-        return;
-    }
-    if (outside <= 0) {
-        return;
-    }
-    k = 0;
-    if (first > 0) {
-        float t;
-        int j = first;
+    if (in > 0) {
+        if (outside > 0) {
+            k = 0;
+            if (first > 0) {
+                int j = first;
 
-        t = dist[j] / (dist[j] - dist[j - 1]);
-        out.p[0][0] = t * (poly->p[j - 1][0] - poly->p[j][0]) + poly->p[j][0];
-        out.p[0][1] = t * (poly->p[j - 1][1] - poly->p[j][1]) + poly->p[j][1];
-        out.p[0][2] = t * (poly->p[j - 1][2] - poly->p[j][2]) + poly->p[j][2];
-        k = 1;
-        for (; j < n && dist[j] >= 0.0f; j++) {
-            out.p[k][0] = poly->p[j][0];
-            out.p[k][1] = poly->p[j][1];
-            out.p[k][2] = poly->p[j][2];
-            k++;
-        }
-        if (j >= n) {
-            j = 0;
-            i = n - 1;
-        } else {
-            i = j - 1;
-        }
-        t = dist[j] / (dist[j] - dist[i]);
-        out.p[k][0] = t * (poly->p[i][0] - poly->p[j][0]) + poly->p[j][0];
-        out.p[k][1] = t * (poly->p[i][1] - poly->p[j][1]) + poly->p[j][1];
-        out.p[k][2] = t * (poly->p[i][2] - poly->p[j][2]) + poly->p[j][2];
-        k++;
-    } else {
-        float t;
-        int j;
-
-        for (j = 0; j < n && dist[j] >= 0.0f; j++) {
-            out.p[k][0] = poly->p[j][0];
-            out.p[k][1] = poly->p[j][1];
-            out.p[k][2] = poly->p[j][2];
-            k++;
-        }
-        t = dist[j] / (dist[j] - dist[j - 1]);
-        out.p[k][0] = t * (poly->p[j - 1][0] - poly->p[j][0]) + poly->p[j][0];
-        out.p[k][1] = t * (poly->p[j - 1][1] - poly->p[j][1]) + poly->p[j][1];
-        out.p[k][2] = t * (poly->p[j - 1][2] - poly->p[j][2]) + poly->p[j][2];
-        k++;
-        for (; j < n && dist[j] < 0.0f; j++) {
-        }
-        if (j < n) {
-            t = dist[j] / (dist[j] - dist[j - 1]);
-            out.p[k][0] = t * (poly->p[j - 1][0] - poly->p[j][0]) + poly->p[j][0];
-            out.p[k][1] = t * (poly->p[j - 1][1] - poly->p[j][1]) + poly->p[j][1];
-            out.p[k][2] = t * (poly->p[j - 1][2] - poly->p[j][2]) + poly->p[j][2];
-            k++;
-            for (; j < n && dist[j] >= 0.0f; j++) {
-                out.p[k][0] = poly->p[j][0];
-                out.p[k][1] = poly->p[j][1];
-                out.p[k][2] = poly->p[j][2];
+                i = j - 1;
+                ClipEdge(out[0], poly->p[j], poly->p[i], dist[j], dist[i]);
+                k = 1;
+                for (; j < n && dist[j] >= 0.0f; j++) {
+                    out[k][0] = poly->p[j][0];
+                    out[k][1] = poly->p[j][1];
+                    out[k][2] = poly->p[j][2];
+                    k++;
+                }
+                if (j >= n) {
+                    j = 0;
+                    i = n - 1;
+                } else {
+                    i = j - 1;
+                }
+                ClipEdge(out[k], poly->p[j], poly->p[i], dist[j], dist[i]);
                 k++;
+            } else {
+                int j;
+
+                for (j = 0; j < n && dist[j] >= 0.0f; j++) {
+                    out[k][0] = poly->p[j][0];
+                    out[k][1] = poly->p[j][1];
+                    out[k][2] = poly->p[j][2];
+                    k++;
+                }
+                ClipEdge(out[k], poly->p[j], poly->p[j - 1], dist[j], dist[j - 1]);
+                k++;
+                for (; j < n && dist[j] < 0.0f; j++) {
+                }
+                if (j < n) {
+                    ClipEdge(out[k], poly->p[j], poly->p[j - 1], dist[j], dist[j - 1]);
+                    k++;
+                    for (; j < n && dist[j] >= 0.0f; j++) {
+                        out[k][0] = poly->p[j][0];
+                        out[k][1] = poly->p[j][1];
+                        out[k][2] = poly->p[j][2];
+                        k++;
+                    }
+                } else {
+                    ClipEdge(out[k], poly->p[0], poly->p[n - 1], dist[0], dist[n - 1]);
+                    k++;
+                }
             }
-        } else {
-            t = dist[0] / (dist[0] - dist[n - 1]);
-            out.p[k][0] = t * (poly->p[n - 1][0] - poly->p[0][0]) + poly->p[0][0];
-            out.p[k][1] = t * (poly->p[n - 1][1] - poly->p[0][1]) + poly->p[0][1];
-            out.p[k][2] = t * (poly->p[n - 1][2] - poly->p[0][2]) + poly->p[0][2];
-            k++;
+            memcpy(poly, out, k << 4);
+            n = k;
         }
+        poly->n = n;
+    } else {
+        poly->n = 0;
     }
-    memcpy(poly, &out, k << 4);
-    poly->n = k;
 }
