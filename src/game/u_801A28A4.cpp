@@ -713,12 +713,9 @@ class Owner;
 float OwnerValue(Owner* owner, void* p);
 float OwnerValue(Owner* owner, Vec3* v);
 
-int GeistA28A4FetchTrackUpdate(int actor)
+// Takes up the current follow slot; returns 1 when a fresh target was set.
+static inline int FetchTakeSlot(int actor, int mode)
 {
-    int target = FollowGetTargetObj((void*)(actor + 0x270));
-    int mode = fn_800B26B8(actor);
-    int updated = 0;
-
     if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
         int pending = fn_800B1EF4(actor, mode);
         int obj;
@@ -734,15 +731,25 @@ int GeistA28A4FetchTrackUpdate(int actor)
         }
         if (pending == 0) {
             ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
+            return 1;
         }
     }
-    if (updated) {
+    return 0;
+}
+
+int GeistA28A4FetchTrackUpdate(int actor)
+{
+    void* target = (void*)FollowGetTargetObj((void*)(actor + 0x270));
+    int mode = fn_800B26B8(actor);
+    int updated;
+
+    updated = FetchTakeSlot(actor, mode);
+    if (updated > 0) {
         if (ConditionGetOwner((void*)(actor + 0x270)) == 2) {
-            target = FollowGetTargetObj((void*)(actor + 0x270));
-            fn_800BC56C(actor, target);
+            target = (void*)FollowGetTargetObj((void*)(actor + 0x270));
+            fn_800BC56C(actor, (int)target);
         } else {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)target);
+            FollowSetTargetObj((void*)(actor + 0x270), target);
         }
     }
     if (target == 0)
@@ -750,15 +757,15 @@ int GeistA28A4FetchTrackUpdate(int actor)
     {
         float value = OwnerValue((Owner*)actor, (void*)target);
 
-        if (value < (float)*(u32*)(*(int*)(actor + 0xc4) + 0xc8))
+        if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xc8))
             return 1;
         if (fn_800BAF40(actor) == -3) {
-            if (value < 1200.0f)
-                *(int*)(actor + 0x288) = 2;
-            else
+            if (value >= 1200.0f)
                 *(int*)(actor + 0x288) = 3;
+            else
+                *(int*)(actor + 0x288) = 2;
         } else {
-            fn_800BC56C(actor, target);
+            fn_800BC56C(actor, (int)target);
             *(int*)(actor + 0x288) = 0;
         }
     }
@@ -999,24 +1006,7 @@ int GeistA28A4DogFetchRetreatUpdate(int actor)
     int updated = 0;
     int mode = fn_800B26B8(actor);
 
-    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-        int pending = fn_800B1EF4(actor, mode);
-        int obj;
-
-        fn_800B1F20(actor, mode);
-        if (fn_800B261C(actor, mode, &obj) != 0) {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-        } else {
-            float pos[3];
-
-            OwnerSlotGetPosition(actor, mode, pos);
-            FollowSetTargetVec((void*)(actor + 0x270), pos);
-        }
-        if (pending == 0) {
-            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
-        }
-    }
+    updated = FetchTakeSlot(actor, mode);
     if (updated > 0) {
         float pos[3];
 
@@ -1032,24 +1022,19 @@ int GeistA28A4DogFetchRetreatUpdate(int actor)
 
         FollowGetTargetPos((void*)(actor + 0x270), pos);
         value = OwnerValue((Owner*)actor, pos);
-        if (5000.0f < *state || 2300.0f < value) {
+        if (*state > 5000.0f || value > 2300.0f) {
             RangeResetPending((void*)(actor + 0x270));
             return 1;
         }
-        if (value >= (float)*(int*)(*(int*)(actor + 0xc4) + 0xc8)) {
-            int st = fn_800BAF40(actor);
-
-            if (st == -3) {
-                *(int*)(actor + 0x288) = 2;
-            } else {
-                st = fn_800BAF40(actor);
-                if (st == -1)
-                    *(int*)(actor + 0x288) = 0;
-            }
-            return 0;
-        }
+        if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xc8))
+            return 1;
     }
-    return 1;
+    if (fn_800BAF40(actor) == -3) {
+        *(int*)(actor + 0x288) = 2;
+    } else if (fn_800BAF40(actor) == -1) {
+        *(int*)(actor + 0x288) = 0;
+    }
+    return 0;
 }
 
 // Dog-fetch approach state update (0x801A49C0): moves the follow target a
