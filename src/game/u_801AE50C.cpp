@@ -433,8 +433,7 @@ inline int EnemyPickGoal(EnemyObj* o) {
         if (n == 0) {
             goal = -1;
         } else {
-            int r = Rand();
-            goal = list[r - (r / n) * n];
+            goal = list[Rand() % n];
         }
     }
     return goal;
@@ -1063,11 +1062,14 @@ float OwnerValue(Owner* o, void* target);        // 0x800AA050
 // The mode 1 target search over list 0x53FA489C; each helper is inlined twice in fn_801B0F14, the second also in fn_801AF7EC.
 static inline int EnemyRandomSpot() {
     int list[16];
+    int found;
     int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
     if (n == 0) {
-        return -1;
+        found = -1;
+    } else {
+        found = list[Rand() % n];
     }
-    return list[Rand() % n];
+    return found;
 }
 
 static inline int EnemyNearestSpot(EnemyObj* o) {
@@ -1076,15 +1078,16 @@ static inline int EnemyNearestSpot(EnemyObj* o) {
     int list[16];
     int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
     if (n == 0) {
-        return -1;
-    }
-    for (int i = 0; i < n; i++) {
-        EnemyObj* msg[8];
-        SendMsg(list[i], 0x400, msg);
-        float value = OwnerValue((Owner*)o, msg[0]);
-        if (value < best) {
-            best = value;
-            found = list[i];
+        found = -1;
+    } else {
+        for (int i = 0; i < n; i++) {
+            EnemyObj* msg[8];
+            SendMsg(list[i], 0x400, msg);
+            float value = OwnerValue((Owner*)o, msg[0]);
+            if (value < best) {
+                best = value;
+                found = list[i];
+            }
         }
     }
     return found;
