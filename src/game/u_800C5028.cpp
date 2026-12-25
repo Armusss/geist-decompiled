@@ -753,29 +753,28 @@ struct Actor {
 static inline int SlotUnlink(int slot, int view)
 {
     int cur = lbl_8039B760[view];
-    int found;
 
-    if (cur == -1) {
-        found = 0;
-    } else if (slot == cur) {
-        lbl_8039B760[view] = lbl_8044FE00[slot].next[view];
-        found = 1;
-    } else {
-        int n;
+    if (cur != -1) {
+        if (slot == cur) {
+            lbl_8039B760[view] = lbl_8044FE00[slot].next[view];
+        } else {
+            int prev;
 
-        do {
-            n = lbl_8044FE00[cur].next[view];
-            if (slot == n) {
-                lbl_8044FE00[cur].next[view] = lbl_8044FE00[slot].next[view];
-                found = 1;
-                goto done;
+            for (;;) {
+                prev = cur;
+                cur = lbl_8044FE00[prev].next[view];
+                if (slot == cur) {
+                    break;
+                }
+                if (cur == -1) {
+                    return 1;
+                }
             }
-            cur = n;
-        } while (n != -1);
-        found = 1;
+            lbl_8044FE00[prev].next[view] = lbl_8044FE00[slot].next[view];
+        }
+        return 1;
     }
-done:
-    return found;
+    return 0;
 }
 
 // Appends a slot to the end of a view's list.
@@ -784,23 +783,23 @@ static inline void SlotAppend(int slot, int view)
     int cur = lbl_8039B760[view];
 
     lbl_8044FE00[slot].next[view] = -1;
-    if (cur != -1) {
+    if (cur == -1) {
+        lbl_8039B760[view] = slot;
+    } else {
         int prev;
 
         do {
             prev = cur;
             cur = lbl_8044FE00[prev].next[view];
-        } while (lbl_8044FE00[prev].next[view] != -1);
+        } while (cur != -1);
         lbl_8044FE00[prev].next[view] = slot;
-        return;
     }
-    lbl_8039B760[view] = slot;
 }
 
 // 0x800C6560: moves a slot to the end of a view's list
 extern "C" void fn_800C6560(int slot, int view)
 {
-    if (slot < 0) {
+    if (slot <= -1) {
         return;
     }
     if (!SlotUnlink(slot, view)) {
@@ -814,11 +813,11 @@ extern "C" void fn_800C6664(int slot)
 {
     int view;
 
-    if (slot < 0) {
+    if (slot <= -1) {
         return;
     }
     view = lbl_8044FE00[slot].view;
-    if (slot < 0) {
+    if (slot <= -1) {
         return;
     }
     if (!SlotUnlink(slot, view)) {
@@ -830,7 +829,7 @@ extern "C" void fn_800C6664(int slot)
 // 0x800C6760: moves a slot to the front of a view's list
 extern "C" void fn_800C6760(int slot, int view)
 {
-    if (slot < 0) {
+    if (slot <= -1) {
         return;
     }
     if (SlotUnlink(slot, view)) {
@@ -846,11 +845,11 @@ extern "C" void fn_800C6834(int slot)
 {
     int view;
 
-    if (slot < 0) {
+    if (slot <= -1) {
         return;
     }
     view = lbl_8044FE00[slot].view;
-    if (slot < 0) {
+    if (slot <= -1) {
         return;
     }
     if (SlotUnlink(slot, view)) {
@@ -864,28 +863,8 @@ extern "C" void fn_800C6834(int slot)
 // 0x800C6900: frees a slot
 extern "C" void fn_800C6900(int slot)
 {
-    int view;
-    int cur;
-
     if (slot > -1) {
-        view = lbl_8044FE00[slot].view;
-        cur = lbl_8039B760[view];
-        if (cur != -1) {
-            if (slot == cur) {
-                lbl_8039B760[view] = lbl_8044FE00[slot].next[view];
-            } else {
-                int prev;
-
-                do {
-                    prev = cur;
-                    cur = lbl_8044FE00[prev].next[view];
-                    if (slot == cur) {
-                        lbl_8044FE00[prev].next[view] = lbl_8044FE00[slot].next[view];
-                        break;
-                    }
-                } while (cur != -1);
-            }
-        }
+        SlotUnlink(slot, lbl_8044FE00[slot].view);
         lbl_8044FE00[slot].next[0] = lbl_804D2BA0;
         lbl_804D2BA0 = slot;
         lbl_8044FE00[slot].next[1] = -1;
