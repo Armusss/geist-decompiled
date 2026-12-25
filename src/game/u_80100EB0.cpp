@@ -636,7 +636,7 @@ int SplineMsg(int owner, int msg, void* p) {
     }
     case 0x41e:
         switch (m->a) {
-        case (int)0xc9991e05:
+        case (int)0xcc991e05:
             m->c = lbl_8045E768.unk50;
             return 1;
         case 0x56cf46f2:
@@ -651,9 +651,9 @@ int SplineMsg(int owner, int msg, void* p) {
             lbl_804D2DA8 = m->c;
             if (lbl_8045E768.unk50 != -1) {
                 SplineCmdMsg out;
-                out.a = 0;
                 out.b = 0x4b000000;
                 out.c = 0x56cf46f2;
+                out.a = 0;
                 SendMsg(lbl_8045E768.unk50, 0xc14, &out);
             }
             return 1;
