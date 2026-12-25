@@ -440,7 +440,12 @@ inline int EnemyPickGoal(EnemyObj* o) {
 }
 
 // Enters the wander mode (state 4); shared tail of several mode-enter functions.
-inline void EnemyEnterWanderBody(EnemyObj* o) {
+// An inline copy of EnemyEnterWander: retail repeats the null check and copies the object.
+static inline int EnemyStartWander(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
     EnemyData* d = o->data;
     d->state = 4;
     d->f0 = 0;
@@ -451,6 +456,7 @@ inline void EnemyEnterWanderBody(EnemyObj* o) {
     fn_80118084(o->link, 0x315C41D, &d->f8);
     fn_80118084(o->link, 0x33FA508, &speed);
     fn_80118084(o->link, 0x99A725C, (void*)1);
+    return 1;
 }
 
 extern float lbl_804D31A8;
@@ -1373,7 +1379,7 @@ int EnemyEnterMode7(void* oArg) {
     d->f8 = EnemyPickGoal(o);
     d->f14 = 0;
     if (d->f8 == -1) {
-        EnemyEnterWanderBody(o);
+        EnemyStartWander(o);
         return 1;
     }
     float speed = 1000.0f;
@@ -1397,7 +1403,7 @@ int EnemyEnterMode6(void* oArg) {
     d->f0 = 0;
     d->f8 = fn_801B1594(o, d);
     if (d->f8 == -1) {
-        EnemyEnterWanderBody(o);
+        EnemyStartWander(o);
         return 1;
     }
     float speed = 2500.0f;
@@ -1407,14 +1413,6 @@ int EnemyEnterMode6(void* oArg) {
     fn_80118084(o->link, 0x33FA508, &speed);
     fn_80118084(o->link, 0x4A6C281E, (void*)1);
     return 1;
-}
-
-// An inline copy of EnemyEnterWander (below): retail repeats the null check and copies the object.
-static inline void EnemyStartWander(void* oArg) {
-    if (oArg != 0) {
-        EnemyObj* o = (EnemyObj*)oArg;
-        EnemyEnterWanderBody(o);
-    }
 }
 
 // Drops the goal (mode 5); with none left it goes straight back to wandering.
