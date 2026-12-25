@@ -767,7 +767,7 @@ extern "C" int fn_80260788(int msg_, void* aArg) {
 }
 void ShellCrabFree(Actor* a);
 void ShellCrabInit(int owner, Actor* a);
-int ShellCrabEvent(int msg, Actor* a);
+int ShellCrabEvent(int msg, void* owner);
 int ShellCrabEventSimple(int msg, void* p);
 int ShellCrabAnimCb(int msg, void* data);
 int ShellEnterBoneSnap(Actor* a, int next);
@@ -1487,7 +1487,8 @@ static inline void ShellCrabCount(ShellBeh* b) {
     b->i90 = (b->i90 + 1) % 4;
 }
 
-int ShellCrabEvent(int msg, Actor* a) {
+int ShellCrabEvent(int msg, void* owner) {
+    Actor* a = (Actor*)owner;
     ShellBeh* b = a->beh;
 
     if (b->state == 1) {
