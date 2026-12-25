@@ -2229,7 +2229,7 @@ static inline void RenderModeSetup(GXRenderModeObj* mode) {
         switch (VIGetTvFormat()) {
         case VI_NTSC:
             lbl_804D4020 = sProgressive != 0 ? &GXNtsc480Prog : &GXNtsc480IntDf;
-            DebugPrintf("CubeReInit: Progressive=%d\n");
+            DebugPrintf("CubeReInit: Progressive=%d\n", sProgressive);
             GXAdjustForOverscan(lbl_804D4020, &lbl_803CFF80.mode, 0, 16);
             lbl_804D4020 = &lbl_803CFF80.mode;
             break;
@@ -2262,7 +2262,7 @@ static inline void RenderModeSetup(GXRenderModeObj* mode) {
         for (int j = 2; j < 5; j++) {
             middle += lbl_804D4020->vfilter[j];
         }
-        lbl_804D2560 = total * 0.015625f;
+        lbl_804D2560 = total / 64.0f;
         lbl_804D2564 = middle / total;
     }
 }
