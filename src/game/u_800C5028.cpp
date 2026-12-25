@@ -875,8 +875,10 @@ static inline int SlotAlloc(int view)
     int slot = lbl_804D2BA0;
 
     if (slot != -1) {
+        int next = lbl_8044FE00[slot].next[0];
+
         lbl_8044FE00[slot].view = view;
-        lbl_804D2BA0 = lbl_8044FE00[slot].next[0];
+        lbl_804D2BA0 = next;
         SlotAppend(slot, view);
     } else {
         slot = -1;
