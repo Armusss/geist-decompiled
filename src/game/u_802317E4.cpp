@@ -848,7 +848,6 @@ void fn_80233A20(float dt) {
     void** it = (void**)lbl_804D544C->Begin();
     float raw = dt;
     float scaled = dt * fn_802A2080();
-    float zero = lbl_804D9848;
     while (it != (void**)lbl_804D544C->End()) {
         ShardPool* p = (ShardPool*)*it;
         if ((p->flags & 0x20000) != 0) {
@@ -857,17 +856,16 @@ void fn_80233A20(float dt) {
             dt = scaled;
         }
         p->life -= dt;
-        if (p->life <= zero ||
-            ShardUpdate(dt, p->step, p->shards, 0xEC, p->count, p, p->flags,
-                        (u32*)((char*)p + 0x5C)) == 0) {
+        if (p->life > 0.0f &&
+            ShardUpdate(dt, p->step, p->shards, 0xEC, p->count, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
+            it++;
+        } else {
             if (((ShardPool*)*it)->unk74 != -1) {
                 HazardDestroy(((ShardPool*)*it)->unk74);
             }
             fn_8021284C(*(int*)((char*)p + 0x38));
             VFree(*it);
             lbl_804D544C->Erase((char*)it, 4);
-        } else {
-            it++;
         }
     }
 }
