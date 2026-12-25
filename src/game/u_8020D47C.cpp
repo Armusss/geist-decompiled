@@ -502,7 +502,7 @@ extern "C" int fn_8020DD08(int* param) {
 
     switch (q->msg) {
     case 0x7EB3AEC0:
-        if (q->value != 0) {
+        if ((int)q->value != 0) {
             info->flags |= 6;
         } else {
             info->flags &= ~6;
@@ -512,7 +512,7 @@ extern "C" int fn_8020DD08(int* param) {
         info->unk2C = info->unk2C ? 0 : 0x2CAD3C2E;
         return 1;
     case 0x4A1B522D:
-        if (q->value != 0) {
+        if ((int)q->value != 0) {
             info->flags |= 8;
         } else {
             info->flags &= ~8;
