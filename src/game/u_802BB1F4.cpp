@@ -158,24 +158,34 @@ static inline int FshQueryVar(int target, u32 hash, int* out)
     return sent;
 }
 
-extern "C" {
-extern s32 lbl_804D3970;
-extern u32 lbl_804D3974;
-extern u32 lbl_804D3978;
-extern f32 lbl_804D397C;
-extern f32 lbl_804D3980;
-extern f32 lbl_804D3984;
-extern s32 lbl_804D3988;
-extern s32 lbl_804D398C;
-extern s32 lbl_804D3990;
-extern s32 lbl_804D3994;
-extern s32 lbl_804D3998;
-extern int lbl_804D39B4;
-extern u32 lbl_804D39B8;
-extern s32 lbl_804D39BC;
-extern f32 lbl_804D39C0;
-extern f32 lbl_804D39C4;
-}
+// Tunables of this file: animation and sound handles, scales, times and distances.
+s32 lbl_804D3970 = -1;
+u32 lbl_804D3974 = -1;
+u32 lbl_804D3978 = -1;
+f32 lbl_804D397C = 15.0f;
+f32 lbl_804D3980 = 10.1f;
+f32 lbl_804D3984 = 8000.0f;
+s32 lbl_804D3988 = 3500;
+s32 lbl_804D398C = 4500;
+s32 lbl_804D3990 = 2500;
+s32 lbl_804D3994 = 1000;
+s32 lbl_804D3998 = 500;
+f32 lbl_804D399C = 110.0f;
+f32 lbl_804D39A0 = 75.0f;
+f32 lbl_804D39A4 = 90.0f;
+f32 lbl_804D39A8 = 1400.0f;
+f32 lbl_804D39AC = 2000.0f;
+f32 lbl_804D39B0 = 2000.0f;
+int lbl_804D39B4 = 64;
+u32 lbl_804D39B8 = 24;
+s32 lbl_804D39BC = 1;
+f32 lbl_804D39C0 = 0.05f;
+f32 lbl_804D39C4 = 0.3f;
+f32 lbl_804D39C8 = 4000.0f;
+f32 lbl_804D39CC = 8000.0f;
+
+s32 lbl_804D5798;            // fade-out time (0: none)
+s32 lbl_804D579C;            // draws the fade skins instead of the plain model
 
 // One 16-byte row of the behaviour-state table at 0x803C4B48.
 typedef int (*FshSveFn)(Actor*);
@@ -240,6 +250,7 @@ struct FshSkin {
 static FshSkin sFadeSkin = { 0x114, 50.0f, -1.0f, 0.0f, { 200, 255, 200, 45 }, { 255, 255, 255, 255 }, -1, -1, 0 };
 static FshSkin sFadeSkin2 = { 0x40, 0.0f, 0.0f, 5.0f, { 255, 255, 255, 255 }, { 255, 255, 255, 255 }, -1, -1, 0 };
 static FshSkin sOutlineSkin = { 0x1034, 0.0f, -10.5f, 0.0f, { 255, 0, 0, 255 }, { 255, 255, 255, 255 }, -1, -1, 0 };
+// 0x24 zero bytes follow in .data up to the next file (0x803C4C8C); see the note in u_802C9818.cpp.
 
 extern "C" {
 extern u8    __upper_map[];
@@ -256,10 +267,10 @@ extern u32 fn_8016F120(u32 a, void* b);
 extern s32 fn_800BEF9C(void* p);
 extern s32 fn_800BAF40(void* self);
 extern void fn_80162658(Actor* self, void* p);
-extern void fn_800A7A54(void* obj, s32 a, s32 b);
 }
 
 extern int OwnerId(Owner* owner);
+void ConditionSetBit(void* obj, int bit, int value);
 int ActorPlayAnim(int owner, u32 anim, int arg);
 void OwnerUpdateSlots(Owner* owner);
 
@@ -618,8 +629,8 @@ u32 fn_802BB8E0(void* owner)
         value = (self->unk91C - 1.0f) / (lbl_804D3980 - 1.0f);
 
     if ((bd->flags3C & 2) != 0) {
-        if (lbl_804D3988 > 0.0f) {
-            bd->unk40 -= self->unk138 / (f32)lbl_804D3988;
+        if (lbl_804D5798 > 0.0f) {
+            bd->unk40 -= self->unk138 / (f32)lbl_804D5798;
             if (bd->unk40 <= 0.0f && bd->unk48 == 0)
                 FshSveDetachSlot(self);
         }
@@ -667,10 +678,10 @@ u32 fn_802BB8E0(void* owner)
         if (next != bd->state) {
             if (gFshSveStates[bd->state].leave(self) != 0) {
                 gFshSveStates[next].enter(self);
-                fn_800A7A54(self->unk270, 0x40, 0);
-                fn_800A7A54(self->unk270, 0x41, 0);
-                fn_800A7A54(self->unk270, 0x43, 0);
-                fn_800A7A54(self->unk270, 0x42, 0);
+                ConditionSetBit(self->unk270, 0x40, 0);
+                ConditionSetBit(self->unk270, 0x41, 0);
+                ConditionSetBit(self->unk270, 0x43, 0);
+                ConditionSetBit(self->unk270, 0x42, 0);
             }
         }
     }
@@ -870,18 +881,7 @@ struct Mtx34 {
     f32 tz;   // 0x2c
 };
 
-extern Vec3 lbl_8034BD80;
-
 extern "C" {
-extern f32 lbl_804D399C;
-extern f32 lbl_804D39A0;
-extern f32 lbl_804D39A4;
-extern f32 lbl_804D39A8;
-extern f32 lbl_804D39AC;
-extern f32 lbl_804D39B0;
-extern f32 lbl_804D39C8;
-extern f32 lbl_804D39CC;
-
 extern s32  fn_800B26B8(void* self);
 extern s32  fn_800B1EF4(Actor* self, s32 mode);
 extern u32  fn_800B1ED4(Actor* self, s32 mode);
@@ -970,7 +970,6 @@ int FshSveFollowAimUpdate(void* owner)
     f32 turn;
     Vec3 aim;
     Vec3 euler;
-    Vec3 dir;
     Mtx34 mtx;
 
     if (self == 0)
@@ -1030,7 +1029,7 @@ int FshSveFollowAimUpdate(void* owner)
         fn_800BB8B8(self, &aim);
         angle = ActorAimAngleToPos(target, &aim);
         if (__fabs(angle) < lbl_804D399C) {
-            *(IVec3*)&dir = *(IVec3*)&lbl_8034BD80;
+            Vec3 dir = { 0.0f, 0.0f, 0.0f };
             dir.z = angle;
             ActorGetMatrix(&mtx, (Actor*)target);
             fn_800A025C(&aim, &mtx, 1);
@@ -1218,12 +1217,14 @@ int FshSveRetargetState(void* owner)
 // ---- main per-frame update -----------------------------------------------
 
 struct ZoneList;
+typedef int (*ZoneWalkFn)(u32, u32, f32, int);
+
+void TalkPlay(void* owner, int id);
+f32  OwnerValue(Owner* owner, void* target);
+void ZoneWalkNodes(ZoneList* list, ZoneWalkFn cb, int arg);
 
 extern "C" {
 
-void TalkPlay(s32 owner, s32 id);
-f32  OwnerValue(Owner* owner, void* target);
-void ZoneWalkNodes(ZoneList* list, u32 (*cb)(u32, u32, f32, s32), s32 arg);
 s32  fn_800BB218(Actor* self, void* unk2c4, Vec3* pos, Vec3* target,
                  Actor* owner, f32* angle, s32* out1, s32* out2, f32 scale);
 f32  fn_800E1020(Vec3* vec);
@@ -1247,11 +1248,11 @@ static inline void FshSveTalkUpdate(Actor* self)
         s32 died = 0;
 
         ZoneWalkNodes((ZoneList*)((u8*)self + 0x658),
-                      (u32 (*)(u32, u32, f32, s32))FshSveZoneCheckOwner, (s32)&died);
+                      (ZoneWalkFn)FshSveZoneCheckOwner, (int)&died);
         if (died != 0)
-            TalkPlay(OwnerId((Owner*)self), 6);
+            TalkPlay((void*)OwnerId((Owner*)self), 6);
         else
-            TalkPlay(OwnerId((Owner*)self), 5);
+            TalkPlay((void*)OwnerId((Owner*)self), 5);
         b->unk04 = 0.0f;
     }
 }
@@ -1709,7 +1710,6 @@ int FshSveFollowStateProcess(Actor* self)
     return 0;
 }
 
-void ConditionSetBit(void* obj, int bit, int value); // ConditionSetBit__FPvii
 
 // Reinstalls the follow offset-update callback and clears the follow-block
 // condition bit; the "held" state (4) falls back to idle.
@@ -2091,7 +2091,6 @@ u32 FshSveQueryResponse(MsgArg* args)
     return 1;
 }
 
-extern s32 lbl_804D579C;
 
 
 extern "C" {
@@ -2099,9 +2098,6 @@ void* fn_800AFD48(void* actor, s32* out, s32 mode);
 void* fn_8003A1F0(void* handle, u32 id, int shape);
 void  fn_8003F15C(void* a, void* b, u32 c, void* d, void* e, f32 f);
 void  fn_800C9970(Actor* actor);
-int   SkinBlendTint(void* skin, int a, int b, int c, f32 d);
-int   HazardCreate(Actor* owner, int id, void* vec, int a, int b,
-                   f32 c, f32 d, f32 e, f32 f);
 void  fn_80158C3C(void* obj, u32 hash, s32 a, s32 b, s32 c, s32 d, s32 e);
 int   fn_800BA84C(int a);
 int   fn_800BA7FC(int a);
@@ -2109,6 +2105,9 @@ s32   fn_80049660(void* player);
 s32   fn_800CC21C(void);
 }
 f32   GfxOwnerBrightness(u32 id);
+struct Skin;
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, f32 t);
+int   HazardCreate(Actor* owner, int id, Vec3* pos, int type, int sound, f32 w, f32 h, f32 d, f32 s);
 int   ModelAnimate(int a, char* b, int c);
 void  HazardDestroy(int id);
 s32   Fn80080FA8(void);
@@ -2168,7 +2167,7 @@ u32 FshSveFrameUpdate(MsgArg* args)
                                       512.0f, 1000.0f, 1000.0f);
             beh->unk18 = 0;
         }
-        skin = (void*)SkinBlendTint(args + 4, 0, 0xFF, 0, t);
+        skin = (void*)SkinBlendTint((Skin*)(args + 4), 0, 0xFF, 0, t);
     } else if ((beh->flags3C & 2) != 0 && reply == 0) {
         // Retail works the tint out as in FSHSVEVisualUpdate (u_801AADA8) but leaves the skin as it is: only the
         // compares of the unused result are left.
