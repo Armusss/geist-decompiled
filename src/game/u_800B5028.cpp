@@ -1885,7 +1885,6 @@ extern "C" int fn_800B84E4(void* a, void* b, float* outDist)
     return best;
 }
 
-// Fold `callback` over every group that matches the given data kind/id.
 // Append a handle. Inline with a reference: retail takes the value's address before Insert and loads it after.
 static inline void HandlePush(BufferArray<void*>& buf, const u32& handle)
 {
@@ -1894,6 +1893,7 @@ static inline void HandlePush(BufferArray<void*>& buf, const u32& handle)
     *slot = handle;
 }
 
+// Fold `callback` over every group that matches the given data kind/id.
 extern "C" int fn_800B8A7C(u32 kind, u32 dataId, int needUnused,
                            int (*callback)(u32, int, int), int arg)
 {
