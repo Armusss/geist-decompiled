@@ -417,19 +417,59 @@ struct SaveBlock {
     int size;            // 0x10: cleared when the block is too small
 };
 
-// Appends a String to a text reply (the same helper as u_8011818C's).
-static inline void AppendText(Buffer* b, const String& s) {
-    fn_8028C188(b, s.mData, s.mLength);
+// Debug text of the highlight query. Inline: retail's four String slots ascend in construction order
+// (`highlight` at 0xC, the sum at 0x48), the layout of an inlined function's locals.
+static inline void RicoDescribeState(Msg41E* q, RicoData* d) {
+    String highlight;
+    {
+        String name(lbl_803BF968[d->state].name);
+        String newline("\n");
+        const String& text = name + newline;
+        fn_8028C188(&q->result, text.mData, text.mLength);
+    }
+    fn_8028BF80(&highlight, "highlight: %d\n", d->unk2C);
+    fn_8028C188(&q->result, highlight.mData, highlight.mLength);
 }
 
-// Debug text of the highlight query. Inline: retail's four String slots ascend in construction order (`s` at
-// 0xC, the sum at 0x48), the layout of an inlined function's locals, not of the caller's.
-static inline void DescribeState(Buffer* out, RicoData* d) {
-    String s;
+// Reads a saved name tag and checks it (the same helper as u_801CA16C's).
+inline int SaveCheckTag(SaveBlock* s, const char* name) {
+    if (s->used < 4) {
+        return 0;
+    }
+    u32* tag = (u32*)s->ptr;
+    s->used += 4;
+    s->remaining -= 4;
+    s->ptr += 4;
+    if (*tag == StrHash(name)) {
+        return 1;
+    }
+    return 0;
+}
 
-    AppendText(out, String(lbl_803BF968[d->state].name) + String("\n"));
-    fn_8028BF80(&s, "highlight: %d\n", d->unk2C);
-    AppendText(out, s);
+// The draw message: poses the skin and tints it while the Rico is hit or charged. Inline: retail keeps the
+// skin in one register straight from the call, as in the inlined draw helpers of u_8016C244 and u_801BF578.
+static inline int RicoDraw(Rico* a, void* data) {
+    RicoData* d = a->data;
+    a->unk13C = 0.0f;
+    int skin = fn_800AFD20(a);
+    Placement* mtx = fn_8003A1F0(skin, a->unkF0, ModelAnimate(a->unkCC, 0, 0));
+    u8* draw = (u8*)data + 0x10;    // the message's colour block
+    Skin* tint = (Skin*)draw;
+    if (d->unk90 < 700.0f) {
+        if (d->flags & 0x10) {
+            float t = (700.0f - d->unk90) / 700.0f;
+            tint = SkinBlendTint((Skin*)draw, 0xF2, 0x89, 0,
+                                 t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t));
+        }
+    } else {
+        d->flags &= ~0x10;
+    }
+    if (d->flags & 0x40) {
+        float t = d->unk98 * d->unk98;
+        tint = SkinBlendTint((Skin*)draw, 0, 0, 0xFF, t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t));
+    }
+    fn_8003F15C(skin, mtx, a->unkD0, tint, 0, 1.0f);
+    return 1;
 }
 
 // The character's message handler (data starts with the actor).
@@ -437,29 +477,8 @@ extern "C" int fn_80259AB0(int msg, void* data) {
     Rico* a = *(Rico**)data;
 
     switch (msg) {
-    case 0: {
-        RicoData* d = a->data;
-        a->unk13C = 0.0f;
-        int skin = fn_800AFD20(a);
-        Placement* mtx = fn_8003A1F0(skin, a->unkF0, ModelAnimate(a->unkCC, 0, 0));
-        u8* draw = (u8*)data + 0x10;    // the message's colour block
-        Skin* tint = (Skin*)draw;
-        if (d->unk90 < 700.0f) {
-            if (d->flags & 0x10) {
-                float t = (700.0f - d->unk90) / 700.0f;
-                tint = SkinBlendTint((Skin*)draw, 0xF2, 0x89, 0,
-                                     t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t));
-            }
-        } else {
-            d->flags &= ~0x10;
-        }
-        if (d->flags & 0x40) {
-            float t = d->unk98 * d->unk98;
-            tint = SkinBlendTint((Skin*)draw, 0, 0, 0xFF, t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t));
-        }
-        fn_8003F15C(skin, mtx, a->unkD0, tint, 0, 1.0f);
-        return 1;
-    }
+    case 0:
+        return RicoDraw(a, data);
     case 0x400: {
         Msg400* q = (Msg400*)data;
 
@@ -500,27 +519,11 @@ extern "C" int fn_80259AB0(int msg, void* data) {
         RicoData* d = a->data;
 
         if (d != 0) {
-            int ok;
-
             if (s->used < 0xB0) {
                 s->size = 0;
                 return 1;
             }
-            if (s->used < 4) {
-                ok = 0;
-            } else {
-                u32* p = (u32*)s->ptr;
-
-                s->used += 4;
-                s->remaining -= 4;
-                s->ptr += 4;
-                if (*p == StrHash("[HRMSAVE]")) {
-                    ok = 1;
-                } else {
-                    ok = 0;
-                }
-            }
-            if (!ok) {
+            if (!SaveCheckTag(s, "[HRMSAVE]")) {
                 return 1;
             }
             memcpy(d, s->ptr, 0xAC);
@@ -566,7 +569,7 @@ extern "C" int fn_80259AB0(int msg, void* data) {
             return 1;
         }
         case 0xAD8576FA: {
-            DescribeState(&q->result, d);
+            RicoDescribeState(q, d);
             return 0;
         }
         default:
