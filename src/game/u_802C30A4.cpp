@@ -178,6 +178,7 @@ extern int lbl_804D3A54;
 extern int lbl_804D3A58;
 extern int lbl_804D3A5C;
 extern float lbl_804D3A60;
+extern float lbl_804D57A8, lbl_804D57AC;
 
 extern int lbl_804D3A9C, lbl_804D3AA0, lbl_804D3AA4, lbl_804D3AA8, lbl_804D3AAC, lbl_804D3AB0;
 extern int lbl_804D3AB8, lbl_804D3ABC, lbl_804D3AC4, lbl_804D3AC8;
@@ -963,47 +964,35 @@ void BossInit(int unused, void* bArg) {
 
 // Hurt-type messages: picks the attack set from the remaining health.
 int BossOnHurt(int msg, Boss* b) {
-    BossState* s;
     if (b == NULL)
         return 0;
-    s = b->state;
-    if (msg == 0x1B83833F) {
+    BossState* s = b->state;
+    switch (msg) {
+    case 0x1B83833F:
         lbl_803C4E60[s->type].canLeave(b, s->next);
         lbl_803C4E60[s->next].enter(b);
-    } else {
-        if (msg < 0x1B83833F) {
-            if (msg != 0x20EE36) {
-                if (msg < 0x20EE36) {
-                    if (msg != -0xD44A5E9)
-                        return 1;
-                } else if (msg != 0x26E045) {
-                    return 1;
-                }
-            }
-        } else if (msg != 0x3961ACD5) {
-            if (0x3961ACD4 < msg)
-                return 1;
-            if (msg != 0x395E188C)
-                return 1;
-        }
+        break;
+    case -0xD44A5E9:
+    case 0x20EE36:
+    case 0x26E045:
+    case 0x395E188C:
+    case 0x3961ACD5:
         if (s->attackA == -1) {
-            float max = (float)b->cfg->maxHealth;
-            if (b->health <= 0.8f * max) {
-                if (b->health <= 0.5f * max) {
-                    s->attackA = lbl_804D3A5C;
-                    s->attackB = lbl_804D3A60;
-                    s->attackC = 0.0f;
-                } else {
-                    s->attackA = lbl_804D3A58;
-                    s->attackB = 0.0f;
-                    s->attackC = 0.0f;
-                }
-            } else {
+            if (b->health > 0.8f * (float)b->cfg->maxHealth) {
                 s->attackA = lbl_804D3A54;
-                s->attackB = 0.0f;
+                s->attackB = lbl_804D57A8;
+                s->attackC = 0.0f;
+            } else if (b->health > 0.5f * (float)b->cfg->maxHealth) {
+                s->attackA = lbl_804D3A58;
+                s->attackB = lbl_804D57AC;
+                s->attackC = 0.0f;
+            } else {
+                s->attackA = lbl_804D3A5C;
+                s->attackB = lbl_804D3A60;
                 s->attackC = 0.0f;
             }
         }
+        break;
     }
     return 1;
 }
