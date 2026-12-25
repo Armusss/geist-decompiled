@@ -286,6 +286,10 @@ extern "C" int fn_8016F120(int sound, int* pos);
 // The larger of two ints (retail: srawi/andc on a copy of the argument).
 static inline int MaxI(int a, int b) { return a < b ? b : a; }
 
+// Clamps of a step to the remaining angle (retail compares the argument registers directly, without a copy).
+static inline float MinF(float a, float b) { return a < b ? a : b; }
+static inline float MaxF(float a, float b) { return a > b ? a : b; }
+
 //@@800C99E8
 // Keeps up to three saved poses: the wanted count follows the frame time scaled into [lo, hi]; the oldest
 // poses are freed down to one less than it, then the current bone poses are saved with the two frame bytes.
@@ -474,6 +478,7 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         PlaceF place;
         MoveBone pose;
         Vec3 euler;
+        Vec3 dir;
         int i;
 
         if (root != 0) {
@@ -516,7 +521,6 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         MtxGetEuler(&euler, (Mtx34*)&place);
         EulerNormalize(&euler, &euler);
         if (target != 0) {
-            Vec3 dir;
             Vec3 diff;
             diff.x = target->x - place.pos.x;
             diff.y = target->y - place.pos.y;
@@ -526,8 +530,9 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         } else {
             o->aimYawGoal = euler.z;
         }
+        float goal = o->aimYawGoal;
         float yaw = euler.z;
-        float turn = o->aimYawGoal - yaw;
+        float turn = goal - yaw;
         if (turn >= 180.0f) {
             turn -= 360.0f;
         } else if (turn < -180.0f) {
@@ -551,13 +556,9 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
             delta += 360.0f;
         }
         if (delta > 1.1920929e-7f) {
-            float step = 175.0f * o->time138 / 1000.0f;
-            step = step < delta ? step : delta;
-            o->aimYaw += step;
+            o->aimYaw += MinF(175.0f * o->time138 / 1000.0f, delta);
         } else if (delta < -1.1920929e-7f) {
-            float step = -(175.0f * o->time138 / 1000.0f);
-            step = step > delta ? step : delta;
-            o->aimYaw += step;
+            o->aimYaw += MaxF(-(175.0f * o->time138 / 1000.0f), delta);
         }
         if (o->aimYaw >= 180.0f) {
             o->aimYaw -= 360.0f;
@@ -568,7 +569,7 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         if (rest >= 180.0f) {
             rest -= 360.0f;
         } else if (rest < -180.0f) {
-            rest += 360.0f;
+            rest = 360.0f + rest;
         }
         float share = rest / (float)(tip - base + 1);
 
