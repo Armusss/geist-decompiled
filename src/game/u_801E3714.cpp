@@ -330,43 +330,32 @@ void fn_801E45C4(void) {
     AssetFind(0xF2E2BEB8, 0xC6E5603E);
     AssetFind(0xF2E2BEB8, 0x98909881);
 }
-//@@801E4608
-// The fear object's two banks of 32 slot handles at +0x82C (FearActor.cpp calls these).
+// The fear object's 64 slot handles at +0x82C (FearActor.cpp calls these).
 struct FearSlots {
     u8 pad00[0x82C];
-    int slots[2][32];  // 0x82C
+    int slots[64];  // 0x82C
 };
 
 extern "C" void fn_801E4608(FearSlots* f);
 void fn_801E4608(FearSlots* f) {
     int i;
-    int j;
-    for (i = 0; i < 2; i++) {
-        for (j = 0; j < 32; j++) {
-            f->slots[i][j] = -1;
-        }
+    for (i = 0; i < 64; i++) {
+        f->slots[i] = -1;
     }
 }
-//@@end
-// 0x801E46A0 and 0x801E4738 are the same loop again (the three clear the same two banks of slots).
+// 0x801E46A0 and 0x801E4738 are the same loop again (the three clear the same slots).
 extern "C" void fn_801E46A0(FearSlots* f);
 void fn_801E46A0(FearSlots* f) {
     int i;
-    int j;
-    for (i = 0; i < 2; i++) {
-        for (j = 0; j < 32; j++) {
-            f->slots[i][j] = -1;
-        }
+    for (i = 0; i < 64; i++) {
+        f->slots[i] = -1;
     }
 }
 
 extern "C" void fn_801E4738(FearSlots* f);
 void fn_801E4738(FearSlots* f) {
     int i;
-    int j;
-    for (i = 0; i < 2; i++) {
-        for (j = 0; j < 32; j++) {
-            f->slots[i][j] = -1;
-        }
+    for (i = 0; i < 64; i++) {
+        f->slots[i] = -1;
     }
 }
