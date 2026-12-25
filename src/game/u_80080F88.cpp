@@ -378,7 +378,6 @@ void AnimTrackSelect(int id, int offset) {
 // Play every queued track entry whose timestamp has been reached.
 void AnimTrackUpdate(void) {
     AnimTrackEvent ev;
-    u32 asset;
 
     if (lbl_804D29C8 == -1) {
         return;
@@ -391,7 +390,7 @@ void AnimTrackUpdate(void) {
             ev.time = lbl_804D4650->time + lbl_804D4654;
             ev.limit = lbl_804D461C;
             ev.anim = lbl_804D4650->anim;
-            asset = AssetFind((u32)-1, lbl_804D4650->asset);
+            int asset = AssetFind((u32)-1, lbl_804D4650->asset);
             if (ActorPlayAnim(asset, lbl_804D4650->anim, 0x2C000000) == 0) {
                 SendMsg(asset, 0x3002, &ev);
             }
