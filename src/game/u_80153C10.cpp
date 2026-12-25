@@ -289,6 +289,28 @@ check_done:
     return 0;
 }
 
+// Possesses `other` with `self`, unless an active slot already holds it or (in game state 8) the 0x41E query
+// refuses. GhostPossessNotify expands this block twice.
+static inline void GhostRepossess(GhostSlot* self, GhostSlot* other, int mode) {
+    for (int i = 0; i < lbl_804D4E20; i++) {
+        GhostSlot* s = lbl_803A5968[i];
+        if (s->active != 0 && s->unk04 == other) {
+            return;
+        }
+    }
+    if (fn_802A1D04() == 8) {
+        QueryMsg m;
+        *(int*)&m.result = (int)other;
+        m.hash = 0xA92756;
+        m.unk8 = 0;
+        SendMsg(0x4B000000, 0x41E, &m);
+        if (*(int*)&m.result == 0) {
+            return;
+        }
+    }
+    fn_801554E0(self, other, mode);
+}
+
 // 0x80153F88: notify a ghost that `target` should be (re)possessed.  The
 // target is either the ghost itself (kind 2, possess its unk04 partner) or an
 // actor of kind 0x13 found through fn_80116DC4.
@@ -357,24 +379,7 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
                 slot->unk88 = 1;
             }
         }
-        for (int i = 0; i < lbl_804D4E20; i++) {
-            GhostSlot* s = lbl_803A5968[i];
-            if (s->active != 0 && s->unk04 == other) {
-                goto done;
-            }
-        }
-        if (fn_802A1D04() == 8) {
-            QueryMsg m;
-            *(int*)&m.result = (int)other;
-            m.hash = 0xA92756;
-            m.unk8 = 0;
-            SendMsg(0x4B000000, 0x41E, &m);
-            if (*(int*)&m.result == 0) {
-                goto done;
-            }
-        }
-        fn_801554E0(self, other, mode);
-    done:
+        GhostRepossess(self, other, mode);
         if (other != 0 && (int)(other->id >> 24) == 0x13) {
             other->unk924 = 1;
         }
@@ -391,24 +396,7 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
             }
         }
         fn_80116E30(target);
-        for (int i = 0; i < lbl_804D4E20; i++) {
-            GhostSlot* s = lbl_803A5968[i];
-            if (s->active != 0 && s->unk04 == other) {
-                goto resolve;
-            }
-        }
-        if (fn_802A1D04() == 8) {
-            QueryMsg m;
-            *(int*)&m.result = (int)other;
-            m.hash = 0xA92756;
-            m.unk8 = 0;
-            SendMsg(0x4B000000, 0x41E, &m);
-            if (*(int*)&m.result == 0) {
-                goto resolve;
-            }
-        }
-        fn_801554E0(self, other, mode);
-    resolve:
+        GhostRepossess(self, other, mode);
         {
             int answer;
             Query(&answer, 0x4B000000, 0x41E, 0x896F8C7F);
