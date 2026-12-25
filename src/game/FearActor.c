@@ -2976,16 +2976,16 @@ extern "C" void fn_8004BDB4(Actor* p, float dt)
                 int team;
                 int found; // only set when an effect is found (no initialisation in retail)
                 int i;
-                u8 noValue;
-                u8 isOne;
-                u8 sameTeam;
+                int noValue;
+                int isOne;
+                int sameTeam;
                 QueryInt(0x4B000000, 0x6E9F5FB8, &value);
                 noValue = value == 0;
                 QueryInt(0x4B000000, 0xE90B5145, &single);
                 isOne = single == 1;
                 team = PlayerTeam(p->mUnk14A4);
                 QueryInt(p->mUnk62C, 0x9BD4EF06, &value);
-                sameTeam = value == team;
+                sameTeam = team == value;
                 if (noValue) {
                     for (i = 0; i < 8; i++) {
                         if (fn_800F7C64(emitter, sEffectIds[i]) && value == i) {
@@ -4117,9 +4117,8 @@ extern "C" void fn_8004F5C0(Actor* p)
     IBox box;
     char* bone;
     int model;
-    int inHost;
     ActorGetMatrix(&m, p);
-    inHost = PlayerInHostInline(p);
+    int inHost = PlayerInHostInline(p);
     model = p->mModel54;
     if (inHost) {
         bone = p->mBone1408;
@@ -4426,6 +4425,9 @@ extern "C" float fn_800A1418(float value);
 extern "C" void fn_800B42E0(Vec3* pos, int actor, int priority, u32 flags, float value);
 extern "C" void fn_800B4C50(Vec3* pos, int actor, int priority, u32 flags, float value, float radius);
 
+// The engine's inline Max, as in other units.
+inline float Max(float a, float b) { return a > b ? a : b; }
+
 // 0x800503A8: raises the noise/visibility events of the player (ghost or host)
 extern "C" void fn_800503A8(Actor* p)
 {
@@ -4450,21 +4452,17 @@ extern "C" void fn_800503A8(Actor* p)
         mask |= 0x20;
     }
     if (!PlayerInHostInline(p)) {
-        float level;
         if (p->mState & 0x400000) {
             return;
         }
         if (fn_802A1D04() == 3) {
             float b;
             float a;
-            float t;
             float scale;
             fn_800770F8(p, &a, &b, 0);
-            t = a > b ? a : b;
-            level = t;
+            float level = a > b ? a : b;
             if (p->mUnk26B4 < 500.0f || 0.0f != level) {
-                t = (500.0f - p->mUnk26B4) / 500.0f;
-                scale = t > level ? t : level;
+                scale = Max((500.0f - p->mUnk26B4) / 500.0f, level);
                 scale = scale < 0.0f ? 0.0f : (scale > 1.0f ? 1.0f : scale);
                 level = scale * (0.75f - 0.25f * fn_800A1418(360.0f * (p->mUnk26BC / 1500.0f)));
             } else {
@@ -9139,9 +9137,9 @@ extern "C" void fn_8005F820(Actor* p, IVec3* from)
         }
     } else if (x <= 0) {
         int y = local.y;
-        if (__abs(x) < __abs(y) && y > 0) {
+        if (__abs(y) > __abs(x) && y > 0) {
             HudElemSetSlot((Hud*)p, (HudElem*)&p->mUnk1508, 2);
-        } else if (__abs(x) < __abs(y) && y < 0) {
+        } else if (__abs(y) > __abs(x) && y < 0) {
             HudElemSetSlot((Hud*)p, (HudElem*)&p->mUnk1508, 3);
         } else {
             IVec3 aim;
@@ -9278,8 +9276,8 @@ struct PlayerViewArgs {
 // The body model's bone animation at the pose set the host state selects.
 static inline int BodyBoneAnim(Actor* p)
 {
-    char* bone;
     int model;
+    char* bone;
     int inHost = PlayerInHostInline(p);
     model = p->mModel54;
     if (inHost) {
@@ -9467,12 +9465,11 @@ extern "C" int fn_800608F8(PlayerCmdArgs* args)
 extern "C" int fn_80060B7C(PlayerQuery* q)
 {
     Actor* p = q->mPlayer;
-    int anim;
     Box box;
     if (p->mFlags & 0x80) {
         return 0;
     }
-    anim = WeaponBoneAnim(p);
+    int anim = WeaponBoneAnim(p);
     fn_8016D864(&box, &p->mUnkA0C);
     return fn_8002B11C(p->mModel58, &box, anim, q->mUnk04, q->mUnk04->mUnk0C, q->mUnk08, q->mUnkC, q->mUnk14, q->mUnk18);
 }
@@ -9497,13 +9494,12 @@ extern "C" int fn_8002D4E0(int model, Box* box, Mtx34* m, int anim, int a, int b
 extern "C" int fn_80060CF0(PlayerDrawArgs* args)
 {
     Actor* p = args->mPlayer;
-    int anim;
     Box box;
     Mtx34 m;
     if (p->mFlags & 0x80) {
         return 0;
     }
-    anim = WeaponBoneAnim(p);
+    int anim = WeaponBoneAnim(p);
     fn_8016D864(&box, &p->mUnkA0C);
     ActorGetMatrix(&m, p);
     return fn_8002D4E0(p->mModel58, &box, &m, anim, args->mUnk04, args->mUnk08, args->mUnk0C, args->mUnk10,
@@ -9523,11 +9519,9 @@ int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 extern "C" int fn_80060E94(PlayerHitArgs* args)
 {
     Actor* p = args->mPlayer;
-    Placement* bones;
-    int i;
-    Box v;
-    Box box;
     Mtx34 m;
+    Box box;
+    Box v;
     if (p->mBoneCount120 >= 0xFE) {
         return 0;
     }
@@ -9535,10 +9529,10 @@ extern "C" int fn_80060E94(PlayerHitArgs* args)
         return 0;
     }
     if (p->mBoneCount120 > 1) {
-        bones = (Placement*)WeaponBoneAnim(p);
+        Placement* bones = (Placement*)WeaponBoneAnim(p);
         ActorGetMatrix(&m, args->mFrame);
         fn_8016D864(&box, args->mBounds);
-        for (i = 0; i < p->mBoneCount120; i++) {
+        for (int i = 0; i < p->mBoneCount120; i++) {
             ShortBoxToBox(&v, &p->mBoneBoxes[i]);
             if (ModelBoneHitBox((Box*)&box, (Mtx34*)&m, (Box*)&v, (Mtx34*)&bones[i])) {
                 return 1;
