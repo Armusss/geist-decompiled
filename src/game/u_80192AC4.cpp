@@ -601,7 +601,9 @@ void fn_80193350(Player* p) {
     int first;
     int second;
     char buf[0x60];
+    HostModel* hd;
     int idx;
+    int weapon;
     int node;
 
     QueryGet(&first, p->handle, 0x2DA8293C);
@@ -610,7 +612,9 @@ void fn_80193350(Player* p) {
     p->flags50 |= 0x40000;
     fn_80050EB0(p);
     idx = PlayerInHost((Actor*)p);
-    p->anim = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet, lbl_803A8FD8[13].anims[p->animVariant], 0, 0);
+    weapon = p->animVariant;
+    hd = p->hosts[idx];
+    p->anim = fn_800A1BC8(hd->model, hd->animSet, lbl_803A8FD8[13].anims[weapon], 0, 0);
     p->animLoop = 0x50;
     if (p->bone == -1) {
         node = 8;
@@ -620,7 +624,8 @@ void fn_80193350(Player* p) {
             node = 8;
         }
     }
-    p->anim2 = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet2, lbl_803A8FD8[13].anims[p->animVariant], node * 2, 0);
+    hd = p->hosts[idx];
+    p->anim2 = fn_800A1BC8(hd->model, hd->animSet2, lbl_803A8FD8[13].anims[weapon], node * 2, 0);
     p->animDone2 = (void*)fn_80195F5C;
     p->animLoop2 = 0x50;
     Fn800F7F5C(first, second, 0x0D19E338, fn_800498D0(p), buf, p->unk14FC);
