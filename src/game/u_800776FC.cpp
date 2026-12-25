@@ -43,6 +43,11 @@ struct Actor : Placement {
     u32 flags4C;            // 0x4C
 };
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 struct Msg {
     Actor* actor;           // 0x00
     int arg1;               // 0x04
@@ -838,7 +843,7 @@ struct FxTouchEntry {
 class FxList : public Buffer {
 public:
     virtual ~FxList() { Free(); }
-    FxTouchEntry* At(int pos) { return (FxTouchEntry*)&mUnk0C[pos]; }
+    FxTouchEntry* At(u32 pos) { return (FxTouchEntry*)&mUnk0C[pos]; }
     static void* operator new(unsigned long n) { return VAlloc(n); }
     static void operator delete(void* p) { VFree(p); }
 };
@@ -1069,7 +1074,7 @@ void fn_8016D864(void* out, int src);
 int fn_8016F120(int fx, void* pos);
 void fn_800A0030(void* out, void* a, void* b);
 }
-extern "C" char* lbl_804D29A8;
+char* lbl_804D29A8 = "[TRIGBX]";
 void ActorGetMatrix(Mtx34* m, const Actor* a);
 void* GetPlayer();
 int PlayerInHost(Actor* a);
