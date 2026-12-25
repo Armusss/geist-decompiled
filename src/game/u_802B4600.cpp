@@ -595,20 +595,18 @@ static inline void CrabStrafeBlend(Actor* a) {
     CrabBeh* b = a->beh;
 
     if (b->state == 2) {
-        float cur = b->strafe;
-
-        if (b->strafeGoal > cur) {
-            b->strafe = 100.0f * (0.001f * a->dt) + cur;
+        if (b->strafeGoal > b->strafe) {
+            b->strafe = 100.0f * (0.001f * a->dt) + b->strafe;
             b->strafe = (b->strafe < b->strafeGoal) ? b->strafe : b->strafeGoal;
-        } else if (b->strafeGoal < cur) {
-            b->strafe = -(100.0f * (0.001f * a->dt) - cur);
+        } else if (b->strafeGoal < b->strafe) {
+            b->strafe = -(100.0f * (0.001f * a->dt) - b->strafe);
             b->strafe = (b->strafe > b->strafeGoal) ? b->strafe : b->strafeGoal;
         }
         {
             float k = ClampF(b->strafe / 40.0f + b->lean / 20.0f, -1.0f, 1.0f);
 
-            fn_8008F4F0(a->anim, 1, ClampF(k, 0.0f, 1.0f));
-            fn_8008F4F0(a->anim, 2, ClampF(-k, 0.0f, 1.0f));
+            fn_8008F4F0(a->anim, 1, k < 0.0f ? 0.0f : (k > 1.0f ? 1.0f : k));
+            fn_8008F4F0(a->anim, 2, -k < 0.0f ? 0.0f : (-k > 1.0f ? 1.0f : -k));
         }
     }
 }
