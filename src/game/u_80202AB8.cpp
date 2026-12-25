@@ -699,43 +699,49 @@ u32 HostActorStateSetMsg(int* data)
 {
     Actor* actor = (Actor*)data[0];
     HostBehaviour* beh = actor->behaviour;
-    u32 query;
+    s32 query;
 
     if (fn_80019F88(data, actor) != 0)
         return 1;
 
-    query = (u32)data[1];
+    query = data[1];
     switch (query) {
+    case 0x4707BB10:
+        beh->unk10 = data[3];
+        return 1;
+    case 0x8629270A:
+        if (data[3] != 0)
+            beh->flags |= 4;
+        else
+            beh->flags &= ~4;
+        return 1;
     case 0x251E4A:
-        if (data[3] == 0) {
-            beh->flags &= ~8;
-            HostActorReset(actor);
-        } else {
+        if (data[3] != 0) {
             beh->flags |= 8;
             beh->flags |= 0x10;
             fn_80204A6C(actor, 0xffffffff);
+        } else {
+            beh->flags &= ~8;
+            HostActorReset(actor);
+        }
+        break;
+    case 0x4F7F0EE6:
+        if (data[3] != 0) {
+            beh->flags |= 0x40;
+            beh->flags |= 8;
+            beh->flags |= 0x10;
+            fn_80204A6C(actor, 0xffffffff);
+        } else {
+            beh->flags |= 0x40;
+            beh->flags &= ~8;
+            HostActorReset(actor);
         }
         break;
     case 0x8AB5B526:
-        if (data[3] == 0)
-            beh->flags &= ~0x20;
-        else
+        if (data[3] != 0)
             beh->flags |= 0x20;
-        return 1;
-    case 0x8629270A:
-        if (data[3] == 0)
-            beh->flags &= ~4;
         else
-            beh->flags |= 4;
-        return 1;
-    case 0xEA8A9C98:
-        if (data[3] == 0)
-            beh->flags &= ~0x80;
-        else
-            beh->flags |= 0x80;
-        return 1;
-    case 0x4707BB10:
-        beh->unk10 = data[3];
+            beh->flags &= ~0x20;
         return 1;
     case 0x438A0843: {
         s32 anim;
@@ -747,7 +753,7 @@ u32 HostActorStateSetMsg(int* data)
         else
             fn_80090974(actor->unk110, 0, actor->model->unk98, 1.0f, 0x50, 0, 0);
         Fn8008E33C(actor->unk110, 0, 1.0f);
-        fn_800E48A0(100.0f, actor);
+        ActorUpdate(actor, 100.0f);
         fn_80090390(actor->unk110, 0);
         actor->unkAC |= 0x800000;
         ActorPlayAnim((int)actor->unk38, 0xC62BD5D6, beh->unk0c);
@@ -761,18 +767,12 @@ u32 HostActorStateSetMsg(int* data)
         }
         return 1;
     }
-    case 0x4F7F0EE6:
-        if (data[3] == 0) {
-            beh->flags |= 0x40;
-            beh->flags &= ~8;
-            HostActorReset(actor);
-        } else {
-            beh->flags |= 0x40;
-            beh->flags |= 8;
-            beh->flags |= 0x10;
-            fn_80204A6C(actor, 0xffffffff);
-        }
-        break;
+    case 0xEA8A9C98:
+        if (data[3] != 0)
+            beh->flags |= 0x80;
+        else
+            beh->flags &= ~0x80;
+        return 1;
     default:
         break;
     }
