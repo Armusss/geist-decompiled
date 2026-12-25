@@ -1070,12 +1070,12 @@ extern "C" void fn_802D02EC(void* arg) {
                     GXTexCoord2f32(0.0f, 0.0f);
                     if (!(o->flags90 & 1)) {
                         fn_8016D4EC(&r0, &e0);
-                        fn_800E1098(&r0, &r0, -(8.0f * (o->f7C - o->fA0) - o->f7C));
+                        fn_800E1098(&r0, &r0, o->f7C - 8.0f * (o->f7C - o->fA0));
                         r0.x += cx;
                         r0.y += cy;
                         r0.z += cz;
                         fn_8016D4EC(&r2, &e2);
-                        fn_800E1098(&r2, &r2, -(8.0f * (o->f7C - o->fA0) - o->f7C));
+                        fn_800E1098(&r2, &r2, o->f7C - 8.0f * (o->f7C - o->fA0));
                         r2.x += cx;
                         r2.y += cy;
                         r2.z += cz;
