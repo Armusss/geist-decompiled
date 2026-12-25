@@ -7,12 +7,12 @@
 // message handler. Names are descriptive guesses; unmatched against retail so far.
 
 #include "game/bufarray.h"
+#include <dolphin/gx.h>
 
 typedef unsigned long u32;
 typedef unsigned short u16;
 typedef unsigned char u8;
 
-#define NULL 0
 
 struct Vec3 {
     float x, y, z;
@@ -64,9 +64,8 @@ void ActorGetMatrix(void* m, const void* actor);
 void HazardDestroy(int hazard);
 void fn_8021284C(int id);
 void fn_8000F874(int tex);
-void fn_801123E4(int a, int b);
-void fn_8013A30C(int a, void* m);
-void GXBegin(int prim, int fmt, int n);
+void GfxSetLightingEnable(int a, int* b);
+void fn_8013A30C(int tex, Mtx34* mtx);
 void fn_8013A2E8(void);
 }
 int FxFind(const char* name);
@@ -1050,27 +1049,29 @@ void ShardDrawFn(void* pool) {
 // Draws `count` shards (stride `stride`) as triangle fans with the given matrix.
 void ShardRender(void* shards, int stride, int count, Mtx34* m, int r, int g, int b, int a,
                  u32 flags) {
-    float zero = lbl_804D9848;
-    char* s = (char*)shards;
-    int i;
     if (shards != NULL) {
-        fn_801123E4(0, 0);
-        for (i = 0; i < count; i++) {
-            Mtx34* use = (Mtx34*)s;
-            if ((s[0xD7] & 1) != 0 && (flags & 1) == 0) {
+        GfxSetLightingEnable(0, 0);
+        Shard* sh = (Shard*)shards;
+        for (int i = 0; i < count; i++) {
+            Mtx34* use;
+            int thrown = flags & 1;
+            if ((sh->flags & 1) && !thrown) {
                 use = m;
+            } else {
+                use = &sh->mtx;
             }
-            if (zero < *(float*)(s + 0xD0) && (u8)s[0xD5] > 2 &&
-                ((u8)s[0xD4] == 0x90 || (u8)s[0xD4] == 0xA0)) {
-                int k;
-                fn_8013A30C(*(int*)((char*)shards + 0xDC), use);
-                GXBegin((u8)s[0xD4], 2, (u8)s[0xD5]);
-                for (k = 0; k < (int)(u8)s[0xD5]; k++) {
-                    *(volatile float*)0xCC008000 = zero;
+            if (sh->life > 0.0f && sh->numVerts > 2 && (sh->prim == 0x90 || sh->prim == 0xA0)) {
+                fn_8013A30C(((Shard*)shards)->tex, use);
+                GXBegin((GXPrimitive)sh->prim, GX_VTXFMT2, sh->numVerts);
+                for (int k = 0; k < sh->numVerts; k++) {
+                    GXPosition3f32(sh->verts[k].x, sh->verts[k].y, sh->verts[k].z);
+                    GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+                    GXTexCoord2f32(sh->uv[k][0], sh->uv[k][1]);
+                    GXTexCoord2f32(0.0f, 0.0f);
                 }
                 fn_8013A2E8();
             }
-            s += stride;
+            sh = (Shard*)((char*)sh + stride);
         }
     }
 }
