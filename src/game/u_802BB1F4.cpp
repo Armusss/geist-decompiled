@@ -204,13 +204,13 @@ typedef int (*ActorCheckFn)(void* self, void* target);
 // game helpers still under placeholder names in symbols.txt (C linkage)
 extern "C" {
 s32   fn_8029B3B0(Actor* self, u32 id);
-void  fn_80162610(Actor* self, void* list, s32 mode);
+void  fn_80162610(void* self, void* list, s32 mode);
 s32   fn_80162940(void* list, s32 index);
 s32   fn_800B9104(u32 hash, s32 a, void* b, s32 c);
 // some call sites pass only the actor; the retail code leaves r4 untouched there,
 // so the optional parameter keeps those calls one-argument.
 void  fn_800BC56C(Actor* self, void* target = 0);
-void  fn_800BBCA8(void);
+void  fn_800BBCA8(void* actor);
 void  fn_8029B070(Actor* self, u32 id);
 void  fn_800B2E34(Actor* self, s32 a, s32 b);
 void  fn_800B3164(Actor* self, s32 a, s32 b);
@@ -234,7 +234,7 @@ extern "C" void fn_800C748C(void);
 // defined later in this file
 u32 FshSveQueryResponse(MsgArg* args);
 u32 FshSveFrameUpdate(MsgArg* args);
-u32 FshSveNextState(Actor* self);
+u32 FshSveNextState(void* owner);
 u32 FshSveUpdatePossession(void* p);
 u32 FshSveCheckTargetId(void* self, u32 targetId);
 
@@ -605,15 +605,16 @@ static inline int FshSveWantsMark(Actor* self)
 // Per-frame follow-state update. Applies the per-frame shrink to the follow
 // offset, verifies the possessed target, maintains the follow condition bits
 // and runs the 0x400 "acquire target" handshake.
-int FshSveFollowStateUpdate(Actor* self)
+int FshSveFollowStateUpdate(void* owner)
 {
     Actor* target;
     s32 id;
     u32 buf[8];
 
-    if (self == 0)
+    if (owner == 0)
         return 0;
 
+    Actor* self = (Actor*)owner;
     BehData* bd = self->beh;
     bd->unk34 -= self->unk138 / self->unk91C;
     if (bd->unk34 <= 0.0f)
@@ -644,7 +645,7 @@ int FshSveFollowStateUpdate(Actor* self)
             fn_80162610(self, self->unk894, 1);
         }
     } else {
-        fn_80162610(self, self->unk894, 0);
+        fn_80162610(owner, self->unk894, 0);
         ConditionUpdateBit(self->unk270, 0, 0);
     }
 
@@ -693,7 +694,7 @@ int FshSveFollowBegin(void* selfArg)
     self->unk288 = 0;
     self->unk21C = 0;
     self->unk220 = 0;
-    fn_800BBCA8();
+    fn_800BBCA8(self);
     bd->unk38 = -1;
     ConditionUpdateBit(self->unk270, 0x16, 0);
     fn_8029B070(self, 0x73B1E248);
@@ -729,7 +730,7 @@ extern f32 lbl_804D39B0;
 extern f32 lbl_804D39C8;
 extern f32 lbl_804D39CC;
 
-extern s32  fn_800B26B8(Actor* self);
+extern s32  fn_800B26B8(void* self);
 extern s32  fn_800B1EF4(Actor* self, s32 mode);
 extern u32  fn_800B1ED4(Actor* self, s32 mode);
 extern void fn_800B261C(Actor* self, s32 mode, void* target);
@@ -807,8 +808,9 @@ int FshSvePossessionBegin(void* selfArg)
 // drops the aim when the target leaves the allowed angle, and otherwise picks
 // a random yaw offset, validates it against the world and commits the
 // resulting position with fn_800BC5A8.
-int FshSveFollowAimUpdate(Actor* self)
+int FshSveFollowAimUpdate(void* owner)
 {
+    Actor* self = (Actor*)owner;
     void* target;
     s32 mode;
     f32 angle;
@@ -954,7 +956,7 @@ int FshSvePrepareFollow(void* selfArg)
     bd->state = 7;
     self->unk288 = 0;
     bd->unk4C = 0;
-    fn_800BBCA8();
+    fn_800BBCA8(self);
     ConditionUpdateBit(self->unk270, 4, 1);
     ConditionUpdateBit(self->unk270, 3, 0);
     mode = fn_800B26B8(self);
@@ -971,8 +973,9 @@ int FshSvePrepareFollow(void* selfArg)
 // Follow-state update while the follow target is being validated: keeps the
 // follow conditions in sync, republishes the follow FX when the target is
 // grabbed and drops the follow when the target is out of range.
-int FshSveFollowTargetUpdate(Actor* self)
+int FshSveFollowTargetUpdate(void* owner)
 {
+    Actor* self = (Actor*)owner;
     BehData* bd;
     void* target;
     void* cur;
@@ -1025,9 +1028,9 @@ int FshSveFollowTargetUpdate(Actor* self)
 }
 
 // Cancels the follow: clears the follow state and reports success.
-int FshSveFollowCancel(void)
+int FshSveFollowCancel(void* self)
 {
-    fn_800BBCA8();
+    fn_800BBCA8(self);
     return 1;
 }
 
@@ -1035,19 +1038,20 @@ int FshSveFollowCancel(void)
 // the follow condition bits are raised, the possession target is committed
 // with fn_800BC56C and the possession state is set to 3. Returns 0 when the
 // actor follows nothing or the mode is 4.
-int FshSveRetargetState(Actor* self)
+int FshSveRetargetState(void* owner)
 {
     BehData* bd;
     void* target;
     s32 mode;
 
-    if (self == 0)
+    if (owner == 0)
         return 0;
 
+    Actor* self = (Actor*)owner;
     bd = self->beh;
     bd->state = 6;
     ConditionUpdateBit(self->unk270, 3, 1);
-    mode = fn_800B26B8(self);
+    mode = fn_800B26B8(owner);
     if (mode == 4)
         return 0;
     fn_800B261C(self, mode, &target);
@@ -1105,8 +1109,9 @@ static inline void FshSveTalkUpdate(Actor* self)
 // "being possessed" behaviour bit, drives the in/out movement towards the
 // target and feeds the idle/approach timers with random values. Returns 1
 // when the state machine must not fall through this frame, 0 otherwise.
-int FshSveMainUpdate(Actor* self)
+int FshSveMainUpdate(void* owner)
 {
+    Actor* self = (Actor*)owner;
     s32 mode;
     f32 f31;
     f32 f30;
@@ -1268,7 +1273,7 @@ int FshSveMainUpdate(Actor* self)
             dist > (f32)*(u16*)((u8*)self + 0x8B2) &&
             dist < (f32)*(u16*)((u8*)self + 0x8B4)) {
             ConditionUpdateBit(self->unk270, 0x1D, 0);
-            fn_800BBCA8();
+            fn_800BBCA8(self);
         }
     } else {
         angle = ActorAimAngleToPos(target, &self->unk84);
@@ -1287,13 +1292,14 @@ int FshSveMainUpdate(Actor* self)
 
 // Drop whatever this actor is holding: clear the carry conditions, empty the
 // attached object list and unregister the two status behaviours.
-bool FshSveClearHeld(Actor* self)
+bool FshSveClearHeld(void* owner)
 {
-    if (self == 0)
+    if (owner == 0)
         return false;
+    Actor* self = (Actor*)owner;
     ConditionUpdateBit(self->unk270, 0, 0);
     ConditionUpdateBit(self->unk270, 4, 0);
-    fn_80162610(self, self->unk894, 0);
+    fn_80162610(owner, self->unk894, 0);
     fn_8029B070(self, 0x73b1e248);
     fn_8029B070(self, 0x86a69297);
     return true;
@@ -1301,8 +1307,9 @@ bool FshSveClearHeld(Actor* self)
 
 // Begin the throw/drop state: fix the behaviour state at 5, seed the two
 // timers, and hand the current follow target to the slot's physics mode.
-int FshSveThrowBegin(Actor* self)
+int FshSveThrowBegin(void* owner)
 {
+    Actor* self = (Actor*)owner;
     void* target;
     s32 mode;
 
@@ -1340,7 +1347,7 @@ int FshSveThrowBegin(Actor* self)
 // helper and reports that the transition succeeded.
 int FshSveReleaseSignal(Actor* self)
 {
-    fn_800BBCA8();
+    fn_800BBCA8(self);
     return 1;
 }
 
@@ -1362,9 +1369,9 @@ int FshSveEnterRangedState(Actor* self)
 }
 
 // State-leave check: releases the follow helpers and reports success.
-bool FshSveCheckLeave(void)
+bool FshSveCheckLeave(void* self)
 {
-    fn_800BBCA8();
+    fn_800BBCA8(self);
     return true;
 }
 
@@ -1406,8 +1413,9 @@ static inline s32 FshSveFollowBound(Actor* self)
 // in sync, steers the follow range towards the owner slot position, and pushes
 // the actor towards state 4 when it gets close enough. Returns 1 when the state
 // machine must not fall through this frame, 0 otherwise.
-int FshSveFollowUpdate(Actor* self)
+int FshSveFollowUpdate(void* owner)
 {
+    Actor* self = (Actor*)owner;
     BehData* bd;
     s32 mode;
     s32 r;
@@ -1472,9 +1480,9 @@ int FshSveFollowUpdate(Actor* self)
 
 // Clears the follow registration and reports success; used as a small state
 // handler.
-int FshSveFollowExit(void)
+int FshSveFollowExit(void* self)
 {
-    fn_800BBCA8();
+    fn_800BBCA8(self);
     return 1;
 }
 
@@ -1579,8 +1587,9 @@ int FshSveEnterReturnState(Actor* self)
 // Checks the current behaviour state: on the "detach" flag it clears the
 // attach state and caches the follow target, then reports whether the
 // actor is still busy (state 4 or a pending possession request).
-int FshSveBehCheckDetach(Actor* self)
+int FshSveBehCheckDetach(void* owner)
 {
+    Actor* self = (Actor*)owner;
     BehData* beh;
     int state;
     void* target;
@@ -1622,7 +1631,7 @@ bool FshSveFollowTargetReset(Actor* self)
         return false;
     self->beh->state = 0;
     self->unk288 = 0;
-    fn_800BBCA8();
+    fn_800BBCA8(self);
     return true;
 }
 
@@ -1645,8 +1654,9 @@ static inline int FshTargetRange(Actor* self, void*& target)
     return 2;
 }
 
-u32 FshSveNextState(Actor* self)
+u32 FshSveNextState(void* owner)
 {
+    Actor* self = (Actor*)owner;
     s32 count;
     BehData* bd;
     void* target;
