@@ -386,12 +386,12 @@ int* ViewOctahedronBounds(int* verts, const void* mtx) {
         pts[i].x += *(int*)((u8*)mtx + 0x24);
         pts[i].y += *(int*)((u8*)mtx + 0x28);
         pts[i].z += *(int*)((u8*)mtx + 0x2C);
-        lbl_803DAA70[0] = (pts[i].x < lbl_803DAA70[0]) ? pts[i].x : lbl_803DAA70[0];
-        lbl_803DAA70[1] = (pts[i].y < lbl_803DAA70[1]) ? pts[i].y : lbl_803DAA70[1];
-        lbl_803DAA70[2] = (pts[i].z < lbl_803DAA70[2]) ? pts[i].z : lbl_803DAA70[2];
-        lbl_803DAA70[3] = (pts[i].x > lbl_803DAA70[3]) ? pts[i].x : lbl_803DAA70[3];
-        lbl_803DAA70[4] = (pts[i].y > lbl_803DAA70[4]) ? pts[i].y : lbl_803DAA70[4];
-        lbl_803DAA70[5] = (pts[i].z > lbl_803DAA70[5]) ? pts[i].z : lbl_803DAA70[5];
+        lbl_803DAA70[0] = (lbl_803DAA70[0] < pts[i].x) ? lbl_803DAA70[0] : pts[i].x;
+        lbl_803DAA70[1] = (lbl_803DAA70[1] < pts[i].y) ? lbl_803DAA70[1] : pts[i].y;
+        lbl_803DAA70[2] = (lbl_803DAA70[2] < pts[i].z) ? lbl_803DAA70[2] : pts[i].z;
+        lbl_803DAA70[3] = (lbl_803DAA70[3] > pts[i].x) ? lbl_803DAA70[3] : pts[i].x;
+        lbl_803DAA70[4] = (lbl_803DAA70[4] > pts[i].y) ? lbl_803DAA70[4] : pts[i].y;
+        lbl_803DAA70[5] = (lbl_803DAA70[5] > pts[i].z) ? lbl_803DAA70[5] : pts[i].z;
     }
     return lbl_803DAA70;
 }
