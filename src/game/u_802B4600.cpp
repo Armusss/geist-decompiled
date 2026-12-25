@@ -430,8 +430,8 @@ int CrabMsg(int msg, int* data) {
 
 // 0x802B4950: per-frame update.
 int CrabUpdate(Actor* a) {
-    int next = -1;
     CrabBeh* b = a->beh;
+    int next = -1;
     int i;
 
     if (HasCondition(a->st, 4) != 0 && HasCondition(a->st, 9) == 0 && HasCondition(a->st, 10) == 0) {
@@ -1128,7 +1128,7 @@ void CrabSetAnim(Actor* a, int flags) {
     b->anim = anim;
     fn_80090974(a->anim, 0, anim, speed, flags, (void*)sStates[b->state].onAnim, a);
     if (b->state == 2) {
-        int a1 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), sStates[2].key, 2, 0);
+        int a1 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), sStates[b->state].key, 2, 0);
         int a2;
 
         fn_80090974(a->anim, 1, a1, speed, flags, 0, 0);
