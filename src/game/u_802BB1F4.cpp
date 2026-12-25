@@ -566,6 +566,28 @@ void FshSveCreateBehaviour(Actor* self)
     }
 }
 
+// As FshSvePossessOn, for the states that attach while following.
+static inline void FshSveMarkOn(Actor* self)
+{
+    BehData* b = self->beh;
+
+    if ((b->flags3C & 2) == 0) {
+        b->flags3C |= 2;
+        if (lbl_804D39BC != 0)
+            self->flags4C &= ~0x1000u;
+        b->unk44 = fn_8016F120(lbl_804D3974, (u8*)self + 0x24);
+    }
+}
+
+static inline int FshSveWantsMark(Actor* self)
+{
+    if ((self->beh->flags3C & 2) == 0 &&
+        HasCondition(self->unk270, 9) == 0 &&
+        HasCondition(self->unk270, 10) == 0)
+        return 1;
+    return 0;
+}
+
 // Per-frame follow-state update. Applies the per-frame shrink to the follow
 // offset, verifies the possessed target, maintains the follow condition bits
 // and runs the 0x400 "acquire target" handshake.
@@ -573,7 +595,6 @@ int FshSveFollowStateUpdate(Actor* self)
 {
     BehData* bd;
     Actor* target;
-    BehData* b;
     s32 id;
     s32 r;
     u32 buf[8];
@@ -582,70 +603,65 @@ int FshSveFollowStateUpdate(Actor* self)
         return 0;
 
     bd = self->beh;
-    bd->unk34 = bd->unk34 - self->unk138 / self->unk91C;
+    bd->unk34 -= self->unk138 / self->unk91C;
     if (bd->unk34 <= 0.0f)
         return 1;
 
     target = (Actor*)FollowGetTargetObj(self->unk270);
-    if (target == 0)
-        return 1;
-    if (self->unk604 != 0 &&
-        ((ActorCheckFn)self->unk604)(self, target->unk38) == 0)
+    if (target == 0 ||
+        (self->unk604 != 0 &&
+         ((ActorCheckFn)self->unk604)(self, target->unk38) == 0))
         return 1;
 
-    if ((self->beh->flags3C & 2) == 0 &&
-        HasCondition(self->unk270, 9) == 0 &&
-        HasCondition(self->unk270, 10) == 0) {
+    if (FshSveWantsMark(self)) {
         bd->unk48 = 1;
-        b = self->beh;
-        if ((b->flags3C & 2) == 0) {
-            b->flags3C |= 2;
-            if (lbl_804D39BC != 0)
-                self->flags4C &= ~0x80000u;
-            b->unk44 = fn_8016F120(lbl_804D3974, (u8*)self + 0x24);
-        }
+        FshSveMarkOn(self);
     }
 
-    target = (Actor*)FollowGetTargetObj(self->unk270);
-    r = FollowLineCheckActorDist(self, target, 0.8f);
-    if (r == 0 || fn_8029B3B0(self, 0x73B1E248) == 0) {
-        fn_80162610(self, self->unk894, 0);
-        ConditionUpdateBit(self->unk270, 0, 0);
-    } else {
+    if (FollowLineCheckActorDist(self, (Actor*)FollowGetTargetObj(self->unk270), 0.8f) != 0 &&
+        fn_8029B3B0(self, 0x73B1E248) != 0) {
         ConditionUpdateBit(self->unk270, 0, 1);
         ConditionUpdateBit(self->unk270, 3, 1);
         ConditionUpdateBit(self->unk270, 4, 1);
         if (fn_80162940(self->unk894, 2) != 0 &&
-            fn_80162940(self->unk894, 8) != 0) {
-            if (self->unk5B8 > (f32)rand() / 32767.0f) {
-                fn_80162610(self, self->unk894, 2);
-                goto done;
-            }
-        }
-        if (fn_80162940(self->unk894, 1) != 0 &&
-            fn_80162940(self->unk894, 4) != 0)
+            fn_80162940(self->unk894, 8) != 0 &&
+            self->unk5B8 > (f32)rand() / 32767.0f) {
+            fn_80162610(self, self->unk894, 2);
+        } else if (fn_80162940(self->unk894, 1) != 0 &&
+                   fn_80162940(self->unk894, 4) != 0) {
             fn_80162610(self, self->unk894, 1);
+        }
+    } else {
+        fn_80162610(self, self->unk894, 0);
+        ConditionUpdateBit(self->unk270, 0, 0);
     }
 
-done:
     if (fn_800BAF40(self) == -1) {
-        if (target == 0)
-            return 1;
-        if (self == 0 || target == 0)
-            id = -1;
-        else
-            id = fn_800B9104(0x4CCF05A5, 0, target->unk38, 0);
-        if (id == -1)
-            return 1;
-        memset(buf, 0, 0x20);
-        if (SendMsg(id, 0x400, buf) == 0 || buf[0] == 0)
-            return 1;
-        if (id != bd->unk38) {
-            fn_800BC56C(self);
-            self->unk288 = 3;
-            bd->unk38 = id;
-            if (fn_800BAF40(self) == -1)
+        if (target != 0) {
+            if (self == 0 || target == 0)
+                id = -1;
+            else
+                id = fn_800B9104(0x4CCF05A5, 0, target->unk38, 0);
+            if (id != -1) {
+                memset(buf, 0, 0x20);
+                if (SendMsg(id, 0x400, buf) != 0) {
+                    if (buf[0] == 0)
+                        return 1;
+                    if (id != bd->unk38) {
+                        fn_800BC56C(self, (void*)buf[0]);
+                        self->unk288 = 3;
+                        bd->unk38 = id;
+                        if (fn_800BAF40(self) == -1)
+                            return 1;
+                    }
+                } else {
+                    return 1;
+                }
+            } else {
                 return 1;
+            }
+        } else {
+            return 1;
         }
     }
     return 0;
