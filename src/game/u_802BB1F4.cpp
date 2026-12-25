@@ -175,6 +175,7 @@ extern u32 lbl_804D39B8;
 extern s32 lbl_804D39BC;
 extern f32 lbl_804D39C0;
 extern f32 lbl_804D39C4;
+}
 
 // One 16-byte row of the behaviour-state table at 0x803C4B48.
 typedef int (*FshSveFn)(Actor*);
@@ -240,6 +241,7 @@ static FshSkin sFadeSkin = { 0x114, 50.0f, -1.0f, 0.0f, { 200, 255, 200, 45 }, {
 static FshSkin sFadeSkin2 = { 0x40, 0.0f, 0.0f, 5.0f, { 255, 255, 255, 255 }, { 255, 255, 255, 255 }, -1, -1, 0 };
 static FshSkin sOutlineSkin = { 0x1034, 0.0f, -10.5f, 0.0f, { 255, 0, 0, 255 }, { 255, 255, 255, 255 }, -1, -1, 0 };
 
+extern "C" {
 extern u8    __upper_map[];
 
 extern int fn_80049940(void);
