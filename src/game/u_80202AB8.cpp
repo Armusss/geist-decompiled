@@ -795,17 +795,15 @@ u32 HostActorHitTest(int* data)
     if ((actor->unkAC & 0x20000000) != 0)
         return 0xFFF0BDC1;
 
-    if (actor->model->unk3c != 0.0f && (beh->flags & 4) == 0) {
-        Actor* target = (Actor*)data[8];
-
-        if (target != 0 && (data[2] & 0x4000000) != 0) {
+    if (actor->model->unk3c && (beh->flags & 4) == 0) {
+        if ((Actor*)data[8] != 0 && (data[2] & 0x4000000) != 0) {
             void* type = 0;
-            u32 kind = target->unk38 >> 24;
+            int kind = ((Actor*)data[8])->unk38 >> 24;
 
             if (kind == 2)
-                type = target->unk26c8;
+                type = ((Actor*)data[8])->unk26c8;
             else if (kind == 0x13)
-                type = target->unkC4;
+                type = ((Actor*)data[8])->unkC4;
 
             if (type != 0) {
                 u32 id = *(u32*)type;
@@ -818,12 +816,12 @@ u32 HostActorHitTest(int* data)
                     Mtx34 mtxTarget;
 
                     fn_8016D864(hitSelf, actor->unk40);
-                    fn_8016D864(hitTarget, target->unk40);
+                    fn_8016D864(hitTarget, ((Actor*)data[8])->unk40);
                     ActorGetMatrix(&mtxSelf, actor);
-                    ActorGetMatrix(&mtxTarget, target);
+                    ActorGetMatrix(&mtxTarget, (Actor*)data[8]);
                     if (ModelBoneHitBox((Box*)hitSelf, (Mtx34*)&mtxSelf, (Box*)hitTarget,
                                         (Mtx34*)&mtxTarget) != 0)
-                        fn_80204A6C(actor, target->unk38);
+                        fn_80204A6C(actor, ((Actor*)data[8])->unk38);
                 }
             }
         }
@@ -831,14 +829,13 @@ u32 HostActorHitTest(int* data)
 
     data[7] = (int)actor->unk90;
     {
-        s32* src = (s32*)data[1];
         Vec3 pos;
         Vec3 dir;
         Vec3 point;
         Vec3 range;
-        s32 asset = ModelAnimate((int)actor->unk90, 0, 0);
+        s32 asset = fn_8003A1F0(actor->unk90, actor->unk9c, ModelAnimate((int)actor->unk90, 0, 0));
 
-        asset = (s32)fn_8003A1F0(actor->unk90, actor->unk9c, (u32)asset);
+        s32* src = (s32*)data[1];
 
         pos.x = (f32)src[0];
         pos.y = (f32)src[1];
@@ -848,17 +845,17 @@ u32 HostActorHitTest(int* data)
         dir.z = (f32)src[5];
 
         if (ModelBoneHitNearest((int)&pos, (int)&dir, (int)actor->unk90, asset, &data[5],
-                                &point, &range, (unsigned int*)&data[3]) == 0)
-            return 0xFFF0BDC1;
-
-        data[0xc] = (int)point.x;
-        data[0xd] = (int)point.y;
-        data[0xe] = (int)point.z;
-        data[0xf] = (int)(4096.0f * range.x);
-        data[0x10] = (int)(4096.0f * range.y);
-        data[0x11] = (int)(4096.0f * range.z);
+                                &point, &range, (unsigned int*)&data[3]) != 0) {
+            data[0xc] = (int)point.x;
+            data[0xd] = (int)point.y;
+            data[0xe] = (int)point.z;
+            data[0xf] = (int)(4096.0f * range.x);
+            data[0x10] = (int)(4096.0f * range.y);
+            data[0x11] = (int)(4096.0f * range.z);
+            return 1;
+        }
     }
-    return 1;
+    return 0xFFF0BDC1;
 }
 
 // 0x80204730: registers the host actor: allocates its behaviour block, attaches
