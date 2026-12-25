@@ -325,7 +325,7 @@ static inline Actor* AllyOwnerOf(int handle) {
     if (r == 0 || info.actor == NULL) {
         return NULL;
     }
-    if ((u32)info.actor->handle >> 24 != 0x13) {
+    if ((int)((u32)info.actor->handle >> 24) != 0x13) {
         return NULL;
     }
     return info.actor;
@@ -1724,13 +1724,16 @@ bool AllyPickFilter(int id, Actor* self) {
 }
 
 int AllyNearCallback(void* aArg, Actor* b) {
-    Actor* a = (Actor*)aArg;
-    if (a != NULL && b != NULL && (u32)a->handle >> 24 == 0x13 &&
-        **(int**)((char*)a + 0xC8) == -0x508DA753) {
-        Actor* owner = AllyOwnerOf(a->handle);
-        if (owner == NULL) {
-            fn_800B20B8(a, b->handle);
-            *(float*)((char*)a + 0x174) = 100000.0f;
+    if (aArg == NULL || b == NULL) {
+        return 1;
+    }
+    if ((int)((u32)((Actor*)aArg)->handle >> 24) == 0x13) {
+        Actor* a = (Actor*)aArg;
+        if (**(u32**)((char*)a + 0xC8) == 0xAF7258AD) {
+            if (AllyOwnerOf(a->handle) == NULL) {
+                fn_800B20B8(a, b->handle);
+                *(float*)((char*)a + 0x174) = 100000.0f;
+            }
         }
     }
     return 1;
