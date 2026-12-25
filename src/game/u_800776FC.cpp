@@ -1356,16 +1356,15 @@ static inline int FxSave(FxMsgStream* s) {
     int i;
     int count = lbl_804D4578;
     int words = count / 32 + (count % 32 != 0) + 1;     // the count, then a bit each
-    int size = words * 4;
     u32* bits;
     u32 tag;
-    if (s->remaining < size + 4) {
+    if (s->remaining < words * 4 + 4) {
         s->status = 0;
         return 0;
     }
     tag = StrHash(lbl_804D29A8);
     StreamWrite(s, &tag, 4);
-    bits = (u32*)StreamTake(s, size);
+    bits = (u32*)StreamTake(s, words * 4);
     *bits++ = lbl_804D4578;
     memset(bits, 0, (words - 1) * 4);
     for (i = 0; i < lbl_804D4578; i++) {
