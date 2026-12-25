@@ -1799,77 +1799,81 @@ struct FlashSpotActor {
     float flashZ;           // 0x684
 };
 
-extern float lbl_804D7CE0;
-extern float lbl_804D7CE4;
+// The candidate once it is known to be a large actor (kind 1), as in DashAim.
+struct FlashSpotLargeActor : FlashSpotActor {};
+
 
 // 0x801572A0: iterator callback of the flash-spot search.  Asks the candidate
 // occupant for its aim index, projects it onto the ghost's aim ray and, when
 // the projection falls inside the ghost's reach, moves the flash to the
 // ghost's offset and sends the 0xC07 position message.
 int GhostFlashSpotPlace(FlashSpotActor* other, FlashSpotActor* owner) {
-    if (other == 0 || (int)(owner->id >> 24) != 2 ||
-        (int)(other->id >> 24) != 1) {
-        return 0;
+    if (other != 0 && (int)(owner->id >> 24) == 2) {
+        FlashSpotLargeActor* actor = (FlashSpotLargeActor*)other;
+        unsigned long h = actor->id;
+
+        if ((int)(h >> 24) == 1) {
+            MsgC07 msg;
+            int index;
+            int sent;
+            {
+                QueryMsg m;
+                *(int*)&m.result = 0;
+                m.hash = 0x914B98A8;
+                m.unk8 = 0;
+                sent = SendMsg(h, 0x41E, &m);
+                index = *(int*)&m.result;
+            }
+            if (sent != 0 && index >= 0) {
+                Vec3 vec;
+                IVec3 aim;
+                ActorAim((int*)&aim, (Actor*)actor, index);
+
+                float ax = (float)aim.x * 0.000244140625f;
+                float ay = (float)aim.y * 0.000244140625f;
+                float az = (float)aim.z * 0.000244140625f;
+                aim.x = owner->x - actor->x;
+                aim.y = owner->y - actor->y;
+                aim.z = owner->z - actor->z;
+
+                float t = (ax * (float)aim.x + ay * (float)aim.y + az * (float)aim.z) /
+                          (ax * ax + ay * ay + az * az);
+                vec.x = ax * t;
+                vec.y = ay * t;
+                vec.z = az * t;
+
+                float span = (float)(owner->bounds[4] - owner->bounds[1]);
+                float radius;
+                if (t < 0.0f) {
+                    radius = 1.1f * (span - (float)actor->bounds[index]);
+                } else {
+                    radius = 1.1f * (span + (float)actor->bounds[index + 3]);
+                }
+                if (vec.x * vec.x + vec.y * vec.y + vec.z * vec.z < radius * radius) {
+                    float px = -vec.x;
+                    float py = -vec.y;
+                    float pz = -vec.z;
+
+                    px += owner->flashX;
+                    py += owner->flashY;
+                    pz += owner->flashZ;
+                    fn_800E1098(&vec, &vec, radius);
+                    vec.x += px;
+                    vec.y += py;
+                    vec.z += pz;
+
+                    msg.unk4 = 1;
+                    msg.x = (int)vec.x;
+                    msg.y = (int)vec.y;
+                    msg.z = (int)vec.z;
+                    SendMsg(owner->id, 0xC07, &msg);
+                    lbl_804D4E28 = 1;
+                }
+            }
+            return 1;
+        }
     }
-
-    int index;
-    int sent;
-    {
-        QueryMsg m;
-        *(int*)&m.result = 0;
-        m.hash = 0x914B98A8;
-        m.unk8 = 0;
-        sent = SendMsg(other->id, 0x41E, &m);
-        index = *(int*)&m.result;
-    }
-    if (sent == 0 || index < 0) {
-        return 1;
-    }
-
-    IVec3 aim;
-    ActorAim((int*)&aim, (Actor*)other, index);
-
-    float scale = lbl_804D7CE0;
-    float ax = scale * (float)aim.x;
-    float ay = scale * (float)aim.y;
-    float az = scale * (float)aim.z;
-    float dx = (float)(owner->x - other->x);
-    float dy = (float)(owner->y - other->y);
-    float dz = (float)(owner->z - other->z);
-
-    float t = (ax * dx + ay * dy + az * dz) / (ax * ax + ay * ay + az * az);
-
-    Vec3 vec;
-    vec.x = ax * t;
-    vec.y = ay * t;
-    vec.z = az * t;
-
-    int* bounds = owner->bounds;
-    float span = (float)(bounds[4] - bounds[1]);
-    float radius;
-    if (t < lbl_804D7CA0) {
-        radius = lbl_804D7CE4 * (span - (float)bounds[index]);
-    } else {
-        radius = lbl_804D7CE4 * (span + (float)bounds[index + 3]);
-    }
-    if (vec.x * vec.x + vec.y * vec.y + vec.z * vec.z < radius * radius) {
-        float px = owner->flashX - vec.x;
-        float py = owner->flashY - vec.y;
-        float pz = owner->flashZ - vec.z;
-        fn_800E1098(&vec, &vec, radius);
-        vec.x = vec.x + px;
-        vec.y = vec.y + py;
-        vec.z = vec.z + pz;
-
-        MsgC07 msg;
-        msg.unk4 = 1;
-        msg.x = (int)vec.x;
-        msg.y = (int)vec.y;
-        msg.z = (int)vec.z;
-        SendMsg(owner->id, 0xC07, &msg);
-        lbl_804D4E28 = 1;
-    }
-    return 1;
+    return 0;
 }
 
 // Payload of message 0x414 (frame delta): a zeroed 0x10-byte record holding
