@@ -81,6 +81,7 @@ struct ExtraMsg {
     float dt;           // 0x4C
     float scale;        // 0x50
     int handled;        // 0x54
+    int unk58;          // 0x58
 };
 
 // The behaviour-state block at owner +0x130 as this file uses it.
@@ -2108,13 +2109,17 @@ extern "C" int fn_80298550(Owner* o) {
 }
 // Starts the current state's animation (on the carrier and on the carried host).
 void fn_80298718(Owner* o, int a, int flags, float t) {
+    CarrierData* d;
+    Owner* carried;
+    int same;
     int done = 0;
     int carriedDone = 0;
 
     if (o) {
-        CarrierData* d = (CarrierData*)o->unk134;
-        Owner* carried = d->owner;
         CarrierInfo* info;
+
+        d = (CarrierData*)o->unk134;
+        carried = d->owner;
 
         d->unk5C.x = 0.0f;
         d->unk5C.y = 0.0f;
@@ -2128,7 +2133,7 @@ void fn_80298718(Owner* o, int a, int flags, float t) {
         flags |= 9;
         fn_80090974(o->unkD4, 0, d->anim, t, flags, lbl_803C2CE0[d->state].msg, o);
         d->unk30 = o->pos.z;
-        int same = d->prevAnim == d->anim;
+        same = d->prevAnim == d->anim;
         if (same) {
             fn_8008F230(o->unkD4, 0, 1, 0.0f);
         } else {
