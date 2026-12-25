@@ -492,7 +492,10 @@ int CordUpdate(void* aArg) {
             gCordStates[b->state].enter(a);
         }
         if (HasCondition(a->flags, 0x1C) != 0 && HasCondition(a->flags, 0xD) != 0) {
-            fn_8008E964(a->unkD4);
+            if (fn_8008E964(a->unkD4) != 0) {
+                ConditionSetBit(a->flags, 0x1C, 0);
+                ConditionSetBit(a->flags, 0x1D, 1);
+            }
         }
     }
     if (a->unk220 == 4) {
@@ -505,8 +508,7 @@ int CordUpdate(void* aArg) {
         gCordStates[next].enter(a);
     }
     if (b->fx != 0 || b->sound != -1) {
-        int anim = ModelAnimate(a->model, 0, 0);
-        int bone = fn_8003A1F0(a->model, (int)a->pose, anim);
+        int bone = fn_8003A1F0(a->model, (int)a->pose, ModelAnimate(a->model, 0, 0));
         if (b->fx != 0) {
             fn_8015A4AC(0.0f, 0.0f, b->fx, bone + lbl_804D35A4 * 0x30, 0, 0, 0);
         }
