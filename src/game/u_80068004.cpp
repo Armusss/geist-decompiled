@@ -460,7 +460,7 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
     Vec3 pushed;
     int box[6];
     Mtx34 mtx;
-    double dist;
+    float dist;
     int hit;
     delta.x = (float)((int*)self)[0x24 / 4] - pos->x;
     delta.y = (float)((int*)self)[0x28 / 4] - pos->y;
@@ -480,14 +480,12 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
             float scale;
             float amp;
             float fall;
-            self->aim.pushDist = (float)dist;
+            self->aim.pushDist = dist;
             self->aim.pushed = 1;
-            if (dist < inner) {
-                scale = strength;
-                if (strength < 0.0f)
-                    scale = 0.0f;
+            if (dist >= inner) {
+                scale = (1.0f - (dist - inner) / (outer - inner)) * strength;
             } else {
-                scale = (1.0f - (float)(dist - inner) / (outer - inner)) * strength;
+                scale = strength < 0.0f ? 0.0f : strength;
             }
             pushed = delta;
             fn_800E1098(&pushed, &pushed, scale);
