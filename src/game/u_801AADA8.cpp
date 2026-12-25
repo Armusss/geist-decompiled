@@ -1705,8 +1705,8 @@ class Skin;
 extern "C" int fn_800AFD48(Actor* actor, int* out, int arg);
 extern int ModelAnimate(int handle, char* name, int arg);
 extern "C" int fn_8003A1F0(int model, int part, int anim);
-extern "C" void fn_8003F15C(float blend, int model, int skin, int arg4,
-                             int* out, Tint* tint);
+extern "C" void fn_8003F15C(int model, int skin, int arg4,
+                             int* out, Tint* tint, float blend);
 extern "C" void fn_800C9970(Actor* actor);
 extern "C" int fn_800BA84C(int id);
 extern int Fn80080FA8(void);
@@ -1721,10 +1721,11 @@ extern int SkinBlendTint(Skin* skin, int a, int b, int c, float blend);
 // actor state block.  It picks the model/skin to draw, blends the state tint
 // block, chooses the follow-target fade skin and finally schedules the
 // secondary "seen target" skin blend.
-static inline float FshClamp(float value, float low, float high)
-{
-    return value < low ? low : (value > high ? high : value);
-}
+static inline float Min(float a, float b) { return a < b ? a : b; }
+
+static inline float Clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
+
+static inline float Lerp(float a, float b, float t) { return b * t + a * (1.0f - t); }
 
 int FSHSVEVisualUpdate(int* args)
 {
@@ -1735,9 +1736,7 @@ int FSHSVEVisualUpdate(int* args)
     int skin;
     int model;
     int* out;
-    float f;
     float t;
-    float u;
     int flags;
 
     if (actor->unk13C > 20000.0f) {
@@ -1749,89 +1748,66 @@ int FSHSVEVisualUpdate(int* args)
     anim = ModelAnimate(actor->unkCC, 0, 0);
     skin = fn_8003A1F0(model, actor->unkF0, anim);
 
-    f = st->unk38;
-    if (f > 0.0f || (st->unk24 & 0xA) != 0) {
+    if (st->unk38 > 0.0f || (st->unk24 & 0xA) != 0) {
         flags = st->unk24 & 0xA;
-        if (flags != 0 && f > 0.0f) {
-            t = FshClamp(f / lbl_804D30F8, 0.0f, 1.0f);
-            u = 1.0f - t;
-            lbl_803AADA0.unk08 =
-                (float)lbl_804D3110 * u + (float)lbl_804D30FC * t;
-            lbl_803AADA0.unk10 =
-                (float)lbl_804D3114 * u + (float)lbl_804D3100 * t;
-            lbl_803AADA0.unk14 =
-                (float)lbl_804D3118 * u + (float)lbl_804D3104 * t;
-            lbl_803AADA0.unk18 =
-                (float)lbl_804D311C * u + (float)lbl_804D3108 * t;
-            lbl_803AADA0.unk1C =
-                (float)lbl_804D3120 * u + (float)lbl_804D310C * t;
+        if (flags != 0 && st->unk38 > 0.0f) {
+            t = Clamp01(st->unk38 / lbl_804D30F8);
+            lbl_803AADA0.unk08 = Lerp(lbl_804D3110, lbl_804D30FC, t);
+            lbl_803AADA0.unk10 = Lerp(lbl_804D3114, lbl_804D3100, t);
+            lbl_803AADA0.unk14 = Lerp(lbl_804D3118, lbl_804D3104, t);
+            lbl_803AADA0.unk18 = Lerp(lbl_804D311C, lbl_804D3108, t);
+            lbl_803AADA0.unk1C = Lerp(lbl_804D3120, lbl_804D310C, t);
         } else if (flags != 0) {
-                float s = fn_80017084(st->unk3C * gPulseRateA);
-                float blend = 0.5f * (1.0f + s);
-                u = 1.0f - blend;
-                lbl_803AADA0.unk08 =
-                    (float)lbl_804D3140 * u + (float)lbl_804D312C * blend;
+                float blend = 0.5f * (1.0f + fn_80017084(st->unk3C * gPulseRateA));
+                lbl_803AADA0.unk08 = Lerp(lbl_804D3140, lbl_804D312C, blend);
 
-                s = fn_80017084(st->unk3C * gPulseRateB + 5000.0f);
-                blend = 0.5f * (1.0f + s);
-                u = 1.0f - blend;
-                lbl_803AADA0.unk10 =
-                    (float)lbl_804D3144 * u + (float)lbl_804D3130 * blend;
-                lbl_803AADA0.unk14 =
-                    (float)lbl_804D3148 * u + (float)lbl_804D3134 * blend;
-                lbl_803AADA0.unk18 =
-                    (float)lbl_804D314C * u + (float)lbl_804D3138 * blend;
-                lbl_803AADA0.unk1C =
-                    (float)lbl_804D3150 * u + (float)lbl_804D313C * blend;
+                blend = 0.5f * (1.0f + fn_80017084(st->unk3C * gPulseRateB + 5000.0f));
+                lbl_803AADA0.unk10 = Lerp(lbl_804D3144, lbl_804D3130, blend);
+                lbl_803AADA0.unk14 = Lerp(lbl_804D3148, lbl_804D3134, blend);
+                lbl_803AADA0.unk18 = Lerp(lbl_804D314C, lbl_804D3138, blend);
+                lbl_803AADA0.unk1C = Lerp(lbl_804D3150, lbl_804D313C, blend);
         } else {
-            t = FshClamp(f / lbl_804D3154, 0.0f, 1.0f);
-            u = 1.0f - t;
-            lbl_803AADA0.unk08 =
-                (float)lbl_804D316C * u + (float)lbl_804D3158 * t;
-            lbl_803AADA0.unk10 =
-                (float)lbl_804D3170 * u + (float)lbl_804D315C * t;
-            lbl_803AADA0.unk14 =
-                (float)lbl_804D3174 * u + (float)lbl_804D3160 * t;
-            lbl_803AADA0.unk18 =
-                (float)lbl_804D3178 * u + (float)lbl_804D3164 * t;
-            lbl_803AADA0.unk1C =
-                (float)lbl_804D317C * u + (float)lbl_804D3168 * t;
+            t = Clamp01(st->unk38 / lbl_804D3154);
+            lbl_803AADA0.unk08 = Lerp(lbl_804D316C, lbl_804D3158, t);
+            lbl_803AADA0.unk10 = Lerp(lbl_804D3170, lbl_804D315C, t);
+            lbl_803AADA0.unk14 = Lerp(lbl_804D3174, lbl_804D3160, t);
+            lbl_803AADA0.unk18 = Lerp(lbl_804D3178, lbl_804D3164, t);
+            lbl_803AADA0.unk1C = Lerp(lbl_804D317C, lbl_804D3168, t);
         }
-        fn_8003F15C(1.0f, model, skin, actor->unkD0, args + 4,
-                    &lbl_803AADA0);
+        fn_8003F15C(model, skin, actor->unkD0, args + 4,
+                    &lbl_803AADA0, 1.0f);
     }
 
     fn_800C9970(actor);
 
-    f = st->unk14;
-    if (f < lbl_804D30D0) {
+    if (st->unk14 < lbl_804D30D0) {
         float a;
-        if (f < 200.0f) {
-            a = f / 200.0f;
-        } else if (f > lbl_804D30D0 - 200.0f) {
-            a = (lbl_804D30D0 - f) / 200.0f;
+        if (st->unk14 < 200.0f) {
+            a = st->unk14 / 200.0f;
+        } else if (st->unk14 > lbl_804D30D0 - 200.0f) {
+            a = (lbl_804D30D0 - st->unk14) / 200.0f;
         } else {
             a = 1.0f;
         }
         out = (int*)SkinBlendTint((Skin*)(args + 4), 0, 0xff, 0, a);
     } else if (actor->unk91C > 1.0f) {
-        float d = lbl_804D30CC < lbl_804D30C8 ? lbl_804D30CC : lbl_804D30C8;
-        float r = FshClamp((actor->unk91C - 1.0f) / d, 0.0f, 1.0f);
-        out = (int*)SkinBlendTint((Skin*)(args + 4), 0xff, 0, 0, FshClamp(r, 0.0f, 1.0f));
+        float ratio = (actor->unk91C - 1.0f) / Min(lbl_804D30CC, lbl_804D30C8);
+        float level = Clamp01(ratio);
+        out = (int*)SkinBlendTint((Skin*)(args + 4), 0xff, 0, 0, Clamp01(level));
     } else {
         out = args + 4;
     }
 
     if (actor->unk8F8 == 6) {
-        int v = fn_800BA84C(9);
-        t = FshClamp(((float)v - actor->unk8FC) / (float)v, 0.0f, 1.0f);
+        float v = (float)fn_800BA84C(9);
+        t = Clamp01((v - actor->unk8FC) / v);
         if (t > 0.0f) {
-            fn_8003F15C(1.0f, model, skin, actor->unkD0, args + 4, 0);
+            fn_8003F15C(model, skin, actor->unkD0, args + 4, 0, t);
         }
         return 1;
     }
 
-    fn_8003F15C(1.0f, model, skin, actor->unkD0, out, 0);
+    fn_8003F15C(model, skin, actor->unkD0, out, 0, 1.0f);
 
     if (HasCondition(actor->unk270, 0x22) != 0) {
         return 1;
@@ -1851,19 +1827,24 @@ int FSHSVEVisualUpdate(int* args)
         lbl_803AADDC.unk10 = 0xff;
         lbl_803AADDC.unk14 = 0;
         lbl_803AADDC.unk18 = 0;
+    } else {
+        return 1;
+    }
+
+    {
         int part = *(int*)((u8*)actor->unkE8 + 0x18);
         if (part >= 0) {
             PlayerObject* player = GetPlayer();
             int inHost = PlayerInHost((Actor*)player);
             if (inHost == 0 ||
                 (player->unk26E4 != 0 &&
-                 (((*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1) ||
-                  (((*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 0x13) &&
+                 ((int)(*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1 ||
+                  ((int)(*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 0x13 &&
                    fn_800CC21C() != 0)))) {
                 int partAnim = ModelAnimate(actor->unkCC, 0, 0);
                 int partSkin = fn_8003A1F0(part, actor->unkF0, partAnim);
-                fn_8003F15C(1.0f, part, partSkin, actor->unkD0, 0,
-                            &lbl_803AADDC);
+                fn_8003F15C(part, partSkin, actor->unkD0, 0,
+                            &lbl_803AADDC, 1.0f);
             }
         }
     }
