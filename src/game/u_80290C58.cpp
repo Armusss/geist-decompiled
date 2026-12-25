@@ -327,7 +327,7 @@ int HostUpdateBehaviour(void* owner)
     }
 
     HostBehaviour* behaviour = host->behaviour;
-    void* weapon = behaviour->weapon;
+    Host* weapon = (Host*)behaviour->weapon;
 
     behaviour->field20 = behaviour->field1c - host->field904;
     behaviour->field1c = host->field904;
@@ -346,12 +346,12 @@ int HostUpdateBehaviour(void* owner)
 
     fn_80162658(host, host->field894);
     if ((behaviour->flags & 4) != 0) {
-        fn_80162658(weapon, (u8*)weapon + 0x894);
+        fn_80162658(weapon, weapon->field894);
     }
     if (0.0f != host->field904) {
-        host->f5c8 = lbl_804DA600 / (lbl_804DA604 * host->field904);
-        if (host->f5c8 > lbl_804DA608) {
-            host->f5c8 = lbl_804DA608;
+        host->f5c8 = 8000.0f / (4.0f * host->field904);
+        if (host->f5c8 > 5.0f) {
+            host->f5c8 = 5.0f;
         }
     }
     behaviour->timer = behaviour->timer + host->field138;
@@ -600,6 +600,7 @@ int HostLungeUpdate(void* owner)
     if (HasCondition(host->field270, 0x2e) != 0) {
         fn_800BBCA8(host);
         host->i288 = 0;
+        return 0;
     } else if (HasCondition(host->field270, 0x2f) != 0) {
         if (fn_800BAF40(host) == -1) {
             if ((behaviour->flags & 0x20) == 0) {
@@ -620,13 +621,13 @@ int HostLungeUpdate(void* owner)
                 ConditionUpdateBit(host->field270, 4, 0);
                 if (fn_800BB218(host, host->i2c4, &host->x84,
                                 target, host, &scale, &outA, &outB, host->f900) != 0) {
-                    scale = lbl_804DA620 * scale;
                     target[0] -= host->x84;
                     target[1] -= host->y88;
                     target[2] -= host->z8c;
-                    target[0] *= scale;
-                    target[1] *= scale;
-                    target[2] *= scale;
+                    float length = lbl_804DA620 * scale;
+                    target[0] *= length;
+                    target[1] *= length;
+                    target[2] *= length;
                     target[0] += host->x84;
                     target[1] += host->y88;
                     target[2] += host->z8c;
@@ -641,6 +642,7 @@ int HostLungeUpdate(void* owner)
     } else if (HasCondition(host->field270, 5) != 0) {
         fn_800BBCA8(host);
         host->i288 = 0;
+        return 0;
     } else {
         return 1;
     }
@@ -1029,7 +1031,7 @@ int HostFleeEnterState(void* owner)
     host->i288 = 1;
 
     float random = (float)rand();
-    behaviour->field14 = (random / lbl_804DA610) * lbl_804DA614 + lbl_804DA614;
+    behaviour->field14 = lbl_804DA614 * (random / lbl_804DA610) + lbl_804DA614;
     behaviour->timer = 0.0f;
 
     fn_800BBCA8(host);
@@ -2095,7 +2097,8 @@ int HostAddLinkOffset(void* object, void* data)
     Host* host = (Host*)object;
     HostLinkOffset* offset = (HostLinkOffset*)data;
 
-    if ((host->field38 >> 24) != 0x13) {
+    if ((int)(host->field38 >> 24) == 0x13) {
+    } else {
         return 0;
     }
     if (host->anim->field0c != 0x4bd66ad8) {
@@ -2108,8 +2111,12 @@ int HostAddLinkOffset(void* object, void* data)
     }
 
     Vec3f delta;
-    Vec3fSet((float*)&delta, other->i24 - host->i24, other->i28 - host->i28,
-             other->i2c - host->i2c);
+    float x = (float)(other->i24 - host->i24);
+    float y = (float)(other->i28 - host->i28);
+    float z = (float)(other->i2c - host->i2c);
+    delta.x = x;
+    delta.y = y;
+    delta.z = z;
     fn_800E1098(lbl_804DA5F0, (float*)&delta, (float*)&delta);
 
     offset->x += delta.x;
@@ -2136,7 +2143,12 @@ float HostFollowTargetDirection(void* owner, float* out)
         return 0.0f;
     }
 
-    Vec3fSet(out, host->i24 - target->i24, host->i28 - target->i28, host->i2c - target->i2c);
+    float x = (float)(host->i24 - target->i24);
+    float y = (float)(host->i28 - target->i28);
+    float z = (float)(host->i2c - target->i2c);
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
     fn_800E1098(180.0f, out, out);
     return lbl_804DA5F0;
 }
