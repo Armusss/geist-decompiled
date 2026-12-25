@@ -295,8 +295,8 @@ static inline void CrabClearEffects(CrabBeh* b) {
     int i;
 
     for (i = 0; i < 0x40; i++) {
+        b->debris[i].life = 0.0f;
         b->debris[i].size = 0.0f;
-        b->debris[i].x = 0.0f;
         if (b->hazard[i] != -1) {
             HazardDestroy(b->hazard[i]);
             b->hazard[i] = -1;
@@ -321,37 +321,28 @@ int CrabMsg(int msg, int* data) {
     Actor* a = (Actor*)data[0];
 
     switch (msg) {
-    case 0x41E:
-        if (data[1] == 0xAD8576FA) {
+    case 0x41E: {
+        CrabBeh* b = a->beh;
+
+        switch (data[1]) {
+        case 0xAD8576FA: {
             Msg41E* m = (Msg41E*)data;
 
-            CrabStateName(&m->result, lbl_803C43A8[a->beh->state].name);
+            CrabStateName(&m->result, lbl_803C43A8[b->state].name);
             return 0;
         }
-        return 0;
-    case 6: {
-        short ids[2];
-
-        ids[0] = (short)lbl_804D3918;
-        ids[1] = (short)lbl_804D391C;
-        if (data[1] == 0) {
-            fn_8000F550(ids, 2);
-        } else {
-            TextureLoad(ids, 2);
         }
         return 0;
     }
-    case 0:
-        DeferAdd(1, (Vec3*)&a->fx, (void (*)(void*))CrabRender, 0);
-        return 1;
     case 0x41D: {
         CrabBeh* b = a->beh;
 
-        if (data[1] == 0x20A5E84A) {
-            if (data[3] == 0) {
-                b->flags &= ~1;
-            } else {
+        switch (data[1]) {
+        case 0x20A5E84A:
+            if (data[3] != 0) {
                 b->flags |= 1;
+            } else {
+                b->flags &= ~1;
             }
             return 1;
         }
@@ -360,7 +351,8 @@ int CrabMsg(int msg, int* data) {
     case 0xC14: {
         CrabBeh* b = a->beh;
 
-        if (data[3] == 0x90F4B327) {
+        switch (data[3]) {
+        case 0x90F4B327:
             if ((float)rand() / 32767.0f < 0.5f) {
                 b->hurtTimer = 1500.0f;
             }
@@ -368,6 +360,21 @@ int CrabMsg(int msg, int* data) {
         }
         return 0;
     }
+    case 6: {
+        short ids[2];
+
+        ids[0] = (short)lbl_804D3918;
+        ids[1] = (short)lbl_804D391C;
+        if (data[1] != 0) {
+            TextureLoad(ids, 2);
+        } else {
+            fn_8000F550(ids, 2);
+        }
+        return 0;
+    }
+    case 0x3000:
+        CrabClearEffects(a->beh);
+        return 0;
     case 0xC00: {
         CrabBeh* b = a->beh;
 
@@ -376,9 +383,9 @@ int CrabMsg(int msg, int* data) {
         }
         return 0;
     }
-    case 0x3000:
-        CrabClearEffects(a->beh);
-        return 0;
+    case 0:
+        DeferAdd(1, (Vec3*)&a->fx, (void (*)(void*))CrabRender, a);
+        return 1;
     }
     return 0;
 }
