@@ -2,7 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
-#include "game/string.h"
+#include "game/msg.h"
 
 // u_8018FAE8.cpp: ghost hint / tutorial message system.
 // Names are descriptive guesses based on observed behaviour.
@@ -98,10 +98,19 @@ extern float lbl_804D5128;    // hold timer
 extern int lbl_804D512C;      // hint string table
 extern float lbl_804D3060;    // blend factor
 
+// The unit's .bss, in retail order (retail reaches all of it from lbl_804959E0).
+int lbl_804959E0[16];               // string id per hint page
+int lbl_80495A20[16];               // string table per hint page
+int lbl_80495A60[16];               // second string table per hint page
+float lbl_80495AA0[16];             // per-page vertical offset
+GhostHintObject lbl_80495AE0;
+Vec3 lbl_80495B40;                  // hint angle
+Mtx33 lbl_80495B4C;                 // not referenced by name
+Vec3 lbl_80495B70;                  // movement target
+Vec3 lbl_80495B88;                  // previous position
+
 extern Vec3 lbl_803470F8;     // offset scale
 extern Vec3 lbl_803A8F68;     // offset origin
-extern Vec3 lbl_80495B40;     // hint angle
-extern GhostHintObject lbl_80495AE0;
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
 // file's string pool at 0x80347110; the debug/score format strings follow.
 static const char* sActionNames[] = {
@@ -112,15 +121,12 @@ extern float lbl_804D50F0;    // hint colour
 extern float lbl_804D510C;    // hint blend value
 extern int lbl_804D50F4;      // number of hint pages
 extern int lbl_804D50F8;      // current hint page
-extern int lbl_804959E0[];    // string id per hint page
-extern int lbl_80495A20[];    // string table per hint page
 
 extern int lbl_804D50FC;      // hint model bone count
 extern int lbl_804D5104;      // hint page state
 extern float lbl_804D5108;    // hint page timer
 
 extern Vec3 lbl_80347104;     // hint model offset scale
-extern float lbl_80495AA0[];  // per-page vertical offset
 
 // Puts the hint view back to its start values. Retail has this block in GhostHintReset, GhostHintInput and
 // GhostHintInit.
@@ -372,15 +378,6 @@ extern "C" void GhostHintFreeModelIds(void)
     fn_800C6900(lbl_804D5100);
 }
 
-// Query block filled in by the hint-name message (layout taken from retail).
-struct GhostHintNameQuery {
-    int status;               // 0x00
-    unsigned long key;        // 0x04
-    int zero;                 // 0x08
-    String name;              // 0x0c
-};
-
-extern int lbl_80495A60[16];  // string table per hint page (this unit's .bss; retail reaches the hint arrays from lbl_804959E0)
 extern "C" int SendMsg(int to, int msg, void* data);
 
 void* ActorGet(int index);
@@ -397,18 +394,21 @@ int fn_8007EB34(unsigned long a, unsigned long b);
 // render object; falls back to a single default page when none is authored.
 extern "C" void GhostHintInit(int index)
 {
-    GhostHintNameQuery query;
     const char* list;
     void* target;
     int pageCount;
     int i;
 
     target = (void*)*(int*)((char*)ActorGet(index) + 0x38);
-    query.status = 0;
-    query.key = 0x2da8293c;
-    query.zero = 0;
-    SendMsg((int)target, 0x41e, &query);
-    list = query.name.mData;
+    {
+        QueryMsg query;
+
+        *(int*)&query.result = 0;
+        query.hash = 0x2da8293c;
+        query.unk8 = 0;
+        SendMsg((int)target, 0x41e, &query);
+        list = *(const char**)&query.result;
+    }
 
     lbl_804D50F4 = 0;
     lbl_804D50F8 = 0;
@@ -477,8 +477,6 @@ extern char lbl_804D5120;     // blend defaults installed
 extern float lbl_804D5114;    // time step of the last update
 extern int lbl_804D511C;      // hint is pinned in place
 extern int lbl_804D5110;      // hint origin was moved this frame
-extern Vec3 lbl_80495B70;     // movement target (this unit's .bss, reached from lbl_804959E0 + 0x190)
-extern Vec3 lbl_80495B88;     // previous position (lbl_804959E0 + 0x1A8)
 
 extern "C" {
 float fn_800D8BE4(int pad, int group, int axis, int unused);
