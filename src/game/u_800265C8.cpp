@@ -601,6 +601,14 @@ extern "C" void fn_800277B0(int id, float* pos, float* color, int* delay) {
 }
 
 // 0x800277E0: update an existing light (called from other units under this placeholder name)
+// Copy an RGBA colour. Inline: retail computes both array addresses once, then copies the four floats.
+static inline void ColorCopy(float* dst, const float* src) {
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    dst[3] = src[3];
+}
+
 extern "C" void fn_800277E0(int id, float* pos, void* pos2, float* color, int* delay, float* extra) {
     int idx;
     if (lbl_804D4280 != 0 && (int)((u32)id >> 24) == 0xC) {
@@ -627,8 +635,7 @@ extern "C" void fn_800277E0(int id, float* pos, void* pos2, float* color, int* d
                 a->flags |= 0x20000000;
             }
             if (delay != 0) {
-                a->field104 = (float)*delay;
-                a->field74 = (float)*delay;
+                a->field74 = a->field104 = (float)*delay;
                 a->flags |= 0x60000000;
             }
             if (extra != 0) {
@@ -643,10 +650,7 @@ extern "C" void fn_800277E0(int id, float* pos, void* pos2, float* color, int* d
                     r->scaled[0] = b->dir[0] * luma;
                     r->scaled[1] = b->dir[1] * luma;
                     r->scaled[2] = b->dir[2] * luma;
-                    lbl_804D4284[idx].color[0] = lbl_804D4280[idx].color[0];
-                    lbl_804D4284[idx].color[1] = lbl_804D4280[idx].color[1];
-                    lbl_804D4284[idx].color[2] = lbl_804D4280[idx].color[2];
-                    lbl_804D4284[idx].color[3] = lbl_804D4280[idx].color[3];
+                    ColorCopy(lbl_804D4284[idx].color, lbl_804D4280[idx].color);
                     ActiveListRebuild();
                     a->flags &= 0x9FFFFFFF;
                 }
