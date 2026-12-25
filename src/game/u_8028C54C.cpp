@@ -214,7 +214,7 @@ int fn_800CC984(Actor* actor);                               // 0x800CC984
 int fn_800CE96C(Actor* actor);                               // 0x800CE96C
 int fn_800CF064(Actor* actor);                               // 0x800CF064
 void fn_80162610(Actor* actor, void* p, int a);              // 0x80162610
-void fn_80162658(Actor* actor, void* p);                     // 0x80162658
+void fn_80162658(void* owner, void* p);                      // 0x80162658
 }
 int FollowLineCheckActorDist(void* self, void* target, float budget);
 int MemFlagIsSet(void* bits, int index);
@@ -468,7 +468,7 @@ int HostRideBMsg(int msg, void* data) {
 
 // 0x8028CE44: per-frame update.
 int HostRideBUpdate(void* p) {
-    Actor* a = (Actor*)p;
+    Actor* a;
     RideData* b;
     int result;
     int aim[3];
@@ -476,9 +476,10 @@ int HostRideBUpdate(void* p) {
     float dx, dy, dz;
     Target* t;
 
-    if (a == 0) {
+    if (p == 0) {
         return 0;
     }
+    a = (Actor*)p;
     b = a->beh;
     if (HasCondition(&a->st, 9) || HasCondition(&a->st, 0xA) || HasCondition(&a->st, 0xB)) {
         fn_80162658(a, a->unk894);
@@ -519,7 +520,7 @@ int HostRideBUpdate(void* p) {
             }
         }
     }
-    fn_80162658(a, a->unk894);
+    fn_80162658(p, a->unk894);
     if (result != 0) {
         int next = HostRideBBehavior(a);
         if (next != b->state) {

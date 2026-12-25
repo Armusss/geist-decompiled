@@ -1663,3 +1663,20 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - u_800BAA14: fn_800BDC34 (MsgResult reply) and fn_800BC2AC match.
 - u_80142E88: fn_8014C0C0 matches (save screen draw at its address; "Game Slot:" pool slot). E46C/CC10 registers.
 - u_80161FF4, DbRoom, u_80022B10: tried, nothing kept.
+
+### 2026-12-25 sonnet-1 p99 (Phase 2, close the gaps; 8 units ready to flip, none flipped)
+- 100%, not flipped: u_802C9818, u_801AADA8, u_802BB1F4, u_801CA16C, u_8029C0D0, u_802D8C7C, u_801D9A70, u_80244728 (state table
+  lbl_803BE740 defined as gFoeStates; 26/26 only with `#include "game/vecnorm.h"`, committed with the C stand-in: 25/26, swap when flipping). Techniques: docs/matching-tricks.md, section p99.
+- u_8025ECF8 95/101, u_80294548 68/70 (fn_80294CBC 1, fn_80295398 28), u_8028C54C 13/14 and u_802D77AC 13/14 (HostRideBMsg/HostRideMsg 15),
+  u_8029E714 123/128 (HostReset), u_802052B4 9/14 (left: TurretAimUpdate, FireUpdate, WeaponUpdate, WeaponMessage, Init).
+- u_80181644: fn_80181DDC 871->380, fn_80182BB0 771->375, fn_80181644 279->131. Left: retail reads hash, id and force before it stores any
+  of them (ScannableRailMove too), hit target loaded straight into r30, 0x3E8A8A7C in r0. A message-setter inline (3 orders), locals: no.
+- u_800C99E8: fn_800CCA88 332->293, fn_800C9D3C 35->16. u_8024CAA0: ScannableRailMove 139->122, CamRailUpdate 30->29.
+- FearActor fn_8004A370: 23 and u_80227DD8 fn_80227DD8: 7 with the shared asm helpers (measured only). Left: String tag/result registers and
+  two FPRs; r3/r4 of the triangle pointer and n.
+- State-13 family (fn_80193350 now the right size, fn_8022DD5C, GunHostState13Enter, fn_800E8760): one common leftover, retail ranks the `a + host * 4`
+  address first; it has 13 neighbours in ours and needs 18 (asmgraph). Tried: raw void* parameter, HostData**, bone-chain inline, hosts[] inline.
+- Not improved: PlayerHandleGunEvent 108 (retail reloads 804D2988 after conditional stores), fn_80159554 87, SensorSeeActor 5 (inline with local `out`),
+  fn_8029A5E4 6 (typed parameter 17, raw pointer in the sweep call 9), HazardActorInit 56 (void* 416), HazardMsgHandler 26 (case inlines 37/135, slot read
+  in HazardSetSprite 26), ReserveAndCopy 12 (`want` as the inline's parameter), ScreenEffectMemFill 6 (byte-fill inline 27), fn_8022A180 19 with asm
+  (VecLength inline 68). HostDie, PerturbDirectionRandom, fn_80184A70, fn_80184BCC: read, no new idea.

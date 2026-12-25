@@ -2464,6 +2464,43 @@ static inline float FastSqrtC(float x)
     return r;
 }
 
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
+// Same message with a float argument, which retail converts only after the target's test.
+static inline void SendC14Float(int target, u32 from, float arg, u32 key)
+{
+    if (target != -1) {
+        MsgC14 m;
+        m.mFrom = from;
+        m.mKey = key;
+        m.mArg = (int)arg;
+        SendMsg(target, 0xC14, &m);
+    }
+}
+
+// While another player's host is held: a button press fills the bar, which else runs down. Inline: its message lies
+// below the one of the loop at the end of the caller in retail's frame.
+static inline void PlayerExchangeTick(Actor* p, float dt)
+{
+    if (p->mUnk2798 != -1) {
+        if (p->mUnk2794 != 0 && (PadPressed(p->mUnk58C, p->mUnk588, 0xA) & 1)) {
+            p->mUnk27A0 += lbl_804D27BC * p->mUnk27A0 + lbl_804D27B8 * (1.0f - p->mUnk27A0);
+            if (p->mUnk27A0 > 1.0f) {
+                Actor* by = (Actor*)p->mUnk2794;
+                if ((int)(by->mId >> 24) == 2) {
+                    fn_80163918(1.0f, 1.0f, 1.0f, 0.8f, 800.0f, (Hud*)by, (HudElem*)&by->mUnk1508);
+                }
+                fn_80163918(1.0f, 1.0f, 1.0f, 0.8f, 800.0f, (Hud*)p, (HudElem*)&p->mUnk1508);
+                SendC14(((Actor*)p->mUnk2794)->mId, p->mId, 0, 0x771E036F);
+                p->mUnk27A0 = 0.25f;
+            }
+        } else {
+            p->mUnk27A0 -= 0.001f * dt * (lbl_804D27C4 * p->mUnk27A0 + lbl_804D27C0 * (1.0f - p->mUnk27A0));
+            p->mUnk27A0 = p->mUnk27A0 > 0.0f ? p->mUnk27A0 : 0.0f;
+        }
+    }
+}
+
 // 0x8004A370: per-frame update of one player: meters, slow motion, aim, HUD, weather and nearby players
 extern "C" int fn_8004A370(Actor* p, float dt)
 {
@@ -2563,23 +2600,7 @@ extern "C" int fn_8004A370(Actor* p, float dt)
             }
         }
         if (fn_802A1D04() == 3) {
-            if (p->mUnk2798 != -1) {
-                if (p->mUnk2794 != 0 && (PadPressed(p->mUnk58C, p->mUnk588, 0xA) & 1)) {
-                    p->mUnk27A0 += lbl_804D27BC * p->mUnk27A0 + lbl_804D27B8 * (1.0f - p->mUnk27A0);
-                    if (p->mUnk27A0 > 1.0f) {
-                        Actor* by = (Actor*)p->mUnk2794;
-                        if ((int)(by->mId >> 24) == 2) {
-                            fn_80163918(1.0f, 1.0f, 1.0f, 0.8f, 800.0f, (Hud*)by, (HudElem*)&by->mUnk1508);
-                        }
-                        fn_80163918(1.0f, 1.0f, 1.0f, 0.8f, 800.0f, (Hud*)p, (HudElem*)&p->mUnk1508);
-                        SendC14(((Actor*)p->mUnk2794)->mId, p->mId, 0, 0x771E036F);
-                        p->mUnk27A0 = 0.25f;
-                    }
-                } else {
-                    p->mUnk27A0 -= 0.001f * dt * (lbl_804D27C4 * p->mUnk27A0 + lbl_804D27C0 * (1.0f - p->mUnk27A0));
-                    p->mUnk27A0 = p->mUnk27A0 > 0.0f ? p->mUnk27A0 : 0.0f;
-                }
-            }
+            PlayerExchangeTick(p, dt);
             p->mUnk26BC += dt;
             if (p->mUnk26BC > 1500.0f) {
                 p->mUnk26BC = 0.0f;
@@ -2623,20 +2644,17 @@ extern "C" int fn_8004A370(Actor* p, float dt)
             Actor* other = (Actor*)ActorGet(i);
             if (PlayerTeam(other->mUnk14A4) != PlayerTeam(p->mUnk14A4) && PlayerInHostInline(other) &&
                 (int)(p->mId & 0xFFFFFF) != i) {
-                float ox = ((Placement*)other)->pos.x;
-                float oy = ((Placement*)other)->pos.y;
-                float oz = ((Placement*)other)->pos.z;
-                float px = ((Placement*)p)->pos.x;
-                float py = ((Placement*)p)->pos.y;
-                float pz = ((Placement*)p)->pos.z;
-                float dx = px - ox;
-                float dy = py - oy;
-                float dz = pz - oz;
+                float dx = ((Placement*)other)->pos.x;
+                float dy = ((Placement*)other)->pos.y;
+                float dz = ((Placement*)other)->pos.z;
+                dx = ((Placement*)p)->pos.x - dx;
+                dy = ((Placement*)p)->pos.y - dy;
+                dz = ((Placement*)p)->pos.z - dz;
                 float dist = dx * dx + dy * dy + dz * dz;
                 if (dist < lbl_804D26F4) {
                     float root = FastSqrtC(dist);
                     float strength = (lbl_804D26F0 - root) / lbl_804D26F0 * 20.0f;
-                    SendC14(other->mId, p->mId, (int)strength, 0x23D64AF0);
+                    SendC14Float(other->mId, p->mId, strength, 0x23D64AF0);
                 }
             }
         }
@@ -2647,9 +2665,8 @@ extern "C" int fn_8004A370(Actor* p, float dt)
             FontRelease(p->mUnk14B4);
             p->mUnk14B4 = -1;
         } else {
-            float ry = (float)rand() / 32767.0f;
-            float rx = (float)rand() / 32767.0f;
-            fn_8007EE6C(p->mUnk14B4, (int)(1.0f + (p->mUnk14EC * rx + 0.5f * p->mUnk14EC)),
+            float ry = RandUnit();
+            fn_8007EE6C(p->mUnk14B4, (int)(1.0f + (p->mUnk14EC * RandUnit() + 0.5f * p->mUnk14EC)),
                         (int)(1.0f + (p->mUnk14EC * ry + 0.5f * p->mUnk14EC)), 0, 0, 0);
         }
     }
@@ -4272,7 +4289,6 @@ extern "C" void fn_8004FD70(Actor* a)
 
 // 0x8004FDE0: the breath puffs coming out of the host's mouth
 // Random value in 0..1 (the same inline as in the sibling units).
-static inline float RandUnit() { return (float)rand() / 32767.0f; }
 
 extern "C" void fn_8004FDE0(Actor* p)
 {

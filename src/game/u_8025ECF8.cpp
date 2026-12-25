@@ -767,7 +767,7 @@ extern "C" int fn_80260788(int msg_, void* aArg) {
 }
 void ShellCrabFree(Actor* a);
 void ShellCrabInit(int owner, Actor* a);
-int ShellCrabEvent(int msg, Actor* a);
+int ShellCrabEvent(int msg, void* owner);
 int ShellCrabEventSimple(int msg, void* p);
 int ShellCrabAnimCb(int msg, void* data);
 int ShellEnterBoneSnap(Actor* a, int next);
@@ -852,7 +852,7 @@ int ShellEnter01(Actor* a);
 int ShellEnter00(Actor* a);
 extern "C" void fn_80264D5C(Actor* a);
 extern "C" void fn_80265ACC(Actor* a, int flags);
-int ShellCrabHitCb(u32 unused, Actor* other, Actor* self);
+int ShellCrabHitCb(u32 unused, Actor* other, void* owner);
 
 typedef int (*ShellLeaveFn)(Actor* a, int state);
 typedef int (*ShellEventFn)(int msg, Actor* a);
@@ -1223,91 +1223,111 @@ struct ShellAnimArg {
 };
 
 // Actor message handler.
+// The message handler's cases: inlines, as in the other behaviour files (their locals lie on the stack case by case,
+// the last case lowest, and retail returns the 1 it has just stored).
+static inline int ShellMsgQuery(int* data) {
+    ShellBeh* b = ((Actor*)data[0])->beh;
+    switch (data[1]) {
+    case (int)0xAD8576FA:
+        ShellAppendStateName(data, b);
+        return 0;
+    }
+    return 0;
+}
+
+static inline int ShellMsgCommand(int* data) {
+    ShellBeh* b = ((Actor*)data[0])->beh;
+    switch (data[1]) {
+    case -0x6DEECEFA:
+        b->i40 = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static inline int ShellMsgNotify(int* data) {
+    int key = data[3];
+    Actor* a = (Actor*)data[0];
+    ShellBeh* b = a->beh;
+    switch (key) {
+    case 0x1F1BB10B:
+        b->flags |= 2;
+        return 1;
+    case 0x4C96D432: {
+        ShellAnimArg* arg = (ShellAnimArg*)VAlloc(sizeof(ShellAnimArg));
+        int h = fn_800A1BC8(a->data->i14, a->data->i1C, 0xA55895E6, data[1], 0);
+        arg->actor = a;
+        arg->layer = data[1] + 3;
+        fn_8008F4F0(a->anim, data[1] + 3, 1.0f);
+        fn_80090974(a->anim, data[1] + 3, h, 1.0f, 0x10, (void*)ShellCrabAnimCb, arg);
+        return 1;
+    }
+    case -0x5B03CCA3:
+        return 1;
+    case 0x665BF55F:
+        if (data[1] != 0) {
+            lbl_804D375C = data[1];
+        }
+        return 1;
+    case 0x7BDA2B92:
+        if (b->i7C == -1) {
+            b->i7C = fn_8007EF48(-1, 0, "Blur", (int)(lbl_804D36EC * RandUnit() + 0.5f * lbl_804D36EC),
+                                 (int)(lbl_804D36EC * RandUnit() + 0.5f * lbl_804D36EC), 0, 0, 0, 0, 0);
+        }
+        b->f80 = lbl_804D36EC;
+        return 1;
+    }
+    return 0;
+}
+
+static inline int ShellMsgLoadTextures(int* data) {
+    short ids[3] = { lbl_804D3760, lbl_804D3764, lbl_804D3768 };
+    if (data[1] != 0) {
+        TextureLoad(ids, 3);
+    } else {
+        fn_8000F550(ids, 3);
+    }
+    return 0;
+}
+
+static inline int ShellMsgFree(int* data) {
+    ShellReleaseEffects(((Actor*)data[0])->beh);
+    return 0;
+}
+
+static inline int ShellMsgReset(int* data) {
+    ShellBeh* b = ((Actor*)data[0])->beh;
+    if (data[1] == 0) {
+        while (((u32)b->name->mLength >> 3) != 0) {
+            EmitterDestroy(*(int*)b->name->mUnk0C);
+            ((Buffer*)b->name)->Erase((char*)b->name->mUnk0C, 8);
+        }
+    }
+    if (b->fx != -1) {
+        fn_8016EEF4(b->fx);
+        b->fx = -1;
+    }
+    if (b->i7C != -1) {
+        FontRelease(b->i7C);
+        b->i7C = -1;
+    }
+    return 0;
+}
+
 int ShellCrabMsg(int msg, int* data) {
     switch (msg) {
-    case 0x41E: {
-        ShellBeh* b = ((Actor*)data[0])->beh;
-        switch (data[1]) {
-        case (int)0xAD8576FA:
-            ShellAppendStateName(data, b);
-            return 0;
-        }
-        return 0;
-    }
-    case 0x41D: {
-        ShellBeh* b = ((Actor*)data[0])->beh;
-        switch (data[1]) {
-        case -0x6DEECEFA:
-            b->i40 = 1;
-            return 1;
-        }
-        return 0;
-    }
-    case 0xC14: {
-        int key = data[3];
-        Actor* a = (Actor*)data[0];
-        ShellBeh* b = a->beh;
-        switch (key) {
-        case 0x1F1BB10B:
-            b->flags |= 2;
-            return 1;
-        case 0x4C96D432: {
-            ShellAnimArg* arg = (ShellAnimArg*)VAlloc(sizeof(ShellAnimArg));
-            int h = fn_800A1BC8(a->data->i14, a->data->i1C, 0xA55895E6, data[1], 0);
-            arg->actor = a;
-            arg->layer = data[1] + 3;
-            fn_8008F4F0(a->anim, data[1] + 3, 1.0f);
-            fn_80090974(a->anim, data[1] + 3, h, 1.0f, 0x10, (void*)ShellCrabAnimCb, arg);
-            return 1;
-        }
-        case -0x5B03CCA3:
-            return 1;
-        case 0x665BF55F:
-            if (data[1] != 0) {
-                lbl_804D375C = data[1];
-            }
-            return 1;
-        case 0x7BDA2B92:
-            if (b->i7C == -1) {
-                b->i7C = fn_8007EF48(-1, 0, "Blur", (int)(lbl_804D36EC * RandUnit() + 0.5f * lbl_804D36EC),
-                                     (int)(lbl_804D36EC * RandUnit() + 0.5f * lbl_804D36EC), 0, 0, 0, 0, 0);
-            }
-            b->f80 = lbl_804D36EC;
-            return 1;
-        }
-        return 0;
-    }
-    case 6: {
-        short ids[3] = { lbl_804D3760, lbl_804D3764, lbl_804D3768 };
-        if (data[1] != 0) {
-            TextureLoad(ids, 3);
-        } else {
-            fn_8000F550(ids, 3);
-        }
-        return 0;
-    }
-    case 0x3000: {
-        ShellReleaseEffects(((Actor*)data[0])->beh);
-        return 0;
-    }
-    case 0xC00: {
-        ShellBeh* b = ((Actor*)data[0])->beh;
-        if (data[1] == 0) {
-            while (((u32)b->name->mLength >> 3) != 0) {
-                EmitterDestroy(*(int*)b->name->mUnk0C);
-                ((Buffer*)b->name)->Erase((char*)b->name->mUnk0C, 8);
-            }
-        }
-        if (b->fx != -1) {
-            fn_8016EEF4(b->fx);
-            b->fx = -1;
-        }
-        if (b->i7C != -1) {
-            FontRelease(b->i7C);
-            b->i7C = -1;
-        }
-        return 0;
-    }
+    case 0x41E:
+        return ShellMsgQuery(data);
+    case 0x41D:
+        return ShellMsgCommand(data);
+    case 0xC14:
+        return ShellMsgNotify(data);
+    case 6:
+        return ShellMsgLoadTextures(data);
+    case 0x3000:
+        return ShellMsgFree(data);
+    case 0xC00:
+        return ShellMsgReset(data);
     }
     return 0;
 }
@@ -1467,7 +1487,8 @@ static inline void ShellCrabCount(ShellBeh* b) {
     b->i90 = (b->i90 + 1) % 4;
 }
 
-int ShellCrabEvent(int msg, Actor* a) {
+int ShellCrabEvent(int msg, void* owner) {
+    Actor* a = (Actor*)owner;
     ShellBeh* b = a->beh;
 
     if (b->state == 1) {
@@ -3294,10 +3315,11 @@ extern "C" void fn_80265ACC(Actor* a, int flags) {
 }
 
 // Touch damage: when the bounding boxes overlap, hit the other actor away from the crab.
-int ShellCrabHitCb(u32 unused, Actor* other, Actor* self) {
-    if (other == 0 || self == 0) {
+int ShellCrabHitCb(u32 unused, Actor* other, void* owner) {
+    if (other == 0 || owner == 0) {
         return 0;
     }
+    Actor* self = (Actor*)owner;
     char boxA[24];
     char boxB[24];
     Mtx34 mA;

@@ -168,7 +168,7 @@ void fn_800CC984(Actor* actor);                         // 0x800CC984
 void fn_800CE96C(Actor* actor);                         // 0x800CE96C
 void fn_800CF064(Actor* actor);                         // 0x800CF064
 void fn_80162610(Actor* actor, void* p, int a);         // 0x80162610
-void fn_80162658(Actor* actor, void* p);                // 0x80162658
+void fn_80162658(void* owner, void* p);                 // 0x80162658
 void fn_8028C188(Buffer* b, char* data, int len);       // 0x8028C188
 int SendMsg(int to, int msg, void* data);               // 0x800265D4
 void* memcpy(void* dst, const void* src, unsigned long n);
@@ -452,9 +452,10 @@ int HostRideTick(void* p) {
     float dx, dy, dz;
     int r;
 
-    if ((actor = (Actor*)p) == 0) {
+    if (p == 0) {
         return 0;
     }
+    actor = (Actor*)p;
     beh = actor->beh;
     if (HasCondition(&actor->st, 9) || HasCondition(&actor->st, 10) ||
         HasCondition(&actor->st, 0xB)) {
@@ -493,7 +494,7 @@ int HostRideTick(void* p) {
             }
         }
     }
-    fn_80162658(actor, actor->unk894);
+    fn_80162658(p, actor->unk894);
     if (r != 0) {
         r = HostRideBehavior(actor);
 

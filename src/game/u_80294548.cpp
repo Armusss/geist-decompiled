@@ -81,6 +81,7 @@ struct ExtraMsg {
     float dt;           // 0x4C
     float scale;        // 0x50
     int handled;        // 0x54
+    int unk58;          // 0x58
 };
 
 // The behaviour-state block at owner +0x130 as this file uses it.
@@ -242,9 +243,9 @@ CarrierStateDef lbl_803C2CE0[22] = {
 static const char* sCarrierLayerNames[3] = { "Complete", "Refraction", "Aura" };
 
 extern "C" {
-void fn_80297CDC(void* p);
+void fn_80297CDC(Owner* o);
 void fn_80294564(CarrierData* d, void* p);
-void fn_80298718(void* p, int a, int b, float t);
+void fn_80298718(Owner* o, int a, int flags, float t);
 }
 int HasCondition(void* conditions, int bit);
 void ConditionSetBit(void* cond, int bit, int value);
@@ -313,6 +314,10 @@ static CarrierDraw sCarrierDrawD = { 0x1034, 0.0f, -10.5f, 0.0f, { 255, 0, 0, 25
 // Random value in 0..1 (the same inline as in the sibling units).
 static inline float RandUnit() {
     return (float)rand() / 32767.0f;
+}
+
+static inline float Min(float a, float b) {
+    return a < b ? a : b;
 }
 
 static inline float Max(float a, float b) {
@@ -803,14 +808,15 @@ extern "C" int fn_80295398(CarrierMsg* m) {
 }
 // Per-frame tick: ages the emitters and the blur, then runs the state table.
 extern "C" int fn_80295634(void* p) {
-    Owner* o = (Owner*)p;
+    Owner* o;
     CarrierData* d;
     CarrierEmitter* e;
     int next;
 
-    if (o == 0) {
+    if (p == 0) {
         return 0;
     }
+    o = (Owner*)p;
     d = (CarrierData*)o->unk134;
     if (HasCondition(o->conditions, 0x1C) || fn_8008EA9C(o->unkD4, 0) == 0 || fn_8008EA9C(o->unkD4, 0) == 2) {
         if (!HasCondition(o->conditions, 0xD) && !HasCondition(o->conditions, 9) && !HasCondition(o->conditions, 0xA) &&
@@ -855,7 +861,7 @@ extern "C" int fn_80295634(void* p) {
         d->unk38 -= o->dt / o->unk91C;
     }
     if (o->unk220 == 4) {
-        fn_80297CDC(o);
+        fn_80297CDC((Owner*)p);
         next = d->state;
     } else {
         CarrierBehState* bs = (CarrierBehState*)o->state;
@@ -1209,7 +1215,7 @@ int fn_80296914(void* p) {
         return 0;
     }
     d = (CarrierData*)((Owner*)p)->unk134;
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1238,7 +1244,7 @@ int fn_802969A8(void* p) {
     if (HasCondition(((Owner*)p)->conditions, 9)) {
         return 2;
     }
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1253,7 +1259,7 @@ int fn_80296A10(void* p) {
     if (HasCondition(((Owner*)p)->conditions, 9)) {
         return 2;
     }
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1347,7 +1353,7 @@ extern "C" int fn_80296CC0(void* p) {
     if (((Owner*)p)->unk26C == 0) {
         return 0xB;
     }
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1403,7 +1409,7 @@ int fn_80296EB4(void* p) {
         return 0;
     }
     d = (CarrierData*)((Owner*)p)->unk134;
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1631,7 +1637,7 @@ int fn_802975A8(void* p) {
     d->state = 9;
     d->next = 10;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     fn_8016F120(lbl_804D382C, &((Owner*)p)->place.pos);
     return 1;
 }
@@ -1647,7 +1653,7 @@ int fn_80297618(void* p) {
     d->state = 8;
     d->next = 12;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1662,7 +1668,7 @@ int fn_80297674(void* p) {
     d->state = 7;
     d->next = 12;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1677,7 +1683,7 @@ int fn_802976D0(void* p) {
     d->state = 6;
     d->next = 6;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1692,7 +1698,7 @@ int fn_80297728(void* p) {
     d->state = 5;
     d->next = 6;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     d->unk48 = Rand() % 2 + 4;
     return 1;
 }
@@ -1708,7 +1714,7 @@ int fn_802977A8(void* p) {
     d->state = 20;
     d->next = 20;
     d->unk24 = 2;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1723,7 +1729,7 @@ int fn_80297800(void* p) {
     d->state = 19;
     d->next = 19;
     d->unk24 = 1;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1738,7 +1744,7 @@ int fn_80297858(void* p) {
     d->state = 21;
     d->next = 21;
     d->unk24 = 3;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1753,7 +1759,7 @@ int fn_802978B0(void* p) {
     d->state = 18;
     d->next = 18;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1772,7 +1778,7 @@ int fn_80297908(void* p) {
     d->next = 0x11;
     r = fn_8016325C(b);
     if (r == 4 || r == 5) {
-        fn_80298718(p, 0, 0, 1.0f);
+        fn_80298718((Owner*)p, 0, 0, 1.0f);
     }
     return 1;
 }
@@ -1789,7 +1795,7 @@ int fn_80297980(void* p) {
     d->next = 16;
     d->unk20 = 1;
     d->unk24 = 3;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1805,7 +1811,7 @@ int fn_802979E0(void* p) {
     d->next = 15;
     d->unk20 = 1;
     d->unk24 = 2;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1821,7 +1827,7 @@ int fn_80297A40(void* p) {
     d->next = 14;
     d->unk20 = 1;
     d->unk24 = 1;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1837,7 +1843,7 @@ int fn_80297A9C(void* p) {
     d->next = 13;
     d->unk20 = 1;
     d->unk24 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1852,7 +1858,7 @@ int fn_80297AFC(void* p) {
     d->state = 12;
     d->next = 12;
     d->unk20 = 0;
-    fn_80298718(p, 0, 0, 1.0f);
+    fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
 //@@end
@@ -1894,7 +1900,7 @@ extern "C" int fn_80297BF4(void* p) {
     n = AnimBankGetSetCount(info->bank, info->set, lbl_803C2CE0[d->state].anim);
     fn_8016F120(lbl_804D381C, &((Owner*)p)->place.pos);
     if (n > 0) {
-        fn_80298718(p, rand() % n, 0, 1.0f);
+        fn_80298718((Owner*)p, rand() % n, 0, 1.0f);
     } else {
         fn_80297AFC(p);
     }
@@ -1903,10 +1909,9 @@ extern "C" int fn_80297BF4(void* p) {
 //@@end
 // The carrier's per-frame movement: follows the animation, turns by the steering inputs and keeps the carried
 // host's placement.
-void fn_80297CDC(void* p) {
+void fn_80297CDC(Owner* o) {
     CarrierData* d;
     CarrierBones* bones;
-    Owner* o = (Owner*)p;
 
     d = (CarrierData*)o->unk134;
 
@@ -1985,18 +1990,14 @@ void fn_80297CDC(void* p) {
                 float pitch = ((CarrierInput*)o->conditions)->pitch;
 
                 if (yaw > 1.1920929e-7f) {
-                    float step = ((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f;
-                    o->rot.z += step < yaw ? step : yaw;
+                    o->rot.z += Min(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f, yaw);
                 } else if (yaw < -1.1920929e-7f) {
-                    float step = -(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f);
-                    o->rot.z += step > yaw ? step : yaw;
+                    o->rot.z += Max(-(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f), yaw);
                 }
                 if (pitch > 1.1920929e-7f) {
-                    float step = ((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f;
-                    o->rot.x += step < pitch ? step : pitch;
+                    o->rot.x += Min(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f, pitch);
                 } else if (pitch < -1.1920929e-7f) {
-                    float step = -(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f);
-                    o->rot.x += step > pitch ? step : pitch;
+                    o->rot.x += Max(-(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f), pitch);
                 }
             }
             EulerNormalize(&o->rot, &o->rot);
@@ -2078,8 +2079,7 @@ void fn_80297CDC(void* p) {
     }
 }
 // Message handler of the state 11 effect actor: keeps the carried host at the carrier.
-extern "C" int fn_80298550(void* p) {
-    Owner* o = (Owner*)p;
+extern "C" int fn_80298550(Owner* o) {
     CarriedData* c;
     CarrierData* d;
 
@@ -2095,10 +2095,10 @@ extern "C" int fn_80298550(void* p) {
         Vec3 v;
 
         fn_800913EC(o->unkD4, o->dt, &v);
-        AnimApply(o->unkD4, (char*)o->nodeF0, ModelAnimate(o->model, (char*)o->nodeF0, 1), o->anim);
+        int frame = ModelAnimate(o->model, (char*)o->nodeF0, 1);
+        AnimApply(o->unkD4, (char*)o->nodeF0, frame, o->anim);
         if (d->hosted) {
-            o->place.rot = c->place.rot;
-            o->place.pos = c->place.pos;
+            o->place = c->place;
         }
         Mtx34 mtx;
         ActorGetMatrix(&mtx, (Actor*)o);
@@ -2107,15 +2107,18 @@ extern "C" int fn_80298550(void* p) {
     return 1;
 }
 // Starts the current state's animation (on the carrier and on the carried host).
-void fn_80298718(void* p, int a, int flags, float t) {
-    Owner* o = (Owner*)p;
+void fn_80298718(Owner* o, int a, int flags, float t) {
+    CarrierData* d;
+    Owner* carried;
+    int same;
     int done = 0;
     int carriedDone = 0;
 
     if (o) {
-        CarrierData* d = (CarrierData*)o->unk134;
-        Owner* carried = d->owner;
         CarrierInfo* info;
+
+        d = (CarrierData*)o->unk134;
+        carried = d->owner;
 
         d->unk5C.x = 0.0f;
         d->unk5C.y = 0.0f;
@@ -2129,7 +2132,7 @@ void fn_80298718(void* p, int a, int flags, float t) {
         flags |= 9;
         fn_80090974(o->unkD4, 0, d->anim, t, flags, lbl_803C2CE0[d->state].msg, o);
         d->unk30 = o->pos.z;
-        int same = d->prevAnim == d->anim;
+        same = d->prevAnim == d->anim;
         if (same) {
             fn_8008F230(o->unkD4, 0, 1, 0.0f);
         } else {
@@ -2290,15 +2293,23 @@ extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
     Owner* source = hit->source;
     Owner* actor = hit->actor;
 
-    CarrierSetVec(&v, actor->place.pos.x - source->place.pos.x, actor->place.pos.y - source->place.pos.y,
-                  actor->place.pos.z - source->place.pos.z);
+    int dx = actor->place.pos.x - source->place.pos.x;
+    int dy = actor->place.pos.y - source->place.pos.y;
+    int dz = actor->place.pos.z - source->place.pos.z;
+    v.x = dx;
+    v.y = dy;
+    v.z = dz;
     fn_8009F7A8((Mtx34*)&place, &v);
-    CarrierSetVec(&v, hit->pos.x, hit->pos.y, hit->pos.z);
+    v.x = hit->pos.x;
+    v.y = hit->pos.y;
+    v.z = hit->pos.z;
     place.pos = v;
 
     Vec3 ang;
     Mtx34 rot;
-    CarrierSetVec(&ang, -90.0f, 0.0f, 0.0f);
+    ang.z = 0.0f;
+    ang.x = -90.0f;
+    ang.y = 0.0f;
     MtxSetEuler(&rot, &ang);
     fn_8009FC6C((Mtx34*)&place, &rot, (Mtx34*)&place);
 
@@ -2471,7 +2482,7 @@ extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
     }
     o->health -= damage;
     o->unk214 = hit->bone;
-    o->health = o->health < ((CarrierInfo*)o->info)->maxHealth ? o->health : ((CarrierInfo*)o->info)->maxHealth;
+    o->health = Min(o->health, ((CarrierInfo*)o->info)->maxHealth);
     if (o->health <= 0.0f) {
         if (HasCondition(o->conditions, 0xC)) {
             ConditionSetBit(o->conditions, 0xC, 0);
@@ -2507,7 +2518,7 @@ extern "C" int fn_80299588(Owner* o, ExtraMsg* hit) {
     switch (hit->type) {
     case 0xB9FC42F5:
     case 0x75715902:
-        damage = hit->value * 0.25f;
+        damage = hit->value / 4.0f;
         break;
     default:
         damage = 0.0f;

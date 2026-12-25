@@ -4,6 +4,12 @@
 #include "game/types.h"
 #include "game/string.h"
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+};
+
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
@@ -123,20 +129,7 @@ struct StateEntry {
     const char* unk0C;           // 0x0C
 };
 
-// Shared name/data block at lbl_80348490 (type name plus assorted literals).
-struct TypeNameData {
-    u8 unk00[0x48];              // 0x00
-    char name[9];                // 0x48 "[FSHSVE]"
-    char newline[2];             // 0x51 "\n"
-    char standAttack[14];        // 0x53 "Stand Attack\n"
-    char dashin[7];              // 0x61 "dashin"
-    char dashout[8];             // 0x68 "dashout"
-    char shMove[8];              // 0x70 "SH_Move"
-    char query[6];               // 0x78 "QUERY"
-};
-
 extern StateEntry lbl_803AAD30[];
-extern TypeNameData lbl_80348490;
 extern unsigned char __upper_map[];
 
 extern float lbl_804D30C8;
@@ -177,18 +170,18 @@ extern "C" int fn_8016F120(int id, void* handle);
 extern "C" void fn_8016EEF4(int handle);
 extern "C" void fn_8016EDD8(int handle, void* handle2);
 extern "C" int fn_800BEF9C(int id);
-extern "C" int fn_800BAF40(Actor* actor);
+extern "C" int fn_800BAF40(void* actor);
 extern "C" void fn_800C99E8(Actor* actor, unsigned char frameA, unsigned char frameB, int lo, int hi, float span);
 extern "C" float fn_802A2080(void);
 extern "C" void fn_8028C188(void* dst, char* data, int length);
 extern "C" void fn_8028C258(void* dst, const char* str);
 int FSHSVEVisualUpdate(int* args);
 int FSHSVETargetFollowCheck(int* args);
-int FSHSVEPickNextState(Actor* actor);
+int FSHSVEPickNextState(void* owner);
 extern "C" void fn_800C9B68(void);
 extern "C" void fn_800C9C68(Actor* actor);
 extern "C" void fn_801AB4BC(void);
-int FSHSVEFrameUpdate(Actor* actor);
+int FSHSVEFrameUpdate(void* owner);
 int FSHSVEZoneNodeProbe(int node, Owner* owner, int* out);
 bool FSHSVETargetBlocksFollow(Actor* actor, u32 targetId);
 
@@ -243,165 +236,211 @@ static inline int ReadSaveTag(int* args)
     return 0;
 }
 
+// The message handler's cases. Each reads the actor from the message again (retail keeps it in r30 for them and has the
+// handler's own copy in r3 for the default case) and their locals lie on the stack case by case, the last case lowest:
+// inlines, like the cases of fn_802C9818 (u_802C9818) and HostBehQuery (u_802DB9D0).
+static inline int FshsveQuery(int* args)
+{
+    Actor* actor = (Actor*)args[0];
+    args[1] = OwnerId(actor);
+    args[3] = actor->unk904 > 0.0f ? 1 : 0;
+    ((float*)args)[4] = 1.0f;
+    ((float*)args)[5] = 1.0f;
+    args[6] = fn_80049940() == 0 ? 2 : 3;
+    args[7] = 0;
+    return 1;
+}
+
+static inline int FshsveSave(int* args)
+{
+    Actor* actor = (Actor*)args[0];
+    FSHSVE* st = actor->unk130;
+    if (st != 0) {
+        if (args[1] < 0x44) {
+            args[4] = 0;
+            return 1;
+        }
+        u32 hash = NameHash("[FSHSVE]");
+        memcpy((void*)args[2], &hash, 4);
+        args[3] += 4;
+        args[1] -= 4;
+        args[2] += 4;
+        memcpy((void*)args[2], st, 0x40);
+        args[3] += 0x40;
+        args[1] -= 0x40;
+        args[2] += 0x40;
+        return 1;
+    }
+    return 1;
+}
+
+static inline int FshsveLoad(int* args)
+{
+    Actor* actor = (Actor*)args[0];
+    FSHSVE* st = actor->unk130;
+    if (st != 0) {
+        if (args[3] < 0x44) {
+            args[4] = 0;
+            return 1;
+        }
+        if (!ReadSaveTag(args)) {
+            return 1;
+        }
+        memcpy(st, (void*)args[2], 0x40);
+        args[3] -= 0x40;
+        args[2] += 0x40;
+    }
+    return 1;
+}
+
+static inline int FshsveCommand(int* args)
+{
+    Actor* actor = (Actor*)args[0];
+    FSHSVE* st = actor->unk130;
+    if (fn_80019F88(args, actor) != 0) {
+        return 1;
+    }
+    switch (args[1]) {
+    case 0x356c05f2:
+        if (args[3] != 0) {
+            st->unk24 |= 4;
+        } else {
+            st->unk24 &= ~4;
+        }
+        return 1;
+    case (int)0x8f9d80ce:
+        if (args[3] != 0) {
+            st->unk24 |= 8;
+            st->unk38 = lbl_804D30F8;
+        } else {
+            st->unk24 &= ~8;
+            st->unk38 = lbl_804D3154;
+        }
+        break;
+    }
+    return 0;
+}
+
+static inline int FshsveInfo(int* args)
+{
+    Actor* actor = (Actor*)args[0];
+    FSHSVE* st = actor->unk130;
+    switch (args[1]) {
+    case (int)0x832df50a:
+        args[3] = lbl_804D30B8;
+        return 1;
+    case (int)0xad8576fa: {
+        int* reply;
+        {
+            String name(lbl_803AAD30[st->unk00].unk0C);
+            String newline("\n");
+            const String& text = name + newline;
+            reply = &args[3];
+            fn_8028C188(reply, text.mData, text.mLength);
+        }
+        if (st->unk24 & 4) {
+            fn_8028C258(reply, "Stand Attack\n");
+        }
+        return 0;
+    }
+    case 0x2eaa5f62:
+        args[3] = actor->unk91C > 1.0f ? 1 : 0;
+        return 1;
+    case 0x356c05f2:
+        if (st->unk24 & 4) {
+            args[3] = 1;
+        } else {
+            args[3] = 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// Reports the played animation to the object that asked for it. Inline: retail loads both ids before the test.
+static inline void FshsveReply(int to, int id, int anim)
+{
+    if (to != -1) {
+        int info[4];
+        info[1] = anim;
+        info[2] = id;
+        info[3] = 0xaf699ed0;
+        SendMsg(to, 0xc14, info);
+    }
+}
+
+static inline int FshsveAnim(int* args)
+{
+    Actor* actor = (Actor*)args[0];
+    if (ActorPlayAnim(OwnerId(actor), (u32)args[3], args[2]) != 0) {
+        return 1;
+    }
+    switch (args[3]) {
+    case 0x272cac: {
+        int anim = ActorPlayAnim(actor->unk38, 0xdc35206a, args[2]);
+        FshsveReply(args[2], actor->unk38, anim);
+        return 1;
+    }
+    }
+    return 0;
+}
+
+static inline int FshsveNotify(int* args)
+{
+    Actor* actor = (Actor*)args[0];
+    FSHSVE* st = actor->unk130;
+    switch (args[3]) {
+    case 0x2efc66ca:
+        st->unk14 = 0.0f;
+        actor->unk91C = 1.0f;
+        return 0;
+    }
+    return 0;
+}
+
+static inline int FshsveHit(int* args)
+{
+    Actor* actor = (Actor*)args[0];
+    FSHSVE* st = actor->unk130;
+    switch (args[5]) {
+    case 0x2efc66ca:
+        st->unk2C = 0.0f;
+        actor->unk91C = 1.0f;
+        return 0;
+    case (int)0xb9fc42f5:
+        ((float*)args)[3] *= lbl_804D30F4;
+        return 0;
+    }
+    return 0;
+}
+
 int HandleFSHSVEMessages(int msg, int* args)
 {
     Actor* actor = (Actor*)args[0];
 
     switch (msg) {
     case 0x400:
-        args[1] = OwnerId(actor);
-        args[3] = actor->unk904 > 0.0f ? 1 : 0;
-        ((float*)args)[4] = 1.0f;
-        ((float*)args)[5] = 1.0f;
-        args[6] = 3 - !fn_80049940();
-        args[7] = 0;
-        return 1;
-
+        return FshsveQuery(args);
     case 0:
         return FSHSVEVisualUpdate(args);
-
-    case 0x7102: {
-        FSHSVE* st = actor->unk130;
-        if (st != 0) {
-            if (args[1] < 0x44) {
-                args[4] = 0;
-                return 1;
-            }
-            u32 hash = NameHash("[FSHSVE]");
-            memcpy((void*)args[2], &hash, 4);
-            args[3] += 4;
-            args[1] -= 4;
-            args[2] += 4;
-            memcpy((void*)args[2], st, 0x40);
-            args[3] += 0x40;
-            args[1] -= 0x40;
-            args[2] += 0x40;
-            return 1;
-        }
-        return 1;
-    }
-
-    case 0x7103: {
-        FSHSVE* st = actor->unk130;
-        if (st != 0) {
-            if (args[3] < 0x44) {
-                args[4] = 0;
-                return 1;
-            }
-            if (!ReadSaveTag(args)) {
-                return 1;
-            }
-            memcpy(st, (void*)args[2], 0x40);
-            args[3] -= 0x40;
-            args[2] += 0x40;
-            return 1;
-        }
-        return 1;
-    }
-
-    case 0x41d: {
-        FSHSVE* st = actor->unk130;
-        if (fn_80019F88(args, actor) != 0) {
-            return 1;
-        }
-        switch (args[1]) {
-        case 0x356c05f2:
-            if (args[3] != 0) {
-                st->unk24 |= 4;
-            } else {
-                st->unk24 &= ~4;
-            }
-            return 1;
-        case (int)0x8f9d80ce:
-            if (args[3] != 0) {
-                st->unk24 |= 8;
-                st->unk38 = lbl_804D30F8;
-            } else {
-                st->unk24 &= ~8;
-                st->unk38 = lbl_804D3154;
-            }
-            break;
-        }
-        return 0;
-    }
-
-    case 0x41e: {
-        FSHSVE* st = actor->unk130;
-        switch (args[1]) {
-        case (int)0x832df50a:
-            args[3] = lbl_804D30B8;
-            return 1;
-        case (int)0xad8576fa: {
-            {
-                String strName(lbl_803AAD30[st->unk00].unk0C);
-                String strNewline("\n");
-                String text = strName + strNewline;
-                fn_8028C188(&args[3], text.mData, text.mLength);
-            }
-            if (st->unk24 & 4) {
-                fn_8028C258(&args[3], "Stand Attack\n");
-            }
-            return 0;
-        }
-        case 0x2eaa5f62:
-            args[3] = actor->unk91C > 1.0f ? 1 : 0;
-            return 1;
-        case 0x356c05f2:
-            args[3] = (st->unk24 & 4) != 0;
-            return 1;
-        }
-        return 0;
-    }
-
+    case 0x7102:
+        return FshsveSave(args);
+    case 0x7103:
+        return FshsveLoad(args);
+    case 0x41d:
+        return FshsveCommand(args);
+    case 0x41e:
+        return FshsveInfo(args);
     case 0x40a:
         return FSHSVETargetFollowCheck(args);
-
     case 0x408:
         break;
-
     case 0x409:
-        if (ActorPlayAnim(OwnerId(actor), (u32)args[3], args[2]) != 0) {
-            return 1;
-        }
-        switch (args[3]) {
-        case 0x272cac: {
-            int anim = ActorPlayAnim(actor->unk38, 0xdc35206a, args[2]);
-            if (args[2] != -1) {
-                int info[4];
-                info[1] = anim;
-                info[2] = actor->unk38;
-                info[3] = 0xaf699ed0;
-                SendMsg(args[2], 0xc14, info);
-            }
-            return 1;
-        }
-        }
-        return 0;
-
-    case 0xc14: {
-        FSHSVE* st = actor->unk130;
-        switch (args[3]) {
-        case 0x2efc66ca:
-            st->unk14 = 0.0f;
-            actor->unk91C = 1.0f;
-            return 0;
-        }
-        return 0;
-    }
-
-    case 0x407: {
-        FSHSVE* st = actor->unk130;
-        switch (args[5]) {
-        case 0x2efc66ca:
-            st->unk2C = 0.0f;
-            actor->unk91C = 1.0f;
-            return 0;
-        case (int)0xb9fc42f5:
-            ((float*)args)[3] *= lbl_804D30F4;
-            return 0;
-        }
-        return 0;
-    }
+        return FshsveAnim(args);
+    case 0xc14:
+        return FshsveNotify(args);
+    case 0x407:
+        return FshsveHit(args);
     }
     return fn_801625C8(actor, actor->unk894, msg, args) != 0;
 }
@@ -410,12 +449,13 @@ int HandleFSHSVEMessages(int msg, int* args)
 static inline float RandUnit() { return (float)rand() / 32767.0f; }
 
 // Name is a descriptive guess: per-frame update of the "[FSHSVE]" actor state block.
-int UpdateFSHSVE(Actor* actor)
+int UpdateFSHSVE(void* owner)
 {
-    if (actor == 0) {
+    if (owner == 0) {
         return 0;
     }
 
+    Actor* actor = (Actor*)owner;
     FSHSVE* st = actor->unk130;
     fn_800C99E8(actor, 0x4b, 0x96, 0, 2, 10.0f);
 
@@ -534,7 +574,7 @@ int UpdateFSHSVE(Actor* actor)
     if (actor->unk268 > count) {
         actor->unk268 = fn_800BEF9C(actor->unk2C4);
     }
-    if (fn_800BAF40(actor) == -1) {
+    if (fn_800BAF40(owner) == -1) {
         actor->unk288 = 0;
         actor->unk26C = 0;
     }
@@ -607,14 +647,14 @@ void FSHSVEBlockInit(Actor* actor)
 
     result = AssetFind(0xF1754BF2, 0x21C5E0);
     lbl_804D30B8 = result;
-    lbl_804D30BC = FxFind(lbl_80348490.dashin);
-    lbl_804D30C0 = FxFind(lbl_80348490.dashout);
-    lbl_804D30C4 = FxFind(lbl_80348490.shMove);
+    lbl_804D30BC = FxFind("dashin");
+    lbl_804D30C0 = FxFind("dashout");
+    lbl_804D30C4 = FxFind("SH_Move");
 
     fn_800C9C68(actor);
 }
 
-extern "C" int fn_800B26B8(Actor* actor);
+extern "C" int fn_800B26B8(void* actor);
 extern "C" int fn_800B22F8(Actor* actor, int idx);
 extern "C" int fn_800B1EF4(Actor* actor, int idx);
 extern "C" int fn_800B261C(Actor* actor, int idx, int* out);
@@ -685,8 +725,9 @@ static inline void FshStartLoop(Actor* actor)
 }
 
 // Name is a descriptive guess: follow-target update of the "[FSHSVE]" actor state.
-int FSHSVEFollowUpdate(Actor* actor)
+int FSHSVEFollowUpdate(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     if (actor == 0) {
         return 0;
     }
@@ -762,17 +803,18 @@ int FSHSVEFollowAbort(Actor* actor)
 
 // Name is a descriptive guess: selects and stores the follow target for the
 // "[FSHSVE]" actor state.
-int FSHSVEFollowSelectTarget(Actor* actor)
+int FSHSVEFollowSelectTarget(void* owner)
 {
-    if (actor == 0) {
+    if (owner == 0) {
         return 0;
     }
 
+    Actor* actor = (Actor*)owner;
     FSHSVE* st = actor->unk130;
     st->unk00 = 6;
     ConditionUpdateBit(actor->unk270, 3, 1);
 
-    int kind = fn_800B26B8(actor);
+    int kind = fn_800B26B8(owner);
     if (kind == 4) {
         return 0;
     }
@@ -813,8 +855,9 @@ static inline void FshTalkUpdate(Actor* actor)
 
 // Name is a descriptive guess: second per-frame follow update of the "[FSHSVE]"
 // actor state (target re-acquisition, approach start, aim and talk triggers).
-int FSHSVEFollowProcess(Actor* actor)
+int FSHSVEFollowProcess(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     int msg[8];
     Vec3 aim;
     Vec3 delta;
@@ -1001,8 +1044,9 @@ bool FSHSVEFollowReset(void* actorArg)
 
 // Name is a descriptive guess: starts the "[FSHSVE]" follow state (state 5) and
 // re-acquires the current follow target.
-int FSHSVEFollowBegin(Actor* actor)
+int FSHSVEFollowBegin(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     if (actor == 0) {
         return 0;
     }
@@ -1094,8 +1138,9 @@ static inline int FshPickBound(Actor* actor) {
 
 // Name is a descriptive guess: re-validates the follow target of the "[FSHSVE]"
 // follow state and picks the next follow sub-state.
-int FSHSVEFollowTargetUpdate(Actor* actor)
+int FSHSVEFollowTargetUpdate(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     if (actor == 0) {
         return 0;
     }
@@ -1179,8 +1224,9 @@ int FSHSVEStateTwoEnter(Actor* actor)
 
 // Name is a descriptive guess: per-frame refresh of the "[FSHSVE]" follow
 // target; it re-validates the queued follow target and picks the state index.
-int FSHSVEFollowRetargetUpdate(Actor* actor)
+int FSHSVEFollowRetargetUpdate(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     if (actor == 0) {
         return 0;
     }
@@ -1254,8 +1300,9 @@ int FollowStateStart(Actor* actor)
 // Decide whether the follow-offset behaviour may engage this frame: it is
 // blocked while condition bit 5 is set, then the follow target info is
 // refreshed and accepted when the target's kind tag is the engaged value.
-int FSHSVEFollowCheckTarget(Actor* actor)
+int FSHSVEFollowCheckTarget(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     FSHSVE* st;
     int kind;
     u32 r;
@@ -1308,8 +1355,9 @@ int FSHSVEClearStateAndAbort(Actor* actor)
 
 // Name is a descriptive guess: picks the next state index of the "[FSHSVE]"
 // actor from the follow target, the follow mode and the state flags.
-int FSHSVEPickNextState(Actor* actor)
+int FSHSVEPickNextState(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     int mode;
     int kind;
     FSHSVE* st;
@@ -1412,8 +1460,9 @@ extern void OwnerUpdateSlots(Owner* owner);
 // Name is a descriptive guess: per-frame behaviour callback of the "[FSHSVE]"
 // actor; it refreshes the owner slots and blends the state block out for each
 // of the four follow slots that is in the flagged state.
-int FSHSVEFrameUpdate(Actor* actor)
+int FSHSVEFrameUpdate(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     FSHSVE* st = actor->unk130;
 
     if (MemFlagIsSet(actor->unk270, 5) == 0) {
@@ -1487,22 +1536,24 @@ PlayerObject* GetPlayer(void);
 int PlayerInHost(Actor* actor);
 int ActorAnimState(int actor, u32 anim);
 
-// Seeded form of the lazy name hash: the message's own hash is folded in first.
-static inline u32 NameHashSeed(u32 hash, const char* name)
+// Seeded form of the lazy name hash: the message's own hash is folded in first (StrHash of u_801F676C).
+static inline u32 NameHashSeed(const char* name, u32 hash)
 {
-    const char* p;
+    int i;
 
     if (name == 0) {
         return 0;
     }
-    for (p = name; *p != 0; p++) {
-        hash = hash * 31 + (u8)NameToUpper(*name++);
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 31;
+        hash += (u8)NameToUpper(name[i]);
     }
-    return hash % 0xffffffff;
+    hash %= 0xffffffff;
+    return hash;
 }
 
 // Asset tag of the actor in the player's current host slot.
-static inline int PlayerSlotTag(PlayerObject* player)
+static inline u32 PlayerSlotTag(PlayerObject* player)
 {
     return *player->unk26C4[PlayerInHost((Actor*)player)];
 }
@@ -1517,12 +1568,11 @@ int FSHSVETargetFollowCheck(int* args)
     FollowTargetInfo info;
     PlayerObject* player;
 
-    info.obj = actor;
-    info.unk04 = OwnerId(actor);
-    ((ProbeOwner*)actor)->unk30(0x400, &info);
+    info.obj = (Actor*)args[0];
+    info.unk04 = OwnerId((Actor*)args[0]);
+    ((ProbeOwner*)args[0])->unk30(0x400, &info);
 
-    u32 hash = NameHashSeed((u32)args[2], lbl_80348490.query);
-    if (ActorPlayAnim(OwnerId(actor), hash, args[1]) != 0) {
+    if (ActorPlayAnim(OwnerId(actor), NameHashSeed("QUERY", args[2]), args[1]) != 0) {
         args[3] = 0;
         return 1;
     }
@@ -1567,13 +1617,13 @@ int FSHSVETargetFollowCheck(int* args)
     }
 
     if (player->unk26E4 != 0 &&
-        (*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1) {
+        (int)(*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1) {
         return 0;
     }
 
     if (PlayerSlotTag(player) == 0x4624485 ||
         PlayerSlotTag(player) == 0x13C05 ||
-        PlayerSlotTag(player) == (int)0xE0AB9B4F ||
+        PlayerSlotTag(player) == 0xE0AB9B4F ||
         PlayerSlotTag(player) == 0xFFF5) {
         return 0;
     }
@@ -1584,13 +1634,13 @@ int FSHSVETargetFollowCheck(int* args)
 
     if (args[2] == 0x7C44EC3D) {
         int kind = fn_800B26B8(actor);
-        if (kind != 4 && fn_800B22F8(actor, kind) < 2) {
+        if (kind != 4 && fn_800B22F8(actor, kind) <= 1) {
             return 0;
         }
     }
 
     {
-        int block[4];
+        int block[5];
         block[1] = 0;
         block[3] = -1;
         args[3] = 0x272CAC;
@@ -1655,8 +1705,8 @@ class Skin;
 extern "C" int fn_800AFD48(Actor* actor, int* out, int arg);
 extern int ModelAnimate(int handle, char* name, int arg);
 extern "C" int fn_8003A1F0(int model, int part, int anim);
-extern "C" void fn_8003F15C(float blend, int model, int skin, int arg4,
-                             int* out, Tint* tint);
+extern "C" void fn_8003F15C(int model, int skin, int arg4,
+                             int* out, Tint* tint, float blend);
 extern "C" void fn_800C9970(Actor* actor);
 extern "C" int fn_800BA84C(int id);
 extern int Fn80080FA8(void);
@@ -1671,10 +1721,11 @@ extern int SkinBlendTint(Skin* skin, int a, int b, int c, float blend);
 // actor state block.  It picks the model/skin to draw, blends the state tint
 // block, chooses the follow-target fade skin and finally schedules the
 // secondary "seen target" skin blend.
-static inline float FshClamp(float value, float low, float high)
-{
-    return value < low ? low : (value > high ? high : value);
-}
+static inline float Min(float a, float b) { return a < b ? a : b; }
+
+static inline float Clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
+
+static inline float Lerp(float a, float b, float t) { return b * t + a * (1.0f - t); }
 
 int FSHSVEVisualUpdate(int* args)
 {
@@ -1685,9 +1736,7 @@ int FSHSVEVisualUpdate(int* args)
     int skin;
     int model;
     int* out;
-    float f;
     float t;
-    float u;
     int flags;
 
     if (actor->unk13C > 20000.0f) {
@@ -1699,89 +1748,66 @@ int FSHSVEVisualUpdate(int* args)
     anim = ModelAnimate(actor->unkCC, 0, 0);
     skin = fn_8003A1F0(model, actor->unkF0, anim);
 
-    f = st->unk38;
-    if (f > 0.0f || (st->unk24 & 0xA) != 0) {
+    if (st->unk38 > 0.0f || (st->unk24 & 0xA) != 0) {
         flags = st->unk24 & 0xA;
-        if (flags != 0 && f > 0.0f) {
-            t = FshClamp(f / lbl_804D30F8, 0.0f, 1.0f);
-            u = 1.0f - t;
-            lbl_803AADA0.unk08 =
-                (float)lbl_804D3110 * u + (float)lbl_804D30FC * t;
-            lbl_803AADA0.unk10 =
-                (float)lbl_804D3114 * u + (float)lbl_804D3100 * t;
-            lbl_803AADA0.unk14 =
-                (float)lbl_804D3118 * u + (float)lbl_804D3104 * t;
-            lbl_803AADA0.unk18 =
-                (float)lbl_804D311C * u + (float)lbl_804D3108 * t;
-            lbl_803AADA0.unk1C =
-                (float)lbl_804D3120 * u + (float)lbl_804D310C * t;
+        if (flags != 0 && st->unk38 > 0.0f) {
+            t = Clamp01(st->unk38 / lbl_804D30F8);
+            lbl_803AADA0.unk08 = Lerp(lbl_804D3110, lbl_804D30FC, t);
+            lbl_803AADA0.unk10 = Lerp(lbl_804D3114, lbl_804D3100, t);
+            lbl_803AADA0.unk14 = Lerp(lbl_804D3118, lbl_804D3104, t);
+            lbl_803AADA0.unk18 = Lerp(lbl_804D311C, lbl_804D3108, t);
+            lbl_803AADA0.unk1C = Lerp(lbl_804D3120, lbl_804D310C, t);
         } else if (flags != 0) {
-                float s = fn_80017084(st->unk3C * gPulseRateA);
-                float blend = 0.5f * (1.0f + s);
-                u = 1.0f - blend;
-                lbl_803AADA0.unk08 =
-                    (float)lbl_804D3140 * u + (float)lbl_804D312C * blend;
+                float blend = 0.5f * (1.0f + fn_80017084(st->unk3C * gPulseRateA));
+                lbl_803AADA0.unk08 = Lerp(lbl_804D3140, lbl_804D312C, blend);
 
-                s = fn_80017084(st->unk3C * gPulseRateB + 5000.0f);
-                blend = 0.5f * (1.0f + s);
-                u = 1.0f - blend;
-                lbl_803AADA0.unk10 =
-                    (float)lbl_804D3144 * u + (float)lbl_804D3130 * blend;
-                lbl_803AADA0.unk14 =
-                    (float)lbl_804D3148 * u + (float)lbl_804D3134 * blend;
-                lbl_803AADA0.unk18 =
-                    (float)lbl_804D314C * u + (float)lbl_804D3138 * blend;
-                lbl_803AADA0.unk1C =
-                    (float)lbl_804D3150 * u + (float)lbl_804D313C * blend;
+                blend = 0.5f * (1.0f + fn_80017084(st->unk3C * gPulseRateB + 5000.0f));
+                lbl_803AADA0.unk10 = Lerp(lbl_804D3144, lbl_804D3130, blend);
+                lbl_803AADA0.unk14 = Lerp(lbl_804D3148, lbl_804D3134, blend);
+                lbl_803AADA0.unk18 = Lerp(lbl_804D314C, lbl_804D3138, blend);
+                lbl_803AADA0.unk1C = Lerp(lbl_804D3150, lbl_804D313C, blend);
         } else {
-            t = FshClamp(f / lbl_804D3154, 0.0f, 1.0f);
-            u = 1.0f - t;
-            lbl_803AADA0.unk08 =
-                (float)lbl_804D316C * u + (float)lbl_804D3158 * t;
-            lbl_803AADA0.unk10 =
-                (float)lbl_804D3170 * u + (float)lbl_804D315C * t;
-            lbl_803AADA0.unk14 =
-                (float)lbl_804D3174 * u + (float)lbl_804D3160 * t;
-            lbl_803AADA0.unk18 =
-                (float)lbl_804D3178 * u + (float)lbl_804D3164 * t;
-            lbl_803AADA0.unk1C =
-                (float)lbl_804D317C * u + (float)lbl_804D3168 * t;
+            t = Clamp01(st->unk38 / lbl_804D3154);
+            lbl_803AADA0.unk08 = Lerp(lbl_804D316C, lbl_804D3158, t);
+            lbl_803AADA0.unk10 = Lerp(lbl_804D3170, lbl_804D315C, t);
+            lbl_803AADA0.unk14 = Lerp(lbl_804D3174, lbl_804D3160, t);
+            lbl_803AADA0.unk18 = Lerp(lbl_804D3178, lbl_804D3164, t);
+            lbl_803AADA0.unk1C = Lerp(lbl_804D317C, lbl_804D3168, t);
         }
-        fn_8003F15C(1.0f, model, skin, actor->unkD0, args + 4,
-                    &lbl_803AADA0);
+        fn_8003F15C(model, skin, actor->unkD0, args + 4,
+                    &lbl_803AADA0, 1.0f);
     }
 
     fn_800C9970(actor);
 
-    f = st->unk14;
-    if (f < lbl_804D30D0) {
+    if (st->unk14 < lbl_804D30D0) {
         float a;
-        if (f < 200.0f) {
-            a = f / 200.0f;
-        } else if (f > lbl_804D30D0 - 200.0f) {
-            a = (lbl_804D30D0 - f) / 200.0f;
+        if (st->unk14 < 200.0f) {
+            a = st->unk14 / 200.0f;
+        } else if (st->unk14 > lbl_804D30D0 - 200.0f) {
+            a = (lbl_804D30D0 - st->unk14) / 200.0f;
         } else {
             a = 1.0f;
         }
         out = (int*)SkinBlendTint((Skin*)(args + 4), 0, 0xff, 0, a);
     } else if (actor->unk91C > 1.0f) {
-        float d = lbl_804D30CC < lbl_804D30C8 ? lbl_804D30CC : lbl_804D30C8;
-        float r = FshClamp((actor->unk91C - 1.0f) / d, 0.0f, 1.0f);
-        out = (int*)SkinBlendTint((Skin*)(args + 4), 0xff, 0, 0, FshClamp(r, 0.0f, 1.0f));
+        float ratio = (actor->unk91C - 1.0f) / Min(lbl_804D30CC, lbl_804D30C8);
+        float level = Clamp01(ratio);
+        out = (int*)SkinBlendTint((Skin*)(args + 4), 0xff, 0, 0, Clamp01(level));
     } else {
         out = args + 4;
     }
 
     if (actor->unk8F8 == 6) {
-        int v = fn_800BA84C(9);
-        t = FshClamp(((float)v - actor->unk8FC) / (float)v, 0.0f, 1.0f);
+        float v = (float)fn_800BA84C(9);
+        t = Clamp01((v - actor->unk8FC) / v);
         if (t > 0.0f) {
-            fn_8003F15C(1.0f, model, skin, actor->unkD0, args + 4, 0);
+            fn_8003F15C(model, skin, actor->unkD0, args + 4, 0, t);
         }
         return 1;
     }
 
-    fn_8003F15C(1.0f, model, skin, actor->unkD0, out, 0);
+    fn_8003F15C(model, skin, actor->unkD0, out, 0, 1.0f);
 
     if (HasCondition(actor->unk270, 0x22) != 0) {
         return 1;
@@ -1801,19 +1827,24 @@ int FSHSVEVisualUpdate(int* args)
         lbl_803AADDC.unk10 = 0xff;
         lbl_803AADDC.unk14 = 0;
         lbl_803AADDC.unk18 = 0;
+    } else {
+        return 1;
+    }
+
+    {
         int part = *(int*)((u8*)actor->unkE8 + 0x18);
         if (part >= 0) {
             PlayerObject* player = GetPlayer();
             int inHost = PlayerInHost((Actor*)player);
             if (inHost == 0 ||
                 (player->unk26E4 != 0 &&
-                 (((*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1) ||
-                  (((*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 0x13) &&
+                 ((int)(*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1 ||
+                  ((int)(*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 0x13 &&
                    fn_800CC21C() != 0)))) {
                 int partAnim = ModelAnimate(actor->unkCC, 0, 0);
                 int partSkin = fn_8003A1F0(part, actor->unkF0, partAnim);
-                fn_8003F15C(1.0f, part, partSkin, actor->unkD0, 0,
-                            &lbl_803AADDC);
+                fn_8003F15C(part, partSkin, actor->unkD0, 0,
+                            &lbl_803AADDC, 1.0f);
             }
         }
     }

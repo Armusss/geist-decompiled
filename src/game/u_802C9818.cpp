@@ -196,7 +196,7 @@ extern "C" int SendMsg(int to, int msg, void* data);
 float ActorAimAngleToPos(void* actor, f32* pos);
 struct Owner;
 float OwnerValue(Owner* owner, void* actor);
-extern "C" int fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
+extern "C" int fn_80037EC0(int model, int node, int a, u8 r, u8 g, u8 b, u8 al);
 void BehReset(Beh* beh);
 void* VAlloc(int size);
 int AssetFind(u32 type, u32 name);
@@ -363,94 +363,111 @@ static inline void FollowNotify(int target) {
     SendMsg(0x4B000000, 0x41D, &q);
 }
 
+// The message handler's cases each read the actor from the message again (retail keeps it in r31 for them and has
+// the handler's own copy in r3 for the default case), like HostBehQuery in u_802DB9D0; their locals lie on the stack
+// case by case, the last case lowest, as the locals of separate inlines do.
+static inline int FollowQuery(void* data) {
+    Actor* a = *(Actor**)data;
+    Msg41E* m = (Msg41E*)data;
+    StateBlock* b = a->block;
+    switch ((int)m->cmd) {
+    case (int)0xAD8576FA:
+        FollowStateName(&m->result, lbl_803C5128[b->state].name);
+        return 0;
+    }
+    return 0;
+}
+
+static inline int FollowCommand(void* data) {
+    Actor* a = *(Actor**)data;
+    Msg41D* m = (Msg41D*)data;
+    switch (m->arg) {
+    case (int)0x879F2BDA:
+        a->health = 0.0f;
+        FollowGiveUp(a);
+        return 1;
+    }
+    return 0;
+}
+
+static inline int FollowHitTestMsg(void* data) {
+    Actor* a = *(Actor**)data;
+    FollowHitTest* m = (FollowHitTest*)data;
+    int* seg;
+    int shapes;
+    unsigned int shape;
+    Vec3 start;
+    Vec3 end;
+    Vec3 hit;
+    Vec3 normal;
+
+    if (m->flags & 0x08000000) {
+        return 0xFFF0BDC1;
+    }
+    if (HasCondition(a->conditions, 2)) {
+        return 0xFFF0BDC1;
+    }
+    if (HasCondition(a->conditions, 3) && m->source != 0 && (int)((u32)m->source->id >> 24) == 0x13) {
+        return 0xFFF0BDC1;
+    }
+    m->model = a->model;
+    if (m->flags & 0x20000000) {
+        return 1;
+    }
+    shapes = fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+    seg = m->segment;
+    start.x = (f32)seg[0];
+    start.y = (f32)seg[1];
+    start.z = (f32)seg[2];
+    end.x = (f32)seg[3];
+    end.y = (f32)seg[4];
+    end.z = (f32)seg[5];
+    if (ModelBoneHitSweep((int)&start, (int)&end, a->model, shapes, &m->outBone, &m->outNode, &hit,
+                          &normal, &shape, &m->outModel)) {
+        m->hitPos[0] = (int)hit.x;
+        m->hitPos[1] = (int)hit.y;
+        m->hitPos[2] = (int)hit.z;
+        m->hitNormal[0] = (int)(4096.0f * normal.x);
+        m->hitNormal[1] = (int)(4096.0f * normal.y);
+        m->hitNormal[2] = (int)(4096.0f * normal.z);
+        return 1;
+    }
+    return 0xFFF0BDC1;
+}
+
+static inline int FollowLoadTextures(void* data) {
+    short texs[5] = {0, 0, 0, 0, 0};
+    texs[0] = lbl_804D3B3C;
+    texs[1] = lbl_804D3B40;
+    texs[2] = lbl_804D3B44;
+    texs[3] = lbl_804D3B48;
+    texs[4] = lbl_804D3B4C;
+    if ((int)((Msg41D*)data)->cmd != 0) {
+        TextureLoad(texs, 5);
+    } else {
+        fn_8000F550(texs, 5);
+    }
+    return 0;
+}
+
 // 0x802C9818: actor message handler.
 extern "C" int fn_802C9818(int msg, void* data) {
     Actor* a = *(Actor**)data;
-    int* seg;
 
     switch (msg) {
-    case 0x41E: {
-        Msg41E* m = (Msg41E*)data;
-        StateBlock* b = a->block;
-        switch ((int)m->cmd) {
-        case (int)0xAD8576FA:
-            FollowStateName(&m->result, lbl_803C5128[b->state].name);
-            return 0;
-        }
-        return 0;
-    }
-    case 0xC14: {
-        Msg41D* m = (Msg41D*)data;
-        switch (m->arg) {
-        case (int)0x879F2BDA:
-            a->health = 0.0f;
-            FollowGiveUp(a);
-            return 1;
-        }
-        return 0;
-    }
-    case 1: {
-        FollowHitTest* m = (FollowHitTest*)data;
-        int shapes;
-        Vec3 normal;
-        Vec3 hit;
-        Vec3 end;
-        Vec3 start;
-        unsigned int shape;
-
-        if (m->flags & 0x08000000) {
-            return 0xFFF0BDC1;
-        }
-        if (HasCondition(a->conditions, 2)) {
-            return 0xFFF0BDC1;
-        }
-        if (HasCondition(a->conditions, 3) && m->source != 0 && (int)((u32)m->source->id >> 24) == 0x13) {
-            return 0xFFF0BDC1;
-        }
-        m->model = a->model;
-        if (m->flags & 0x20000000) {
-            return 1;
-        }
-        {
-            shapes = fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
-            seg = m->segment;
-            start.x = (f32)seg[0];
-            start.y = (f32)seg[1];
-            start.z = (f32)seg[2];
-            end.x = (f32)seg[3];
-            end.y = (f32)seg[4];
-            end.z = (f32)seg[5];
-        }
-        if (ModelBoneHitSweep((int)&start, (int)&end, a->model, shapes, &m->outBone, &m->outNode, &hit,
-                              &normal, &shape, &m->outModel)) {
-            m->hitPos[0] = (int)hit.x;
-            m->hitPos[1] = (int)hit.y;
-            m->hitPos[2] = (int)hit.z;
-            m->hitNormal[0] = (int)(4096.0f * normal.x);
-            m->hitNormal[1] = (int)(4096.0f * normal.y);
-            m->hitNormal[2] = (int)(4096.0f * normal.z);
-            return 1;
-        }
-        return 0xFFF0BDC1;
-    }
+    case 0x41E:
+        return FollowQuery(data);
+    case 0xC14:
+        return FollowCommand(data);
+    case 1:
+        return FollowHitTestMsg(data);
     case 0x407:
         return fn_802CAFF4((FollowHitMsg*)data);
-    case 6: {
-        short texs[5] = {0, 0, 0, 0, 0};
-        texs[0] = lbl_804D3B3C;
-        texs[1] = lbl_804D3B40;
-        texs[2] = lbl_804D3B44;
-        texs[3] = lbl_804D3B48;
-        texs[4] = lbl_804D3B4C;
-        if ((int)((Msg41D*)data)->cmd != 0) {
-            TextureLoad(texs, 5);
-        } else {
-            fn_8000F550(texs, 5);
-        }
-        return 0;
+    case 6:
+        return FollowLoadTextures(data);
+    default:
+        return fn_801625C8(a, a->beh, msg, data) != 0;
     }
-    }
-    return fn_801625C8(a, a->beh, msg, data) != 0;
 }
 
 extern "C" {
@@ -479,7 +496,7 @@ static inline void FollowBreakUpdate(Actor* a) {
         f32 old = b->field78;
         b->field78 += a->dt;
         if (b->field78 < 300.0f) {
-            u8 alpha = 0xFF - (int)(255.0f * b->field78 / 300.0f);
+            int alpha = 0xFF - (int)(255.0f * b->field78 / 300.0f);
             fn_80037EC0(a->model, sIdA[b->field74], 1, 0xFF, 0xFF, 0xFF, alpha);
             fn_80037EC0(a->model, sIdC[b->field74], 1, 0xFF, 0xFF, 0xFF, alpha);
         } else if (old < 300.0f) {
@@ -506,13 +523,13 @@ static inline void FollowBreakUpdate(Actor* a) {
 // 0x802C9D1C: the actor's per-frame update. Animates the node colours and the stun fade, then runs the current
 // state and switches states.
 int fn_802C9D1C(void* owner) {
-    Actor* a = (Actor*)owner;
-    int i;
-
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    Actor* a = (Actor*)owner;
     StateBlock* b = a->block;
+    int i;
+
     if (HasCondition(a->conditions, 9) || HasCondition(a->conditions, 10) || HasCondition(a->conditions, 11)) {
         return 1;
     }
@@ -522,16 +539,16 @@ int fn_802C9D1C(void* owner) {
         if (b->a[i] < lbl_803C5158[i]) {
             f32 t = (b->b[i] - (lbl_804D3AEC - lbl_804D3AF0)) / lbl_804D3AEC;
             t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
-            fn_80037EC0(a->model, sIdC[i], 1, (int)(t * (lbl_804D3B14 - lbl_804D3B04) + lbl_804D3B04),
-                        (int)(t * (lbl_804D3B18 - lbl_804D3B08) + lbl_804D3B08),
-                        (int)(t * (lbl_804D3B1C - lbl_804D3B0C) + lbl_804D3B0C),
-                        (int)(t * (lbl_804D3B20 - lbl_804D3B10) + lbl_804D3B10));
+            fn_80037EC0(a->model, sIdC[i], 1, t * (lbl_804D3B14 - lbl_804D3B04) + lbl_804D3B04,
+                        t * (lbl_804D3B18 - lbl_804D3B08) + lbl_804D3B08,
+                        t * (lbl_804D3B1C - lbl_804D3B0C) + lbl_804D3B0C,
+                        t * (lbl_804D3B20 - lbl_804D3B10) + lbl_804D3B10);
             f32 u = (b->b[i] - (lbl_804D3AE4 - lbl_804D3AE8)) / lbl_804D3AE4;
             u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
-            fn_80037EC0(a->model, sIdA[i], 1, (int)(u * (lbl_804D3B2C - lbl_804D57D0) + lbl_804D57D0),
-                        (int)(u * (lbl_804D3B30 - lbl_804D57D4) + lbl_804D57D4),
-                        (int)(u * (lbl_804D3B34 - lbl_804D3B24) + lbl_804D3B24),
-                        (int)(u * (lbl_804D3B38 - lbl_804D3B28) + lbl_804D3B28));
+            fn_80037EC0(a->model, sIdA[i], 1, u * (lbl_804D3B2C - lbl_804D57D0) + lbl_804D57D0,
+                        u * (lbl_804D3B30 - lbl_804D57D4) + lbl_804D57D4,
+                        u * (lbl_804D3B34 - lbl_804D3B24) + lbl_804D3B24,
+                        u * (lbl_804D3B38 - lbl_804D3B28) + lbl_804D3B28);
         }
     }
 
@@ -544,10 +561,10 @@ int fn_802C9D1C(void* owner) {
         }
         b->field70 += 360.0f * (0.001f * a->dt) * speed;
 
-        int glow = (int)(127.0f * (1.0f + fn_800A1418(b->field70)));
-        glow = glow < 0 ? 0 : (glow > 0xFF ? 0xFF : glow);
+        int level = (int)(127.0f * (1.0f + fn_800A1418(b->field70)));
+        int glow = level < 0 ? 0 : (level > 0xFF ? 0xFF : level);
         for (i = 0; i < 8; i++) {
-            fn_80037EC0(a->model, sIdD[i], 1, 0xFF, (u8)glow, (u8)glow, 0xFF);
+            fn_80037EC0(a->model, sIdD[i], 1, 0xFF, glow, glow, 0xFF);
         }
         b->hitTimer -= a->dt;
         if (b->hitTimer <= 0.0f) {
@@ -843,7 +860,8 @@ extern "C" int fn_802CAFF4(FollowHitMsg* m) {
                 m->damage = (f32)(a->data->hp / lbl_804D3B50);
                 m->damage = m->damage * (0.01f * (f32)fn_800BA84C(6));
                 if (ActorAnimState(a->id, 0x51979712) == 1) {
-                    m->damage *= 0.01f * (f32)ActorPlayAnim(a->id, 0x51979712, m->source);
+                    int percent = ActorPlayAnim(a->id, 0x51979712, m->source);
+                    m->damage *= 0.01f * percent;
                 }
                 if (a->extra != 0 && m->type != (int)0xC8759B80) {
                     ExtraTrailApply(a->extra, (ExtraMsg*)m);

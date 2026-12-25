@@ -226,7 +226,7 @@ void fn_800CC984();                                             // 0x800CC984
 void fn_800CE96C();                                             // 0x800CE96C
 void fn_800CF064();                                             // 0x800CF064
 void fn_800E1098(void* out, void* in, float length);            // 0x800E1098
-void fn_80162658(Actor* actor, void* p);                        // 0x80162658
+void fn_80162658(void* owner, void* p);                         // 0x80162658
 int fn_8020B97C(void* p);                                       // 0x8020B97C
 void fn_8028C188(Buffer* b, char* data, int len);               // 0x8028C188
 }
@@ -486,13 +486,14 @@ int HostRideJMsg(int msg, void* data) {
 }
 
 int HostRideJTick(void* owner) {
-    Actor* a = (Actor*)owner;
+    Actor* a;
     Beh* b;
     int r;
 
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     b = a->beh;
     if (HasCondition(a->st, 0xA) || HasCondition(a->st, 0xB)) {
         fn_80162658(a, a->unk894);
@@ -503,7 +504,7 @@ int HostRideJTick(void* owner) {
     }
     r = gHostRideJTypes[b->state].update(a);
     b->time += a->dt;
-    fn_80162658(a, a->unk894);
+    fn_80162658(owner, a->unk894);
     if (r != 0 || (b->flags & 2)) {
         int next;
 
