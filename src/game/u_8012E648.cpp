@@ -661,8 +661,7 @@ extern "C" int fn_8012F350(FoeObj* o, FoeBeh* b) {
 
 // Use the ability of the current slot on its target.
 // Evidence for the helper: the same 0x1F8-byte block is in fn_8012FB54 and fn_8012FFCC.
-static inline void FoeUseSlot(FoeObj* o, FoeBeh* b, FoeData* d, Msg400& q) {
-    int slot = fn_800B26B8(o);
+static inline void FoeUseSlot(FoeObj* o, FoeBeh* b, FoeData* d, Msg400& q, int slot) {
     FoeObj* target;
 
     fn_800B261C(o, slot, &target);
@@ -673,7 +672,7 @@ static inline void FoeUseSlot(FoeObj* o, FoeBeh* b, FoeData* d, Msg400& q) {
             int host;
             QueryNameOut(&host, target->handle38, 0x6C47D293);
             fn_800B1F20(o, slot);
-            if (!(fn_800B1ED4(o, slot) & 0x80) && (host == -1 || ((u32)host >> 24) != 1)) {
+            if (!(fn_800B1ED4(o, slot) & 0x80) && (host == -1 || (int)((u32)host >> 24) != 1)) {
                 fn_800B1AB8(-1.0f, o, slot, 1);
             }
             if (fn_800B1ED4(o, slot) & 0x80) {
@@ -705,6 +704,7 @@ extern "C" int fn_8012FB54(FoeObj* o, FoeBeh* b) {
     if (o == 0 || b == 0) {
         return 0;
     }
+    int slot;
     FoeData* d = b->data;
     Msg400 q;
 
@@ -722,7 +722,8 @@ extern "C" int fn_8012FB54(FoeObj* o, FoeBeh* b) {
         b->notify(0xE929ADB6, o);
         return 1;
     }
-    FoeUseSlot(o, b, d, q);
+    slot = fn_800B26B8(o);
+    FoeUseSlot(o, b, d, q, slot);
     if (d->h4 == -1) {
         return 1;
     }
@@ -735,8 +736,7 @@ extern "C" int fn_8012FB54(FoeObj* o, FoeBeh* b) {
     } else if (fn_80162940(o->pad894, 1) != 0 && fn_80162940(o->pad894, 4) != 0) {
         fn_80162610(o, o->pad894, 1);
     }
-    d->f24 -= o->dt138;
-    if (d->f24 < 0.0f) {
+    if ((d->f24 -= o->dt138) < 0.0f) {
         d->f24 = 5000.0f;
         return 1;
     }
@@ -748,8 +748,9 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
     if (o == 0 || b == 0) {
         return 0;
     }
+    int slot;
     FoeData* d = b->data;
-    if (((u32)d->h4 >> 24) == 0x13 && fn_800A1F94(d->h4) == 0) {
+    if ((int)((u32)d->h4 >> 24) == 0x13 && fn_800A1F94(d->h4) == 0) {
         d->h4 = -1;
         RangeResetPending(o->cond);
         return 1;
@@ -764,7 +765,8 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
     Msg400 q;
     SendMsg(d->h4, 0x400, &q);
     FollowSetTargetObj(o->cond, q.actor);
-    FoeUseSlot(o, b, d, q);
+    slot = fn_800B26B8(o);
+    FoeUseSlot(o, b, d, q, slot);
     if (d->h4 == -1) {
         return 1;
     }
@@ -772,8 +774,7 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
         fn_800B6CAC(o, (void*)fn_8012EC3C);
         return 1;
     }
-    d->f24 -= o->dt138;
-    if (d->f24 < 0.0f) {
+    if ((d->f24 -= o->dt138) < 0.0f) {
         return 1;
     }
     if (fn_800BAF40(o) == -1) {
