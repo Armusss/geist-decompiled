@@ -10,6 +10,7 @@
 #include "dolphin/types.h"
 #include "game/types.h"
 #include "game/string.h"
+#include "game/msg.h"
 
 struct Vec3i {
     s32 x;                          // 0x00
@@ -133,13 +134,13 @@ extern "C" int SendMsg(int to, int msg, void* data);
 // word of the trailing String. Returns the SendMsg result.
 static inline int HostNameQuery(int to, u32 hash, int init, int* answer)
 {
-    TypeNameMsg q;
+    QueryMsg q;
 
-    *(int*)&q.name = init;
+    *(int*)&q.result = init;
     q.hash = hash;
-    q.unk08 = 0;
+    q.unk8 = 0;
     int sent = SendMsg(to, 0x41e, &q);
-    *answer = *(int*)&q.name;
+    *answer = *(int*)&q.result;
     return sent;
 }
 extern "C" int fn_8001ED98(void* seq, int frames, int (*cb)(Actor*, Actor*), Actor* owner,
