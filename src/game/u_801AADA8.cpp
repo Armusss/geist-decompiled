@@ -1256,8 +1256,8 @@ int FollowStateStart(Actor* actor)
 // refreshed and accepted when the target's kind tag is the engaged value.
 int FSHSVEFollowCheckTarget(Actor* actor)
 {
-    int kind;
     FSHSVE* st;
+    int kind;
     u32 r;
     int target;
 
@@ -1310,13 +1310,17 @@ int FSHSVEClearStateAndAbort(Actor* actor)
 // actor from the follow target, the follow mode and the state flags.
 int FSHSVEPickNextState(Actor* actor)
 {
+    int mode;
+    int kind;
+    FSHSVE* st;
+
     if (actor == 0) {
         return 0;
     }
 
-    FSHSVE* st = actor->unk130;
-    int mode = actor->unk268;
-    int kind = fn_800B26B8(actor);
+    st = actor->unk130;
+    mode = actor->unk268;
+    kind = fn_800B26B8(actor);
     int state;
     Actor* target;
 
