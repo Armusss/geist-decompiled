@@ -122,6 +122,38 @@ extern float lbl_804D5108;    // hint page timer
 extern Vec3 lbl_80347104;     // hint model offset scale
 extern float lbl_80495AA0[];  // per-page vertical offset
 
+// Puts the hint view back to its start values. Retail has this block in GhostHintReset, GhostHintInput and
+// GhostHintInit.
+static inline void GhostHintResetView()
+{
+    fn_8016D6A8(&lbl_80495B40);
+    lbl_80495B40.x = 20.0f;
+    lbl_80495B40.z = 0.0f;
+    lbl_804D3060 = 250.0f;
+    lbl_803A8F68.x = 0.0f;
+    lbl_803A8F68.y = 0.0f;
+    lbl_803A8F68.z = 0.0f;
+    lbl_804D50F0 = 2.0f;
+    lbl_804D510C = 250.0f;
+    lbl_804D5104 = 0;
+    lbl_804D5108 = 0.0f;
+}
+
+// Places the hint model at its distance from the origin, facing back. Retail has this block in
+// GhostHintUpdate, GhostHintReset and GhostHintInit.
+static inline void GhostHintPlaceModel()
+{
+    Vec3 v = lbl_803470F8;
+
+    lbl_80495AE0.offset.x = v.x * lbl_804D3060 + lbl_803A8F68.x;
+    lbl_80495AE0.offset.y = v.y * lbl_804D3060 + lbl_803A8F68.y;
+    lbl_80495AE0.offset.z = v.z * lbl_804D3060 + lbl_803A8F68.z;
+    v.x = -v.x;
+    v.y = -v.y;
+    v.z = -v.z;
+    fn_8009F7A8(&lbl_80495AE0, &v);
+}
+
 // Per-frame update of the ghost hint display.
 void GhostHintUpdate(float dt)
 {
@@ -159,14 +191,7 @@ void GhostHintUpdate(float dt)
     lbl_80495B40.y += 0.07f * dt;
     EulerNormalize(&lbl_80495B40, &lbl_80495B40);
 
-    Vec3 v = lbl_803470F8;
-    lbl_80495AE0.offset.x = v.x * lbl_804D3060 + lbl_803A8F68.x;
-    lbl_80495AE0.offset.y = v.y * lbl_804D3060 + lbl_803A8F68.y;
-    lbl_80495AE0.offset.z = v.z * lbl_804D3060 + lbl_803A8F68.z;
-    v.x = -v.x;
-    v.y = -v.y;
-    v.z = -v.z;
-    fn_8009F7A8(&lbl_80495AE0, &v);
+    GhostHintPlaceModel();
 }
 
 extern short lbl_804D5122;   // hint model id
@@ -192,27 +217,8 @@ void GhostHintReset(void)
     lbl_80495AE0.mode = 0;
     lbl_80495AE0.blend = 8;
     lbl_80495AE0.priority = 0x10;
-    fn_8016D6A8(&lbl_80495B40);
-    lbl_803A8F68.x = 0.0f;
-    lbl_803A8F68.y = 0.0f;
-    lbl_803A8F68.z = 0.0f;
-
-    Vec3 v = lbl_803470F8;
-
-    lbl_804D3060 = 250.0f;
-    lbl_80495B40.x = 20.0f;
-    lbl_80495B40.z = 0.0f;
-    lbl_804D50F0 = 2.0f;
-    lbl_804D510C = 250.0f;
-    lbl_804D5104 = 0;
-    lbl_804D5108 = 0.0f;
-    lbl_80495AE0.offset.x = v.x * lbl_804D3060 + lbl_803A8F68.x;
-    lbl_80495AE0.offset.y = v.y * lbl_804D3060 + lbl_803A8F68.y;
-    lbl_80495AE0.offset.z = v.z * lbl_804D3060 + lbl_803A8F68.z;
-    v.x = -v.x;
-    v.y = -v.y;
-    v.z = -v.z;
-    fn_8009F7A8(&lbl_80495AE0, &v);
+    GhostHintResetView();
+    GhostHintPlaceModel();
     lbl_804D5124 = 1;
     lbl_804D5128 = 3000.0f;
     lbl_804D3060 = 5000.0f;
@@ -339,17 +345,7 @@ extern "C" void GhostHintInput(int pad, float dt)
             if (lbl_804D50F8 >= lbl_804D50F4) {
                 lbl_804D50F8 = 0;
             }
-            fn_8016D6A8(&lbl_80495B40);
-            lbl_803A8F68.x = 0.0f;
-            lbl_803A8F68.y = 0.0f;
-            lbl_803A8F68.z = 0.0f;
-            lbl_80495B40.x = 20.0f;
-            lbl_80495B40.z = 0.0f;
-            lbl_804D3060 = 250.0f;
-            lbl_804D50F0 = 2.0f;
-            lbl_804D510C = 250.0f;
-            lbl_804D5104 = 0;
-            lbl_804D5108 = 0.0f;
+            GhostHintResetView();
         }
     } else if (lbl_804D5104 == 0) {
         if (lbl_804D5108 < 255.0f) {
@@ -469,27 +465,8 @@ extern "C" void GhostHintInit(int index)
     lbl_80495AE0.mode = 0;
     lbl_80495AE0.blend = 8;
     lbl_80495AE0.priority = 0x10;
-    fn_8016D6A8(&lbl_80495B40);
-    lbl_803A8F68.x = 0.0f;
-    lbl_803A8F68.y = 0.0f;
-    lbl_803A8F68.z = 0.0f;
-
-    Vec3 neg;
-
-    lbl_80495AE0.offset.x = lbl_803470F8.x * 250.0f + 0.0f;
-    neg.x = -lbl_803470F8.x;
-    lbl_80495AE0.offset.y = lbl_803470F8.y * 250.0f + 0.0f;
-    neg.y = -lbl_803470F8.y;
-    lbl_80495B40.x = 20.0f;
-    lbl_80495AE0.offset.z = lbl_803470F8.z * 250.0f + 0.0f;
-    neg.z = -lbl_803470F8.z;
-    lbl_80495B40.z = 0.0f;
-    lbl_804D3060 = 250.0f;
-    lbl_804D50F0 = 2.0f;
-    lbl_804D510C = 250.0f;
-    lbl_804D5104 = 0;
-    lbl_804D5108 = 0.0f;
-    fn_8009F7A8(&lbl_80495AE0, &neg);
+    GhostHintResetView();
+    GhostHintPlaceModel();
 }
 
 // --- ghost hint model tracking (writes the shared hint state above) ---------
