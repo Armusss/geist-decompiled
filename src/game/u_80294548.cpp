@@ -243,7 +243,7 @@ CarrierStateDef lbl_803C2CE0[22] = {
 static const char* sCarrierLayerNames[3] = { "Complete", "Refraction", "Aura" };
 
 extern "C" {
-void fn_80297CDC(void* p);
+void fn_80297CDC(Owner* o);
 void fn_80294564(CarrierData* d, void* p);
 void fn_80298718(Owner* o, int a, int flags, float t);
 }
@@ -861,7 +861,7 @@ extern "C" int fn_80295634(void* p) {
         d->unk38 -= o->dt / o->unk91C;
     }
     if (o->unk220 == 4) {
-        fn_80297CDC(p);
+        fn_80297CDC((Owner*)p);
         next = d->state;
     } else {
         CarrierBehState* bs = (CarrierBehState*)o->state;
@@ -1215,7 +1215,7 @@ int fn_80296914(void* p) {
         return 0;
     }
     d = (CarrierData*)((Owner*)p)->unk134;
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1244,7 +1244,7 @@ int fn_802969A8(void* p) {
     if (HasCondition(((Owner*)p)->conditions, 9)) {
         return 2;
     }
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1259,7 +1259,7 @@ int fn_80296A10(void* p) {
     if (HasCondition(((Owner*)p)->conditions, 9)) {
         return 2;
     }
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1353,7 +1353,7 @@ extern "C" int fn_80296CC0(void* p) {
     if (((Owner*)p)->unk26C == 0) {
         return 0xB;
     }
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1409,7 +1409,7 @@ int fn_80296EB4(void* p) {
         return 0;
     }
     d = (CarrierData*)((Owner*)p)->unk134;
-    fn_80297CDC(p);
+    fn_80297CDC((Owner*)p);
     return d->state;
 }
 //@@end
@@ -1909,10 +1909,9 @@ extern "C" int fn_80297BF4(void* p) {
 //@@end
 // The carrier's per-frame movement: follows the animation, turns by the steering inputs and keeps the carried
 // host's placement.
-void fn_80297CDC(void* p) {
+void fn_80297CDC(Owner* o) {
     CarrierData* d;
     CarrierBones* bones;
-    Owner* o = (Owner*)p;
 
     d = (CarrierData*)o->unk134;
 
