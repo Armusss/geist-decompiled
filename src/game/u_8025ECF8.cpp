@@ -773,11 +773,11 @@ int ShellEnterBoneSnap(Actor* a, int next);
 int ShellEnterBoneSnapMsg(Actor* a, int next);
 bool ShellLeaveGuard(Actor* a, int next);
 bool ShellLeaveHurt(Actor* a, int next);
-bool ShellLeaveA(Actor* a, int next);
+int ShellLeaveA(Actor* a, int next);
 bool ShellLeaveB(Actor* a, int next);
 bool ShellLeaveC(Actor* a, int next);
-bool ShellLeaveD(Actor* a, int next);
-bool ShellLeaveE(Actor* a, int next);
+int ShellLeaveD(Actor* a, int next);
+int ShellLeaveE(Actor* a, int next);
 int ShellLeaveF(Actor* a, int next);
 int ShellGetState(Actor* a);
 int ShellStepAndAim(Actor* a);
@@ -860,50 +860,50 @@ typedef int (*ShellEventFn)(int msg, Actor* a);
 // return bool or int, and the plain event function takes a void*.
 ShellState lbl_803BFB70[0x31] = {  // 0x803BFB70
     { 0x3333CFE5, ShellEnter00, ShellLeaveF, ShellUpdateN, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x00
-    { 0x53713D4A, ShellEnter01, (ShellLeaveFn)ShellLeaveE, fn_8026328C, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x01
-    { 0x806E6EB5, ShellEnter02, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x02
-    { 0xBE52F5F5, ShellEnter03, (ShellLeaveFn)ShellLeaveE, ShellUpdateH, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x03
-    { 0x9B614950, ShellEnter04, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, (ShellEventFn)fn_802600AC, "" },  // 0x04
-    { 0x0C0BE05E, ShellEnter05, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x05
-    { 0x4EEC3630, ShellEnter06, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, (ShellEventFn)fn_802600AC, "" },  // 0x06
-    { 0x2F6FDB0E, ShellEnter07, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, (ShellEventFn)fn_802600AC, "" },  // 0x07
-    { 0xED089D27, ShellEnter08, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, (ShellEventFn)fn_802600AC, "" },  // 0x08
-    { 0xF3BEC2F2, ShellEnter09, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x09
+    { 0x53713D4A, ShellEnter01, ShellLeaveE, fn_8026328C, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x01
+    { 0x806E6EB5, ShellEnter02, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x02
+    { 0xBE52F5F5, ShellEnter03, ShellLeaveE, ShellUpdateH, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x03
+    { 0x9B614950, ShellEnter04, ShellLeaveE, ShellUpdateF, (ShellEventFn)fn_802600AC, "" },  // 0x04
+    { 0x0C0BE05E, ShellEnter05, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x05
+    { 0x4EEC3630, ShellEnter06, ShellLeaveE, ShellUpdateF, (ShellEventFn)fn_802600AC, "" },  // 0x06
+    { 0x2F6FDB0E, ShellEnter07, ShellLeaveE, ShellUpdateD, (ShellEventFn)fn_802600AC, "" },  // 0x07
+    { 0xED089D27, ShellEnter08, ShellLeaveE, ShellUpdateD, (ShellEventFn)fn_802600AC, "" },  // 0x08
+    { 0xF3BEC2F2, ShellEnter09, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x09
     { 0xF4922E38, ShellEnter0A, ShellLeaveF, ShellUpdateM, (ShellEventFn)fn_802600AC, "" },  // 0x0A
-    { 0xFF1868C3, ShellEnter0B, (ShellLeaveFn)ShellLeaveE, ShellUpdateC, (ShellEventFn)fn_802600AC, "" },  // 0x0B
+    { 0xFF1868C3, ShellEnter0B, ShellLeaveE, ShellUpdateC, (ShellEventFn)fn_802600AC, "" },  // 0x0B
     { 0x8419B301, ShellEnter0C, (ShellLeaveFn)ShellLeaveB, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0C
-    { 0x9A9C6CED, ShellEnter0D, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0D
-    { 0xF3BEC2F2, ShellEnter0E, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0E
-    { 0xFF1868C3, ShellEnter0F, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, (ShellEventFn)fn_802600AC, "" },  // 0x0F
-    { 0xFF1868C3, ShellEnter10, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x10
+    { 0x9A9C6CED, ShellEnter0D, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0D
+    { 0xF3BEC2F2, ShellEnter0E, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0E
+    { 0xFF1868C3, ShellEnter0F, ShellLeaveE, ShellUpdateJ, (ShellEventFn)fn_802600AC, "" },  // 0x0F
+    { 0xFF1868C3, ShellEnter10, ShellLeaveE, ShellUpdateJ, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x10
     { 0x53713D4A, ShellEnter11, ShellLeaveF, ShellUpdateK, (ShellEventFn)fn_802600AC, "" },  // 0x11
     { 0x8419B301, ShellEnter12, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x12
     { 0xF3BEC2F2, ShellEnter13, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x13
     { 0xF4922E38, ShellEnter14, ShellLeaveF, ShellUpdateL, (ShellEventFn)fn_802600AC, "" },  // 0x14
     { 0x8419B301, ShellEnter15, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x15
-    { 0x087E4586, ShellEnter16, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x16
-    { 0x0C1758EF, ShellEnter17, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x17
-    { 0x03A87E11, ShellEnter18, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x18
-    { 0xBB82A890, ShellEnter19, (ShellLeaveFn)ShellLeaveE, ShellUpdateI, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x19
-    { 0x78047B98, ShellEnter1A, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1A
-    { 0xE0490B9B, ShellEnter1B, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1B
+    { 0x087E4586, ShellEnter16, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x16
+    { 0x0C1758EF, ShellEnter17, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x17
+    { 0x03A87E11, ShellEnter18, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x18
+    { 0xBB82A890, ShellEnter19, ShellLeaveE, ShellUpdateI, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x19
+    { 0x78047B98, ShellEnter1A, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1A
+    { 0xE0490B9B, ShellEnter1B, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1B
     { 0x53713D4A, ShellEnter1C, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1C
     { 0x045D9554, ShellEnter1D, (ShellLeaveFn)ShellLeaveC, ShellUpdateG, (ShellEventFn)fn_802600AC, "" },  // 0x1D
     { 0xC63A8A62, ShellEnter1E, (ShellLeaveFn)ShellLeaveC, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1E
-    { 0x0026772E, ShellEnter1F, (ShellLeaveFn)ShellLeaveA, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1F
+    { 0x0026772E, ShellEnter1F, ShellLeaveA, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1F
     { 0xD271BEC6, ShellEnter20, ShellLeaveF, ShellUpdateE, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x20
     { 0x7C1C7B1D, ShellEnter21, ShellLeaveF, ShellUpdateE, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x21
     { 0xD37310A0, ShellEnter22, (ShellLeaveFn)ShellLeaveHurt, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x22
-    { 0x183CCF25, ShellEnter23, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x23
+    { 0x183CCF25, ShellEnter23, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x23
     { 0x0021D542, ShellEnter24, ShellLeaveF, ShellUpdateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x24
-    { 0xF5B57DD7, ShellEnter25, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x25
-    { 0xC4E12350, ShellEnter26, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x26
-    { 0x0026772E, ShellEnter27, (ShellLeaveFn)ShellLeaveD, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x27
+    { 0xF5B57DD7, ShellEnter25, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x25
+    { 0xC4E12350, ShellEnter26, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x26
+    { 0x0026772E, ShellEnter27, ShellLeaveD, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x27
     { 0xE443B302, ShellEnter28, ShellEnterBoneSnapMsg, ShellUpdateTurn, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x28
-    { 0x702CB612, ShellEnter29, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x29
-    { 0x7CDFDBA8, ShellEnter2A, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2A
-    { 0xC458FC67, ShellEnter2B, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2B
-    { 0x1F1BB10B, ShellEnter2C, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2C
+    { 0x702CB612, ShellEnter29, ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x29
+    { 0x7CDFDBA8, ShellEnter2A, ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2A
+    { 0xC458FC67, ShellEnter2B, ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2B
+    { 0x1F1BB10B, ShellEnter2C, ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2C
     { 0xC458FC67, ShellEnter2D, ShellLeaveF, fn_80261480, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2D
     { 0xA9319333, ShellEnter2E, ShellEnterBoneSnap, ShellUpdateState, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2E
     { 0x03E7CF0D, ShellEnter2F, (ShellLeaveFn)ShellLeaveGuard, ShellStepAndAim, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2F
@@ -1621,10 +1621,13 @@ bool ShellLeaveHurt(Actor* a, int next) {
     return false;
 }
 
-bool ShellLeaveA(Actor* a, int next) {
+int ShellLeaveA(Actor* a, int next) {
     a->beh->next = next;
     ConditionUpdateBit(a->conditions, 4, 0);
-    return next == 0x30;
+    if (next == 0x30) {
+        return 1;
+    }
+    return 0;
 }
 
 bool ShellLeaveB(Actor* a, int next) {
@@ -1646,7 +1649,7 @@ bool ShellLeaveC(Actor* a, int next) {
     return next == 0x30;
 }
 
-bool ShellLeaveD(Actor* a, int next) {
+int ShellLeaveD(Actor* a, int next) {
     ShellBeh* b = a->beh;
 
     b->next = next;
@@ -1655,14 +1658,18 @@ bool ShellLeaveD(Actor* a, int next) {
     b->i90 = 0;
     b->f98 = 0.0f;
     b->f94 = 0.0f;
-    return next == 0x30;
+    if (next == 0x30) {
+        return 1;
+    }
+    return 0;
 }
 
-bool ShellLeaveE(Actor* a, int next) {
-    bool r = next == 0x30;
-
+int ShellLeaveE(Actor* a, int next) {
     a->beh->next = next;
-    return r;
+    if (next == 0x30) {
+        return 1;
+    }
+    return 0;
 }
 
 int ShellLeaveF(Actor* a, int next) {
