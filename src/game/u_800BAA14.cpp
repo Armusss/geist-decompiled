@@ -932,8 +932,9 @@ extern "C" int fn_800BC2AC(Actor* actor, Vec3* target) {
         return 0;
     }
     GraphQueryInit(&query);
-    return !(1e9f ==
-             GraphSearchTo(gNavGraphB, 3, actor->navCurRoute, route, actor, fn_800C3AD0, fn_800C3A10, &query));
+    int lost = 1e9f ==
+               GraphSearchTo(gNavGraphB, 3, actor->navCurRoute, route, actor, fn_800C3AD0, fn_800C3A10, &query);
+    return lost ? 0 : 1;
 }
 #pragma auto_inline on
 
