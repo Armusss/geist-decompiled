@@ -385,17 +385,15 @@ int CrabMsg(int msg, int* data) {
 
 // 0x802B4950: per-frame update.
 int CrabUpdate(Actor* a) {
-    CrabBeh* b = a->beh;
     int next = -1;
+    CrabBeh* b = a->beh;
     int i;
 
-    if (HasCondition(a->st, 4) == 0 || HasCondition(a->st, 9) != 0 || HasCondition(a->st, 10) != 0) {
-        if (HasCondition(a->st, 0xD) != 0) {
-            CrabAnimate(a);
-            next = b->state;
-        }
-    } else {
+    if (HasCondition(a->st, 4) != 0 && HasCondition(a->st, 9) == 0 && HasCondition(a->st, 10) == 0) {
         ConditionSetBit(a->st, 4, 0);
+    } else if (HasCondition(a->st, 0xD) != 0) {
+        CrabAnimate(a);
+        next = b->state;
     }
     if (next < 0 || next == b->state) {
         next = lbl_803C43A8[b->state].update(a);
@@ -409,11 +407,14 @@ int CrabUpdate(Actor* a) {
         if (b->sparks[i].life > 0.0f && b->sparks[i].size > 0.0f) {
             int v[3];
 
-            v[0] = (int)b->sparks[i].x - a->x;
-            v[1] = (int)b->sparks[i].y - a->y;
-            v[2] = (int)b->sparks[i].z - a->z;
+            v[0] = (int)b->sparks[i].x;
+            v[1] = (int)b->sparks[i].y;
+            v[2] = (int)b->sparks[i].z;
+            v[0] -= a->x;
+            v[1] -= a->y;
+            v[2] -= a->z;
             fn_8009F44C(v, a, v);
-            fn_8016E13C(a->st + 0x20, v, 1);
+            fn_8016E13C(a->pad90, v, 1);
         }
     }
     fn_80211470(a->dt, b->debris, 0x44, 0x40);
@@ -421,11 +422,14 @@ int CrabUpdate(Actor* a) {
         if (b->debris[i].life > 0.0f && b->debris[i].size > 0.0f) {
             int v[3];
 
-            v[0] = (int)b->debris[i].x - a->x;
-            v[1] = (int)b->debris[i].y - a->y;
-            v[2] = (int)b->debris[i].z - a->z;
+            v[0] = (int)b->debris[i].x;
+            v[1] = (int)b->debris[i].y;
+            v[2] = (int)b->debris[i].z;
+            v[0] -= a->x;
+            v[1] -= a->y;
+            v[2] -= a->z;
             fn_8009F44C(v, a, v);
-            fn_8016E13C(a->st + 0x20, v, 1);
+            fn_8016E13C(a->pad90, v, 1);
         }
         if (b->hazard[i] != -1 && b->debris[i].size <= 0.0f) {
             HazardDestroy(b->hazard[i]);
