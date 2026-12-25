@@ -143,7 +143,7 @@ void fn_800CE328();
 void fn_800B2D00();
 void fn_800BBCA8(Actor* actor);
 void fn_800BC56C(Actor* actor, void* target);
-void fn_80162610(Actor* actor, void* beh, int arg);
+void fn_80162610(void* actor, void* beh, int arg);
 }
 void VFree(void* p);
 int MemFlagIsSet(void* flags, int id);
@@ -656,6 +656,9 @@ void FollowInit(Actor* a) {
     }
 }
 
+// Random value 0..1 (the same helper as in u_80064FD4, u_800D32E8 and u_802317E4).
+static inline f32 RandUnit() { return (f32)rand() / 32767.0f; }
+
 // 0x802CA79C: update while in state 2 (waiting for the target to come within range)
 int FollowState2Update(void* owner) {
     Actor* a = (Actor*)owner;
@@ -667,25 +670,23 @@ int FollowState2Update(void* owner) {
     if (target == 0 || SendMsg(*(int*)((u8*)target + 0x38), 0x400, &reply) == 0 || reply.hit == 0)
         return 0;
     if (fn_80162940(a->beh, 1) != 0 && fn_80162940(a->beh, 4) != 0 && b->timer <= 0.0f) {
-        fn_80162610(a, a->beh, 1);
-        b->timer = (sTimerMax - sTimerMin) * ((f32)rand() / 32767.0f) + sTimerMin;
+        fn_80162610(owner, a->beh, 1);
+        b->timer = (sTimerMax - sTimerMin) * RandUnit() + sTimerMin;
     }
     b->timer -= a->dt;
-    if (SendMsg(a->targetId, 0x400, &reply) == 0 || reply.hit == 0)
-        return 1;
-    {
+    if (SendMsg(a->targetId, 0x400, &reply) != 0 && reply.hit != 0) {
         Actor* other = reply.actor;
         f32 d1 = ActorAimAngleToPos(target, a->pos);
         f32 d2 = ActorAimAngleToPos(target, other->pos);
-        f32 s = sFollowScale * OwnerValue((Owner*)other, target);
-        f32 t = OwnerValue((Owner*)a, target);
-        if (s <= t || 40.0f <= __fabsf(d1)) {
-            if (__fabsf(d2) <= 50.0f)
-                return b->state;
+        f32 reach = sFollowScale * OwnerValue((Owner*)other, target);
+        if (OwnerValue((Owner*)a, target) < reach && __fabsf(d1) < 40.0f)
             return 1;
-        }
+        if (__fabsf(d2) > 50.0f)
+            return 1;
+    } else {
         return 1;
     }
+    return b->state;
 }
 
 // 0x802CAA84: update while in state 1 (following the target)
