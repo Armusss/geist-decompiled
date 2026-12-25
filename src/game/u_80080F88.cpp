@@ -442,7 +442,24 @@ void AnimTrackFrameUpdate(float dt) {
         AnimTrackEvent ev;
 
         SendMsg(0x2D000000, 0x300A, &ev);
-        if ((lbl_804D4624 & 2) == 0 || lbl_804D461C < ev.limit - 1) {
+        if ((lbl_804D4624 & 2) != 0 && lbl_804D461C >= ev.limit - 1) {
+            if (lbl_804D4624 & 4) {
+                lbl_804D4624 &= ~4;
+                if (lbl_804D29CC == fn_800C64E4()) {
+                    fn_800C6664(lbl_804D29CC);
+                    if (lbl_804D29D0 != 0xFF) {
+                        fn_800C6834(lbl_804D29D0);
+                    }
+                }
+                found = 0;
+            } else if ((lbl_804D4624 & 0x10) == 0) {
+                lbl_804D4624 |= 0x10;
+                SltRelease(lbl_804D462C);
+                lbl_804D29C8 = -1;
+                ActorPlayAnim(0x4E000000, 0xDC649061, 0x4E000000);
+                return;
+            }
+        } else {
             QueryArgs q = { -1, 0, 1 };
 
             found = fn_80080864(lbl_804D29C4, &q, (void*)AnimTrackQueryCallback, 8);
@@ -451,7 +468,7 @@ void AnimTrackFrameUpdate(float dt) {
                     found = 0;
                 }
             } else if (q.b != q.c) {
-                found = (found > q.c) ? found - q.c : 0;
+                found = (found - q.c < 0) ? 0 : found - q.c;
             }
             if (found == -1) {
                 if (lbl_804D461C > 0) {
@@ -461,23 +478,6 @@ void AnimTrackFrameUpdate(float dt) {
                 }
                 return;
             }
-        } else if ((lbl_804D4624 & 4) == 0) {
-            if ((lbl_804D4624 & 0x10) == 0) {
-                lbl_804D4624 |= 0x10;
-                SltRelease(lbl_804D462C);
-                lbl_804D29C8 = -1;
-                ActorPlayAnim(0x4E000000, 0xDC649061, 0x4E000000);
-                return;
-            }
-        } else {
-            lbl_804D4624 &= ~4;
-            if (lbl_804D29CC == fn_800C64E4()) {
-                fn_800C6664(lbl_804D29CC);
-                if (lbl_804D29D0 != 0xFF) {
-                    fn_800C6834(lbl_804D29D0);
-                }
-            }
-            found = 0;
         }
     }
 
