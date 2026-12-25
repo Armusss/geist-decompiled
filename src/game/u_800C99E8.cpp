@@ -339,12 +339,13 @@ extern "C" void fn_800C9C68(MoveOwner* o) {
 // byte to its second across the list.
 extern "C" void fn_800C9D3C(MoveOwner* o) {
     if (o->snaps != 0) {
+        u8* map;
         int handle = fn_800390D8(o->model, o->link->node);
-        u8* map = ModelAnimate(o->model, 0, 0);
+        map = ModelAnimate(o->model, 0, 0);
         int i;
 
         for (i = 0; i < o->snaps->Count(); i++) {
-            PoseSnap* s = &(*o->snaps)[i];
+            PoseSnap* s = (PoseSnap*)((char*)o->snaps->Begin() + i * sizeof(PoseSnap));
             Mtx34* mtx = fn_8003A1F0(handle, (Bone*)s->bones, map);
             float alpha = ((s->frameB - s->frameA) * ((float)i / (float)o->snaps->Count()) + s->frameA) / 255.0f;
             int desc[15];
