@@ -469,7 +469,7 @@ s32 HazardZoneNodeCheck(s32 unused, f32 dist, void* walkerPtr, void* ownerPtr) {
 void* VAlloc(s32 size);
 struct HazardSplineActor;
 struct HazardSplineZone;
-s32 HazardSplineZoneCheck(f32, HazardSplineActor*, HazardSplineZone*);
+s32 HazardSplineZoneCheck(s32, f32, HazardSplineActor*, HazardSplineZone*);
 void ZoneSetCallback(void*, s32, s32 (*)(s32, Actor*, Actor*), s32, Actor*);
 
 // Dynamic list of hazard spline instances. The file's vtables 0x8039F4E8 (base array) and 0x8039F508 (this
@@ -1096,7 +1096,7 @@ static inline f32 HazardClamp(f32 v, f32 lo, f32 hi) { return v < lo ? lo : v > 
 
 // Zone hit callback: refreshes the spline radius from the probe distance,
 // tests the colliding actor and sends it the resulting hit message. Returns 1.
-s32 HazardSplineZoneCheck(f32 distSq, HazardSplineActor* actor, HazardSplineZone* zone) {
+s32 HazardSplineZoneCheck(s32 event, f32 distSq, HazardSplineActor* actor, HazardSplineZone* zone) {
     if (zone == 0) {
         return 1;
     }
