@@ -3067,6 +3067,86 @@ static inline void StoryLevelLoad()
     SendMsg(0x38000000, 0x5600, &load);
 }
 
+// "Game Slot:" comes before "\n\n" and "Finished" in the string pool, though the code that uses it is
+// fn_8014E9DC: probably a dead-stripped function of this place. Unreferenced here.
+static const char* sGameSlotText = "Game Slot:";
+
+// 0x8014AA94: draws the save screen: the three slots (with the level each got to) and the question asked.
+extern "C" void fn_8014AA94()
+{
+    u32 length = -1;
+    int i;
+    int picture;
+
+    TextBegin();
+    TextSetMode(2);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(27);
+    TextSetBox(0, 640, 0, 440);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0x9DAB57EC, &length), length);
+    picture = AssetFind(0xF2E2BEB8, 0x77626143);
+    for (i = 0; i < SAVE_SLOT_COUNT; i++) {
+        if (i == lbl_804D4E00) {
+            GhostShotDrawSprite(picture, lbl_803A520C[i].x + 60, lbl_803A520C[i].y + 66, 180, 200, lbl_804D4E08,
+                                lbl_804D4E0C, lbl_804D4E10, lbl_804D4E14, 1.0f, 1.0f, 1.0f, 1.0f);
+            TextSetSize(22);
+        } else {
+            GhostShotDrawSprite(picture, lbl_803A520C[i].x + 60, lbl_803A520C[i].y + 66, 180, 200, 16, 16, 16, 192,
+                                1.0f, 1.0f, 1.0f, 1.0f);
+            TextSetSize(16);
+        }
+        TextSetFlags(2, 0);
+        TextSetBox(lbl_803A520C[i].x - 30, lbl_803A520C[i].x + 150, lbl_803A520C[i].y - 60, lbl_803A520C[i].y + 140);
+        TextDraw(StrFindKey(lbl_803A520C[i].titleKey, &length), length);
+        TextSetSize(16);
+        DebugText("\n\n");
+        if (lbl_803A520C[i].used == 1) {
+            int level = SaveGetBestLevel(i);
+
+            DebugText(level == 99 ? "Finished" : lbl_803A4784[level].text + 4);
+        } else {
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0xBFDEA17F, &length), length);
+        }
+    }
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(20);
+    TextSetBox(0, 640, 100, 160);
+    switch (lbl_804D4E04) {
+    case 1:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x7B45F066, &length), length);
+        break;
+    case 2:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xED7844C2, &length), length);
+        break;
+    case 3:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x667A878C, &length), length);
+        break;
+    }
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(16);
+    TextSetBox(0, 640, 0, 72);
+    switch (lbl_804D4E04) {
+    case 1:
+    case 2:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xDF61DB75, &length), length);
+        break;
+    case 3:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xA9CB11E9, &length), length);
+        break;
+    default:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x64E37CA0, &length), length);
+        break;
+    }
+}
+
 // 0x8014B824: input of the solo settings screen of the first player (setting and "start" lines).
 extern "C" void fn_8014B824(float dt)
 {
@@ -3617,82 +3697,6 @@ extern "C" void fn_8014A648(float dt)
             FxStart(sounds[SOUND_BACK], 0, 0);
             MenuGoto(5);
         }
-    }
-}
-
-// 0x8014AA94: draws the save screen: the three slots (with the level each got to) and the question asked.
-extern "C" void fn_8014AA94()
-{
-    u32 length = -1;
-    int i;
-    int picture;
-
-    TextBegin();
-    TextSetMode(2);
-    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
-    TextSetSize(27);
-    TextSetBox(0, 640, 0, 440);
-    TextSetFlags(2, 0);
-    TextDraw(StrFindKey(0x9DAB57EC, &length), length);
-    picture = AssetFind(0xF2E2BEB8, 0x77626143);
-    for (i = 0; i < SAVE_SLOT_COUNT; i++) {
-        if (i == lbl_804D4E00) {
-            GhostShotDrawSprite(picture, lbl_803A520C[i].x + 60, lbl_803A520C[i].y + 66, 180, 200, lbl_804D4E08,
-                                lbl_804D4E0C, lbl_804D4E10, lbl_804D4E14, 1.0f, 1.0f, 1.0f, 1.0f);
-            TextSetSize(22);
-        } else {
-            GhostShotDrawSprite(picture, lbl_803A520C[i].x + 60, lbl_803A520C[i].y + 66, 180, 200, 16, 16, 16, 192,
-                                1.0f, 1.0f, 1.0f, 1.0f);
-            TextSetSize(16);
-        }
-        TextSetFlags(2, 0);
-        TextSetBox(lbl_803A520C[i].x - 30, lbl_803A520C[i].x + 150, lbl_803A520C[i].y - 60, lbl_803A520C[i].y + 140);
-        TextDraw(StrFindKey(lbl_803A520C[i].titleKey, &length), length);
-        TextSetSize(16);
-        DebugText("\n\n");
-        if (lbl_803A520C[i].used == 1) {
-            int level = SaveGetBestLevel(i);
-
-            DebugText(level == 99 ? "Finished" : lbl_803A4784[level].text + 4);
-        } else {
-            TextSetFlags(2, 0);
-            TextDraw(StrFindKey(0xBFDEA17F, &length), length);
-        }
-    }
-    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
-    TextSetSize(20);
-    TextSetBox(0, 640, 100, 160);
-    switch (lbl_804D4E04) {
-    case 1:
-        TextSetFlags(2, 0);
-        TextDraw(StrFindKey(0x7B45F066, &length), length);
-        break;
-    case 2:
-        TextSetFlags(2, 0);
-        TextDraw(StrFindKey(0xED7844C2, &length), length);
-        break;
-    case 3:
-        TextSetFlags(2, 0);
-        TextDraw(StrFindKey(0x667A878C, &length), length);
-        break;
-    }
-    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
-    TextSetSize(16);
-    TextSetBox(0, 640, 0, 72);
-    switch (lbl_804D4E04) {
-    case 1:
-    case 2:
-        TextSetFlags(2, 0);
-        TextDraw(StrFindKey(0xDF61DB75, &length), length);
-        break;
-    case 3:
-        TextSetFlags(2, 0);
-        TextDraw(StrFindKey(0xA9CB11E9, &length), length);
-        break;
-    default:
-        TextSetFlags(2, 0);
-        TextDraw(StrFindKey(0x64E37CA0, &length), length);
-        break;
     }
 }
 

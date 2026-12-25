@@ -932,8 +932,9 @@ extern "C" int fn_800BC2AC(Actor* actor, Vec3* target) {
         return 0;
     }
     GraphQueryInit(&query);
-    return !(1e9f ==
-             GraphSearchTo(gNavGraphB, 3, actor->navCurRoute, route, actor, fn_800C3AD0, fn_800C3A10, &query));
+    int lost = 1e9f ==
+               GraphSearchTo(gNavGraphB, 3, actor->navCurRoute, route, actor, fn_800C3AD0, fn_800C3A10, &query);
+    return lost ? 0 : 1;
 }
 #pragma auto_inline on
 
@@ -1801,7 +1802,7 @@ extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg
 extern "C" void fn_800BDC34(void* owner, Actor* target) {
     Actor* actor;
     int node = -1;
-    Actor* found;
+    MsgResult found;
     int a, b;
     int last;
     int count;
@@ -1858,7 +1859,7 @@ extern "C" void fn_800BDC34(void* owner, Actor* target) {
     count = 0;
     k = 0;
     if (SendMsg(GraphGetNodeData(gNavGraph, node), 0x400, &found)) {
-        actor->wp[0].at.target = found;
+        actor->wp[0].at.target = (Actor*)found.p;
         actor->wp[0].kind = 2;
         actor->wp[0].leg = -1;
         actor->wp[0].edge = -1;
@@ -1870,7 +1871,7 @@ extern "C" void fn_800BDC34(void* owner, Actor* target) {
     actor->unk598 = -3;
     while (--count != 0) {
         if (SendMsg(GraphGetNodeData(gNavGraph, actor->query.path[k++]), 0x400, &found)) {
-            actor->wp[count].at.target = found;
+            actor->wp[count].at.target = (Actor*)found.p;
             actor->wp[count].kind = 2;
             actor->wp[count].leg = -1;
             actor->wp[count].edge = -1;

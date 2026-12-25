@@ -1650,3 +1650,16 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - Cube: fn_80009324 matches (Mtx44 temporaries, from the frame size).
 - Looked at only: u_8018D2D4, u_80142E88, u_8018FAE8, u_80068004, u_80161FF4, DbRoom; Script (fn_800857A8 needs
   its pooled .bss defined in the unit).
+
+### 2026-12-25 opus-1 p100 (Phase 2; no unit flipped)
+- Script 26 -> 33/37. The arrays after the machine (lbl_8043EBA0/ED30, lbl_80440630) are separate .bss objects, not
+  ScriptVM members (ScriptVM is 0x20B0); defined in the unit. An unreferenced disassembler string table opens the
+  pool. fn_800857A8 pools from base lbl_80440AA0 (not the unit's .bss start): it may belong to u_80085CDC's file.
+- Cube 77 -> 87/112. The string pool now follows retail order (lbl_8034EE78 messages, unreferenced assert texts);
+  fn_80009848 1 diff. fn_800092CC/97F0: retail keeps &lbl_803CFF80 in a saved register (member form folded).
+  fn_80005CEC returns 1 in retail; adding only the return raised the diffs (not kept).
+- u_800C5028 36 -> 38/50: the slot walk is `for (prev = cur; (cur = next[prev]) != slot; prev = cur)`; 6834 9,
+  6664 9, 6560 8, 69B8 8, 6AE8 16 (registers).
+- u_800BAA14: fn_800BDC34 (MsgResult reply) and fn_800BC2AC match.
+- u_80142E88: fn_8014C0C0 matches (save screen draw at its address; "Game Slot:" pool slot). E46C/CC10 registers.
+- u_80161FF4, DbRoom, u_80022B10: tried, nothing kept.

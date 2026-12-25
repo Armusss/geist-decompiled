@@ -14,9 +14,9 @@ typedef signed long s32;
 typedef float f32;
 
 #ifdef __cplusplus
-void* memset(void* dst, int val, u32 n);
+extern "C" void* memset(void* dst, int val, u32 n);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
-int strcmp(const char* a, const char* b);
+extern "C" int strcmp(const char* a, const char* b);
 void ArenaRelease(int arena);
 int Rand(void);
 int ArenaCreate(void);
@@ -34,10 +34,29 @@ u32 Crc32Compute(unsigned char* data, int size);
 void LinkTableBuild(int index, int arg);
 float fn_80017084(float x);
 #else
-extern void* memset(void* dst, int val, u32 n);
 #endif
 
 #ifdef __cplusplus
+// Disassembler and native call names (unreferenced in the DOL; kept for their slots at the start of this file's
+// string pool, 0x803438F8-0x80343D46).
+static const char* sScriptDebugText[] = {
+    "Nothing, Honey!", "Invalid Instruction", "Invalid Function", "Read Error", "Write Error", "zero", "sp", "gp",
+    "r0", "r1", "r2", "r3", "r4", "AT", "STR$", "t0", "t1", "t2", "t3", "t4", "t5", "f0", "f1", "f2", "f3", "f4",
+    "f5", "f6", "f7", "stack_push", "stack_pop", "%d", "func_return", "funccall", "ObjMsgSend",
+    "ScriptRegisterTypeHandler", "ScriptRegisterObjectHandlder", "Random", "_assert", "_syscall", "printf",
+    "VNSDebugInit", "VNSDebugRegisterObj", "VNSDebugRegisterObjVar", "VNSDebugInitFinished", "VNSDebugRegisterEvent",
+    "PopUp", "ScriptLoadAnimResources", "ScriptUnloadAnimResources", "ScriptRegisterVNSHandler", "funccal_ptr",
+    "%08X", "(invalid)", "beq_f", "bne_f", "blt_f", "bgt_f", "ble_f", "bge_f", "*CMP_UNK*", "%s, %s, PC + $%04X",
+    "bequ", "bneu", "bltu", "bgtu", "bleu", "bgeu", "*CMP_UNS_UNK*", "beq", "bne", "blt", "bgt", "ble", "bge", "itof",
+    "%s, %s", "ftoi", "*CNV_UNK*", "jr", "%s", "j", "PC + $%04X", "mul_f", "div_f", "MULF_UNKNOWN", "%s, %s, %s",
+    "mult", "div", "mod", "multu", "divu", "modu", "add_f", "sub_f", "ADD_FL_UNKNOWN", "add", "addu", "addi",
+    "%s, %s, $%04X", "sub", "subu", "ADD_INT_UNKNOWN", "lui", "%s, $%04X", "sb", "sh", "sw", "sf", "%s, $%04X(%s)",
+    "lb", "lbu", "lh", "lhu", "lw", "lf", "seq", "sneq", "slt", "sgt", "BAD INSTRUCTION", "sll", "srl", "sra",
+    "%s, %s, %d", "sllv", "srlv", "slav", "andi", "ori", "xori", "%s, %s, $%04x", "and", "or", "xor", "not",
+    "logical_and", "logical_or", "move", "negu", "mov_f", "neg_f", "*UNK_MOVE*", "nop", "[$%04X] : %-15s %s",
+    "[$%04X] : ??????????", "PC",
+};
+
 extern "C" {
 #endif
 
@@ -64,9 +83,6 @@ typedef struct ScriptVM {
     /*0x20A0*/ u8 unk20A0[0x20A8 - 0x20A0];
     /*0x20A8*/ int codeSize;
     /*0x20AC*/ int currentFunction;
-    /*0x20B0*/ struct ScriptEntry* defaults[100];
-    /*0x2240*/ ScriptBucket buckets[100];
-    /*0x3B40*/ int keys[27]; // last state of each button (also referenced as lbl_80440630)
 } ScriptVM;
 
 // Message handler registration: matches (id, msg) or, in the default list, only the message.
@@ -144,8 +160,11 @@ extern int lbl_804D4694;
 extern int lbl_804D4698;
 extern int lbl_804D469C;
 extern u32 lbl_804D29D8;            // script arena
-extern ScriptEntry* lbl_8043EBA0[100];
-extern ScriptBucket lbl_8043ED30[100];
+// The unit's .bss, in retail order. It is addressed from one pooled base, so it is defined here.
+ScriptVM lbl_8043CAF0;              // 0x8043CAF0
+ScriptEntry* lbl_8043EBA0[100];     // 0x8043EBA0, default handlers by object type
+ScriptBucket lbl_8043ED30[100];     // 0x8043ED30, handlers by object type and id
+int lbl_80440630[27];               // 0x80440630, last state of each button
 
 // Global link tables (built by u_80085CDC's LinkTableBuild).
 typedef struct LinkTable {
@@ -222,7 +241,6 @@ extern void fn_80009E10(void);
 extern ScriptFunc* lbl_804D4680;    // the script's "UpdateFrame" function
 extern ScriptFunc* lbl_804D4684;    // the script's "KeyEvent" function
 extern int lbl_804D4688;            // key events disabled
-extern int lbl_80440630[27];        // last state of each button
 
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
@@ -892,93 +910,128 @@ int ScriptOpSkip(int ins, ScriptVM* vm) {
     return 0;
 }
 
+// A script data table: a count followed by key/value pairs.
+typedef struct ScriptPair {
+    int key;
+    int value;
+} ScriptPair;
+
+// Evidence for the helpers: fn_80084540 tests tbl for null twice, the second time after it has computed the
+// pair array and loaded the arguments.
+static inline void ScriptTableGet(int* tbl, int key, int* out) {
+    ScriptPair* p = (ScriptPair*)(tbl + 1);
+    int i;
+    if (tbl != 0) {
+        for (i = 0; i < tbl[0]; i++) {
+            if (key == p[i].key) {
+                *out = p[i].value;
+                break;
+            }
+        }
+    }
+}
+
+static inline void ScriptTableSet(int* tbl, int key, int value) {
+    ScriptPair* p = (ScriptPair*)(tbl + 1);
+    int i;
+    if (tbl != 0) {
+        for (i = 0; i < tbl[0]; i++) {
+            if (key == p[i].key) {
+                p[i].value = value;
+                break;
+            }
+        }
+    }
+}
+
+// The handler registered for an object, with its data table.
+static inline ScriptFunc* ScriptFindHandler(int type, int id, int msg, int** tbl) {
+    ScriptFunc* func = 0;
+    ScriptEntry* e;
+    ScriptBucket* b;
+    if (type >= 100) {
+        return 0;
+    }
+    b = lbl_8043ED30;
+    e = b[type].entries[id & 0xF];
+    while (e != 0) {
+        if ((int)e->id == id && (int)e->msg == msg) {
+            func = e->func;
+            *tbl = e->data;
+            e = 0;
+        } else {
+            e = e->next;
+        }
+    }
+    return func;
+}
+
+// The default handler of an object type (retail zeroes the result again on the out-of-range path).
+static inline ScriptFunc* ScriptFindDefault(int type, int msg) {
+    ScriptFunc* dflt = 0;
+    ScriptEntry* e;
+    if (type >= 100 || type < 0) {
+        return 0;
+    }
+    e = lbl_8043EBA0[type];
+    while (e != 0) {
+        if ((int)e->msg == msg) {
+            dflt = e->func;
+            e = 0;
+        } else {
+            e = e->next;
+        }
+    }
+    return dflt;
+}
+
 // 0x80084540: deliver message `msg` for object `id`: run its registered script handler, else the
 // default handler for that object type.  Returns the script's result, 0 if nothing handled it.
 // (Called with 3 or 4 arguments by other files.)
 int fn_80084540(int id, int msg, int* args, int arg4) {
     int type = (u32)id >> 24;
-    ScriptVM* base = &lbl_8043CAF0;
-    ScriptVM* vm = base;
     int ret = 0;
-    ScriptFunc* func = 0;
+    ScriptFunc* func;
     int* tbl;
-    int i;
-    int n;
-    if (type < 100) {
-        ScriptEntry* e = base->buckets[type].entries[id & 0xF];
-        while (e != 0) {
-            if (e->id == id && e->msg == msg) {
-                func = e->func;
-                tbl = e->data;
-                e = 0;
-            } else {
-                e = e->next;
-            }
-        }
-    }
+    ScriptVM* vm = &lbl_8043CAF0;
+    func = ScriptFindHandler(type, id, msg, &tbl);
     if (func != 0) {
         if (msg == 0x7002) {
-            if (tbl == 0) {
-                args[2] = 0;
+            if (tbl != 0) {
+                ScriptTableGet(tbl, args[1], &args[2]);
             } else {
-                n = tbl[0];
-                for (i = 0; i < n; i++) {
-                    if (args[1] == tbl[1 + i * 2]) {
-                        args[2] = tbl[2 + i * 2];
-                        break;
-                    }
-                }
+                args[2] = 0;
             }
             ret = 1;
         } else if (msg == 0x7003) {
-            if (tbl == 0) {
-                args[2] = 0;
+            if (tbl != 0) {
+                ScriptTableSet(tbl, args[1], args[2]);
             } else {
-                n = tbl[0];
-                for (i = 0; i < n; i++) {
-                    if (args[1] == tbl[1 + i * 2]) {
-                        tbl[2 + i * 2] = args[2];
-                        break;
-                    }
-                }
+                args[2] = 0;
             }
             ret = 1;
         } else if (msg == 0x7000 && tbl != 0) {
-            int* a = (int*)vm->r[1];
-            a[0] = (int)tbl;
-            a[1] = id;
-            a[2] = msg;
-            a[3] = (int)args;
-            a[4] = arg4;
+            ((int*)vm->r[1])[0] = (int)tbl;
+            ((int*)vm->r[1])[1] = id;
+            ((int*)vm->r[1])[2] = msg;
+            ((int*)vm->r[1])[3] = (int)args;
+            ((int*)vm->r[1])[4] = arg4;
             ret = ScriptRun(func, vm);
         } else {
-            int* a = (int*)vm->r[1];
-            a[0] = id;
-            a[1] = msg;
-            a[2] = (int)args;
-            a[3] = arg4;
+            ((int*)vm->r[1])[0] = id;
+            ((int*)vm->r[1])[1] = msg;
+            ((int*)vm->r[1])[2] = (int)args;
+            ((int*)vm->r[1])[3] = arg4;
             ret = ScriptRun(func, vm);
         }
     }
     if (ret == 0) {
-        ScriptFunc* dflt = 0;
-        if (type < 100 && type >= 0) {
-            ScriptEntry* e = base->defaults[type];
-            while (e != 0) {
-                if (e->msg == msg) {
-                    dflt = e->func;
-                    e = 0;
-                } else {
-                    e = e->next;
-                }
-            }
-        }
+        ScriptFunc* dflt = ScriptFindDefault(type, msg);
         if (dflt != 0) {
-            int* a = (int*)vm->r[1];
-            a[0] = id;
-            a[1] = msg;
-            a[2] = (int)args;
-            a[3] = arg4;
+            ((int*)vm->r[1])[0] = id;
+            ((int*)vm->r[1])[1] = msg;
+            ((int*)vm->r[1])[2] = (int)args;
+            ((int*)vm->r[1])[3] = arg4;
             ret = ScriptRun(dflt, vm);
         }
     }
@@ -1104,7 +1157,6 @@ int fn_80085150(u8* data, int size);
 
 // 0x80084B34: create the script arena, register the script chunk and message handlers and clear the tables
 int fn_80084B34(void) {
-    ScriptVM* vm = &lbl_8043CAF0;
     int i;
     int j;
     lbl_804D4674 = 0;
@@ -1113,20 +1165,13 @@ int fn_80084B34(void) {
         return 0;
     FileAddHandler(0xF, (int (*)(void*, int, void*))fn_80085150, 0);
     fn_80026660(0x41, (void*)fn_80084CF4, 0);
-    {
-        ScriptEntry** d = vm->defaults;
-        ScriptBucket* b = vm->buckets;
-        for (i = 0; i < 100; i++) {
-            d[i] = 0;
-            for (j = 0; j < 16; j++)
-                b[i].entries[j] = 0;
-        }
+    for (i = 0; i < 100; i++) {
+        lbl_8043EBA0[i] = 0;
+        for (j = 0; j < 16; j++)
+            lbl_8043ED30[i].entries[j] = 0;
     }
-    {
-        int* k = vm->keys;
-        for (i = 0; i < 27; i++)
-            k[i] = 0;
-    }
+    for (i = 0; i < 27; i++)
+        lbl_80440630[i] = 0;
     return 1;
 }
 // Step over `n` bytes of the save buffer. Evidence for the helper: the same three updates repeat five times in
@@ -1271,6 +1316,10 @@ int fn_80085150(u8* data, int size) {
     }
     return 1;
 }
+
+// The source file name, unreferenced in the DOL (probably left over from a compiled-out assert); it holds its
+// slot in the string pool, between "[SCRIPT]" and "InitPostLoad".
+static const char* sScriptFileName = "Script.c";
 
 // 0x80085490: after loading: run "InitPostLoad" and look up the per-frame and key handlers
 void fn_80085490(void) {

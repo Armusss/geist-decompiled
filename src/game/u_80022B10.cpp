@@ -397,7 +397,7 @@ u32 Crc32Compute(u8* data, int len) {
         data++;
         len--;
     }
-    return crc ^ 0xFFFFFFFF;
+    return crc ^ -1;
 }
 
 void ListRemoveFree(void* p, void** list, u32* bits, int count) {
