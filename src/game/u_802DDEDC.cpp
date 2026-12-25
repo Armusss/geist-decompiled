@@ -2486,50 +2486,39 @@ static inline void AimEnter(Actor* a, BehData* d) {
 }
 
 // AimBehMsg (called by other units under its placeholder name)
+static inline void AimChange(Actor* a, BehData* d) {
+    if (lbl_803C6328[d->cur].exit != NULL) {
+        lbl_803C6328[d->cur].exit(a, &a->beh);
+    }
+    d->cur = d->next;
+    a->beh.state = d->next;
+    if (a->beh.onState != NULL) {
+        a->beh.onState(a, &a->beh, d->arg);
+    }
+    AimEnter(a, d);
+}
+
 int fn_802E29F8(Actor* a, Beh* beh, int msg) {
-    BehData* d;
     if (beh == NULL) {
         return 0;
     }
-    d = beh->data;
-    if (msg == 1) {
+    BehData* d = beh->data;
+    switch (msg) {
+    case 0:
+        d->next = 0;
+        d->arg = 0;
+        AimChange(a, d);
+        break;
+    case 1:
         d->next = 4;
         d->arg = 1;
         if (d->cur == 0) {
-            if (lbl_803C6328[0].exit != NULL) {
-                lbl_803C6328[0].exit(a, &a->beh);
-            }
-            d->cur = d->next;
-            a->beh.state = d->next;
-            if (a->beh.onState != NULL) {
-                a->beh.onState(a, &a->beh, d->arg);
-            }
-            AimEnter(a, d);
+            AimChange(a, d);
         }
-    } else if (msg < 1) {
-        if (msg >= 0) {
-            d->next = 0;
-            d->arg = 0;
-            if (lbl_803C6328[d->cur].exit != NULL) {
-                lbl_803C6328[d->cur].exit(a, &a->beh);
-            }
-            d->cur = d->next;
-            a->beh.state = d->next;
-            if (a->beh.onState != NULL) {
-                a->beh.onState(a, &a->beh, d->arg);
-            }
-            AimEnter(a, d);
-        }
-    } else if (msg == 0x1B83833F) {
-        if (lbl_803C6328[d->cur].exit != NULL) {
-            lbl_803C6328[d->cur].exit(a, &a->beh);
-        }
-        d->cur = d->next;
-        a->beh.state = d->next;
-        if (a->beh.onState != NULL) {
-            a->beh.onState(a, &a->beh, d->arg);
-        }
-        AimEnter(a, d);
+        break;
+    case 0x1B83833F:
+        AimChange(a, d);
+        break;
     }
     return 1;
 }
