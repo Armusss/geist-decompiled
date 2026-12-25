@@ -1424,7 +1424,7 @@ int RicoEnterState2(Rico* a) {
     ConditionUpdateBit(a->cond, 3, 0);
     ConditionSetBit(a->cond, 6, 0);
     ConditionUpdateBit(a->cond, 0x25, 0);
-    d->unk84 = 0.0f;
+    d->unk84 = lbl_804D54DC;
     d->unk50 = 0;
     if (d->unk58 != 0) {
         a->aimAngle = 0.0f;
@@ -1698,7 +1698,7 @@ int RicoUpdateState4(void* p) {
             if (ang < 0.0f) {
                 step = -step;
             }
-            if (__fabs(ang) < __fabs(step)) {
+            if (__fabs(step) > __fabs(ang)) {
                 step = ang;
             }
             a->euler.z = a->euler.z + step;
@@ -1837,16 +1837,17 @@ int RicoCheckState3(void* p) {
 }
 
 // State selector: picks the next AI state from the flags, health and target.
+static inline int IClamp(int v, int lo, int hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
 int RicoSelectState(void* p) {
     Actor* target = 0;
-    Rico* a;
-    RicoData* d;
-    int result;
     if (p == 0) {
         return 0;
     }
-    a = (Rico*)p;
-    d = a->data;
+    Rico* a = (Rico*)p;
+    RicoData* d = a->data;
     int kind = fn_800B26B8(a);
     if (kind != 4) {
         fn_800B261C(a, kind, &target);
@@ -1867,68 +1868,60 @@ int RicoSelectState(void* p) {
                 } else {
                     d->flags |= 0x400;
                 }
-                result = 8;
                 d->unk78 = 0.0f;
                 d->unk60 = d->unk60 + 1;
-            } else {
-                result = 6;
+                return 8;
             }
-        } else if (HasCondition(a->cond, 0x30) != 0 || d->state == 6) {
+            return 6;
+        }
+        if (HasCondition(a->cond, 0x30) != 0 || d->state == 6) {
             ConditionSetBit(a->cond, 0x30, 1);
             if (d->state != 2) {
                 d->unk74 = 0.0f;
             }
-            result = 3;
-        } else {
-            if ((d->flags & 0x1000) != 0) {
-                result = 7;
-            } else if (d->state == 7) {
-                if ((d->flags & 0x800) != 0) {
-                    result = 5;
-                    d->flags &= ~0x800;
-                } else if (RandUnit() < lbl_804D3674) {
-                    result = 1;
-                } else {
-                    d->unk58 = 1;
-                    d->unk74 = 0.0f;
-                    NotifyState(a, 3, 0x665BF55F);
-                    d->unk70 = 8000.0f;
-                    d->flags |= 0x2000;
-                    ConditionSetBit(a->cond, 0x3A, 1);
-                    ConditionUpdateBit(a->cond, 0x25, 1);
-                    int r = (int)((float)(gRandCountMax - gRandCountMin + 1) * RandUnit() +
-                                  (float)gRandCountMin);
-                    lbl_804D3694 = gRandCountMin;
-                    if (gRandCountMin <= r) {
-                        lbl_804D3694 = r;
-                        if (gRandCountMax < r) {
-                            lbl_804D3694 = gRandCountMax;
-                        }
-                    }
-                    result = 2;
-                }
-            } else if ((d->flags & 0x2000) != 0) {
-                result = 5;
-                d->flags &= ~0x2000;
-            } else if (kind == 4) {
-                result = 0;
-            } else {
-                fn_800B1F20(a, kind);
-                fn_800B2418(100000.0f, a, kind);
-                FollowSetTargetObj(a->cond, target);
-                result = 2;
+            return 3;
+        }
+        if ((d->flags & 0x1000) != 0) {
+            return 7;
+        }
+        if (d->state == 7) {
+            if ((d->flags & 0x800) != 0) {
+                d->flags &= ~0x800;
+                return 5;
             }
+            if (RandUnit() < lbl_804D3674) {
+                return 1;
+            }
+            d->unk58 = 1;
+            d->unk74 = 0.0f;
+            NotifyState(a, 3, 0x665BF55F);
+            d->unk70 = 8000.0f;
+            d->flags |= 0x2000;
+            ConditionSetBit(a->cond, 0x3A, 1);
+            ConditionUpdateBit(a->cond, 0x25, 1);
+            lbl_804D3694 = (int)((float)(gRandCountMax - gRandCountMin + 1) * RandUnit() + (float)gRandCountMin);
+            lbl_804D3694 = IClamp(lbl_804D3694, gRandCountMin, gRandCountMax);
+            return 2;
         }
-    } else if (HasCondition(a->cond, 0x33) == 0) {
-        if (0.0f < d->unk08) {
-            result = 8;
-        } else {
-            result = 6;
+        if ((d->flags & 0x2000) != 0) {
+            d->flags &= ~0x2000;
+            return 5;
         }
-    } else {
-        result = 10;
+        if (kind != 4) {
+            fn_800B1F20(a, kind);
+            fn_800B2418(100000.0f, a, kind);
+            FollowSetTargetObj(a->cond, target);
+            return 2;
+        }
+        return 0;
     }
-    return result;
+    if (HasCondition(a->cond, 0x33) != 0) {
+        return 10;
+    }
+    if (d->unk08 <= 0.0f) {
+        return 6;
+    }
+    return 8;
 }
 
 // Payload of the messages the spawned object forwards.
