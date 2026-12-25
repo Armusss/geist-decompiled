@@ -803,14 +803,15 @@ extern "C" int fn_80295398(CarrierMsg* m) {
 }
 // Per-frame tick: ages the emitters and the blur, then runs the state table.
 extern "C" int fn_80295634(void* p) {
-    Owner* o = (Owner*)p;
+    Owner* o;
     CarrierData* d;
     CarrierEmitter* e;
     int next;
 
-    if (o == 0) {
+    if (p == 0) {
         return 0;
     }
+    o = (Owner*)p;
     d = (CarrierData*)o->unk134;
     if (HasCondition(o->conditions, 0x1C) || fn_8008EA9C(o->unkD4, 0) == 0 || fn_8008EA9C(o->unkD4, 0) == 2) {
         if (!HasCondition(o->conditions, 0xD) && !HasCondition(o->conditions, 9) && !HasCondition(o->conditions, 0xA) &&
@@ -855,7 +856,7 @@ extern "C" int fn_80295634(void* p) {
         d->unk38 -= o->dt / o->unk91C;
     }
     if (o->unk220 == 4) {
-        fn_80297CDC(o);
+        fn_80297CDC(p);
         next = d->state;
     } else {
         CarrierBehState* bs = (CarrierBehState*)o->state;
