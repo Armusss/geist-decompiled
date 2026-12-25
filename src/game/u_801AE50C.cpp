@@ -503,6 +503,14 @@ static inline float EnemyClamp(float x, float lo, float hi) {
     return r;
 }
 
+// The zero test of the shared VecNormalize (game/vecnorm.h: the same three locals in the same order).
+static inline bool VecIsZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+    return (ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f) == 0;
+}
+
 // Steers the enemy towards its follow target: movement offset, turn angles and the speed scales of its type
 // (the enemy version of FollowOffsetUpdate).
 extern "C" int fn_801AE50C(void* oArg) {
@@ -555,14 +563,15 @@ extern "C" int fn_801AE50C(void* oArg) {
             msg.bone = AssetFind(0xF1754BF2, 0x21C5E0);
             SendMsg(o->handle, 0x411, &msg);
 
-            int ax = msg.place.pos.x;
-            int ay = msg.place.pos.y;
-            int az = msg.place.pos.z;
+            IVec3 from;
+            from.x = msg.place.pos.x;
+            from.y = msg.place.pos.y;
+            from.z = msg.place.pos.z;
             SendMsg(target->handle, 0x411, &msg);
 
-            delta.x = (float)(msg.place.pos.x - ax);
-            delta.y = (float)(msg.place.pos.y - ay);
-            delta.z = (float)(msg.place.pos.z - az);
+            delta.x = msg.place.pos.x - from.x;
+            delta.y = msg.place.pos.y - from.y;
+            delta.z = msg.place.pos.z - from.z;
             fn_8016D440(&euler, &delta);
             st->rot.x = euler.x;
         }
@@ -580,14 +589,11 @@ extern "C" int fn_801AE50C(void* oArg) {
         pos.z = baseZ;
     }
 
-    pos.z -= baseZ;
     pos.x -= baseX;
     pos.y -= baseY;
+    pos.z -= baseZ;
 
-    float absZ = __fabsf(pos.z);
-    float absX = __fabsf(pos.x);
-    float absY = __fabsf(pos.y);
-    if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f)) {
+    if (!VecIsZero(&pos)) {
         fn_8016D440(&dir, &pos);
         Vec3Set(&st->rot, dir.z - o->yaw, dir.x - o->pitch, 0.0f);
         if (HasCondition(st, 0x38)) {
@@ -725,10 +731,7 @@ extern "C" float fn_801AEC68(void* oArg, Vec3* out) {
         out->x = a.x + b.x;
         out->y = a.y + b.y;
         out->z = a.z + b.z;
-        float absX = __fabsf(out->x);
-        float absY = __fabsf(out->y);
-        float absZ = __fabsf(out->z);
-        if ((absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) + (absZ > 1.1920929e-07f) == 0) {
+        if (VecIsZero(out)) {
             return 0.0f;
         }
         return 0.4f;
@@ -2197,6 +2200,9 @@ extern "C" int fn_801B2CE8(EnemyObj* o, EnemyDrawArgs* args) {
         return 0;
     }
     EnemyData* d = o->data;
+    Mtx34* mtx;
+    int model;
+    Skin* skin;
     if (d->fC != -1) {
         if (fn_80116E08((Actor*)o) == 0) {
             return 1;
@@ -2228,7 +2234,6 @@ extern "C" int fn_801B2CE8(EnemyObj* o, EnemyDrawArgs* args) {
         }
     }
     float flash = d->f4C;
-    Skin* skin;
     if (flash > 0.0f) {
         float t;
         if (flash < 67.0f) {
@@ -2247,8 +2252,8 @@ extern "C" int fn_801B2CE8(EnemyObj* o, EnemyDrawArgs* args) {
         ActorPlayAnim(o->handle, 0xDBE2CAE6, o->handle);
     }
     o->f13C = 0.0f;
-    int model = fn_800AFD20(o);
-    Mtx34* mtx = fn_8003A1F0(model, o->bones, ModelAnimate(o->model, 0, 0));
+    model = fn_800AFD20(o);
+    mtx = fn_8003A1F0(model, o->bones, ModelAnimate(o->model, 0, 0));
     if (!(o->flags4C & 1)) {
         if (fn_80162940(o->sm894, 0x100000) != 0) {
             int node = ModelNodeIndex(o->model, o->fE4);
