@@ -169,7 +169,7 @@ extern "C" int FxStart(void* fx, int a, int b);
 // Animation lookup table: one row per animation kind, one slot per character variant (data of another unit).
 struct AnimRow {
     void (*cb00)(Actor*);  // 0x00
-    void (*cb04)(Actor*);  // 0x04
+    void (*cb04)(Actor*, int);  // 0x04
     void (*msg)(Actor*);   // 0x08
     int byVariant[15];     // 0x0C
 };
@@ -385,21 +385,23 @@ void AiState801B4C30(Actor* a) {
     }
 }
 
-void AiState801B4C8C(Actor* a) {
-    int idx;
-    AiTarget* t;
-    AiAnimSet* set;
-    int ride;
-
-    ride = 0;
-    t = a->target;
+// Animation set and ride flag of a carried host (inline: the same block is in two states; twin of LinkHostSet in
+// u_800E7E20).
+inline void AiHostSet(AiTarget* t, AiAnimSet** set, int* ride) {
     if ((int)(t->handle >> 24) == 0x13) {
-        set = (AiAnimSet*)fn_800A384C(t);
+        *set = (AiAnimSet*)fn_800A384C(t);
         if (HasCondition(t->conditions, 0xB) != 0) {
-            ride = 1;
+            *ride = 1;
         }
     }
-    idx = PlayerInHost(a);
+}
+
+void AiState801B4C8C(Actor* a) {
+    AiAnimSet* set;
+    int ride = 0;
+
+    AiHostSet(a->target, &set, &ride);
+    int idx = PlayerInHost(a);
     int v = a->variant;
     a->anim98 = fn_800A1BC8(set->a14, set->a18, lbl_803AAE98[19].byVariant[v], ride, 0);
     a->cb8C = (void*)fn_801B7B88;
@@ -435,12 +437,7 @@ void AiState801B4E74(Actor* a) {
     AiTarget* t = a->target;
     int v = a->variant;
     int ride = 0;
-    if ((int)(t->handle >> 24) == 0x13) {
-        set = (AiAnimSet*)fn_800A384C(t);
-        if (HasCondition(t->conditions, 0xB) != 0) {
-            ride = 1;
-        }
-    }
+    AiHostSet(t, &set, &ride);
     a->anim98 = fn_800A1BC8(set->a14, set->a18, lbl_803AAE98[18].byVariant[v], ride, 0);
     a->cb8C = (void*)fn_801B7B88;
     a->animFlagA4 = 0x59;
@@ -1245,9 +1242,9 @@ void AiTypeMsg_801B7FB8(Actor* a) {
     }
 }
 
-void AiTypeCallback04_801B7FFC(Actor* a, int) {
+void AiTypeCallback04_801B7FFC(Actor* a, int arg) {
     if (lbl_803AAE98[a->state.cur].cb04) {
-        lbl_803AAE98[a->state.cur].cb04(a);
+        lbl_803AAE98[a->state.cur].cb04(a, arg);
     }
 }
 
