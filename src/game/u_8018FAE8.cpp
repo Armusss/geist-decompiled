@@ -236,12 +236,10 @@ void GhostHintReset(void)
 int GhostHintDrawText(int unnamed, unsigned long frame)
 {
     unsigned long index;
-    float t = (float)frame;
-
-    if (t <= lbl_804D5108) {
-        fn_80190018(lbl_804959E0[lbl_804D50F8]);
-    } else {
+    if (lbl_804D5108 < (float)(int)frame) {
         fn_80190018(lbl_804959E0[lbl_804D50F8], (int)lbl_804D5108);
+    } else {
+        fn_80190018(lbl_804959E0[lbl_804D50F8], frame);
     }
 
     TextSetStyle(0xff, 0xff, 0xff, frame & 0xff, 0x18, 4, 0, 0, 2, 0, 0, 0);
