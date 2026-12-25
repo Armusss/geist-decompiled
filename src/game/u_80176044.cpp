@@ -3595,7 +3595,6 @@ extern signed char lbl_804D5050;
 extern "C" void fn_8017B488(float dt) {
     GunTrailBlock8017B060** slot;
     GunTrailBlock8017B060* block;
-    float value;
     float sinValue;
     float cosValue;
     int counter;
@@ -3612,13 +3611,8 @@ extern "C" void fn_8017B488(float dt) {
     for (i = 0; i < 12; i++) {
         counter = lbl_804D504C + lbl_80491760.angleOffsets[i];
         angle = counter % 360 - 180;
-        value = -4.0f * (float)angle / 360.0f;
-        if (value < 0.0f) {
-            value = value * 4.0f;
-        } else {
-            value = value * 0.25f;
-        }
-        lbl_80491760.scaleY[i] = value;
+        lbl_80491760.scaleY[i] = -4.0f * (float)angle / 360.0f;
+        lbl_80491760.scaleY[i] *= lbl_80491760.scaleY[i] < 0.0f ? 4.0f : 0.25f;
         sinValue = fn_800A1394(0.25f * (float)counter);
         cosValue = fn_800A1394(0.5f * (float)counter);
         lbl_80491760.scaleXZ[i] = cosValue * sinValue;
