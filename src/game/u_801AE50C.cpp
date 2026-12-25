@@ -16,6 +16,11 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -181,7 +186,7 @@ extern AnimRow lbl_803AAE98[];
 extern AnimRow lbl_803A00D0[];
 int PlayerGunAction(int action, void* p);
 extern int lbl_80496C98[16];
-u32 AssetFind(u32 table, u32 key);
+int AssetFind(u32 table, u32 key);
 extern "C" int fn_801B7B88(int action, void* p);
 
 // Per-enemy data block (descriptive guess; only the fields used here).
@@ -342,15 +347,60 @@ struct EnemyObj {
 
 // One row of the unit's mode table (.data 0x803AAE18).
 struct EnemyModeRow {
-    void (*enter)(EnemyObj*);
-    int (*leave)(EnemyObj*);
-    int (*update)(EnemyObj*);
+    int (*enter)(void* o);
+    int (*leave)(EnemyObj* o);
+    int (*update)(EnemyObj* o);
     const char* name; // 0x0C
 };
-extern EnemyModeRow lbl_803AAE18[];
+
+extern "C" {
+int fn_801B135C(void* oArg);
+int fn_801B0F14(void* oArg);
+int fn_801B0D5C(void* oArg);
+int fn_801B0BA4(void* oArg);
+int fn_801B0858(void* oArg);
+int fn_801AFF7C(void* oArg);
+int fn_801AF7EC(void* oArg);
+int fn_801AF71C(EnemyObj* o);
+int fn_801AF674(EnemyObj* o);
+int fn_801AF5AC(EnemyObj* o);
+bool fn_801AF4D0(EnemyObj* o);
+bool fn_801AF410(EnemyObj* o);
+int fn_801AEEF0(void* oArg);
+}
+int EnemyEnterWander(void* oArg);
+int EnemyEnterMode6(void* oArg);
+int EnemyEnterMode7(void* oArg);
+int EnemyMsg801B027C(EnemyObj* o);
+int AiReturnTrue_801B0290();
+int AiReturnTrue_801B0298();
+int AiReturnTrue_801B02A0();
+int EnemyMsg801B02A8(EnemyObj* o);
+int EnemyMsg801B02BC(EnemyObj* o);
+int EnemyMsg801B02D0(EnemyObj* o);
+int EnemyMsg801B02E4(EnemyObj* o);
+
+typedef int (*EnemyModeFn)(EnemyObj* o);
+
+EnemyModeRow lbl_803AAE18[8] = {
+    { fn_801B135C, EnemyMsg801B02E4, (EnemyModeFn)fn_801AFF7C, "" },
+    { fn_801B0F14, EnemyMsg801B02D0, (EnemyModeFn)fn_801AF7EC, "" },
+    { fn_801B0D5C, EnemyMsg801B02BC, fn_801AF71C, "" },
+    { fn_801B0BA4, EnemyMsg801B02A8, fn_801AF674, "" },
+    { EnemyEnterWander, (EnemyModeFn)AiReturnTrue_801B02A0, fn_801AF5AC, "" },
+    { fn_801B0858, (EnemyModeFn)AiReturnTrue_801B0298, (EnemyModeFn)fn_801AF4D0, "" },
+    { EnemyEnterMode6, (EnemyModeFn)AiReturnTrue_801B0290, (EnemyModeFn)fn_801AF410, "" },
+    { EnemyEnterMode7, EnemyMsg801B027C, (EnemyModeFn)fn_801AEEF0, "" },
+};
 void* ActorGet(int index);
 int ActorCount();
 extern float lbl_804D5170;
+
+extern "C" int rand();
+// Random value in 0..1 (the same inline as in the sibling units).
+static inline float RandUnit() {
+    return (float)rand() / 32767.0f;
+}
 
 inline float Lerp(float lo, float hi, float t) {
     float d = hi - lo;
@@ -376,22 +426,26 @@ extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d);
 inline int EnemyPickGoal(EnemyObj* o) {
     int list[16];
     int goal;
-    if (0.5f * (o->f5B8 * (float)o->i5D0) > (float)rand() / 32767.0f) {
+    if (0.5f * (o->f5B8 * (float)o->i5D0) > RandUnit()) {
         goal = fn_801B1F18(o);
     } else {
         int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
         if (n == 0) {
             goal = -1;
         } else {
-            int r = Rand();
-            goal = list[r - (r / n) * n];
+            goal = list[Rand() % n];
         }
     }
     return goal;
 }
 
 // Enters the wander mode (state 4); shared tail of several mode-enter functions.
-inline void EnemyEnterWanderBody(EnemyObj* o) {
+// An inline copy of EnemyEnterWander: retail repeats the null check and copies the object.
+static inline int EnemyStartWander(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
     EnemyData* d = o->data;
     d->state = 4;
     d->f0 = 0;
@@ -402,6 +456,7 @@ inline void EnemyEnterWanderBody(EnemyObj* o) {
     fn_80118084(o->link, 0x315C41D, &d->f8);
     fn_80118084(o->link, 0x33FA508, &speed);
     fn_80118084(o->link, 0x99A725C, (void*)1);
+    return 1;
 }
 
 extern float lbl_804D31A8;
@@ -620,23 +675,21 @@ struct PhysObj {
 
 int EnemyCopyState(PhysObj* o) {
     PhysObj* msg[8];
-    int r;
     if (o == 0) {
-        r = 0;
-    } else if (SendMsg(o->link->handle, 0x400, msg) != 0 && msg[0] != 0) {
-        PhysObj* src = msg[0];
-        o->vel[0] = src->vel[0];
-        o->vel[1] = src->vel[1];
-        o->vel[2] = src->vel[2];
-        fn_8016D68C(o->v27C, src->v27C);
-        r = 1;
-        o->f2AC = src->f2AC;
-        o->f2A8 = src->f2A8;
-        o->f28C = src->f28C;
-    } else {
-        r = 1;
+        return 0;
     }
-    return r;
+    if (!(SendMsg(o->link->handle, 0x400, msg) != 0 && msg[0] != 0)) {
+        return 1;
+    }
+    PhysObj* src = msg[0];
+    o->vel[0] = src->vel[0];
+    o->vel[1] = src->vel[1];
+    o->vel[2] = src->vel[2];
+    fn_8016D68C(o->v27C, src->v27C);
+    o->f2AC = src->f2AC;
+    o->f2A8 = src->f2A8;
+    o->f28C = src->f28C;
+    return 1;
 }
 
 float EnemyZero() {
@@ -671,10 +724,10 @@ extern "C" float fn_801AEC68(void* oArg, Vec3* out) {
         out->x = a.x + b.x;
         out->y = a.y + b.y;
         out->z = a.z + b.z;
-        float absZ = __fabsf(out->z);
         float absX = __fabsf(out->x);
         float absY = __fabsf(out->y);
-        if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) == 0) {
+        float absZ = __fabsf(out->z);
+        if ((absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) + (absZ > 1.1920929e-07f) == 0) {
             return 0.0f;
         }
         return 0.4f;
@@ -809,10 +862,10 @@ extern "C" int fn_801AEEF0(void* oArg) {
     if (d->f3C >= 1.0f) {
         EnemySendRelease(d->f10, o->handle);
     }
-    float absZ = __fabsf(pos.z);
     float absX = __fabsf(pos.x);
     float absY = __fabsf(pos.y);
-    if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f)) {
+    float absZ = __fabsf(pos.z);
+    if ((absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) + (absZ > 1.1920929e-07f)) {
         pos.x -= o->x;
         pos.y -= o->y;
         pos.z -= o->z;
@@ -862,8 +915,8 @@ extern "C" int fn_801AEEF0(void* oArg) {
         box[2] = o->pos.z;
         fn_8001F928(o, box, 0x20000000, (void*)EnemyHitFilter, &best);
         if (best < Rand() % 1500 + 1500 && fn_80162940(o->sm894, 2) != 0) {
-            float theirs = (float)rand() / 32767.0f;
-            float ours = (float)rand() / 32767.0f;
+            float theirs = RandUnit();
+            float ours = RandUnit();
             if (o->f5B8 * ours > other->f5B8 * theirs) {
                 fn_80162610(o, o->sm894, 2);
             }
@@ -1013,28 +1066,33 @@ float OwnerValue(Owner* o, void* target);        // 0x800AA050
 // The mode 1 target search over list 0x53FA489C; each helper is inlined twice in fn_801B0F14, the second also in fn_801AF7EC.
 static inline int EnemyRandomSpot() {
     int list[16];
+    int found;
     int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
     if (n == 0) {
-        return -1;
+        found = -1;
+    } else {
+        found = list[Rand() % n];
     }
-    return list[Rand() % n];
+    return found;
 }
 
 static inline int EnemyNearestSpot(EnemyObj* o) {
+    int i;
     float best = 3.4028235e38f;
     int found = -1;
     int list[16];
     int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
     if (n == 0) {
-        return -1;
-    }
-    for (int i = 0; i < n; i++) {
-        EnemyObj* msg[8];
-        SendMsg(list[i], 0x400, msg);
-        float value = OwnerValue((Owner*)o, msg[0]);
-        if (value < best) {
-            best = value;
-            found = list[i];
+        found = -1;
+    } else {
+        for (i = 0; i < n; i++) {
+            EnemyObj* msg[8];
+            SendMsg(list[i], 0x400, msg);
+            float value = OwnerValue((Owner*)o, msg[0]);
+            if (value < best) {
+                best = value;
+                found = list[i];
+            }
         }
     }
     return found;
@@ -1074,7 +1132,7 @@ extern "C" int fn_801AF7EC(void* oArg) {
         return 1;
     }
     if ((d->f18 -= o->f138) <= 0.0f) {
-        d->f18 = 7000.0f * ((float)rand() / 32767.0f) + 1500.0f;
+        d->f18 = 7000.0f * RandUnit() + 1500.0f;
         d->f8 = EnemyNearestSpot(o);
     }
     if ((d->f1C -= o->f138) <= 0.0f && o->health > 0.0f) {
@@ -1098,10 +1156,11 @@ extern "C" int fn_801AF7EC(void* oArg) {
         {-600, 10000, 0},  {600, 10000, 600},  {-600, 10000, 600}, {600, 10000, -600},  {-600, 10000, -600},
     };
     int i;
+    int bestIndex;
     int best = -1;
-    int bestIndex = -1;
+    bestIndex = -1;
     ConditionUpdateBit(&o->follow, 4, 1);
-    d->f48 += o->f138 * ((float)rand() / 32767.0f);
+    d->f48 += o->f138 * RandUnit();
 
     Placement frame;
     IVec3 eye;
@@ -1162,9 +1221,13 @@ extern "C" int fn_801AF7EC(void* oArg) {
         fn_8016D648(&angles, (Vec3*)&o->pitch, &turn);
         fn_8016D4EC(&dir, &angles);
         fn_800E1098(&dir, &dir, length);
-        boxes[bestIndex][3] = eye.x + (int)dir.x;
-        boxes[bestIndex][4] = eye.y + (int)dir.y;
-        boxes[bestIndex][5] = eye.z + (int)dir.z;
+        IVec3 step;
+        step.x = (int)dir.x;
+        step.y = (int)dir.y;
+        step.z = (int)dir.z;
+        boxes[bestIndex][3] = eye.x + step.x;
+        boxes[bestIndex][4] = eye.y + step.y;
+        boxes[bestIndex][5] = eye.z + step.z;
         boxes[bestIndex][0] = eye.x;
         boxes[bestIndex][1] = eye.y;
         boxes[bestIndex][2] = eye.z;
@@ -1173,9 +1236,12 @@ extern "C" int fn_801AF7EC(void* oArg) {
         dir.x = (float)boxes[bestIndex][3];
         dir.y = (float)boxes[bestIndex][4];
         dir.z = (float)boxes[bestIndex][5];
-        dir.x += (float)(o->pos.x - eye.x);
-        dir.y += (float)(o->pos.y - eye.y);
-        dir.z += (float)(o->pos.z - eye.z);
+        int dx = o->pos.x - eye.x;
+        int dy = o->pos.y - eye.y;
+        int dz = o->pos.z - eye.z;
+        dir.x += (float)dx;
+        dir.y += (float)dy;
+        dir.z += (float)dz;
         FollowSetTargetVec(&o->follow, &dir);
     }
     return 0;
@@ -1220,7 +1286,7 @@ extern "C" int fn_801AFF7C(void* oArg) {
             o->f91C -= 0.39f * (o->f138 / lbl_804D31A4);
             if (o->f91C < d->f20) {
                 o->f91C = d->f20;
-                d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+                d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, RandUnit());
             }
         }
         if (-1.0f == d->f50) {
@@ -1302,7 +1368,7 @@ int EnemyMsg801B02E4(EnemyObj* o) {
         fn_8016EEF4((int)d->f50);
         d->f50 = -1.0f;
     }
-    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, RandUnit());
     return 1;
 }
 
@@ -1320,7 +1386,7 @@ int EnemyEnterMode7(void* oArg) {
     d->f8 = EnemyPickGoal(o);
     d->f14 = 0;
     if (d->f8 == -1) {
-        EnemyEnterWanderBody(o);
+        EnemyStartWander(o);
         return 1;
     }
     float speed = 1000.0f;
@@ -1344,7 +1410,7 @@ int EnemyEnterMode6(void* oArg) {
     d->f0 = 0;
     d->f8 = fn_801B1594(o, d);
     if (d->f8 == -1) {
-        EnemyEnterWanderBody(o);
+        EnemyStartWander(o);
         return 1;
     }
     float speed = 2500.0f;
@@ -1354,14 +1420,6 @@ int EnemyEnterMode6(void* oArg) {
     fn_80118084(o->link, 0x33FA508, &speed);
     fn_80118084(o->link, 0x4A6C281E, (void*)1);
     return 1;
-}
-
-// An inline copy of EnemyEnterWander (below): retail repeats the null check and copies the object.
-static inline void EnemyStartWander(void* oArg) {
-    if (oArg != 0) {
-        EnemyObj* o = (EnemyObj*)oArg;
-        EnemyEnterWanderBody(o);
-    }
 }
 
 // Drops the goal (mode 5); with none left it goes straight back to wandering.
@@ -1486,14 +1544,9 @@ extern "C" int fn_801B0D5C(void* oArg) {
 }
 
 // Enters mode 1: heads for a spot picked by difficulty; falls back to mode 3 without one.
-extern "C" int fn_801B0F14(void* oArg) {
-    if (oArg == 0) {
-        return 0;
-    }
-    EnemyObj* o = (EnemyObj*)oArg;
-    EnemyData* d = o->data;
-    d->state = 1;
-    d->f0 = 0;
+// Picks the next spot by difficulty. Inline: retail writes every result straight into the callee-saved register of
+// one variable, as for a value returned through two levels of inlining.
+static inline int EnemyPickSpot(EnemyObj* o) {
     int found;
     switch (o->i5D0) {
     case 0:
@@ -1512,9 +1565,20 @@ extern "C" int fn_801B0F14(void* oArg) {
         found = EnemyNearestSpot(o);
         break;
     }
-    d->f8 = found;
+    return found;
+}
+
+extern "C" int fn_801B0F14(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 1;
+    d->f0 = 0;
+    d->f8 = EnemyPickSpot(o);
     d->f1C = 200.0f;
-    d->f18 = 7000.0f * ((float)rand() / 32767.0f) + 1500.0f;
+    d->f18 = 7000.0f * RandUnit() + 1500.0f;
     if (d->f8 == -1) {
         fn_801B0BA4(oArg);
         return 1;
@@ -1569,62 +1633,74 @@ struct EnemyPreyPlayer {
 
 // Picks a team mate to go for: usually one that can be taken (a creature with a body, or a player with
 // +0x2794 set), and by chance (rising with +0x5D0) the one with the lowest OwnerValue.
-extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d) {
-    if (0.5f * (o->f5B8 * (float)o->i5D0) > (float)rand() / 32767.0f) {
-        int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
-        float best = -1.0f;
-        int found = -1;
-        for (int i = 0; i < fn_800FD3EC(); i++) {
-            if (team == PlayerTeam(i)) {
-                int handle = fn_800FD6EC(i);
-                int reply;
-                QueryGet(&reply, handle, 0xE321FA);
-                if (reply != -1) {
-                    EnemyObj* msg[8];
-                    memset(msg, 0, 0x20);
-                    SendMsg(handle, 0x400, msg);
-                    if (msg[0] != 0) {
-                        QueryGet(&reply, handle, 0x1C1A4CC9);
-                        if (reply != -1) {
-                            float value = OwnerValue((Owner*)o, msg[0]);
-                            if (best < 0.0f || value < best) {
-                                found = handle;
-                                best = value;
-                            }
+// The nearest team mate that can be possessed. Inline: retail moves the handle straight to its register.
+static inline int EnemyNearestMate(EnemyObj* o) {
+    int i;
+    int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    float best = -1.0f;
+    int found = -1;
+    for (i = 0; i < fn_800FD3EC(); i++) {
+        if (team == PlayerTeam(i)) {
+            int handle = fn_800FD6EC(i);
+            int reply;
+            QueryGet(&reply, handle, 0xE321FA);
+            if (reply != -1) {
+                EnemyObj* msg[8];
+                memset(msg, 0, 0x20);
+                SendMsg(handle, 0x400, msg);
+                if (msg[0] != 0) {
+                    QueryGet(&reply, handle, 0x1C1A4CC9);
+                    if (reply != -1) {
+                        float value = OwnerValue((Owner*)o, msg[0]);
+                        if (best < 0.0f || value < best) {
+                            found = handle;
+                            best = value;
                         }
                     }
                 }
             }
         }
-        return found;
-    } else {
-        int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
-        int found = -1;
-        int n = fn_800FD3EC();
-        int count = n + rand() % n;
-        for (int i = 0; i < count; i++) {
-            if (team == PlayerTeam(i)) {
-                int handle = fn_800FD6EC(i);
-                int reply;
-                QueryGet(&reply, handle, 0xE321FA);
-                if (reply != -1) {
-                    EnemyObj* msg[8];
-                    memset(msg, 0, 0x20);
-                    SendMsg(handle, 0x400, msg);
-                    if (msg[0] != 0) {
-                        int type = (u32)handle >> 24;
-                        if (type == 0x13) {
-                            if (msg[0]->data->f10 != -1) {
-                                found = handle;
-                            }
-                        } else if (type == 2 && ((EnemyPreyPlayer*)msg[0])->f2794 != 0) {
+    }
+    return found;
+}
+
+// A random team mate that already has a goal.
+static inline int EnemyRandomMate(EnemyObj* o) {
+    int i;
+    int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    int found = -1;
+    int n = fn_800FD3EC();
+    int count = n + rand() % n;
+    for (i = 0; i < count; i++) {
+        if (team == PlayerTeam(i)) {
+            int handle = fn_800FD6EC(i);
+            int reply;
+            QueryGet(&reply, handle, 0xE321FA);
+            if (reply != -1) {
+                EnemyObj* msg[8];
+                memset(msg, 0, 0x20);
+                SendMsg(handle, 0x400, msg);
+                if (msg[0] != 0) {
+                    int type = (u32)handle >> 24;
+                    if (type == 0x13) {
+                        if (msg[0]->data->f10 != -1) {
                             found = handle;
                         }
+                    } else if (type == 2 && ((EnemyPreyPlayer*)msg[0])->f2794 != 0) {
+                        found = handle;
                     }
                 }
             }
         }
-        return found;
+    }
+    return found;
+}
+
+extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d) {
+    if (0.5f * (o->f5B8 * (float)o->i5D0) > RandUnit()) {
+        return EnemyNearestMate(o);
+    } else {
+        return EnemyRandomMate(o);
     }
 }
 
@@ -1649,9 +1725,8 @@ static inline int EnemyRandomRival(EnemyObj* o) {
     }
     int count = n + rand() % n;
     for (int i = 0; i < count; i++) {
-        int player = i % n;
-        int handle = fn_800FD6EC(player);
-        if (team != PlayerTeam(player) && handle != -1) {
+        int handle = fn_800FD6EC(i % n);
+        if (team != PlayerTeam(i % n) && handle != -1) {
             int reply;
             if (QueryGet(&reply, handle, 0xE321FA) != 0 && reply != -1) {
                 EnemyObj* msg[8];
@@ -1673,10 +1748,11 @@ static inline int EnemyRandomRival(EnemyObj* o) {
 
 // The same with the lowest OwnerValue instead; also inlined twice.
 static inline int EnemyNearestRival(EnemyObj* o) {
+    int i;
     float best = 3.4028235e38f;
     int found = -1;
     int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
-    for (int i = 0; i < fn_800FD3EC(); i++) {
+    for (i = 0; i < fn_800FD3EC(); i++) {
         int handle = fn_800FD6EC(i);
         if (team != PlayerTeam(i) && handle != -1) {
             int reply;
@@ -1739,36 +1815,46 @@ extern "C" int fn_801B18CC(EnemyObj* o, EnemyData* d) {
 // The nearest goal (by OwnerValue, at least 3000 off) lying away from the current follow target; a random
 // one when there is none.
 extern "C" int fn_801B1F18(EnemyObj* o) {
+    int i;
     float best = 3.4028235e38f;
     int found = -1;
     int list[16];
     int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
     EnemyObj* target = (EnemyObj*)FollowGetTargetObj(&o->follow);
     if (target == 0) {
-        fn_800B261C(o, fn_800B26B8(o), &target);
+        int kind = fn_800B26B8(o);
+        fn_800B261C(o, kind, &target);
     }
     if (n == 0) {
         return -1;
     }
-    for (int i = 0; i < n; i++) {
+    for (i = 0; i < n; i++) {
         EnemyObj* msg[8];
         SendMsg(list[i], 0x400, msg);
         float value = OwnerValue((Owner*)o, msg[0]);
         Vec3 to;
-        to.x = (float)msg[0]->pos.x - o->x;
-        to.y = (float)msg[0]->pos.y - o->y;
-        to.z = (float)msg[0]->pos.z - o->z;
+        to.x = (float)msg[0]->pos.x;
+        to.y = (float)msg[0]->pos.y;
+        to.z = (float)msg[0]->pos.z;
+        to.x -= o->x;
+        to.y -= o->y;
+        to.z -= o->z;
         Vec3 away;
         if (target != 0) {
-            away.x = (float)target->pos.x - o->x;
-            away.y = (float)target->pos.y - o->y;
-            away.z = (float)target->pos.z - o->z;
+            away.x = (float)target->pos.x;
+            away.y = (float)target->pos.y;
+            away.z = (float)target->pos.z;
+            away.x -= o->x;
+            away.y -= o->y;
+            away.z -= o->z;
         } else {
-            away.x = to.x * -1.0f;
-            away.y = to.y * -1.0f;
-            away.z = to.z * -1.0f;
+            away.x = to.x;
+            away.y = to.y;
+            away.z = to.z;
+            Vec3Scale(&away, -1.0f);
         }
-        if (value < best && value > 3000.0f && away.x * to.x + away.y * to.y + away.z * to.z < 0.0f) {
+        float dot = away.x * to.x + away.y * to.y + away.z * to.z;
+        if (value < best && value > 3000.0f && dot < 0.0f) {
             best = value;
             found = list[i];
         }
@@ -1792,7 +1878,7 @@ extern "C" int fn_801B2168(EnemyObj* o) {
         if (d->f10 != -1) {
             return 7;
         }
-        if (fn_801B1594(o, d) != -1 && o->f5B8 * ((float)rand() / 32767.0f) > 0.5f) {
+        if (fn_801B1594(o, d) != -1 && o->f5B8 * RandUnit() > 0.5f) {
             return 6;
         }
         return 4;
@@ -1840,18 +1926,16 @@ extern "C" int fn_801B2268(EnemyObj* o, EnemyDamageMsg* msg) {
     QueryGet(&reply, 0x4B000000, 0x0E83B88B);
     if (reply == 0 && msg->hash != 0x2EFC66CA) {
         if (msg->owner != OwnerId((Owner*)o)) {
-            int team = PlayerTeam(HandleToPlayer(msg->owner));
-            if (team == PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)))) {
+            if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)o))) == PlayerTeam(HandleToPlayer(msg->owner))) {
                 return 1;
             }
         }
     }
-    int bone = AssetFind(0xF1754BF2, 0x21C5E0);
-    if (bone == ModelBoneName(o->model, msg->bone)) {
-        msg->amount *= 3.0f;
+    if (ModelBoneName(o->model, msg->bone) == AssetFind(0xF1754BF2, 0x21C5E0)) {
+        msg->amount = 3.0f * msg->amount;
     }
     if (fn_800F7C64(o->itemState, 0x32819B90) != 0 || fn_800FC3B8(0x13) != 0) {
-        msg->amount *= 0.5f;
+        msg->amount = 0.5f * msg->amount;
     }
     switch (msg->hash) {
     case 0x2EFC66CA:
@@ -2474,9 +2558,12 @@ extern "C" int fn_801B3610(int msg, EnemyHandlerArgs* args) {
         return fn_801B331C(o, (EnemyReleaseMsg*)args);
     case 0x1501: {
         Vec3 delta;
-        delta.x = (float)o->pos.x - args->pos.x;
-        delta.y = (float)o->pos.y - args->pos.y;
-        delta.z = (float)o->pos.z - args->pos.z;
+        delta.x = (float)o->pos.x;
+        delta.y = (float)o->pos.y;
+        delta.z = (float)o->pos.z;
+        delta.x -= args->pos.x;
+        delta.y -= args->pos.y;
+        delta.z -= args->pos.z;
         if (__fabsf(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) > 90000.0f) {
             return 0;
         }
@@ -2607,8 +2694,7 @@ extern "C" int fn_801B3DE8(void* oArg) {
             o->pos.y = o->y;
             o->pos.z = o->z;
             MtxGetEuler((Vec3*)&o->pitch, &body->mtx);
-            o->rot = body->rot;
-            o->pos = body->pos;
+            *(Placement*)o = *(Placement*)body;
         }
     } else if (d->fC == -1 && o->link->fBC != -1) {
         EnemyObj* msg[8];
@@ -2623,15 +2709,13 @@ extern "C" int fn_801B3DE8(void* oArg) {
             o->pos.y = o->y;
             o->pos.z = o->z;
             MtxGetEuler((Vec3*)&o->pitch, &body->mtx);
-            o->rot = body->rot;
-            o->pos = body->pos;
+            *(Placement*)o = *(Placement*)body;
         } else if (type == 0x13) {
             EnemyObj* other = msg[0];
             o->x = other->x;
             o->y = other->y;
             o->z = other->z;
-            o->rot = other->rot;
-            o->pos = other->pos;
+            *(Placement*)o = *(Placement*)other;
             fn_8016D68C(&o->pitch, &other->pitch);
         }
     }
@@ -2743,7 +2827,7 @@ extern "C" void fn_801B455C(void* oArg) {
     d->f2C = 0.0f;
     d->f30 = 1;
     d->f20 = 1.0f;
-    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, RandUnit());
     d->f50 = -1.0f;
     if (lbl_804D31BC == -1) {
         lbl_804D31BC = (int)FxFind("Ghost_Speed_01_L");

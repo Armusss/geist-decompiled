@@ -22,6 +22,12 @@ static const char* sActionNames[] = {
 
 class Owner;
 
+struct Vec3 {
+    f32 x; // 0x00
+    f32 y; // 0x04
+    f32 z; // 0x08
+};
+
 // per-instance behaviour data, hung off Actor::beh (0x130)
 struct BehData {
     s32 state;   // 0x00
@@ -60,7 +66,9 @@ struct Actor {
     void*   unk38;                 // 0x38
     u8      unk3C[0x4C - 0x3C];    // 0x3c
     u32     flags4C;               // 0x4c
-    u8      unk50[0xC4 - 0x50];    // 0x50
+    u8      unk50[0x84 - 0x50];    // 0x50
+    Vec3    unk84;                 // 0x84
+    u8      unk90[0xC4 - 0x90];    // 0x90
     C4Data* unkC4;                 // 0xc4
     u8      unkC8[0xFC - 0xC8];    // 0xc8
     void*   unkFC;                 // 0xfc
@@ -82,7 +90,9 @@ struct Actor {
     s32     unk26C;                // 0x26c
     u8      unk270[0x288 - 0x270]; // 0x270
     s32     unk288;                // 0x288
-    u8      unk28C[0x2C4 - 0x28C]; // 0x28c
+    u8      unk28C[0x2B4 - 0x28C]; // 0x28c
+    Vec3    unk2B4;                // 0x2b4
+    void*   unk2C0;                // 0x2c0
     void*   unk2C4;                // 0x2c4
     u8      unk2C8[0x5B8 - 0x2C8]; // 0x2c8
     f32     unk5B8;                // 0x5b8
@@ -116,19 +126,21 @@ struct Msg41E {
     FshStrResult str;  // 0x0c
 };
 
-// Asks target whether the follow link is accepted; the String is released
-// before the answer word is used.
+// Reads one variable of target (message 0x41E); the String is released before the answer word is used.
+// The same helper as QuerySend in NoBot.
 extern "C" int SendMsg(int to, int msg, void* data);
 
-static inline int FshQueryLink(int target)
+static inline int FshQueryVar(int target, u32 hash, int* out)
 {
     Msg41E msg;
+    int sent;
 
-    *(u32*)&msg.str = 0;
-    msg.hash = 0x2EAA5F62;
+    msg.hash = hash;
+    *(int*)&msg.str = 0;
     msg.unk08 = 0;
-    SendMsg(target, 0x41E, &msg);
-    return *(int*)&msg.str;
+    sent = SendMsg(target, 0x41E, &msg);
+    *out = *(int*)&msg.str;
+    return sent;
 }
 
 extern "C" {
@@ -227,6 +239,9 @@ u32 FshSveUpdatePossession(void* p);
 u32 FshSveCheckTargetId(void* self, u32 targetId);
 
 // Upper-cased name hash (the save data tag).
+// Random value 0..1 (the same helper as in u_80064FD4, u_800D32E8 and u_802317E4).
+static inline f32 RandUnit() { return (f32)rand() / 32767.0f; }
+
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 static inline u32 FshNameHash(u32 hash, const char* name) {
@@ -565,6 +580,7 @@ void FshSveCreateBehaviour(Actor* self)
 }
 
 // As FshSvePossessOn, for the states that attach while following.
+// Raises the attached bit, drops the owner flag and re-registers the owner id against the first slot.
 static inline void FshSveMarkOn(Actor* self)
 {
     BehData* b = self->beh;
@@ -591,16 +607,14 @@ static inline int FshSveWantsMark(Actor* self)
 // and runs the 0x400 "acquire target" handshake.
 int FshSveFollowStateUpdate(Actor* self)
 {
-    BehData* bd;
     Actor* target;
     s32 id;
-    s32 r;
     u32 buf[8];
 
     if (self == 0)
         return 0;
 
-    bd = self->beh;
+    BehData* bd = self->beh;
     bd->unk34 -= self->unk138 / self->unk91C;
     if (bd->unk34 <= 0.0f)
         return 1;
@@ -623,7 +637,7 @@ int FshSveFollowStateUpdate(Actor* self)
         ConditionUpdateBit(self->unk270, 4, 1);
         if (fn_80162940(self->unk894, 2) != 0 &&
             fn_80162940(self->unk894, 8) != 0 &&
-            self->unk5B8 > (f32)rand() / 32767.0f) {
+            self->unk5B8 > RandUnit()) {
             fn_80162610(self, self->unk894, 2);
         } else if (fn_80162940(self->unk894, 1) != 0 &&
                    fn_80162940(self->unk894, 4) != 0) {
@@ -642,18 +656,14 @@ int FshSveFollowStateUpdate(Actor* self)
                 id = fn_800B9104(0x4CCF05A5, 0, target->unk38, 0);
             if (id != -1) {
                 memset(buf, 0, 0x20);
-                if (SendMsg(id, 0x400, buf) != 0) {
-                    if (buf[0] == 0)
-                        return 1;
-                    if (id != bd->unk38) {
-                        fn_800BC56C(self, (void*)buf[0]);
-                        self->unk288 = 3;
-                        bd->unk38 = id;
-                        if (fn_800BAF40(self) == -1)
-                            return 1;
-                    }
-                } else {
+                if (SendMsg(id, 0x400, buf) == 0 || buf[0] == 0)
                     return 1;
+                if (id != bd->unk38) {
+                    fn_800BC56C(self, (void*)buf[0]);
+                    self->unk288 = 3;
+                    bd->unk38 = id;
+                    if (fn_800BAF40(self) == -1)
+                        return 1;
                 }
             } else {
                 return 1;
@@ -692,11 +702,6 @@ int FshSveFollowBegin(void* selfArg)
 
 // ---- possession/follow helpers -------------------------------------------
 
-struct Vec3 {
-    f32 x; // 0x00
-    f32 y; // 0x04
-    f32 z; // 0x08
-};
 
 // The same three words, for whole-vector copies.
 struct IVec3 {
@@ -743,6 +748,7 @@ extern void fn_800BC5A8(Actor* self, void* vec);
 }
 
 extern void FollowSetTargetObj(void* obj, void* target);
+extern "C" f32 __fabsf(f32);
 extern f32  ActorAimAngleToPos(void* target, Vec3* pos);
 extern void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 extern void EulerNormalize(Vec3* out, Vec3* in);
@@ -803,22 +809,20 @@ int FshSvePossessionBegin(void* selfArg)
 // resulting position with fn_800BC5A8.
 int FshSveFollowAimUpdate(Actor* self)
 {
-    BehData* bd;
-    BehData* b;
     void* target;
     s32 mode;
     f32 angle;
     f32 spread;
     f32 turn;
-    Vec3 dir;
-    Vec3 euler;
     Vec3 aim;
+    Vec3 euler;
+    Vec3 dir;
     Mtx34 mtx;
 
     if (self == 0)
         return 1;
 
-    bd = self->beh;
+    BehData* bd = self->beh;
     if (self->unk220 != 0)
         return 1;
 
@@ -829,13 +833,7 @@ int FshSveFollowAimUpdate(Actor* self)
             if (fn_800B1ED4(self, mode) & 0x200) {
                 bd->unk40 = 1.0f;
                 bd->unk48 = 1;
-                b = self->beh;
-                if ((b->flags3C & 2) == 0) {
-                    b->flags3C |= 2;
-                    if (lbl_804D39BC != 0)
-                        self->flags4C &= ~0x1000u;
-                    b->unk44 = fn_8016F120(lbl_804D3974, (u8*)self + 0x24);
-                }
+                FshSveMarkOn(self);
             }
             fn_800B261C(self, mode, &target);
             fn_800B22F8(self, mode);
@@ -855,16 +853,10 @@ int FshSveFollowAimUpdate(Actor* self)
     }
 
     if (fn_800BAF40(self) == -1) {
-        angle = ActorAimAngleToPos(target, (Vec3*)((u8*)self + 0x84));
+        angle = ActorAimAngleToPos(target, &self->unk84);
         if (__fabs(angle) > lbl_804D399C) {
             bd->unk40 = 0.0f;
-            b = self->beh;
-            if (b->flags3C & 2) {
-                b->flags3C &= ~2u;
-                if (lbl_804D39BC != 0)
-                    self->flags4C |= 0x1000;
-                b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
-            }
+            FshSveDetachSlot(self);
             return 1;
         }
         bd->unk20 = 0.0f;
@@ -872,7 +864,10 @@ int FshSveFollowAimUpdate(Actor* self)
 
     // Ask who currently possesses the follow target; the reply is a single
     // flag in the argument slot following the message hash.
-    if (FshQueryLink((int)((Actor*)target)->unk38) != 0)
+    int linked;
+
+    FshQueryVar((int)((Actor*)target)->unk38, 0x2EAA5F62, &linked);
+    if (linked != 0)
         return 1;
 
     bd->unk20 -= self->unk138;
@@ -889,7 +884,7 @@ int FshSveFollowAimUpdate(Actor* self)
             EulerNormalize(&dir, &dir);
 
             spread = (lbl_804D39A4 - lbl_804D39A0) *
-                         ((f32)rand() / 32767.0f) + lbl_804D39A0;
+                         RandUnit() + lbl_804D39A0;
             if (bd->unk4C == 0) {
                 if (dir.z < 0.0f)
                     spread *= -1.0f;
@@ -897,7 +892,7 @@ int FshSveFollowAimUpdate(Actor* self)
                 spread *= bd->unk4C;
             }
             turn = (lbl_804D39AC - lbl_804D39A8) *
-                       ((f32)rand() / 32767.0f) + lbl_804D39A8;
+                       RandUnit() + lbl_804D39A8;
             euler.z += spread + dir.z;
             fn_8016D4EC(&aim, &euler);
             fn_800E1098(&aim, &aim, turn);
@@ -914,24 +909,12 @@ int FshSveFollowAimUpdate(Actor* self)
                     aim.y += mtx.ty;
                     aim.z += mtx.tz;
                     if (fn_800BF2D0(&aim) == -1) {
-                        b = self->beh;
-                        if (b->flags3C & 2) {
-                            b->flags3C &= ~2u;
-                            if (lbl_804D39BC != 0)
-                                self->flags4C |= 0x1000;
-                            b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
-                        }
+                        FshSveDetachSlot(self);
                         bd->unk40 = 0.0f;
                         return 1;
                     }
                 } else {
-                    b = self->beh;
-                    if (b->flags3C & 2) {
-                        b->flags3C &= ~2u;
-                        if (lbl_804D39BC != 0)
-                            self->flags4C |= 0x1000;
-                        b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
-                    }
+                    FshSveDetachSlot(self);
                     bd->unk40 = 0.0f;
                     return 1;
                 }
@@ -991,11 +974,9 @@ int FshSvePrepareFollow(void* selfArg)
 int FshSveFollowTargetUpdate(Actor* self)
 {
     BehData* bd;
-    BehData* b;
     void* target;
     void* cur;
     s32 mode;
-    s32 ok;
 
     if (self == 0)
         return 0;
@@ -1008,20 +989,14 @@ int FshSveFollowTargetUpdate(Actor* self)
         return 1;
     }
 
-    if (mode < 2) {
+    if (mode <= 1) {
         fn_800B22F8(self, mode);
         if (fn_800B1EF4(self, mode) == 0) {
             fn_800B261C(self, mode, &cur);
             if (fn_800B1ED4(self, mode) & 0x200) {
                 bd->unk40 = 1.0f;
                 bd->unk48 = 1;
-                b = self->beh;
-                if ((b->flags3C & 2) == 0) {
-                    b->flags3C |= 2;
-                    if (lbl_804D39BC != 0)
-                        self->flags4C &= ~0x1000u;
-                    b->unk44 = fn_8016F120(lbl_804D3974, (u8*)self + 0x24);
-                }
+                FshSveMarkOn(self);
             }
             if (target != 0 && target != cur) {
                 fn_800B1F20(self, mode);
@@ -1034,22 +1009,9 @@ int FshSveFollowTargetUpdate(Actor* self)
             return 1;
     }
 
-    if ((self->beh->flags3C & 2) == 0 &&
-        HasCondition(self->unk270, 9) == 0 &&
-        HasCondition(self->unk270, 10) == 0)
-        ok = 1;
-    else
-        ok = 0;
-
-    if (ok) {
+    if (FshSveWantsMark(self)) {
         bd->unk48 = 0;
-        b = self->beh;
-        if ((b->flags3C & 2) == 0) {
-            b->flags3C |= 2;
-            if (lbl_804D39BC != 0)
-                self->flags4C &= ~0x1000u;
-            b->unk44 = fn_8016F120(lbl_804D3974, (u8*)self + 0x24);
-        }
+        FshSveMarkOn(self);
     }
 
     if (FollowLineCheckActorDist(self, target, 1.0f) != 0)
@@ -1105,9 +1067,9 @@ extern "C" {
 
 void TalkPlay(s32 owner, s32 id);
 f32  OwnerValue(Owner* owner, void* target);
-void ZoneWalkNodes(ZoneList* list, u32 (*cb)(u32, f32, s32), s32 a, s32 b);
-s32  fn_800BB218(f32 scale, Actor* self, void* unk2c4, Vec3* pos, Vec3* target,
-                 Actor* owner, f32* angle, s32* out1, s32* out2);
+void ZoneWalkNodes(ZoneList* list, u32 (*cb)(u32, u32, f32, s32), s32 arg);
+s32  fn_800BB218(Actor* self, void* unk2c4, Vec3* pos, Vec3* target,
+                 Actor* owner, f32* angle, s32* out1, s32* out2, f32 scale);
 f32  fn_800E1020(Vec3* vec);
 void fn_800BAFF8(f32 a, f32 b, Actor* self, Vec3* dir, s32 c, s32 d, Vec3* out);
 void fn_800CCA88(Actor* self, void* data);
@@ -1115,46 +1077,26 @@ void fn_800CCA88(Actor* self, void* data);
 
 u32 FshSveZoneCheckOwner(void* node, Owner* owner, s32* out);
 
-// True while the actor may take possession control: the behaviour bit is clear
-// and neither follow condition 9 nor 10 is raised. Inlined at every use.
-static inline int FshSveCanPossess(Actor* self)
+// Counts the talk timer down and plays line 5 or 6 when it runs out, depending on what the zone walk found.
+// Inline: retail tests the actor for null again here although FshSveMainUpdate already did.
+static inline void FshSveTalkUpdate(Actor* self)
 {
+    if (self == 0)
+        return;
+
     BehData* b = self->beh;
 
-    if ((b->flags3C & 2) != 0)
-        return 0;
-    if (HasCondition(self->unk270, 9) != 0)
-        return 0;
-    if (HasCondition(self->unk270, 10) != 0)
-        return 0;
-    return 1;
-}
+    b->unk04 -= self->unk138;
+    if (b->unk04 <= 0.0f) {
+        s32 died = 0;
 
-// Raises the possession bit on the behaviour data, drops the follow exclusion
-// flag and re-registers the owner id against the first owner slot.
-static inline void FshSvePossessOn(Actor* self)
-{
-    BehData* b = self->beh;
-
-    if ((b->flags3C & 2) == 0) {
-        b->flags3C |= 2;
-        if (lbl_804D39BC != 0)
-            self->flags4C &= ~0x1000u;
-        b->unk44 = fn_8016F120(lbl_804D3974, (u8*)self + 0x24);
-    }
-}
-
-// Clears the possession bit, raises the follow exclusion flag and re-registers
-// the owner id against the second owner slot.
-static inline void FshSvePossessOff(Actor* self)
-{
-    BehData* b = self->beh;
-
-    if ((b->flags3C & 2) != 0) {
-        b->flags3C &= ~2u;
-        if (lbl_804D39BC != 0)
-            self->flags4C |= 0x1000u;
-        b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
+        ZoneWalkNodes((ZoneList*)((u8*)self + 0x658),
+                      (u32 (*)(u32, u32, f32, s32))FshSveZoneCheckOwner, (s32)&died);
+        if (died != 0)
+            TalkPlay(OwnerId((Owner*)self), 6);
+        else
+            TalkPlay(OwnerId((Owner*)self), 5);
+        b->unk04 = 0.0f;
     }
 }
 
@@ -1165,25 +1107,23 @@ static inline void FshSvePossessOff(Actor* self)
 // when the state machine must not fall through this frame, 0 otherwise.
 int FshSveMainUpdate(Actor* self)
 {
-    BehData* bd;
-    BehData* b;
-    void* target;
-    void* reply;
     s32 mode;
     f32 f31;
     f32 f30;
     f32 dist;
     f32 angle;
+    u32 buf[8];
+    Vec3 pos;
+    Vec3 dir;
+    void* target;
     s32 out1;
     s32 out2;
-    Vec3 dir;
-    Vec3 pos;
-    u32 buf[8];
+    f32 scale;
 
     if (self == 0)
         return 0;
 
-    bd = self->beh;
+    BehData* bd = self->beh;
     mode = fn_800B26B8(self);
     if (mode != 4) {
         fn_800B261C(self, mode, &target);
@@ -1192,9 +1132,9 @@ int FshSveMainUpdate(Actor* self)
             if (fn_800B1ED4(self, mode) & 0x200) {
                 bd->unk40 = 1.0f;
                 bd->unk48 = 1;
-                FshSvePossessOn(self);
+                FshSveMarkOn(self);
             }
-            if (target != 0 && fn_800B22F8(self, mode) < 2) {
+            if (target != 0 && fn_800B22F8(self, mode) <= 1) {
                 fn_800B2418(1500000.0f, self, mode);
                 fn_800B1F20(self, mode);
                 fn_800B1AB8(-1.0f, self, mode, 1);
@@ -1205,7 +1145,7 @@ int FshSveMainUpdate(Actor* self)
                 return 1;
             fn_800B2418(1500000.0f, self, mode);
         }
-        if (FollowGetTargetObj(self->unk270) != target)
+        if (target != FollowGetTargetObj(self->unk270))
             FollowSetTargetObj(self->unk270, target);
     }
 
@@ -1218,67 +1158,53 @@ int FshSveMainUpdate(Actor* self)
     }
 
     SendMsg((int)((Actor*)target)->unk38, 0x400, buf);
-    if ((buf[6] & 2) && self != 0) {
-        b = self->beh;
-        b->unk04 = b->unk04 - self->unk138;
-        if (b->unk04 <= 0.0f) {
-            s32 died = 0;
+    if (buf[6] & 2)
+        FshSveTalkUpdate(self);
 
-            ZoneWalkNodes((ZoneList*)((u8*)self + 0x658),
-                          (u32 (*)(u32, f32, s32))FshSveZoneCheckOwner,
-                          (s32)&died, 0);
-            if (died == 0)
-                TalkPlay(OwnerId((Owner*)self), 5);
-            else
-                TalkPlay(OwnerId((Owner*)self), 6);
-            b->unk04 = 0.0f;
-        }
-    }
-
-    dist = OwnerValue((Owner*)self, target);
-    if ((f32)self->unkC4->unkC8 < dist)
-        return 1;
-    if (FollowLineCheckActorDist(self, target, 0.8f) == 0)
+    if (OwnerValue((Owner*)self, target) > (f32)self->unkC4->unkC8 ||
+        FollowLineCheckActorDist(self, target, 0.8f) == 0)
         return 1;
 
     if ((buf[6] & 2) == 0) {
         f31 = 1.0f;
         f30 = -1.0f;
-        if (FshSveCanPossess(self)) {
+        if (FshSveWantsMark(self)) {
             bd->unk48 = 1;
-            FshSvePossessOn(self);
+            FshSveMarkOn(self);
         }
     } else {
         // message 0x41E: ask the possession target whether it accepts the link
-        reply = (void*)FshQueryLink((int)((Actor*)target)->unk38);
+        int linked;
 
-        if (reply == 0) {
-            u32 possessed = bd->flags3C & 2;
-
-            if (possessed == 0 || bd->unk48 == 0) {
-                if (possessed != 0 || bd->unk30 != 0)
-                    return 1;
+        FshQueryVar((int)((Actor*)target)->unk38, 0x2EAA5F62, &linked);
+        if (linked != 0) {
+            if ((bd->flags3C & 2) == 0) {
+                if (FshSveWantsMark(self)) {
+                    bd->unk48 = 1;
+                    FshSveMarkOn(self);
+                }
             } else {
-                bd->unk40 = 0.0f;
-                FshSvePossessOff(self);
-            }
-            f31 = 1.0f;
-            f30 = -1.0f;
-        } else if ((bd->flags3C & 2) == 0) {
-            if (FshSveCanPossess(self)) {
-                bd->unk48 = 1;
-                FshSvePossessOn(self);
+                f31 = 1.0f;
+                f30 = -1.0f;
             }
         } else {
+            s32 possessed = bd->flags3C & 2;
+
+            if (possessed != 0 && bd->unk48 != 0) {
+                bd->unk40 = 0.0f;
+                FshSveDetachSlot(self);
+            } else if (possessed != 0 || bd->unk30 != 0) {
+                return 1;
+            }
             f31 = 1.0f;
             f30 = -1.0f;
         }
     }
 
-    if (bd->unk40 == 1.0f) {
-        if (FshSveCanPossess(self)) {
+    if (1.0f == bd->unk40) {
+        if (FshSveWantsMark(self)) {
             bd->unk48 = 0;
-            FshSvePossessOn(self);
+            FshSveMarkOn(self);
         }
     }
 
@@ -1291,10 +1217,10 @@ int FshSveMainUpdate(Actor* self)
 
     if (fn_80162940(self->unk894, 2) != 0 &&
         fn_80162940(self->unk894, 8) != 0 &&
-        (f32)rand() / 32767.0f <= f30 &&
+        f30 >= RandUnit() &&
         fn_8029B3B0(self, 0x86A69297) != 0) {
-        angle = ActorAimAngleToPos(target, (Vec3*)((u8*)self + 0x84));
-        if (fabs(angle) < 90.0f ||
+        angle = ActorAimAngleToPos(target, &self->unk84);
+        if (__fabsf(angle) < 90.0f ||
             (bd->unk1C = bd->unk1C - self->unk138) <= 0.0f) {
             if (fn_8029B3B0(self, 0x86A69297) != 0) {
                 bd->unk1C = 6000.0f;
@@ -1303,7 +1229,7 @@ int FshSveMainUpdate(Actor* self)
         }
     } else if (fn_80162940(self->unk894, 1) != 0 &&
                fn_80162940(self->unk894, 4) != 0 &&
-               (f32)rand() / 32767.0f <= f31 &&
+               f31 >= RandUnit() &&
                fn_8029B3B0(self, 0x73B1E248) != 0) {
         fn_80162610(self, self->unk894, 1);
     }
@@ -1317,22 +1243,21 @@ int FshSveMainUpdate(Actor* self)
         dir.x = (f32)*(s32*)((u8*)target + 0x24);
         dir.y = (f32)*(s32*)((u8*)target + 0x28);
         dir.z = (f32)*(s32*)((u8*)target + 0x2C);
-        dir.x = *(f32*)((u8*)self + 0x84) - dir.x;
-        dir.y = *(f32*)((u8*)self + 0x88) - dir.y;
-        dir.z = *(f32*)((u8*)self + 0x8C) - dir.z;
+        dir.x = self->unk84.x - dir.x;
+        dir.y = self->unk84.y - dir.y;
+        dir.z = self->unk84.z - dir.z;
         fn_800E1098(&dir, &dir, 2000.0f);
-        pos.x = dir.x + *(f32*)((u8*)self + 0x84);
-        pos.y = dir.y + *(f32*)((u8*)self + 0x88);
-        pos.z = dir.z + *(f32*)((u8*)self + 0x8C);
-        if (fn_800BB218(*(f32*)((u8*)self + 0x900), self, self->unk2C4,
-                        (Vec3*)((u8*)self + 0x84), &pos, self, &angle, &out1,
-                        &out2) != 0) {
+        pos.x = dir.x + self->unk84.x;
+        pos.y = dir.y + self->unk84.y;
+        pos.z = dir.z + self->unk84.z;
+        if (fn_800BB218(self, self->unk2C4, &self->unk84, &pos, self, &scale, &out1, &out2,
+                        *(f32*)((u8*)self + 0x900)) != 0) {
             f32 t = fn_800E1020(&dir);
 
-            fn_800BAFF8(angle, t * (1.0f - angle), self, &dir, out1,
-                        out2, &pos);
+            t *= 1.0f - scale;
+            fn_800BAFF8(scale, t, self, &dir, out1, out2, &pos);
         }
-        if (fn_800BF2D0((u8*)self + 0x84) == fn_800BF2D0(&pos)) {
+        if (fn_800BF2D0(&pos) == fn_800BF2D0(&self->unk84)) {
             ConditionUpdateBit(self->unk270, 0x1D, 1);
             fn_800BC5A8(self, &pos);
             self->unk288 = 3;
@@ -1346,13 +1271,13 @@ int FshSveMainUpdate(Actor* self)
             fn_800BBCA8();
         }
     } else {
-        angle = ActorAimAngleToPos(target, (Vec3*)((u8*)self + 0x84));
-        if (fabs(angle) < 4.0f) {
+        angle = ActorAimAngleToPos(target, &self->unk84);
+        if (__fabsf(angle) < 4.0f) {
             bd->unk10 = bd->unk10 - self->unk138;
             if (bd->unk10 < 0.0f) {
                 bd->unk08 = 0;
                 fn_800CCA88(self, &bd->unk08);
-                bd->unk10 = 500.0f * ((f32)rand() / 32767.0f) +
+                bd->unk10 = 500.0f * RandUnit() +
                             300.0f;
             }
         }
@@ -1378,18 +1303,16 @@ bool FshSveClearHeld(Actor* self)
 // timers, and hand the current follow target to the slot's physics mode.
 int FshSveThrowBegin(Actor* self)
 {
-    BehData* bd;
-    BehData* b;
     void* target;
     s32 mode;
 
     if (self == 0)
         return 0;
 
-    bd = self->beh;
+    BehData* bd = self->beh;
     bd->state = 5;
     bd->unk04 = 0.0f;
-    bd->unk10 = 500.0f * ((f32)rand() / 32767.0f) + 300.0f;
+    bd->unk10 = 500.0f * RandUnit() + 300.0f;
     bd->unk1C = 6000.0f;
     ConditionUpdateBit(self->unk270, 4, 1);
     ConditionUpdateBit(self->unk270, 3, 1);
@@ -1400,13 +1323,7 @@ int FshSveThrowBegin(Actor* self)
         if (fn_800B1ED4(self, mode) & 0x200) {
             bd->unk40 = 1.0f;
             bd->unk48 = 1;
-            b = self->beh;
-            if ((b->flags3C & 2) == 0) {
-                b->flags3C |= 2;
-                if (lbl_804D39BC != 0)
-                    self->flags4C &= ~0x1000u;
-                b->unk44 = fn_8016F120(lbl_804D3974, (u8*)self + 0x24);
-            }
+            FshSveMarkOn(self);
         }
         fn_800B1F20(self, mode);
         fn_800B1AB8(-1.0f, self, mode, 1);
@@ -1506,7 +1423,7 @@ int FshSveFollowUpdate(Actor* self)
             if (fn_800B1ED4(self, mode) & 0x200) {
                 bd->unk40 = 1.0f;
                 bd->unk48 = 1;
-                FshSvePossessOn(self);
+                FshSveMarkOn(self);
             }
 
             if (RangeIsIdle(self->unk270) != 0) {
@@ -1541,8 +1458,8 @@ int FshSveFollowUpdate(Actor* self)
         } else {
             self->unk288 = 3;
         }
-        if (FollowLineCheckSweep(self, (f32*)((u8*)self + 0x2b4)) == 0 ||
-            OwnerValue((Owner*)self, (Vec3*)((u8*)self + 0x2b4)) > (f32)FshSveFollowBound(self)) {
+        if (FollowLineCheckSweep(self, &self->unk2B4.x) == 0 ||
+            OwnerValue((Owner*)self, &self->unk2B4) > (f32)FshSveFollowBound(self)) {
             fn_800B2418(1500000.0f, self, mode);
         } else {
             self->unk268 = 4;
@@ -1678,14 +1595,7 @@ int FshSveBehCheckDetach(Actor* self)
         if (fn_800B1ED4(self, state) & 0x200) {
             beh->unk40 = 1.0f;
             beh->unk48 = 1;
-            beh = self->beh;
-            if (!(beh->flags3C & 2)) {
-                beh->flags3C |= 2;
-                if (lbl_804D39BC != 0) {
-                    self->flags4C &= ~0x1000;
-                }
-                beh->unk44 = fn_8016F120(lbl_804D3974, self->unk24);
-            }
+            FshSveMarkOn(self);
         }
         if (target != 0) {
             self->unk268 = fn_800B22F8(self, state);
@@ -1737,11 +1647,11 @@ static inline int FshTargetRange(Actor* self, void*& target)
 
 u32 FshSveNextState(Actor* self)
 {
+    s32 count;
     BehData* bd;
     void* target;
     u32 state;
     s32 mode;
-    s32 count;
 
     if (self == 0)
         return 0;
@@ -1780,7 +1690,9 @@ u32 FshSveNextState(Actor* self)
             return 4;
         return (count == 2) ? 3 : 0;
     case 2: {
-        int reply = FshQueryLink(*(int*)((u8*)target + 0x38));
+        int reply;
+
+        FshQueryVar(*(int*)((u8*)target + 0x38), 0x2EAA5F62, &reply);
         if (bd->unk30 == 0) {
             if (reply != 0)
                 return 5;
@@ -2071,12 +1983,12 @@ u32 FshSveFrameUpdate(MsgArg* args)
     BehData* beh = actor->beh;
     MsgArg* pos = args + 4;
     FshTintSet* tints = &lbl_803C4A70;
-    void* reply = 0;
+    int reply = 0;
     void* target = FollowGetTargetObj(actor->unk270);
 
     if (target != 0) {
         // message 0x41E: ask the follow target for its link state
-        reply = (void*)FshQueryLink((int)*(u32*)((u8*)target + 0x38));
+        FshQueryVar((int)*(u32*)((u8*)target + 0x38), 0x2EAA5F62, &reply);
     }
 
     if (*(f32*)((u8*)actor + 0x13C) > 20000.0f)

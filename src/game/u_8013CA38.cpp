@@ -200,6 +200,17 @@ struct AsrTarget {
 // Query callback of the "AsrGrenade" type (descriptor 0x803A0EF0).
 extern "C" u32 fn_8013CA38(EffectObj* obj, int msg) { return 0x3DA260F7; }
 
+// Retail loads all three values before the first store (same helper as in u_8002A274 and u_80068004).
+static inline void VecSet(Vec3* v, float x, float y, float z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+// Random value 0..1 (the same helper as in u_80064FD4, u_800D32E8 and u_802317E4).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 // Message callback of the "AsrGrenade" type: message 0x14967 fires one grenade (same shape as
 // u_800E39F4's fn_800E3A04).
 extern "C" void fn_8013CACC(int arg, int busy, void* data, int owner);
@@ -233,9 +244,7 @@ extern "C" void fn_8013CACC(int arg, int busy, void* data, int owner) {
     desc.spin.x = 800.0f * (rand() / 32767.0f) - 400.0f;
     desc.spin.y = 800.0f * (rand() / 32767.0f) - 400.0f;
     desc.spin.z = 800.0f * (rand() / 32767.0f) - 400.0f;
-    desc.accel.x = 0.0f;
-    desc.accel.y = 0.0f;
-    desc.accel.z = -((AsrFire*)data)->gravity;
+    VecSet(&desc.accel, 0.0f, 0.0f, -((AsrFire*)data)->gravity);
     if (busy == 0) {
         AsrShooter* t;
         Vec3* g;

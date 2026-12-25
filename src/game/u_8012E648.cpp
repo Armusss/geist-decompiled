@@ -118,7 +118,32 @@ struct FoeState {
     int (*exit)(FoeObj*, FoeBeh*);
     int (*update)(FoeObj*, FoeBeh*);
 };
-extern FoeState lbl_8039FF90[];
+typedef int (*FoeStateFn)(FoeObj*, FoeBeh*);
+
+extern "C" {
+int fn_8012F350(FoeObj* o, FoeBeh* b);
+int fn_8012FB54(FoeObj* o, FoeBeh* b);
+int fn_8012FFCC(FoeObj* o, FoeBeh* b);
+int fn_80130368(FoeObj* o, FoeBeh* b);
+}
+int FoeCheckDown(FoeObj* o, FoeBeh* b);
+int FoeLeave(FoeObj* o, FoeBeh* b);
+int FoeDetach(FoeObj* o);
+int FoeReturnTrue();
+int FoeEnterWait(FoeObj* o, FoeBeh* b);
+int FoeEnterChase(FoeObj* o, FoeBeh* b);
+int FoeEnterTrack(FoeObj* o, FoeBeh* b);
+int FoeEnterAttack(FoeObj* o, FoeBeh* b);
+int FoeEnterIdle(FoeObj* o, FoeBeh* b);
+
+// The behaviour states (0x8039FF90).
+FoeState lbl_8039FF90[5] = {
+    { FoeEnterIdle, (FoeStateFn)FoeReturnTrue, FoeCheckDown },
+    { FoeEnterAttack, (FoeStateFn)FoeDetach, fn_80130368 },
+    { FoeEnterTrack, (FoeStateFn)FoeDetach, fn_8012FFCC },
+    { FoeEnterChase, (FoeStateFn)FoeDetach, fn_8012FB54 },
+    { FoeEnterWait, FoeLeave, fn_8012F350 },
+};
 
 void VFree(void* p);
 struct Owner;
@@ -216,14 +241,22 @@ struct FoeQuery {
     int pad08[6];
 };
 
-// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res), which may only be used once the whole
-// unit matches.
-inline float FoeSqrt(float x) {
+// The approved FastSqrt asm block (as in u_800E0CB8): square root from the paired-single estimates, which C
+// cannot produce. With it every function of the unit matches.
+inline float FastSqrt(float x) {
     float r;
     if (x <= 0.0f) {
         r = 0.0f;
     } else {
-        r = (float)__fres((float)__frsqrte(x));
+        float y;
+        register float t;
+        asm {
+            lfs t, x
+            ps_rsqrte t, t
+            ps_res t, t
+            stfs t, y
+        }
+        r = y;
     }
     return r;
 }
@@ -288,10 +321,10 @@ extern "C" int fn_8012E9C0(u32 kind, u32 node, float distSq, int arg) {
         QueryNameOut(&name, q.handle, 0x5C8F66F9);
         if (q.obj != 0 && name == 0xBE8E7AFD) {
             if (!FoeHasId(o, b, q.handle)) {
-                if (FoeSqrt(distSq) < 5500.0f && FollowLineCheck((Actor*)o, (Actor*)q.obj) != 0) {
+                if (FastSqrt(distSq) < 5500.0f && FollowLineCheck((Actor*)o, (Actor*)q.obj) != 0) {
                     FoeAddId(b->data, q.handle);
                 }
-            } else if (FoeSqrt(distSq) > 5500.0f) {
+            } else if (FastSqrt(distSq) > 5500.0f) {
                 FoeRemoveId(b->data, q.handle);
             }
         }
@@ -322,15 +355,31 @@ struct FoeAimSweep {
     float dist;    // 0x38, its squared distance
 };
 
+// The point at `t` along a segment. The same block is expanded for the path and for the capsule, here and in
+// HazardTargetAimDir (u_80120D98), which matches.
+static inline void SegmentPoint(Vec3* out, const Vec3* from, const Vec3* to, float t) {
+    out->x = to->x - from->x;
+    out->y = to->y - from->y;
+    out->z = to->z - from->z;
+    out->x *= t;
+    out->y *= t;
+    out->z *= t;
+    out->x += from->x;
+    out->y += from->y;
+    out->z += from->z;
+}
+
 // Steering callback: sums a direction away from the listed objects ahead into `out` and returns the
 // accumulated weight. Twin of HazardTargetAimDir (u_80120D98.cpp).
-extern "C" float fn_8012EC3C(FoeObj* o, Vec3* out) {
+extern "C" float fn_8012EC3C(void* owner, Vec3* out) {
+    int i;
+    FoeObj* o = (FoeObj*)owner;
     FoeBeh* b = o->beh;
+    FoeData* d = b->data;
 
-    if (o == 0 || out == 0) {
+    if (owner == 0 || out == 0) {
         return 0.0f;
     }
-    FoeData* d = b->data;
     if (d == 0) {
         return 0.0f;
     }
@@ -343,7 +392,7 @@ extern "C" float fn_8012EC3C(FoeObj* o, Vec3* out) {
     out->y = 0.0f;
     out->z = 0.0f;
 
-    for (int i = 0; i < d->count; i++) {
+    for (i = 0; i < d->count; i++) {
         FoeAimSweep sweep;
         Mtx34 matrix;
         Msg400 probe;
@@ -385,46 +434,32 @@ extern "C" float fn_8012EC3C(FoeObj* o, Vec3* out) {
         top.x = 0.0f;
         top.y = 0.0f;
         top.z = 0.0f;
-        top.x += bottom.x;
-        top.y += bottom.y;
-        top.z += bottom.z;
+        top.x = bottom.x + top.x;
+        top.y = bottom.y + top.y;
+        top.z = bottom.z + top.z;
 
         float dist = SegmentClosestSquaredDist(&sweep.start.x, &sweep.end.x, &bottom.x, &top.x, &t);
         float reach = 4500.0f + sweep.radius;
-        if (dist < reach * reach * 1.5f && t < sweep.t && t > 0.0f) {
+        reach *= reach;
+        reach *= 1.5f;
+        if (dist < reach && t < sweep.t && t > 0.0f) {
             sweep.t = t;
             sweep.dist = dist;
             sweep.bottom = bottom;
             sweep.top = top;
         }
 
-        near.x = sweep.end.x - sweep.start.x;
-        near.y = sweep.end.y - sweep.start.y;
-        near.z = sweep.end.z - sweep.start.z;
-        near.x *= sweep.t;
-        near.y *= sweep.t;
-        near.z *= sweep.t;
-        near.x += sweep.start.x;
-        near.y += sweep.start.y;
-        near.z += sweep.start.z;
-        side.x = sweep.top.x - sweep.bottom.x;
-        side.y = sweep.top.y - sweep.bottom.y;
-        side.z = sweep.top.z - sweep.bottom.z;
-        side.x *= sweep.t;
-        side.y *= sweep.t;
-        side.z *= sweep.t;
-        side.x += sweep.bottom.x;
-        side.y += sweep.bottom.y;
-        side.z += sweep.bottom.z;
+        SegmentPoint(&near, &sweep.start, &sweep.end, sweep.t);
+        SegmentPoint(&side, &sweep.bottom, &sweep.top, sweep.t);
 
         ActorGetMatrix(&matrix, (Actor*)o);
         fn_800A0030(&near, &matrix, &near);
         fn_800A0030(&side, &matrix, &side);
 
-        float dy = side.y - near.y;
         push.x = 0.0f;
         push.y = 0.0f;
         push.z = 0.0f;
+        float dy = side.y - near.y;
         if (dy > 5.0f) {
             push.y = -512.0f;
         } else if (dy < -5.0f) {
@@ -500,7 +535,7 @@ extern "C" int fn_800B1ED4(void* o, int slot);
 extern "C" int fn_800A1F94(u32 handle);
 extern "C" void fn_80162610(void* o, void* state, int value);
 
-int fn_800BB218(FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part, float radius);
+extern "C" int fn_800BB218(FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part, float radius);
 extern "C" int fn_800BF2D0(Vec3* pos);
 extern "C" void fn_800BAFF8(void* o, Vec3* dir, int hit, int part, Vec3* to, float frac, float rest);
 extern "C" void fn_800BC5A8(void* o, Vec3* pos);
@@ -661,8 +696,7 @@ extern "C" int fn_8012F350(FoeObj* o, FoeBeh* b) {
 
 // Use the ability of the current slot on its target.
 // Evidence for the helper: the same 0x1F8-byte block is in fn_8012FB54 and fn_8012FFCC.
-static inline void FoeUseSlot(FoeObj* o, FoeBeh* b, FoeData* d, Msg400& q) {
-    int slot = fn_800B26B8(o);
+static inline void FoeUseSlot(FoeObj* o, FoeBeh* b, FoeData* d, Msg400& q, int slot) {
     FoeObj* target;
 
     fn_800B261C(o, slot, &target);
@@ -673,7 +707,7 @@ static inline void FoeUseSlot(FoeObj* o, FoeBeh* b, FoeData* d, Msg400& q) {
             int host;
             QueryNameOut(&host, target->handle38, 0x6C47D293);
             fn_800B1F20(o, slot);
-            if (!(fn_800B1ED4(o, slot) & 0x80) && (host == -1 || ((u32)host >> 24) != 1)) {
+            if (!(fn_800B1ED4(o, slot) & 0x80) && (host == -1 || (int)((u32)host >> 24) != 1)) {
                 fn_800B1AB8(-1.0f, o, slot, 1);
             }
             if (fn_800B1ED4(o, slot) & 0x80) {
@@ -705,6 +739,7 @@ extern "C" int fn_8012FB54(FoeObj* o, FoeBeh* b) {
     if (o == 0 || b == 0) {
         return 0;
     }
+    int slot;
     FoeData* d = b->data;
     Msg400 q;
 
@@ -722,7 +757,8 @@ extern "C" int fn_8012FB54(FoeObj* o, FoeBeh* b) {
         b->notify(0xE929ADB6, o);
         return 1;
     }
-    FoeUseSlot(o, b, d, q);
+    slot = fn_800B26B8(o);
+    FoeUseSlot(o, b, d, q, slot);
     if (d->h4 == -1) {
         return 1;
     }
@@ -735,8 +771,7 @@ extern "C" int fn_8012FB54(FoeObj* o, FoeBeh* b) {
     } else if (fn_80162940(o->pad894, 1) != 0 && fn_80162940(o->pad894, 4) != 0) {
         fn_80162610(o, o->pad894, 1);
     }
-    d->f24 -= o->dt138;
-    if (d->f24 < 0.0f) {
+    if ((d->f24 -= o->dt138) < 0.0f) {
         d->f24 = 5000.0f;
         return 1;
     }
@@ -748,8 +783,9 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
     if (o == 0 || b == 0) {
         return 0;
     }
+    int slot;
     FoeData* d = b->data;
-    if (((u32)d->h4 >> 24) == 0x13 && fn_800A1F94(d->h4) == 0) {
+    if ((int)((u32)d->h4 >> 24) == 0x13 && fn_800A1F94(d->h4) == 0) {
         d->h4 = -1;
         RangeResetPending(o->cond);
         return 1;
@@ -764,7 +800,8 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
     Msg400 q;
     SendMsg(d->h4, 0x400, &q);
     FollowSetTargetObj(o->cond, q.actor);
-    FoeUseSlot(o, b, d, q);
+    slot = fn_800B26B8(o);
+    FoeUseSlot(o, b, d, q, slot);
     if (d->h4 == -1) {
         return 1;
     }
@@ -772,8 +809,7 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
         fn_800B6CAC(o, (void*)fn_8012EC3C);
         return 1;
     }
-    d->f24 -= o->dt138;
-    if (d->f24 < 0.0f) {
+    if ((d->f24 -= o->dt138) < 0.0f) {
         return 1;
     }
     if (fn_800BAF40(o) == -1) {

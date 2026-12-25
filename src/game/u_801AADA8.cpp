@@ -178,7 +178,7 @@ extern "C" void fn_8016EEF4(int handle);
 extern "C" void fn_8016EDD8(int handle, void* handle2);
 extern "C" int fn_800BEF9C(int id);
 extern "C" int fn_800BAF40(Actor* actor);
-extern "C" void fn_800C99E8(Actor* actor, float radius, int a, int b, int c, int d);
+extern "C" void fn_800C99E8(Actor* actor, unsigned char frameA, unsigned char frameB, int lo, int hi, float span);
 extern "C" float fn_802A2080(void);
 extern "C" void fn_8028C188(void* dst, char* data, int length);
 extern "C" void fn_8028C258(void* dst, const char* str);
@@ -406,6 +406,9 @@ int HandleFSHSVEMessages(int msg, int* args)
     return fn_801625C8(actor, actor->unk894, msg, args) != 0;
 }
 
+// Random value 0..1 (the same helper as in u_80064FD4, u_800D32E8 and u_802317E4).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 // Name is a descriptive guess: per-frame update of the "[FSHSVE]" actor state block.
 int UpdateFSHSVE(Actor* actor)
 {
@@ -414,7 +417,7 @@ int UpdateFSHSVE(Actor* actor)
     }
 
     FSHSVE* st = actor->unk130;
-    fn_800C99E8(actor, 10.0f, 0x4b, 0x96, 0, 2);
+    fn_800C99E8(actor, 0x4b, 0x96, 0, 2, 10.0f);
 
     int info[7];
     Actor* target = (Actor*)FollowGetTargetObj(actor->unk270);
@@ -435,10 +438,10 @@ int UpdateFSHSVE(Actor* actor)
     if (st->unk1C > 0.0f) {
         st->unk1C -= delta;
         if (info[6] & 2) {
-            if (st->unk1C > 0.0f) {
-                st->unk2C = 0.0f;
-            } else {
+            if (st->unk1C <= 0.0f) {
                 st->unk2C = 1.0f;
+            } else {
+                st->unk2C = 0.0f;
             }
         }
     }
@@ -450,7 +453,7 @@ int UpdateFSHSVE(Actor* actor)
         ratio = (actor->unk91C - 1.0f) / (lbl_804D30C8 - 1.0f);
         if (st->unk20 == 0) {
             st->unk28 = (float)(lbl_804D30E4 - lbl_804D30E0) *
-                            ((float)rand() / 32767.0f) +
+                            RandUnit() +
                         (float)lbl_804D30E0;
         }
         fadeTime = st->unk28;
@@ -645,7 +648,7 @@ extern "C" int fn_8016325C(void* handle);
 extern "C" void fn_80162610(Actor* actor, void* handle, int value);
 extern "C" void fn_800CCA88(Actor* actor, s32* out);
 extern "C" int fn_800BF2D0(Vec3* pos);
-extern "C" void fn_800E1098(Vec3* vec);
+extern "C" void fn_800E1098(Vec3* out, const Vec3* in, float length);
 extern "C" float fn_800E1020(Vec3* vec);
 extern "C" int fn_800BB218(Actor* actor, s32 id, Vec3* from, Vec3* to,
                            Actor* owner, float* outDist, int* outA, int* outB,
@@ -786,10 +789,40 @@ int FSHSVEFollowSelectTarget(Actor* actor)
     return 1;
 }
 
+// Counts the talk timer down and plays line 5 or 6 when it runs out, depending on what the zone walk found.
+// Inline: retail tests the actor for null again here although FSHSVEFollowProcess already did.
+static inline void FshTalkUpdate(Actor* actor)
+{
+    if (actor == 0) {
+        return;
+    }
+
+    FSHSVE* st = actor->unk130;
+    st->unk04 -= actor->unk138;
+    if (st->unk04 <= 0.0f) {
+        int found = 0;
+        ZoneWalkNodes(&actor->unk658, (u32 (*)(u32, float, int))FSHSVEZoneNodeProbe, &found);
+        if (found != 0) {
+            TalkPlay((void*)OwnerId(actor), 6);
+        } else {
+            TalkPlay((void*)OwnerId(actor), 5);
+        }
+        st->unk04 = 0.0f;
+    }
+}
+
 // Name is a descriptive guess: second per-frame follow update of the "[FSHSVE]"
 // actor state (target re-acquisition, approach start, aim and talk triggers).
 int FSHSVEFollowProcess(Actor* actor)
 {
+    int msg[8];
+    Vec3 aim;
+    Vec3 delta;
+    Actor* curTarget;
+    int outA;
+    int outB;
+    float outDist;
+
     if (actor == 0) {
         return 0;
     }
@@ -813,7 +846,6 @@ int FSHSVEFollowProcess(Actor* actor)
             if (fn_800B1ED4(actor, kind) & 0x200) {
                 st->unk2C = 1.0f;
             }
-            Actor* curTarget;
             fn_800B261C(actor, kind, (int*)&curTarget);
             fn_800B22F8(actor, kind);
             if (curTarget != 0 && fn_800B22F8(actor, kind) <= 1) {
@@ -830,30 +862,13 @@ int FSHSVEFollowProcess(Actor* actor)
         }
     }
 
-    int msg[8];
     SendMsg(target->unk38, 0x400, msg);
 
     if (msg[6] & 2) {
-        if (actor != 0) {
-            FSHSVE* s = actor->unk130;
-            s->unk04 -= actor->unk138;
-            if (s->unk04 <= 0.0f) {
-                int found = 0;
-                ZoneWalkNodes(&actor->unk658,
-                              (u32 (*)(u32, float, int))FSHSVEZoneNodeProbe,
-                              &found);
-                if (found != 0) {
-                    TalkPlay((void*)OwnerId(actor), 6);
-                } else {
-                    TalkPlay((void*)OwnerId(actor), 5);
-                }
-                s->unk04 = 0.0f;
-            }
-        }
+        FshTalkUpdate(actor);
     }
 
-    float dist = OwnerValue(actor, target);
-    if (dist > (float)*(int*)((u8*)actor->unkC4 + 0xC8) ||
+    if (OwnerValue(actor, target) > (float)*(int*)((u8*)actor->unkC4 + 0xC8) ||
         FollowLineCheckActorDist(actor, target, 0.8f) == 0) {
         return 1;
     }
@@ -894,21 +909,18 @@ int FSHSVEFollowProcess(Actor* actor)
 
     if (fn_80162940(actor->unk894, 2) != 0 &&
         fn_80162940(actor->unk894, 8) != 0 &&
-        thrB >= (float)rand() / 32767.0f &&
+        thrB >= RandUnit() &&
         fn_8029B3B0(actor, 0x86A69297) != 0 && actor->unk288 == 0) {
         float angle = ActorAimAngleToPos(target, &actor->unk84);
-        bool fire = true;
-        if (fabsf(angle) >= 90.0f) {
-            st->unk18 -= actor->unk138;
-            fire = st->unk18 <= 0.0f;
-        }
-        if (fire && fn_8029B3B0(actor, 0x86A69297) != 0) {
-            st->unk18 = 3750.0f;
-            fn_80162610(actor, actor->unk894, 2);
+        if (__fabsf(angle) < 90.0f || (st->unk18 -= actor->unk138) <= 0.0f) {
+            if (fn_8029B3B0(actor, 0x86A69297) != 0) {
+                st->unk18 = 3750.0f;
+                fn_80162610(actor, actor->unk894, 2);
+            }
         }
     } else if (fn_80162940(actor->unk894, 1) != 0 &&
                fn_80162940(actor->unk894, 4) != 0 &&
-               thrA >= (float)rand() / 32767.0f &&
+               thrA >= RandUnit() &&
                fn_8029B3B0(actor, 0x73B1E248) != 0) {
         fn_80162610(actor, actor->unk894, 1);
     }
@@ -921,30 +933,25 @@ int FSHSVEFollowProcess(Actor* actor)
         } else if (fn_80162940(actor->unk894, 0x400) != 0) {
             FollowTarget* tgt = (FollowTarget*)target;
 
-            Vec3 delta;
             delta.x = (float)tgt->unk24;
             delta.y = (float)tgt->unk28;
             delta.z = (float)tgt->unk2C;
             delta.x = actor->unk84.x - delta.x;
             delta.y = actor->unk84.y - delta.y;
             delta.z = actor->unk84.z - delta.z;
-            fn_800E1098(&delta);
+            fn_800E1098(&delta, &delta, 2000.0f);
 
-            Vec3 aim;
             aim.x = delta.x + actor->unk84.x;
             aim.y = delta.y + actor->unk84.y;
             aim.z = delta.z + actor->unk84.z;
 
-            float outDist;
-            int outA;
-            int outB;
             if (fn_800BB218(actor, actor->unk2C4, &actor->unk84, &aim, actor,
                             &outDist, &outA, &outB, actor->unk900) != 0) {
                 float scale = fn_800E1020(&delta);
-                fn_800BAFF8(actor, &delta, outA, outB, &aim, outDist,
-                            scale * (1.0f - outDist));
+                scale *= 1.0f - outDist;
+                fn_800BAFF8(actor, &delta, outA, outB, &aim, outDist, scale);
             }
-            if (fn_800BF2D0(&actor->unk84) == fn_800BF2D0(&aim)) {
+            if (fn_800BF2D0(&aim) == fn_800BF2D0(&actor->unk84)) {
                 ConditionUpdateBit(actor->unk270, 0x1d, 1);
                 fn_800BC5A8(actor, &aim);
                 actor->unk288 = 3;
@@ -958,7 +965,7 @@ int FSHSVEFollowProcess(Actor* actor)
             }
         } else {
             if (st->unk10 > 600.0f) {
-                if (fabsf(ActorAimAngleToPos(target, &actor->unk84)) <
+                if (__fabsf(ActorAimAngleToPos(target, &actor->unk84)) <
                     4.0f) {
                     st->unk10 = 600.0f;
                 }
@@ -968,7 +975,7 @@ int FSHSVEFollowProcess(Actor* actor)
                 st->unk08 = 0;
                 fn_800CCA88(actor, &st->unk08);
                 st->unk10 =
-                    1000.0f * ((float)rand() / 32767.0f) +
+                    1000.0f * RandUnit() +
                     1500.0f;
             }
         }
@@ -1003,7 +1010,7 @@ int FSHSVEFollowBegin(Actor* actor)
     FSHSVE* st = actor->unk130;
     st->unk00 = 5;
     st->unk04 = 0.0f;
-    st->unk10 = 1000.0f * ((float)rand() / 32767.0f) + 1500.0f;
+    st->unk10 = 1000.0f * RandUnit() + 1500.0f;
     st->unk18 = 3750.0f;
 
     ConditionUpdateBit(actor->unk270, 4, 1);
@@ -1020,10 +1027,11 @@ int FSHSVEFollowBegin(Actor* actor)
 
         Actor* target;
         fn_800B261C(actor, kind, (int*)&target);
-        if (target == 0) {
+        if (target != 0) {
+            FollowSetTargetObj(actor->unk270, target);
+        } else {
             return 0;
         }
-        FollowSetTargetObj(actor->unk270, target);
     }
     return 1;
 }
@@ -1248,8 +1256,8 @@ int FollowStateStart(Actor* actor)
 // refreshed and accepted when the target's kind tag is the engaged value.
 int FSHSVEFollowCheckTarget(Actor* actor)
 {
-    int kind;
     FSHSVE* st;
+    int kind;
     u32 r;
     int target;
 
@@ -1302,13 +1310,17 @@ int FSHSVEClearStateAndAbort(Actor* actor)
 // actor from the follow target, the follow mode and the state flags.
 int FSHSVEPickNextState(Actor* actor)
 {
+    int mode;
+    int kind;
+    FSHSVE* st;
+
     if (actor == 0) {
         return 0;
     }
 
-    FSHSVE* st = actor->unk130;
-    int mode = actor->unk268;
-    int kind = fn_800B26B8(actor);
+    st = actor->unk130;
+    mode = actor->unk268;
+    kind = fn_800B26B8(actor);
     int state;
     Actor* target;
 

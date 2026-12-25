@@ -729,7 +729,7 @@ config.libs = [
             Object(Matching, "game/u_80128EC8.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(NonMatching, "game/u_8012BC04.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(NonMatching, "game/u_8012C5A0.cpp"),  # split from u_80127D80 (pools/descriptors)
-            Object(NonMatching, "game/u_8012E648.cpp"),  # split from u_80127D80 (pools/descriptors)
+            Object(Matching, "game/u_8012E648.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(Matching, "game/u_80131704.cpp"),  # "ShotgunShell" effect type (split from u_80127D80)
             Object(Matching, "game/u_80131E58.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(Matching, "game/u_80132EFC.cpp"),  # split from u_80127D80 (pools/descriptors)
@@ -780,7 +780,7 @@ config.libs = [
             Object(Matching, "game/u_80185A9C.cpp"),  # split from u_8017D794 (see file header)
             Object(Matching, "game/u_80187108.cpp"),  # intrusive list API used by the SLT unit
             Object(Matching, "game/u_80187370.cpp"),  # split from u_8017D794 (see file header)
-            Object(NonMatching, "game/u_8018B31C.cpp"),  # split from u_8017D794 (see file header)
+            Object(Matching, "game/u_8018B31C.cpp"),  # split from u_8017D794 (see file header)
             Object(Matching, "game/SplineGun.cpp"),  # "SplineGun" effect type (starts at SplineGunReset)
             Object(NonMatching, "game/u_8018D2D4.cpp"),  # pinned
             Object(NonMatching, "game/u_8018FAE8.cpp"),  # guess
@@ -812,7 +812,7 @@ config.libs = [
             Object(NonMatching, "game/u_801D0C18.cpp"),  # Fire actor type 0x803AD370, own pool 0x803488D8
             Object(NonMatching, "game/u_801D25CC.cpp"),  # room-geom collision class; own consts 0x804D8BD0.., sbss 0x804D5198
             Object(NonMatching, "game/u_801D4738.cpp", mw_version="GC/2.0"),  # own consts 0x804D8C20.., materials 0x803ADB90; GC/2.0: const-pointer pre-stwu load in fn_801D4EC4 (STATUS G4)
-            Object(NonMatching, "game/u_801D8134.cpp"),  # app-system hooks, sbss 0x804D51D0 block
+            Object(Matching, "game/u_801D8134.cpp"),  # app-system hooks, sbss 0x804D51D0 block
             Object(Matching, "game/u_801D8768.cpp"),  # LCCopy, sbss 0x804D51E0 block
             Object(Matching, "game/u_801D8994.cpp"),  # Gfx state, sbss 0x804D51F0 block
             Object(Matching, "game/u_801D8FD4.cpp", mw_version="GC/2.0"),  # msg 0x74xx helpers, own consts 0x804D8C80..; GC/2.0: const-pointer pre-stwu load in fn_801D8FD4 (STATUS G4)
@@ -826,7 +826,7 @@ config.libs = [
             Object(NonMatching, "game/u_801E241C.cpp"),  # pinned
             Object(NonMatching, "game/u_801E3714.cpp"),  # split from u_801E241C
             Object(NonMatching, "game/u_801E47D0.cpp"),  # split from u_801E241C
-            Object(NonMatching, "game/u_801E5B3C.cpp"),  # split from u_801E241C
+            Object(Matching, "game/u_801E5B3C.cpp"),  # split from u_801E241C
             Object(Matching, "game/u_801E65F0.cpp"),  # split from u_801E241C
             Object(Matching, "game/u_801E72E0.cpp"),  # split from u_801E241C
             Object(Matching, "game/u_801E7534.cpp"),  # sniper host states + gSniperHostTypes (was u_801E72E0 tail + u_801E7DE0)

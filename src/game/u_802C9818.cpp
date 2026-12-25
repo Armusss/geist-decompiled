@@ -18,9 +18,25 @@ struct ExtraMsg;
 #include "game/string.h"
 #include "game/msg.h"
 
-// From a shared header: names of the ghost actions (the table itself is unused here).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+// From a shared header; nothing in this file uses the table (0x803C5050).
+struct HuntEntry {
+    const char* name;
+    int unk4;
+    int score;
+    f32 unkC;
+    f32 unk10;
+    int flag;
+};
+static HuntEntry sEntries[9] = {
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
 };
 
 struct Vec3 {
@@ -114,6 +130,35 @@ struct Reply400 {
     /*0x10*/ u8 unk10[0x20 - 0x10];
 };
 
+struct FollowStateDef {
+    int (*enter)(Actor* a);
+    int (*exit)(Actor* a);
+    int (*update)(Actor* a);
+    const char* name;
+};
+
+int FollowStateEnter0(Actor* a);
+int FollowStateNone(Actor* a);
+int FollowState0Update(void* owner);
+int FollowStateEnter1(void* owner);
+int FollowStateLeave(Actor* a);
+int FollowState1Update(void* owner);
+int FollowStateEnter2(Actor* a);
+int FollowStateStop(Actor* a);
+int FollowState2Update(void* owner);
+
+typedef int (*FollowStateFn)(Actor* a);
+
+// The states (0x803C5128); their names are empty in retail.
+FollowStateDef lbl_803C5128[3] = {
+    { FollowStateEnter0, FollowStateNone, (FollowStateFn)FollowState0Update, "" },
+    { (FollowStateFn)FollowStateEnter1, FollowStateLeave, (FollowStateFn)FollowState1Update, "" },
+    { FollowStateEnter2, FollowStateStop, (FollowStateFn)FollowState2Update, "" },
+};
+
+// Damage each of the eight nodes takes before it breaks (0x803C5158).
+f32 lbl_803C5158[8] = {5000.0f, 10000.0f, 20000.0f, 8000.0f, 8000.0f, 12000.0f, 8000.0f, 5000.0f};
+
 // Name hashes of the model nodes this actor animates (8 each), and the asset ids found for them.
 static u32 sHashA[8] = {0x9CA18DD0, 0x9C9EC4D7, 0xF74B24F1, 0xEF40825B, 0xEF408315, 0x014BE569, 0x014BE623, 0x9FAFABBD};
 static u32 sHashB[8] = {0x3D33E0B9, 0xF65F386F, 0x5C7672B5, 0x05E3C5C2, 0xBF9C6C7C, 0xC2A29D50, 0x7C5B440A, 0x4494EE74};
@@ -143,7 +188,7 @@ void fn_800CE328();
 void fn_800B2D00();
 void fn_800BBCA8(Actor* actor);
 void fn_800BC56C(Actor* actor, void* target);
-void fn_80162610(Actor* actor, void* beh, int arg);
+void fn_80162610(void* actor, void* beh, int arg);
 }
 void VFree(void* p);
 int MemFlagIsSet(void* flags, int id);
@@ -184,7 +229,6 @@ extern int lbl_804D3B50;
 extern f32 lbl_804D3AF4;
 extern f32 lbl_804D3AF8;
 extern f32 lbl_804D3B00;
-extern f32 lbl_803C5158[8];
 }
 
 int ModelAnimate(int model, char* name, int a);
@@ -279,13 +323,6 @@ struct FollowNodeQuery {
     u8 place[0x30];     // 0x10
 };
 
-struct FollowStateDef {
-    int (*enter)(Actor* a);
-    int (*exit)(Actor* a);
-    int (*update)(Actor* a);
-    const char* name;
-};
-extern "C" FollowStateDef lbl_803C5128[3];
 
 // The state-name reply of message 0x41E. An inline so the String locals get ascending stack slots, as in
 // retail (docs/matching-tricks.md, state-name String blocks).
@@ -355,10 +392,10 @@ extern "C" int fn_802C9818(int msg, void* data) {
     case 1: {
         FollowHitTest* m = (FollowHitTest*)data;
         int shapes;
-        Vec3 start;
-        Vec3 end;
-        Vec3 hit;
         Vec3 normal;
+        Vec3 hit;
+        Vec3 end;
+        Vec3 start;
         unsigned int shape;
 
         if (m->flags & 0x08000000) {
@@ -375,8 +412,8 @@ extern "C" int fn_802C9818(int msg, void* data) {
             return 1;
         }
         {
-            seg = m->segment;
             shapes = fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+            seg = m->segment;
             start.x = (f32)seg[0];
             start.y = (f32)seg[1];
             start.z = (f32)seg[2];
@@ -405,7 +442,7 @@ extern "C" int fn_802C9818(int msg, void* data) {
         texs[2] = lbl_804D3B44;
         texs[3] = lbl_804D3B48;
         texs[4] = lbl_804D3B4C;
-        if (((Msg41D*)data)->cmd != 0) {
+        if ((int)((Msg41D*)data)->cmd != 0) {
             TextureLoad(texs, 5);
         } else {
             fn_8000F550(texs, 5);
@@ -656,6 +693,9 @@ void FollowInit(Actor* a) {
     }
 }
 
+// Random value 0..1 (the same helper as in u_80064FD4, u_800D32E8 and u_802317E4).
+static inline f32 RandUnit() { return (f32)rand() / 32767.0f; }
+
 // 0x802CA79C: update while in state 2 (waiting for the target to come within range)
 int FollowState2Update(void* owner) {
     Actor* a = (Actor*)owner;
@@ -667,25 +707,22 @@ int FollowState2Update(void* owner) {
     if (target == 0 || SendMsg(*(int*)((u8*)target + 0x38), 0x400, &reply) == 0 || reply.hit == 0)
         return 0;
     if (fn_80162940(a->beh, 1) != 0 && fn_80162940(a->beh, 4) != 0 && b->timer <= 0.0f) {
-        fn_80162610(a, a->beh, 1);
-        b->timer = (sTimerMax - sTimerMin) * ((f32)rand() / 32767.0f) + sTimerMin;
+        fn_80162610(owner, a->beh, 1);
+        b->timer = (sTimerMax - sTimerMin) * RandUnit() + sTimerMin;
     }
     b->timer -= a->dt;
-    if (SendMsg(a->targetId, 0x400, &reply) == 0 || reply.hit == 0)
-        return 1;
-    {
+    if (SendMsg(a->targetId, 0x400, &reply) != 0 && reply.hit != 0) {
         Actor* other = reply.actor;
         f32 d1 = ActorAimAngleToPos(target, a->pos);
         f32 d2 = ActorAimAngleToPos(target, other->pos);
-        f32 s = sFollowScale * OwnerValue((Owner*)other, target);
-        f32 t = OwnerValue((Owner*)a, target);
-        if (s <= t || 40.0f <= __fabsf(d1)) {
-            if (__fabsf(d2) <= 50.0f)
-                return b->state;
+        if (OwnerValue((Owner*)a, target) < sFollowScale * OwnerValue((Owner*)other, target) && __fabsf(d1) < 40.0f)
             return 1;
-        }
+        if (__fabsf(d2) > 50.0f)
+            return 1;
+    } else {
         return 1;
     }
+    return b->state;
 }
 
 // 0x802CAA84: update while in state 1 (following the target)
@@ -764,17 +801,18 @@ int FollowState0Update(void* owner) {
         }
         target = (Actor*)FollowGetTargetObj(a->conditions);
         if (target != 0) {
-            if (SendMsg(a->targetId, 0x400, &reply) == 0 || reply.hit == 0)
-                reply.actor = 0;
-            if (reply.actor != 0) {
-                f32 s = OwnerValue((Owner*)reply.actor, target);
-                f32 t = OwnerValue((Owner*)a, target);
-                if (!(s > t))
-                    return 2;
-            }
-            if (fn_8029B3B0(a, 0x31992E8D) != 0) {
-                fn_8029B070(a, 0x31992E8D);
-                return 1;
+            Actor* other;
+            if (SendMsg(a->targetId, 0x400, &reply) != 0 && reply.hit != 0)
+                other = reply.actor;
+            else
+                other = 0;
+            if (other == 0 || OwnerValue((Owner*)a, target) < OwnerValue((Owner*)other, target)) {
+                if (fn_8029B3B0(a, 0x31992E8D) != 0) {
+                    fn_8029B070(a, 0x31992E8D);
+                    return 1;
+                }
+            } else {
+                return 2;
             }
         }
     }
@@ -803,7 +841,7 @@ extern "C" int fn_802CAFF4(FollowHitMsg* m) {
             if (node == sIdD[i]) {
                 b->c[i] = lbl_804D3AF4;
                 m->damage = (f32)(a->data->hp / lbl_804D3B50);
-                m->damage *= 0.01f * (f32)fn_800BA84C(6);
+                m->damage = m->damage * (0.01f * (f32)fn_800BA84C(6));
                 if (ActorAnimState(a->id, 0x51979712) == 1) {
                     m->damage *= 0.01f * (f32)ActorPlayAnim(a->id, 0x51979712, m->source);
                 }
