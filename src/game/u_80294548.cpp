@@ -968,8 +968,7 @@ extern "C" void fn_80295CB4(int host, void* p) {
             d->owner = (Owner*)((CarrierBehState*)o->state)->carried;
             d->owner->unk134 = c;
             c->carrier = o;
-            c->place.rot = o->place.rot;
-            c->place.pos = o->place.pos;
+            c->place = o->place;
             d->owner->unk13C = 0.0f;
         }
         lbl_804D5708 = AssetFind(0xF2E2BEB8, 0xEDA570C7);
