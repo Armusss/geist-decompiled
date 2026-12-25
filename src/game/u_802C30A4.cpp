@@ -155,6 +155,7 @@ void ModelNodeSetup(int model, int id, int a, int b);
 int ModelNodeLookup(int model, int node);
 extern "C" double __fabs(double);
 extern "C" float sqrtf(float);
+float __fabsf(float x);
 int BossSetupHit(BossMsg* m);
 void BossPartInit(Boss* b);
 void BossHitFeedback(BossMsg* m);
@@ -571,6 +572,36 @@ int BossSetupHit(BossMsg* m) {
 }
 
 // Spawns the hit spark for the hit in `m`, and records it in the boss's hit-effect slots.
+// Sends one setting, named by its hash, to `target` (message 0x41D; same helper as in u_8013CA38). Retail repeats
+// this block 19 times in BossUpdate, with the value worked out before the message's String is built.
+static inline void BossSendSetting(int target, u32 hash, int value) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(target, 0x41D, &q);
+}
+
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the whole
+// unit matches.
+static inline void BossVecNormalize(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        float inv = 1.0f / sqrtf(src->x * src->x + src->y * src->y + src->z * src->z);
+        dst->x = src->x * inv;
+        dst->y = src->y * inv;
+        dst->z = src->z * inv;
+    }
+}
+
 void BossHitFeedback(BossMsg* m) {
     int* other = (int*)m->arg1;
     BossState* s = m->boss->state;
@@ -586,16 +617,7 @@ void BossHitFeedback(BossMsg* m) {
     dir.x = (float)(other[0x24 / 4] - ((int*)m)[6]);
     dir.y = (float)(other[0x28 / 4] - ((int*)m)[7]);
     best = 999989.0f;
-    if (((1.1920929e-07f < __fabs(dir.x)) ? 1 : 0) + ((1.1920929e-07f < __fabs(dir.y)) ? 1 : 0) + ((1.1920929e-07f < __fabs(dir.z)) ? 1 : 0) == 0) {
-        dir.x = 0.0f;
-        dir.y = 0.0f;
-        dir.z = 0.0f;
-    } else {
-        float inv = 1.0f / sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-        dir.x *= inv;
-        dir.y *= inv;
-        dir.z *= inv;
-    }
+    BossVecNormalize(&dir, &dir);
     fn_8009F7A8(&look, &dir);
     MtxGetEuler(&euler, &look);
     dir.x = -dir.x;
@@ -610,15 +632,7 @@ void BossHitFeedback(BossMsg* m) {
     pos.z += dir.z;
     spawned = fn_800C7E80(&pos);
     if (spawned != 0) {
-        String s0;
-        struct {
-            int a;
-            int hash;
-            int c;
-        } q;
-        q.hash = 0x6220F224;
-        q.c = 0;
-        SendMsg(*(int*)(spawned + 0x38), 0x41D, &q);
+        BossSendSetting(*(int*)(spawned + 0x38), 0x6220F224, 1);
         {
             float* timers = s->hitTimers;
             if (timers[0] < best) {
@@ -657,16 +671,6 @@ extern float lbl_804D3A84, lbl_804D3A88, lbl_804D3A8C, lbl_804D3A90, lbl_804D3A9
 // 0..1 (same helper as in u_80064FD4). Retail repeats it in every random pick of BossUpdate, each time loading the
 // divisor after the rand call.
 static inline float RandUnit() { return (float)rand() / 32767.0f; }
-
-// Sends one setting, named by its hash, to `target` (message 0x41D; same helper as in u_8013CA38). Retail repeats
-// this block 19 times in BossUpdate, with the value worked out before the message's String is built.
-static inline void BossSendSetting(int target, u32 hash, int value) {
-    QueryMsg q;
-    q.hash = hash;
-    *(int*)&q.result = value;
-    q.unk8 = 0;
-    SendMsg(target, 0x41D, &q);
-}
 
 // Starts one ring at `pos`, with lbl_804D3A3C neighbouring gaps out of 24 and a random turning speed. The same block
 // is in BossUpdate and BossPartInit; its mask lies below the caller's position on the stack, as an inline's local does.
