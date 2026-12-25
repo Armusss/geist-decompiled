@@ -48,6 +48,14 @@ struct FSHSVE {
     float unk3C;                 // 0x3C
 };
 
+// One of the actor's four follow slots (at +0x144, 0x28 bytes each).
+struct FollowSlotState {
+    u32 flags;
+    u8 unk04[0x10];
+    u32 condition;
+    u8 unk18[0x10];
+};
+
 class Actor : public Owner {
 public:
     u8 unk24[0x38 - 0x24];       // 0x24
@@ -75,22 +83,8 @@ public:
     float unk138;                // 0x138
     float unk13C;                // 0x13C
     u8 unk140[0x144 - 0x140];    // 0x140
-    u32 unk144;                  // 0x144 follow slot 0 flags
-    u8 unk148[0x158 - 0x148];    // 0x148
-    u32 unk158;                  // 0x158 follow slot 0 condition flags
-    u8 unk15C[0x16C - 0x15C];    // 0x15C
-    u32 unk16C;                  // 0x16C follow slot 1 flags
-    u8 unk170[0x180 - 0x170];    // 0x170
-    u32 unk180;                  // 0x180 follow slot 1 condition flags
-    u8 unk184[0x194 - 0x184];    // 0x184
-    u32 unk194;                  // 0x194 follow slot 2 flags
-    u8 unk198[0x1A8 - 0x198];    // 0x198
-    u32 unk1A8;                  // 0x1A8 follow slot 2 condition flags
-    u8 unk1AC[0x1BC - 0x1AC];    // 0x1AC
-    u32 unk1BC;                  // 0x1BC follow slot 3 flags
-    u8 unk1C0[0x1D0 - 0x1C0];    // 0x1C0
-    u32 unk1D0;                  // 0x1D0 follow slot 3 condition flags
-    u8 unk1D4[0x21C - 0x1D4];    // 0x1D4
+    FollowSlotState slot[4];     // 0x144
+    u8 unk1E4[0x21C - 0x1E4];    // 0x1E4
     s32 unk21C;                  // 0x21C queued state
     s32 unk220;                  // 0x220 follow mode
     u8 unk224[0x22C - 0x224];    // 0x224
@@ -1461,21 +1455,11 @@ int FSHSVEFrameUpdate(Actor* actor)
         OwnerUpdateSlots(actor);
     }
 
-    if ((actor->unk144 & 1) != 0 && (actor->unk144 & 4) == 0 &&
-        (actor->unk158 & 0x200) != 0) {
-        st->unk2C = 1.0f;
-    }
-    if ((actor->unk16C & 1) != 0 && (actor->unk16C & 4) == 0 &&
-        (actor->unk180 & 0x200) != 0) {
-        st->unk2C = 1.0f;
-    }
-    if ((actor->unk194 & 1) != 0 && (actor->unk194 & 4) == 0 &&
-        (actor->unk1A8 & 0x200) != 0) {
-        st->unk2C = 1.0f;
-    }
-    if ((actor->unk1BC & 1) != 0 && (actor->unk1BC & 4) == 0 &&
-        (actor->unk1D0 & 0x200) != 0) {
-        st->unk2C = 1.0f;
+    for (int i = 0; i < 4; i++) {
+        if ((actor->slot[i].flags & 1) != 0 && (actor->slot[i].flags & 4) == 0 &&
+            (actor->slot[i].condition & 0x200) != 0) {
+            st->unk2C = 1.0f;
+        }
     }
     return 1;
 }
