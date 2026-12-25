@@ -591,22 +591,31 @@ int CrabLeaveB(Actor* a, int next) {
 }
 
 // Ease the strafe amount toward its goal and blend the two strafe animations.
+static inline float MinF(float a, float b) {
+    return a < b ? a : b;
+}
+
+static inline float MaxF(float a, float b) {
+    return a > b ? a : b;
+}
+
 static inline void CrabStrafeBlend(Actor* a) {
     CrabBeh* b = a->beh;
 
     if (b->state == 2) {
         if (b->strafeGoal > b->strafe) {
             b->strafe = 100.0f * (0.001f * a->dt) + b->strafe;
-            b->strafe = (b->strafe < b->strafeGoal) ? b->strafe : b->strafeGoal;
+            b->strafe = MinF(b->strafe, b->strafeGoal);
         } else if (b->strafeGoal < b->strafe) {
             b->strafe = -(100.0f * (0.001f * a->dt) - b->strafe);
-            b->strafe = (b->strafe > b->strafeGoal) ? b->strafe : b->strafeGoal;
+            b->strafe = MaxF(b->strafe, b->strafeGoal);
         }
         {
             float k = ClampF(b->strafe / 40.0f + b->lean / 20.0f, -1.0f, 1.0f);
 
             fn_8008F4F0(a->anim, 1, k < 0.0f ? 0.0f : (k > 1.0f ? 1.0f : k));
-            fn_8008F4F0(a->anim, 2, -k < 0.0f ? 0.0f : (-k > 1.0f ? 1.0f : -k));
+            float n = -k;
+            fn_8008F4F0(a->anim, 2, n < 0.0f ? 0.0f : (n > 1.0f ? 1.0f : n));
         }
     }
 }
