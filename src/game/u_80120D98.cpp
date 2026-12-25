@@ -527,8 +527,8 @@ struct HazardSplineZone {
 };
 
 // Allocates and initialises one hazard spline zone; returns its serial number.
-s32 HazardSplineZoneCreate(f32 p1, f32 p2, f32 p3, f32 p4, Actor* owner, s32 flag6, f32* vec,
-                           s32 flag8) {
+s32 HazardSplineZoneCreate(Actor* owner, s32 flag6, f32* vec, s32 flag8, f32 p1, f32 p2, f32 p3,
+                           f32 p4) {
     HazardSplineZone* obj = (HazardSplineZone*)VAlloc(0x4cc);
 
     if (obj == 0) {

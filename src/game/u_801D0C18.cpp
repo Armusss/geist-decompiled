@@ -128,7 +128,7 @@ void HazardSetActive(int light, int on);
 void HazardMove(int light, Vec3* pos);
 void HazardDestroy(int light);
 void* AssetFind(unsigned long table, unsigned long key);
-int HazardSplineZoneCreate(float a, float b, float c, float d, Actor* actor, int handle, float* pos, int type);
+int HazardSplineZoneCreate(Actor* actor, int handle, float* pos, int type, float a, float b, float c, float d);
 void SplineClearNameHashes(TexEntry* entries, int count);
 int SplineAssetResolve(TexEntry* entries, int count, int index);
 int ActorInitBase(Actor* actor);
@@ -279,7 +279,7 @@ extern "C" int fn_801D0C18(Vec3* pos, void (*onOut)(int arg), int arg) {
     f->group = 0;
     fn_801D1D3C(f);
     f->sound = fn_8016F120(FxFind("imp_flame"), &a->place.pos);
-    f->light = HazardSplineZoneCreate(0.0f, 800.0f, 10.0f, 1500.0f, a, a->handle, (float*)pos, 0x20EE36);
+    f->light = HazardSplineZoneCreate(a, a->handle, (float*)pos, 0x20EE36, 0.0f, 800.0f, 10.0f, 1500.0f);
     if (f->light >= 0) {
         HazardSetActive(f->light, 0);
     }
