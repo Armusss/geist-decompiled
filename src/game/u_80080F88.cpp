@@ -1151,9 +1151,9 @@ static inline bool TableHasRecords(int size)
 
 // File handler for the animation group table.
 int AnimTrackFileGroups(void* data, int size) {
-    AnimTrackGroup* group;
     int i;
     char* walk;
+    AnimTrackGroup* group;
 
     lbl_804D4640 = (size > 0) ? (AnimTrackTable*)data : 0;
     lbl_804D4644 = (AnimTrackGroup*)(TableHasRecords(size) ? (char*)data + 8 : 0);
@@ -1194,7 +1194,8 @@ int AnimTrackFileTracks(void* data, int size) {
         walk += 8;
         slot = (AnimEventSlot*)walk;
         for (j = 0; j < group->count; j++) {
-            walk += 4 * slot->count + 0x18;
+            walk += 4 * slot->count;
+            walk += 0x18;
             slot = (AnimEventSlot*)walk;
         }
         group = (AnimSlotGroup*)walk;
