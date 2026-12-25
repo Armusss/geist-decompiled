@@ -492,7 +492,6 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         int ta = PlayerTeam(pa);
         int pb = HandleToPlayer(arg1);
         int tb = PlayerTeam(pb);
-        int sc;
 
         if (pa == -1 || pb == -1) {
             return 0;
@@ -500,20 +499,21 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         fn_8013FCF0(from, pb, pa);
         if (ta == tb && pa != pb) {
             if (lbl_803BE310.handicap != 0) {
-                int h = lbl_803BE310.handicap;
                 int x;
 
-                if (lbl_803BE310.opt2C == 0) {
-                    x = h;
+                if (lbl_803BE310.opt2C != 0) {
+                    x = (float)((lbl_803BE310.handicap / __abs(lbl_803BE310.handicap)) * (1 << __abs(lbl_803BE310.handicap)));
                 } else {
-                    x = (h / __abs(h)) * (1 << __abs(h));
+                    x = (float)lbl_803BE310.handicap;
                 }
+
                 StatAdd(0xE2D6A9C0, 1, tb, (float)x);
                 StatAdd(0xE2D6A9C0, 0, pb, (float)x);
             }
             return 1;
         }
-        sc = GetVar(arg1, 0x9BD4EF06);
+        int sc = GetVar(arg1, 0x9BD4EF06);
+
         if (pa == pb) {
             StatAdd(0xE2D6A9C0, 0, pb, -1.0f);
             StatAdd(0xE2D6A9C0, 1, sc, -1.0f);
