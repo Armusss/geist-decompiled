@@ -76,12 +76,6 @@ extern s32 lbl_804D3320;
 extern s32 lbl_804D5298;        // current save depth
 extern s32 lbl_804D52A0;
 extern FontHeader* gTextFont;   // font arena carved from the OS arena
-extern f32 lbl_804D8F30;
-extern f64 lbl_804D8F38;
-extern f32 lbl_804D8F44;
-extern f32 lbl_804D8F48;
-extern f32 lbl_804D8F4C;
-extern f32 lbl_804D8F50;
 extern f64 lbl_804D8F58;
 extern f32 gAspectScale;
 extern f32 gAspectScale;
@@ -242,7 +236,7 @@ int TextLayoutMeasure(const char* str, int id)
     lbl_8049C228.cur.w[16] = id;
     lbl_8049C228.cur.w[8] = id * (u32)gTextFont->cellWidth;
     lbl_8049C228.cur.w[7] =
-        (int)((f32)((f64)lbl_8049C228.cur.w[8] - lbl_804D8F38) * lbl_804D8F30
+        (int)((f32)lbl_8049C228.cur.w[8] * 1.33f
               / gAspectScale);
 
     TextMeasureRun((char*)&flag, 0x2800, &width, &unk10, &unkC, &unk8);
@@ -495,7 +489,7 @@ void TextProcessCommands(u8* buffer)
             buffer += 3;
             cur->w[16] = v;
             cur->w[8] = v * gTextFont->cellWidth;
-            cur->w[7] = (int)((f32)((f64)cur->w[8] - lbl_804D8F38) * lbl_804D8F30
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f
                               / gAspectScale);
             break;
         }
@@ -764,7 +758,7 @@ restart:
             str += 3;
             cur->w[16] = size;
             cur->w[8] = (s32)size * font->cellWidth;
-            cur->w[7] = (int)((f32)cur->w[8] * lbl_804D8F30 / gAspectScale);
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f / gAspectScale);
             break;
         }
 
@@ -772,7 +766,7 @@ restart:
             cur->w[16] += (s32)(s8)str[1];
             str += 2;
             cur->w[8] = (s32)cur->w[16] * font->cellWidth;
-            cur->w[7] = (int)((f32)cur->w[8] * lbl_804D8F30 / gAspectScale);
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f / gAspectScale);
             break;
 
         case 4: {
@@ -927,7 +921,7 @@ void TextDrawRun(short x, int y, char* text)
             str += 3;
             cur->w[16] = size;
             cur->w[8] = (s32)size * font->cellWidth;
-            cur->w[7] = (int)((f32)cur->w[8] * lbl_804D8F30 / gAspectScale);
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f / gAspectScale);
             break;
         }
 
@@ -935,7 +929,7 @@ void TextDrawRun(short x, int y, char* text)
             cur->w[16] += (s32)(s8)str[1];
             str += 2;
             cur->w[8] = (s32)cur->w[16] * font->cellWidth;
-            cur->w[7] = (int)((f32)cur->w[8] * lbl_804D8F30 / gAspectScale);
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f / gAspectScale);
             break;
 
         case 4: {
@@ -989,14 +983,14 @@ void TextDrawRun(short x, int y, char* text)
             str++;
             if (cur->w[9] & 8) {
                 u32 shadow;
-                f32 scale = lbl_804D8F44 -
-                    lbl_804D8F48 * ((f32)cur->w[8] / (f32)font->cellHeight -
-                                    lbl_804D8F4C);
+                f32 scale = 0.14f -
+                    0.004f * ((f32)cur->w[8] / (f32)font->cellHeight -
+                                    10.0f);
 
-                if (scale < lbl_804D8F50)
-                    scale = lbl_804D8F50;
-                else if (scale > lbl_804D8F44)
-                    scale = lbl_804D8F44;
+                if (scale < 0.06f)
+                    scale = 0.06f;
+                else if (scale > 0.14f)
+                    scale = 0.14f;
 
                 shadow = (lbl_804DBB18 & 0xFFFFFF00) | (cur->w[2] & 0xFF);
 
@@ -1563,7 +1557,7 @@ void TextStateInit(void)
     cur->w[6] = 0x1E0;
     size = (u32)gTextFont->cellWidth * 12;
     cur->w[8] = size;
-    scaled = (s32)((f32)((f64)size - lbl_804D8F38) * lbl_804D8F30 /
+    scaled = (s32)((f32)size * 1.33f /
                    gAspectScale);
     cur->w[9] = 0;
     cur->w[10] = 0;
