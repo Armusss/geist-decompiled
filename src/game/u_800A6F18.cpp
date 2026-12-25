@@ -975,500 +975,473 @@ extern "C" void fn_800090BC(void* a, void* b, int x, int y, int z);
 int ZoneProbeHitFilter(int self, float* out);
 int SlotOwnerMatches(void** slot, void* owner);
 
-// Probe the line between this owner and another actor.  A set "already
-// handled" flag at +0x2f short-circuits to true.  The probe runs through the
-// object's query callback (or the default one) and, when the engine has a
-// collision world, through the hit-recording callback; the hit point is then
-// re-probed along each axis with a small tolerance.  The condition bit at
-// +0x1a is updated with the result.
-int FollowLineCheck(void* self, void* target)
-{
-    AssetActorMsg msg;
-    int from[3];
-    int to[3];
-    void* callback;
-    int result;
+// The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
+// already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
+struct ActorSlot {
+    unsigned long flags;      // 0x00: bit 0: in use (its position is drawn by the debug view)
+    int unk04;                // 0x04
+    float timer;              // 0x08
+    int alert;                // 0x0C: 0 panic, 1 threatened, 2 alarmed, 3 suspicious, 4 normal
+    int state;                // 0x10
+    int unk14;                // 0x14
+    int target;               // 0x18: handle of the character the slot follows
+    Vec3 pos;                 // 0x1C
+};
 
-    if (MemFlagIsSet((int*)((char*)self + 0x270), 0x2f) != 0) {
-        return 1;
-    }
+// What a character thinks of another one.
+struct ActorOpinion {
+    int target;               // 0x00: handle, -1 for none
+    int state;                // 0x04: same values as ActorSlot::alert
+    int unk08;                // 0x08
+};
 
-    msg.asset = AssetFind(0xf1754bf2, 0x21c5e0);
-    if (SendMsg(*(int*)((char*)self + 0x38), 0x411, &msg) != 0) {
-        from[0] = msg.pos[0];
-        from[1] = msg.pos[1];
-        from[2] = msg.pos[2];
-    } else {
-        from[0] = *(int*)((char*)self + 0x24);
-        from[1] = *(int*)((char*)self + 0x28);
-        from[2] = *(int*)((char*)self + 0x2c);
-    }
+// The running behaviour (Beh in game/owner.h); only its state is read here.
+struct ActorBeh {
+    char pad0[0x10];          // 0x00
+    int state;                // 0x10
+    char pad14[0x44];         // 0x14
+};
 
-    msg.asset = AssetFind(0xf1754bf2, 0x922bf04e);
-    if (SendMsg(*(int*)((char*)target + 0x38), 0x411, &msg) != 0) {
-        to[0] = msg.pos[0];
-        to[1] = msg.pos[1];
-        to[2] = msg.pos[2];
-    } else {
-        to[0] = *(int*)((char*)target + 0x24);
-        to[1] = *(int*)((char*)target + 0x28);
-        to[2] = *(int*)((char*)target + 0x2c);
-    }
+// One level of detail of a character: the model and the distance from which it is used.
+struct ActorLod {
+    int model;
+    float distance;
+    int unk8;
+};
 
-    callback = *(void**)((char*)self + 0x600);
-    if (callback == 0) {
-        callback = (void*)SlotOwnerMatches;
-    }
+// The object a character holds (Actor::hold).
+struct ActorHold {
+    char pad0[0x14];
+    Actor* actor;             // 0x14
+    char pad18[0xA4];
+    int unkBC;                // 0xBC: -1 for none
+};
 
-    if (fn_800BA7FC(0x20) == 0) {
-        result = fn_8001F928(self, from, 0x2000a200, callback, target);
-    } else {
-        Vec3 hit;
-        Vec3 a;
-        Vec3 b;
+struct Actor {
+    char pad0[0x24];          // 0x000
+    IVec3 pos;                // 0x024
+    int (*handler)(int msg, void* data);  // 0x030
+    char pad34[4];            // 0x034
+    int id;                   // 0x038
+    int box3C;                // 0x03C
+    int* box40;               // 0x040: box min xyz then max xyz
+    char pad44[8];            // 0x044
+    int flags4C;              // 0x04C
+    char pad50[0x34];         // 0x050
+    Vec3 fpos;                // 0x084
+    char pad90[0x30];         // 0x090
+    SBox* boneBoxes;          // 0x0C0: one box per bone
+    void* info;               // 0x0C4: OwnerInfo
+    int* unkC8;               // 0x0C8
+    int model;                // 0x0CC
+    int boneCount;            // 0x0D0
+    int unkD4;                // 0x0D4
+    int aimBone;              // 0x0D8: name
+    char padDC[4];            // 0x0DC
+    int boneE0;               // 0x0E0: name of the bone that shakes
+    int nodeE4;               // 0x0E4: name of the node switched on with it
+    struct ActorLod* lods;    // 0x0E8
+    int lod;                  // 0x0EC: lowest level used so far
+    int nodeF0;               // 0x0F0
+    char padF4[0x2C];         // 0x0F4
+    int (*typeHandler)(int msg, void* data);  // 0x120: asked first by ActorMessageDispatch
+    int (*behHandler)(int msg, void* data);   // 0x124: asked second
+    unsigned long type;       // 0x128
+    unsigned long behType;    // 0x12C: name hash
+    char pad130[0xC];         // 0x130
+    float unk13C;             // 0x13C: grows while the character is not drawn
+    char pad140[4];           // 0x140
+    ActorSlot slots[4];       // 0x144
+    ActorOpinion opinions[4]; // 0x1E4
+    int hitBone;              // 0x214: bone of the last damage message
+    char pad218[8];           // 0x218
+    int unk220;               // 0x220: 2: follows `script`, 4: plays an animation on request
+    char pad224[8];           // 0x224
+    Actor* script;            // 0x22C
+    char pad230[0xC];         // 0x230
+    int unk23C;               // 0x23C: handle
+    char pad240[0xC];         // 0x240
+    Vec3 angles;              // 0x24C
+    char pad258[0x18];        // 0x258
+    char conditions[0x18];    // 0x270
+    int unk288;               // 0x288
+    char pad28C[0x328];       // 0x28C
+    float aggression;         // 0x5B4: these eight are named by the debug text of fn_800AD314
+    float intelligence;       // 0x5B8
+    float focus;              // 0x5BC
+    float assholeLevel;       // 0x5C0
+    float aimDeviation;       // 0x5C4
+    float damageMultiplier;   // 0x5C8
+    float headshotPercent;    // 0x5CC
+    int aimDeviationInt;      // 0x5D0
+    char pad5D4[0x14];        // 0x5D4
+    int unk5E8;               // 0x5E8
+    struct ActorHold* hold;   // 0x5EC
+    void* trail;              // 0x5F0: ExtraHolder
+    void* unk5F4;             // 0x5F4
+    char pad5F8[8];           // 0x5F8
+    int (*probeTest)(void** slot, void* owner);  // 0x600: what stops its line-of-sight probes, SlotOwnerMatches if none
+    char pad604[4];           // 0x604
+    int unk608;               // 0x608
+    char pad60C[0x10];        // 0x60C
+    int speech;               // 0x61C: handle of the line being spoken
+    int speechSet;            // 0x620
+    short talkKind;           // 0x624
+    short unk626;             // 0x626: -1 when nothing is being said
+    char sounds[0x30];        // 0x628: SoundSet
+    char pad658[0x23C];       // 0x658
+    ActorBeh beh;             // 0x894
+    int unk8EC;               // 0x8EC
+    int unk8F0;               // 0x8F0
+    char pad8F4[4];           // 0x8F4
+    int unk8F8;               // 0x8F8
+    float unk8FC;             // 0x8FC
+    float unk900;             // 0x900
+    float health;             // 0x904
+    unsigned long team;       // 0x908
+    BufferArray<unsigned long>* known;  // 0x90C: list of team hashes
+    int variant;              // 0x910
+    unsigned long tint;       // 0x914: red, green, blue and strength (percent), one byte each; 0 for none
+    float unk918;             // 0x918: set to -999999 when the character is moved by a message
+};
 
-        fn_80009170(from, to, 0, 0, 0xff);
-        result = fn_8001F928(self, from, 0x2000a200, (void*)ZoneProbeHitFilter, &hit);
-        if (result != 0) {
-            a.x = hit.x + 100.0f;
-            a.y = hit.y;
-            a.z = hit.z;
-            b.x = hit.x - 100.0f;
-            b.y = hit.y;
-            b.z = hit.z;
-            fn_800090BC(&a, &b, 0xff, 0, 0);
+typedef int (*ProbeFn)(void** slot, void* owner);
 
-            a.x = hit.x;
-            a.y = hit.y + 100.0f;
-            a.z = hit.z;
-            b.x = hit.x;
-            b.y = hit.y - 100.0f;
-            b.z = hit.z;
-            fn_800090BC(&a, &b, 0xff, 0, 0);
-
-            a.x = hit.x;
-            a.y = hit.y;
-            a.z = hit.z + 100.0f;
-            b.x = hit.x;
-            b.y = hit.y;
-            b.z = hit.z - 100.0f;
-            fn_800090BC(&a, &b, 0xff, 0, 0);
-        }
-    }
-
-    if (result == 0) {
-        ConditionUpdateBit((char*)self + 0x270, 0x1a, 1);
-        return 1;
-    }
-    ConditionUpdateBit((char*)self + 0x270, 0x1a, 0);
-    return 0;
-}
-
-// Same probe as FollowLineCheck, but aimed at a world position instead of
-// another actor.  The position is truncated to the engine's integer grid.
-int FollowLineCheckPos(void* self, float* pos)
-{
-    int from[3];
-    int to[3];
-    void* callback;
-    int result;
-
-    if (MemFlagIsSet((int*)((char*)self + 0x270), 0x2f) != 0) {
-        return 1;
-    }
-
-    from[0] = *(int*)((char*)self + 0x24);
-    from[1] = *(int*)((char*)self + 0x28);
-    from[2] = *(int*)((char*)self + 0x2c);
-    to[0] = (int)pos[0];
-    to[1] = (int)pos[1];
-    to[2] = (int)pos[2];
-
-    callback = *(void**)((char*)self + 0x600);
-    if (callback == 0) {
-        callback = (void*)SlotOwnerMatches;
-    }
-
-    if (fn_800BA7FC(0x20) == 0) {
-        result = fn_8001F928(self, from, 0x2000a200, callback, 0);
-    } else {
-        Vec3 hit;
-        Vec3 a;
-        Vec3 b;
-
-        fn_80009170(from, to, 0, 0, 0xff);
-        result = fn_8001F928(self, from, 0x2000a200, (void*)ZoneProbeHitFilter, &hit);
-        if (result != 0) {
-            a.x = hit.x + 100.0f;
-            a.y = hit.y;
-            a.z = hit.z;
-            b.x = hit.x - 100.0f;
-            b.y = hit.y;
-            b.z = hit.z;
-            fn_800090BC(&a, &b, 0xff, 0, 0);
-
-            a.x = hit.x;
-            a.y = hit.y + 100.0f;
-            a.z = hit.z;
-            b.x = hit.x;
-            b.y = hit.y - 100.0f;
-            b.z = hit.z;
-            fn_800090BC(&a, &b, 0xff, 0, 0);
-
-            a.x = hit.x;
-            a.y = hit.y;
-            a.z = hit.z + 100.0f;
-            b.x = hit.x;
-            b.y = hit.y;
-            b.z = hit.z - 100.0f;
-            fn_800090BC(&a, &b, 0xff, 0, 0);
-        }
-    }
-
-    if (result == 0) {
-        ConditionUpdateBit((char*)self + 0x270, 0x1a, 1);
-        return 1;
-    }
-    ConditionUpdateBit((char*)self + 0x270, 0x1a, 0);
-    return 0;
-}
+// Context of ZoneProbeHitFilter: the hit point it fills in, then an optional test and its argument.
+struct ProbeFilter {
+    Vec3 hit;       // 0x00
+    ProbeFn test;   // 0x0c
+    void* arg;      // 0x10
+};
 
 // Engine helpers used by the line-of-sight probes below.
 extern "C" void fn_800E0CB8(void* dst, void* src);
 extern "C" void fn_8009F724(void* dst, void* src, int index);
 extern "C" void fn_8009F50C(void* dst, void* src);
-extern unsigned long lbl_80449038[12];
+extern int lbl_80449038[12];
 
 void ActorAim(int* out, Actor* actor, int mode);
 
-// Round an accumulated 12-bit fixed-point value back to an integer.
-static inline int RoundFixed12(unsigned int v)
-{
-    return ((int)v >> 12) + (int)((int)v < 0 && (v & 0xfff) != 0);
-}
-
-// Cross term of the fixed-point basis build: (a * b + 0x800) - c * d,
-// rounded back to an integer.
-static inline int CrossTerm(int a, int b, int c, int d)
-{
-    unsigned int v = (unsigned int)(a * b + 0x800) - (unsigned int)(c * d);
-
-    return RoundFixed12(v);
-}
-
-// Re-probe the three axis-aligned spans through a recorded hit point.
-static inline void ProbeHitSweep(Vec3* hit)
+// Draws a red cross at a hit point.
+static inline void DrawHitCross(Vec3* hit)
 {
     Vec3 a;
     Vec3 b;
 
-    a.x = hit->x + 100.0f;
+    a.x = hit->x;
     a.y = hit->y;
     a.z = hit->z;
-    b.x = hit->x - 100.0f;
+    b.x = hit->x;
     b.y = hit->y;
     b.z = hit->z;
-    fn_800090BC(&a, &b, 0xff, 0, 0);
-
-    a.x = hit->x;
-    a.y = hit->y + 100.0f;
-    a.z = hit->z;
-    b.x = hit->x;
-    b.y = hit->y - 100.0f;
-    b.z = hit->z;
+    a.x += 100.0f;
+    b.x -= 100.0f;
     fn_800090BC(&a, &b, 0xff, 0, 0);
 
     a.x = hit->x;
     a.y = hit->y;
-    a.z = hit->z + 100.0f;
+    a.z = hit->z;
     b.x = hit->x;
     b.y = hit->y;
-    b.z = hit->z - 100.0f;
+    b.z = hit->z;
+    a.y += 100.0f;
+    b.y -= 100.0f;
+    fn_800090BC(&a, &b, 0xff, 0, 0);
+
+    a.x = hit->x;
+    a.y = hit->y;
+    a.z = hit->z;
+    b.x = hit->x;
+    b.y = hit->y;
+    b.z = hit->z;
+    a.z += 100.0f;
+    b.z -= 100.0f;
     fn_800090BC(&a, &b, 0xff, 0, 0);
 }
 
-// Cast the probe line from `from` to `to` through the object's query callback,
-// or through the hit-recording callback when the collision world is live.
-// Returns the engine probe result; a hit is also swept on the three axes.
-static inline int ProbeLine(void* self, int* from, int* to, void* callback,
-                            void* target, Vec3* hit)
+// Casts the line `seg` from an actor; returns whether something other than `target` is in the way.
+// With debug flag 0x20 on, the line and the point it hits are drawn too.
+static inline int ProbeLine(Actor* self, IVec3* seg, void* target)
 {
+    int (*test)(void** slot, void* owner) = self->probeTest;
     int result;
 
-    if (fn_800BA7FC(0x20) == 0) {
-        result = fn_8001F928(self, from, 0x2000a200, callback, target);
-    } else {
-        fn_80009170(from, to, 0, 0, 0xff);
-        result = fn_8001F928(self, from, 0x2000a200, (void*)ZoneProbeHitFilter, hit);
+    if (test == 0) {
+        test = SlotOwnerMatches;
+    }
+    if (fn_800BA7FC(0x20) != 0) {
+        ProbeFilter filter;
+
+        filter.test = test;
+        filter.arg = target;
+        fn_80009170(&seg[0], &seg[1], 0, 0, 0xff);
+        result = fn_8001F928(self, seg, 0x2000a200, (void*)ZoneProbeHitFilter, &filter);
         if (result != 0) {
-            ProbeHitSweep(hit);
+            DrawHitCross(&filter.hit);
         }
+    } else {
+        result = fn_8001F928(self, seg, 0x2000a200, (void*)test, target);
     }
     return result;
 }
 
-// Line-of-sight probe from `self` towards `target`, with the time budget
-// `budget` (seconds * speed) limiting how far ahead the owner may move.
-// Returns 1 when the way is blocked or the target is behind the aim cone.
-int FollowLineCheckActorDist(void* self, void* target, float budget)
+// Whether this owner can see another actor: from its own look point (its position when the model has none) to the
+// target's.  A set "already handled" flag at +0x2f short-circuits to true.  The condition bit 0x1a keeps the result.
+int FollowLineCheck(void* self, void* target)
 {
+    Actor* actor = (Actor*)self;
+    Actor* other = (Actor*)target;
     AssetActorMsg msg;
-    int from[3];
-    int to[3];
-    void* callback;
-    int result;
-    Vec3 hit;
-    int aim[3];
-    float dx;
-    float dy;
-    float dz;
-    float dot;
-    unsigned long mat[12];
-    int dir[3];
-    int side[3];
-    int up[3];
-    int offset[3];
-    int savedFromZ;
+    IVec3 seg[2];
 
-    if (MemFlagIsSet((int*)((char*)self + 0x270), 0x2f) != 0) {
+    if (MemFlagIsSet(actor->conditions, 0x2f) != 0) {
         return 1;
     }
 
-    msg.asset = *(void**)((char*)self + 0xd8);
-    if (SendMsg(*(int*)((char*)self + 0x38), 0x411, &msg) != 0) {
-        from[0] = msg.pos[0];
-        from[1] = msg.pos[1];
-        from[2] = msg.pos[2];
+    msg.asset = AssetFind(0xf1754bf2, 0x21c5e0);
+    if (SendMsg(actor->id, 0x411, &msg) != 0) {
+        seg[0].x = msg.pos[0];
+        seg[0].y = msg.pos[1];
+        seg[0].z = msg.pos[2];
     } else {
-        from[0] = *(int*)((char*)self + 0x24);
-        from[1] = *(int*)((char*)self + 0x28);
-        from[2] = *(int*)((char*)self + 0x2c);
+        seg[0].x = actor->pos.x;
+        seg[0].y = actor->pos.y;
+        seg[0].z = actor->pos.z;
     }
-    savedFromZ = from[2];
 
     msg.asset = AssetFind(0xf1754bf2, 0x922bf04e);
-    if (SendMsg(*(int*)((char*)target + 0x38), 0x411, &msg) != 0) {
-        to[0] = msg.pos[0];
-        to[1] = msg.pos[1];
-        to[2] = msg.pos[2];
+    if (SendMsg(other->id, 0x411, &msg) != 0) {
+        seg[1].x = msg.pos[0];
+        seg[1].y = msg.pos[1];
+        seg[1].z = msg.pos[2];
     } else {
-        to[0] = *(int*)((char*)target + 0x24);
-        to[1] = *(int*)((char*)target + 0x28);
-        to[2] = *(int*)((char*)target + 0x2c);
+        seg[1].x = other->pos.x;
+        seg[1].y = other->pos.y;
+        seg[1].z = other->pos.z;
     }
 
-    callback = *(void**)((char*)self + 0x600);
-    if (callback == 0) {
-        callback = (void*)SlotOwnerMatches;
+    if (ProbeLine(actor, seg, other) == 0) {
+        ConditionUpdateBit(actor->conditions, 0x1a, 1);
+        return 1;
     }
-    result = ProbeLine(self, from, to, callback, target, &hit);
+    ConditionUpdateBit(actor->conditions, 0x1a, 0);
+    return 0;
+}
 
-    if (result == 0) {
-        if (MemFlagIsSet((int*)((char*)self + 0x270), 0x1a) != 0) {
+// Same probe as FollowLineCheck, but from the owner's position to a world position.
+int FollowLineCheckPos(void* self, float* pos)
+{
+    Actor* actor = (Actor*)self;
+    IVec3 seg[2];
+
+    if (MemFlagIsSet(actor->conditions, 0x2f) != 0) {
+        return 1;
+    }
+
+    seg[0].x = actor->pos.x;
+    seg[0].y = actor->pos.y;
+    seg[0].z = actor->pos.z;
+    seg[1].x = (int)pos[0];
+    seg[1].y = (int)pos[1];
+    seg[1].z = (int)pos[2];
+
+    if (ProbeLine(actor, seg, 0) == 0) {
+        ConditionUpdateBit(actor->conditions, 0x1a, 1);
+        return 1;
+    }
+    ConditionUpdateBit(actor->conditions, 0x1a, 0);
+    return 0;
+}
+
+// Cross product of two Q12 vectors, rounded (as in u_8009DE94).
+static inline void Q12Cross(int* out, const int* a, const int* b)
+{
+    int ax = a[0];
+    int ay = a[1];
+    int az = a[2];
+    int bx = b[0];
+    int by = b[1];
+    int bz = b[2];
+
+    out[0] = (ay * bz + 0x800 - az * by) / 4096;
+    out[1] = (az * bx + 0x800 - ax * bz) / 4096;
+    out[2] = (ax * by + 0x800 - ay * bx) / 4096;
+}
+
+// Makes `m` the current Q12 matrix of fn_8009F50C.
+static inline void SetCurrentMatrix(const int* m)
+{
+    lbl_80449038[0] = m[0];
+    lbl_80449038[1] = m[1];
+    lbl_80449038[2] = m[2];
+    lbl_80449038[3] = m[3];
+    lbl_80449038[4] = m[4];
+    lbl_80449038[5] = m[5];
+    lbl_80449038[6] = m[6];
+    lbl_80449038[7] = m[7];
+    lbl_80449038[8] = m[8];
+    lbl_80449038[9] = m[9];
+    lbl_80449038[10] = m[10];
+    lbl_80449038[11] = m[11];
+}
+
+// The Q12 matrix whose x axis points to the side of the line `seg`.
+static inline void ProbeSideMatrix(int* mat, Actor* self, IVec3* seg)
+{
+    int side[3];
+    int dir[3];
+    int up[3];
+
+    dir[0] = seg[1].x - seg[0].x;
+    dir[1] = seg[1].y - seg[0].y;
+    dir[2] = seg[1].z - seg[0].z;
+    fn_800E0CB8(dir, dir);
+    ActorAim(up, self, 2);
+    Q12Cross(side, dir, up);
+    Q12Cross(up, side, dir);
+    fn_8009F724(mat, side, 0);
+    fn_8009F724(mat, dir, 1);
+    fn_8009F724(mat, up, 2);
+}
+
+// Whether the owner has a clear shot at `target`: from the bone it aims with, from its own position, and from both
+// sides of it at `budget` times its radius.  The condition bit 0x1a keeps the result.
+int FollowLineCheckActorDist(void* self, void* target, float budget)
+{
+    Actor* actor = (Actor*)self;
+    Actor* other = (Actor*)target;
+    AssetActorMsg msg;
+    IVec3 seg[2];
+    int mat[12];
+    int aim[3];
+    Vec3 to;
+    int offset[3];
+    int z;
+
+    if (MemFlagIsSet(actor->conditions, 0x2f) != 0) {
+        return 1;
+    }
+
+    msg.asset = (void*)actor->aimBone;
+    if (SendMsg(actor->id, 0x411, &msg) != 0) {
+        seg[0].x = msg.pos[0];
+        seg[0].y = msg.pos[1];
+        seg[0].z = msg.pos[2];
+    } else {
+        seg[0].x = actor->pos.x;
+        seg[0].y = actor->pos.y;
+        seg[0].z = actor->pos.z;
+    }
+
+    msg.asset = AssetFind(0xf1754bf2, 0x922bf04e);
+    if (SendMsg(other->id, 0x411, &msg) != 0) {
+        seg[1].x = msg.pos[0];
+        seg[1].y = msg.pos[1];
+        seg[1].z = msg.pos[2];
+    } else {
+        seg[1].x = other->pos.x;
+        seg[1].y = other->pos.y;
+        seg[1].z = other->pos.z;
+    }
+
+    if (ProbeLine(actor, seg, other) == 0) {
+        if (MemFlagIsSet(actor->conditions, 0x1a) != 0) {
             return 1;
         }
-        if (budget < (double)1.1920929e-07f) {
-            ConditionUpdateBit((char*)self + 0x270, 0x1a, 1);
+        if (budget < 1.1920929e-07f) {
+            ConditionUpdateBit(actor->conditions, 0x1a, 1);
             return 1;
         }
 
-        ActorAim(aim, (Actor*)self, 1);
-        dx = (float)to[0] - *(float*)((char*)self + 0x84);
-        dy = (float)to[1] - *(float*)((char*)self + 0x88);
-        dz = (float)to[2] - *(float*)((char*)self + 0x8c);
-        if (((fabsf(dx) > 1.1920929e-07f) + (fabsf(dy) > 1.1920929e-07f) +
-             (fabsf(dz) > 1.1920929e-07f)) == 0) {
-            dx = 0.0f;
-            dy = 0.0f;
-            dz = 0.0f;
-        } else {
-            float inv = 1.0f / sqrtf(dx * dx + dy * dy + dz * dz);
-
-            dx *= inv;
-            dy *= inv;
-            dz *= inv;
-        }
-        dot = dz * 0.00024414062f * (float)aim[2] +
-              dx * 0.00024414062f * (float)aim[0] +
-              dy * 0.00024414062f * (float)aim[1];
-        if (0.9962 < (double)dot) {
-            ConditionUpdateBit((char*)self + 0x270, 0x1a, 1);
+        ActorAim(aim, actor, 1);
+        to.x = (float)seg[1].x;
+        to.y = (float)seg[1].y;
+        to.z = (float)seg[1].z;
+        to.x -= actor->fpos.x;
+        to.y -= actor->fpos.y;
+        to.z -= actor->fpos.z;
+        float ax = 0.00024414062f * (float)aim[0];
+        float ay = 0.00024414062f * (float)aim[1];
+        float az = 0.00024414062f * (float)aim[2];
+        Vec3Normalize(&to, &to);
+        if (to.y * ay + to.x * ax + to.z * az > 0.9962) {
+            ConditionUpdateBit(actor->conditions, 0x1a, 1);
             return 1;
         }
 
-        from[0] = *(int*)((char*)self + 0x24);
-        from[1] = *(int*)((char*)self + 0x28);
-        from[2] = savedFromZ;
-        callback = *(void**)((char*)self + 0x600);
-        if (callback == 0) {
-            callback = (void*)SlotOwnerMatches;
-        }
-        result = ProbeLine(self, from, to, callback, target, &hit);
-
-        if (result == 0) {
-            dir[0] = to[0] - from[0];
-            dir[1] = to[1] - from[1];
-            dir[2] = to[2] - from[2];
-            fn_800E0CB8(dir, dir);
-            ActorAim(aim, (Actor*)self, 2);
-
-            side[0] = CrossTerm(dir[1], aim[2], dir[2], aim[1]);
-            side[1] = CrossTerm(dir[2], aim[0], dir[0], aim[2]);
-            side[2] = CrossTerm(dir[0], aim[1], dir[1], aim[0]);
-            up[0] = CrossTerm(side[1], dir[2], side[2], dir[1]);
-            up[1] = CrossTerm(side[2], dir[0], side[0], dir[2]);
-            up[2] = CrossTerm(side[0], dir[1], side[1], dir[0]);
-
-            fn_8009F724(mat, side, 0);
-            fn_8009F724(mat, dir, 1);
-            fn_8009F724(mat, up, 2);
-
-            offset[0] = (int)((double)*(float*)((char*)self + 0x900) * budget);
+        z = seg[0].z;
+        seg[0].x = actor->pos.x;
+        seg[0].y = actor->pos.y;
+        seg[0].z = actor->pos.z;
+        seg[0].z = z;
+        if (ProbeLine(actor, seg, other) == 0) {
+            ProbeSideMatrix(mat, actor, seg);
+            offset[0] = (int)(actor->unk900 * budget);
             offset[1] = 0;
             offset[2] = 0;
-
-            lbl_80449038[0] = mat[0];
-            lbl_80449038[1] = mat[1];
-            lbl_80449038[2] = mat[2];
-            lbl_80449038[3] = mat[3];
-            lbl_80449038[4] = mat[4];
-            lbl_80449038[5] = mat[5];
-            lbl_80449038[6] = mat[6];
-            lbl_80449038[7] = mat[7];
-            lbl_80449038[8] = mat[8];
-            lbl_80449038[9] = mat[9];
-            lbl_80449038[10] = mat[10];
-            lbl_80449038[11] = mat[11];
+            SetCurrentMatrix(mat);
             fn_8009F50C(offset, offset);
-
-            from[0] = *(int*)((char*)self + 0x24) + offset[0];
-            from[1] = *(int*)((char*)self + 0x28) + offset[1];
-            from[2] = savedFromZ;
-            callback = *(void**)((char*)self + 0x600);
-            if (callback == 0) {
-                callback = (void*)SlotOwnerMatches;
-            }
-            result = ProbeLine(self, from, to, callback, target, &hit);
-
-            if (result == 0) {
-                from[0] = *(int*)((char*)self + 0x24) - offset[0];
-                from[1] = *(int*)((char*)self + 0x28) - offset[1];
-                from[2] = savedFromZ;
-                callback = *(void**)((char*)self + 0x600);
-                if (callback == 0) {
-                    callback = (void*)SlotOwnerMatches;
-                }
-                result = ProbeLine(self, from, to, callback, target, &hit);
-
-                if (result == 0) {
-                    ConditionUpdateBit((char*)self + 0x270, 0x1a, 1);
+            seg[0].x = actor->pos.x + offset[0];
+            seg[0].y = actor->pos.y + offset[1];
+            seg[0].z = actor->pos.z + offset[2];
+            seg[0].z = z;
+            if (ProbeLine(actor, seg, other) == 0) {
+                seg[0].x = actor->pos.x - offset[0];
+                seg[0].y = actor->pos.y - offset[1];
+                seg[0].z = actor->pos.z - offset[2];
+                seg[0].z = z;
+                if (ProbeLine(actor, seg, other) == 0) {
+                    ConditionUpdateBit(actor->conditions, 0x1a, 1);
                     return 1;
                 }
             }
         }
     }
 
-    ConditionUpdateBit((char*)self + 0x270, 0x1a, 0);
+    ConditionUpdateBit(actor->conditions, 0x1a, 0);
     return 0;
 }
 
-// Line-of-sight probe from `self` towards a world position, repeated at the
-// positive and negative ends of the swept offset.  Returns 0 when the way is
-// clear and 1 when one of the probes is obstructed.
+// Whether the way from the owner to a world position is clear for its whole width: probed from its position and from
+// both sides of it.
 int FollowLineCheckSweep(void* self, float* pos)
 {
-    int from[3];
-    int to[3];
-    void* callback;
-    int result;
-    Vec3 hit;
-    int aim[3];
-    int dir[3];
-    int side[3];
-    int up[3];
-    unsigned long mat[12];
+    Actor* actor = (Actor*)self;
+    IVec3 seg[2];
+    int mat[12];
     int offset[3];
 
-    from[0] = *(int*)((char*)self + 0x24);
-    from[1] = *(int*)((char*)self + 0x28);
-    from[2] = *(int*)((char*)self + 0x2c);
-    to[0] = (int)pos[0];
-    to[1] = (int)pos[1];
-    to[2] = (int)pos[2];
+    seg[0].x = actor->pos.x;
+    seg[0].y = actor->pos.y;
+    seg[0].z = actor->pos.z;
+    seg[1].x = (int)pos[0];
+    seg[1].y = (int)pos[1];
+    seg[1].z = (int)pos[2];
 
-    if (MemFlagIsSet((int*)((char*)self + 0x270), 0x2f) != 0) {
+    if (MemFlagIsSet(actor->conditions, 0x2f) != 0) {
         return 1;
     }
 
-    callback = *(void**)((char*)self + 0x600);
-    if (callback == 0) {
-        callback = (void*)SlotOwnerMatches;
+    if (ProbeLine(actor, seg, 0) == 0) {
+        ProbeSideMatrix(mat, actor, seg);
+        offset[0] = (int)(0.9f * (actor->unk900 * 0.5f));
+        offset[1] = 0;
+        offset[2] = 0;
+        SetCurrentMatrix(mat);
+        fn_8009F50C(offset, offset);
+        seg[0].x = actor->pos.x + offset[0];
+        seg[0].y = actor->pos.y + offset[1];
+        seg[0].z = actor->pos.z + offset[2];
+        if (ProbeLine(actor, seg, 0) == 0) {
+            seg[0].x = actor->pos.x - offset[0];
+            seg[0].y = actor->pos.y - offset[1];
+            seg[0].z = actor->pos.z - offset[2];
+            if (ProbeLine(actor, seg, 0) == 0) {
+                return 1;
+            }
+        }
     }
-    result = ProbeLine(self, from, to, callback, 0, &hit);
-    if (result != 0) {
-        return 0;
-    }
-
-    dir[0] = to[0] - from[0];
-    dir[1] = to[1] - from[1];
-    dir[2] = to[2] - from[2];
-    fn_800E0CB8(dir, dir);
-    ActorAim(aim, (Actor*)self, 2);
-
-    side[0] = CrossTerm(dir[1], aim[2], dir[2], aim[1]);
-    side[1] = CrossTerm(dir[2], aim[0], dir[0], aim[2]);
-    side[2] = CrossTerm(dir[0], aim[1], dir[1], aim[0]);
-    up[0] = CrossTerm(side[1], dir[2], side[2], dir[1]);
-    up[1] = CrossTerm(side[2], dir[0], side[0], dir[2]);
-    up[2] = CrossTerm(side[0], dir[1], side[1], dir[0]);
-
-    fn_8009F724(mat, side, 0);
-    fn_8009F724(mat, dir, 1);
-    fn_8009F724(mat, up, 2);
-
-    offset[0] = (int)(0.9f * *(float*)((char*)self + 0x900) * 0.5f);
-    offset[1] = 0;
-    offset[2] = 0;
-
-    lbl_80449038[0] = mat[0];
-    lbl_80449038[1] = mat[1];
-    lbl_80449038[2] = mat[2];
-    lbl_80449038[3] = mat[3];
-    lbl_80449038[4] = mat[4];
-    lbl_80449038[5] = mat[5];
-    lbl_80449038[6] = mat[6];
-    lbl_80449038[7] = mat[7];
-    lbl_80449038[8] = mat[8];
-    lbl_80449038[9] = mat[9];
-    lbl_80449038[10] = mat[10];
-    lbl_80449038[11] = mat[11];
-    fn_8009F50C(offset, offset);
-
-    from[0] = *(int*)((char*)self + 0x24) + offset[0];
-    from[1] = *(int*)((char*)self + 0x28) + offset[1];
-    from[2] = *(int*)((char*)self + 0x2c) + offset[2];
-    callback = *(void**)((char*)self + 0x600);
-    if (callback == 0) {
-        callback = (void*)SlotOwnerMatches;
-    }
-    result = ProbeLine(self, from, to, callback, 0, &hit);
-    if (result != 0) {
-        return 0;
-    }
-
-    from[0] = *(int*)((char*)self + 0x24) - offset[0];
-    from[1] = *(int*)((char*)self + 0x28) - offset[1];
-    from[2] = *(int*)((char*)self + 0x2c) - offset[2];
-    callback = *(void**)((char*)self + 0x600);
-    if (callback == 0) {
-        callback = (void*)SlotOwnerMatches;
-    }
-    result = ProbeLine(self, from, to, callback, 0, &hit);
-    if (result != 0) {
-        return 0;
-    }
-
-    return 1;
+    return 0;
 }
 
 // An owner's position is stored as three signed integers at +0x24..+0x2C.
@@ -2127,133 +2100,6 @@ int MsgObjectResolve(int, int msg, int* data)
     }
     return 0;
 }
-
-// The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
-// already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
-struct ActorSlot {
-    unsigned long flags;      // 0x00: bit 0: in use (its position is drawn by the debug view)
-    int unk04;                // 0x04
-    float timer;              // 0x08
-    int alert;                // 0x0C: 0 panic, 1 threatened, 2 alarmed, 3 suspicious, 4 normal
-    int state;                // 0x10
-    int unk14;                // 0x14
-    int target;               // 0x18: handle of the character the slot follows
-    Vec3 pos;                 // 0x1C
-};
-
-// What a character thinks of another one.
-struct ActorOpinion {
-    int target;               // 0x00: handle, -1 for none
-    int state;                // 0x04: same values as ActorSlot::alert
-    int unk08;                // 0x08
-};
-
-// The running behaviour (Beh in game/owner.h); only its state is read here.
-struct ActorBeh {
-    char pad0[0x10];          // 0x00
-    int state;                // 0x10
-    char pad14[0x44];         // 0x14
-};
-
-// One level of detail of a character: the model and the distance from which it is used.
-struct ActorLod {
-    int model;
-    float distance;
-    int unk8;
-};
-
-// The object a character holds (Actor::hold).
-struct ActorHold {
-    char pad0[0x14];
-    Actor* actor;             // 0x14
-    char pad18[0xA4];
-    int unkBC;                // 0xBC: -1 for none
-};
-
-struct Actor {
-    char pad0[0x24];          // 0x000
-    IVec3 pos;                // 0x024
-    int (*handler)(int msg, void* data);  // 0x030
-    char pad34[4];            // 0x034
-    int id;                   // 0x038
-    int box3C;                // 0x03C
-    int* box40;               // 0x040: box min xyz then max xyz
-    char pad44[8];            // 0x044
-    int flags4C;              // 0x04C
-    char pad50[0x34];         // 0x050
-    Vec3 fpos;                // 0x084
-    char pad90[0x30];         // 0x090
-    SBox* boneBoxes;          // 0x0C0: one box per bone
-    void* info;               // 0x0C4: OwnerInfo
-    int* unkC8;               // 0x0C8
-    int model;                // 0x0CC
-    int boneCount;            // 0x0D0
-    int unkD4;                // 0x0D4
-    char padD8[8];            // 0x0D8
-    int boneE0;               // 0x0E0: name of the bone that shakes
-    int nodeE4;               // 0x0E4: name of the node switched on with it
-    struct ActorLod* lods;    // 0x0E8
-    int lod;                  // 0x0EC: lowest level used so far
-    int nodeF0;               // 0x0F0
-    char padF4[0x2C];         // 0x0F4
-    int (*typeHandler)(int msg, void* data);  // 0x120: asked first by ActorMessageDispatch
-    int (*behHandler)(int msg, void* data);   // 0x124: asked second
-    unsigned long type;       // 0x128
-    unsigned long behType;    // 0x12C: name hash
-    char pad130[0xC];         // 0x130
-    float unk13C;             // 0x13C: grows while the character is not drawn
-    char pad140[4];           // 0x140
-    ActorSlot slots[4];       // 0x144
-    ActorOpinion opinions[4]; // 0x1E4
-    int hitBone;              // 0x214: bone of the last damage message
-    char pad218[8];           // 0x218
-    int unk220;               // 0x220: 2: follows `script`, 4: plays an animation on request
-    char pad224[8];           // 0x224
-    Actor* script;            // 0x22C
-    char pad230[0xC];         // 0x230
-    int unk23C;               // 0x23C: handle
-    char pad240[0xC];         // 0x240
-    Vec3 angles;              // 0x24C
-    char pad258[0x18];        // 0x258
-    char conditions[0x18];    // 0x270
-    int unk288;               // 0x288
-    char pad28C[0x328];       // 0x28C
-    float aggression;         // 0x5B4: these eight are named by the debug text of fn_800AD314
-    float intelligence;       // 0x5B8
-    float focus;              // 0x5BC
-    float assholeLevel;       // 0x5C0
-    float aimDeviation;       // 0x5C4
-    float damageMultiplier;   // 0x5C8
-    float headshotPercent;    // 0x5CC
-    int aimDeviationInt;      // 0x5D0
-    char pad5D4[0x14];        // 0x5D4
-    int unk5E8;               // 0x5E8
-    struct ActorHold* hold;   // 0x5EC
-    void* trail;              // 0x5F0: ExtraHolder
-    void* unk5F4;             // 0x5F4
-    char pad5F8[0x10];        // 0x5F8
-    int unk608;               // 0x608
-    char pad60C[0x10];        // 0x60C
-    int speech;               // 0x61C: handle of the line being spoken
-    int speechSet;            // 0x620
-    short talkKind;           // 0x624
-    short unk626;             // 0x626: -1 when nothing is being said
-    char sounds[0x30];        // 0x628: SoundSet
-    char pad658[0x23C];       // 0x658
-    ActorBeh beh;             // 0x894
-    int unk8EC;               // 0x8EC
-    int unk8F0;               // 0x8F0
-    char pad8F4[4];           // 0x8F4
-    int unk8F8;               // 0x8F8
-    float unk8FC;             // 0x8FC
-    float unk900;             // 0x900
-    float health;             // 0x904
-    unsigned long team;       // 0x908
-    BufferArray<unsigned long>* known;  // 0x90C: list of team hashes
-    int variant;              // 0x910
-    unsigned long tint;       // 0x914: red, green, blue and strength (percent), one byte each; 0 for none
-    float unk918;             // 0x918: set to -999999 when the character is moved by a message
-};
 
 // The type data a character points to (Actor::info), as far as these handlers read it. Names are guesses.
 struct OwnerPartModel {
