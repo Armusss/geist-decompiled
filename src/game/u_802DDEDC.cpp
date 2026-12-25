@@ -2085,7 +2085,7 @@ void fn_802E1C1C(int* m) {
 
 // Builds the CRC32 table and sets up the manager for `chan`.
 // CardMgrInit (called by other units under its placeholder name)
-void fn_802E1C48(int* m, int chan, CardSaveDesc* desc, void* workArea) {
+static inline void CardMakeCrcTable(void) {
     u32 i;
     u32 v;
     u32* p = lbl_804A4AA8;
@@ -2101,6 +2101,10 @@ void fn_802E1C48(int* m, int chan, CardSaveDesc* desc, void* workArea) {
         }
         *p = v;
     }
+}
+
+void fn_802E1C48(int* m, int chan, CardSaveDesc* desc, void* workArea) {
+    CardMakeCrcTable();
     m[1] = 0xA0;
     m[5] = 0;
     m[0] = chan;
