@@ -55,6 +55,14 @@ struct HitMsg {
     float zero;             // 0x50
 };
 
+// Event message (0xC14).
+struct AllyEventMsg {
+    int size;               // 0x00: filled in by SendMsg
+    int on;                 // 0x04
+    int target;             // 0x08
+    u32 event;              // 0x0C
+};
+
 // Behaviour block of the companion (Actor + 0x130).
 struct AllyBeh {
     int state;              // 0x00
@@ -171,7 +179,7 @@ inline void SetVar(int target, u32 hash, int value) {
 struct AllyState {
     int (*enter)(void* a);          // 0x00
     int (*canLeave)(Actor* a);      // 0x04
-    int (*update)(Actor* a);        // 0x08
+    int (*update)(void* a);        // 0x08
     const char* name;               // 0x0C
 };
 extern AllyState gAllyStates[8];    // 0x803C40B8
@@ -180,6 +188,7 @@ extern AllyState gAllyStates[8];    // 0x803C40B8
 Actor* FollowGetTargetObj(void* conds);
 void FollowSetTargetObj(void* conds, void* obj);
 void FollowSetTargetVec(void* conds, Vec3* v);
+void FollowOffsetUpdate(void* actor);
 void RangeResetPending(void* conds);
 void ConditionUpdateBit(void* conds, int bit, int on);
 void ConditionSetBit(void* conds, int bit, int on);
@@ -187,8 +196,8 @@ int HasCondition(void* conds, int bit);
 int MemFlagIsSet(void* flags, int bit);
 int ActorPlayAnim(int handle, u32 hash, int arg);
 void ActorAimOffset2D(void* actor, float* pos, float* a, float* b);
-float OwnerValue(void* owner);
-float OwnerValue(void* owner, void* other);
+struct Owner;
+float OwnerValue(Owner* owner, void* other);
 void ActorGetMatrix(Mtx34* m, const Actor* actor);
 void EulerNormalize(Vec3* dst, Vec3* src);
 
@@ -217,7 +226,7 @@ int fn_800B26B8(Actor* a);
 int fn_800BAF40(Actor* a);
 int fn_800B8A7C(int a, u32 hash, int b, void* fn, Actor* c);
 void fn_800BC56C(Actor* a, Actor* target);
-void fn_800BBCA8(Actor* a);
+void fn_800BBCA8(void* actor);
 int fn_800B261C(Actor* a, int slot, Actor** out);
 int fn_800B22F8(Actor* a, int slot);
 void fn_800B1F20(Actor* a, int slot);
@@ -232,10 +241,9 @@ void fn_8001EAF8(int* pos, int radius, void* fn, Actor* a, int b);
 void fn_801BDC3C(int a, Actor* b);
 void fn_800C748C(void);
 float sqrtf(float x);
-void fn_800A70D0(void);
 void fn_800A025C(Vec3* out, Mtx34* m, int col);
-void fn_8016D440(float* out, Vec3* v);
-void fn_8016D4EC(Vec3* out, float* e);
+void fn_8016D440(Vec3* out, Vec3* v);
+void fn_8016D4EC(Vec3* out, Vec3* e);
 }
 int AssetFind(u32 a, u32 b);
 void* ActorGet(int i);
@@ -335,7 +343,8 @@ static inline float AllyReactTime(int flag) {
     return (float)(flag == 0 ? lbl_804D38B0 : lbl_804D38B4);
 }
 
-int AllyUpdateWander(Actor* a) {
+int AllyUpdateWander(void* owner) {
+    Actor* a = (Actor*)owner;
     AllyBeh* b = a->beh;
     if (a->mode != 0) {
         return 1;
@@ -417,75 +426,75 @@ int AllyEnterFollow(void* owner) {
     return 1;
 }
 
-int AllyUpdateFollow(Actor* a) {
+// Sends an event of the companion to another actor (if any). Retail loads the handle before the test at both
+// call sites, so this is an inline taking it as an argument.
+static inline void AllyNotify(int to, int target, u32 event, int on) {
+    if (to != -1) {
+        AllyEventMsg ev;
+
+        ev.target = target;
+        ev.event = event;
+        ev.on = on;
+        SendMsg(to, 0xC14, &ev);
+    }
+}
+
+int AllyUpdateFollow(void* owner) {
+    Actor* a = (Actor*)owner;
     AllyBeh* b = a->beh;
+    Actor* target;
+    int slot;
     if (a->mode != 0) {
         return 1;
     }
     if (a->owner->controller == -1) {
         return 1;
     }
-    {
-        int slot = fn_800B26B8(a);
-        Actor* target;
-        if (slot < 4) {
-            fn_800B261C(a, slot, &target);
-            if (target != NULL) {
-                Actor* who = AllyOwnerOf(target->handle);
-                if (who != NULL) {
-                    fn_800B1F20(a, slot);
-                    FollowSetTargetObj(a->conds, target);
-                }
-            }
-            if (fn_800B2454(a, slot) == 0) {
-                fn_800B2418(5000.0f, a, slot);
-            }
+    slot = fn_800B26B8(a);
+    if (slot < 4) {
+        fn_800B261C(a, slot, &target);
+        if (target != NULL && AllyOwnerOf(target->handle) != NULL) {
+            fn_800B1F20(a, slot);
+            FollowSetTargetObj(a->conds, target);
         }
-        target = FollowGetTargetObj(a->conds);
-        if (target == NULL) {
-            if ((b->flags & 4) == 0) {
-                fn_80116E30(a);
-                b->unk04 = -1.0f;
-                return 1;
-            }
-        } else {
-            Actor* who = AllyOwnerOf(target->handle);
-            if (who == NULL) {
-                RangeResetPending(a->conds);
-            } else if (OwnerValue(a, target) < lbl_804D38DC) {
-                HitMsg hit;
-                int owner;
-                ActorPlayAnim(a->owner->controller, 0xCF0164E2, a->handle);
-                owner = a->owner->controller;
-                if (owner != -1) {
-                    QueryMsg q;
-                    q.unk8 = 0;
-                    q.hash = 0xCF0164E2;
-                    *(int*)&q.result = a->handle;
-                    SendMsg(owner, 0xC14, &q);
-                }
-                hit.handle = a->handle;
-                hit.force = 15000.0f;
-                hit.scale = 0.75f;
-                hit.type = 0xB9FC42F5;
-                hit.z1 = 0;
-                hit.one = 1.0f;
-                hit.zero = 0.0f;
-                hit.z0 = 0;
-                hit.target = target;
-                hit.pos[0] = a->pos[0];
-                hit.pos[1] = a->pos[1];
-                hit.pos[2] = a->pos[2];
-                hit.delta[0] = target->pos[0] - hit.pos[0];
-                hit.delta[1] = target->pos[1] - hit.pos[1];
-                hit.delta[2] = target->pos[2] - hit.pos[2];
-                hit.source = a;
-                SendMsg(target->handle, 0x407, &hit);
-                fn_80116E30(a);
-                b->unk04 = -1.0f;
-                return 1;
-            }
+        if (fn_800B2454(a, slot) == 0) {
+            fn_800B2418(5000.0f, a, slot);
         }
+    }
+    target = FollowGetTargetObj(a->conds);
+    if (target != NULL) {
+        if (AllyOwnerOf(target->handle) == NULL) {
+            RangeResetPending(a->conds);
+            target = NULL;
+        } else if (OwnerValue((Owner*)a, target) < lbl_804D38DC) {
+            HitMsg hit;
+            ActorPlayAnim(a->owner->controller, 0xCF0164E2, a->handle);
+            AllyNotify(a->owner->controller, a->handle, 0xCF0164E2, 0);
+            hit.source = a;
+            hit.handle = a->handle;
+            hit.force = 15000.0f;
+            hit.scale = 0.75f;
+            hit.type = 0xB9FC42F5;
+            hit.z1 = 0;
+            hit.one = 1.0f;
+            hit.zero = 0.0f;
+            hit.z0 = 0;
+            hit.target = target;
+            hit.pos[0] = a->pos[0];
+            hit.pos[1] = a->pos[1];
+            hit.pos[2] = a->pos[2];
+            hit.delta[0] = target->pos[0] - hit.pos[0];
+            hit.delta[1] = target->pos[1] - hit.pos[1];
+            hit.delta[2] = target->pos[2] - hit.pos[2];
+            SendMsg(target->handle, 0x407, &hit);
+            fn_80116E30(a);
+            b->unk04 = -1.0f;
+            return 1;
+        }
+    } else if ((b->flags & 4) == 0) {
+        fn_80116E30(a);
+        b->unk04 = -1.0f;
+        return 1;
     }
     return 0;
 }
@@ -509,69 +518,61 @@ int AllyEnterState6(Actor* a) {
     return 1;
 }
 
-int AllyUpdateState6(Actor* a) {
-    ActorInfoMsg info;
-    ActorInfoMsg other;
-    Actor* target;
+int AllyUpdateState6(void* owner) {
+    Actor* a = (Actor*)owner;
     int slot;
-    int h;
-    int v;
     if (a->mode != 0) {
         return 1;
     }
     slot = fn_800B26B8(a);
     if (fn_800BAF40(a) == -1) {
+        Actor* t;
         a->anim = 0;
-        if (slot != 4) {
-            Actor* t;
-            fn_800B261C(a, slot, &t);
-            if (t != NULL) {
-                Actor* who = AllyOwnerOf(t->handle);
-                if (who == NULL) {
-                    a->anim = 0;
-                    return 1;
-                }
-                target = FollowGetTargetObj(who->conds);
+        if (slot != 4 && fn_800B261C(a, slot, &t) != 0) {
+            Actor* who = AllyOwnerOf(t->handle);
+            if (who != NULL) {
+                Actor* target = FollowGetTargetObj(who->conds);
                 if (target != NULL) {
-                    int r = QueryVar(target->handle, 0x7C18FE9E, &v);
-                    if (r != 0 && v != -1 && SendMsg(v, 0x400, &other) != 0 && other.actor != NULL) {
-                        int r2 = QueryVar(v, 0x1C1A4CC9, &v);
-                        if (r2 == 0 || v == -1) {
+                    ActorInfoMsg other;
+                    int v;
+                    if (QueryVar(target->handle, 0x7C18FE9E, &v) != 0 && v != -1 &&
+                        SendMsg(v, 0x400, &other) != 0 && other.actor != NULL) {
+                        if (QueryVar(v, 0x1C1A4CC9, &v) == 0 || v == -1) {
                             FollowSetTargetObj(a->conds, other.actor);
                             fn_800BC56C(a, other.actor);
                             a->anim = 3;
                         }
                     }
                 }
+            } else {
+                a->anim = 0;
+                return 1;
             }
         }
     } else {
+        ActorInfoMsg info;
         Actor* t;
+        int v;
         a->anim = 3;
         t = FollowGetTargetObj(a->conds);
-        if (t != NULL && SendMsg(t->handle, 0x400, &info) != 0 && info.unk0C != 0) {
-            int r = QueryVar(t->handle, 0x1C1A4CC9, &v);
-            if (r != 0 && v == -1) {
-                float p[3];
-                float dist;
-                p[0] = (float)t->pos[0];
-                p[1] = (float)t->pos[1];
-                dist = 1000.0f;
-                p[2] = (float)t->pos[2];
-                ActorAimOffset2D(a, p, NULL, &dist);
-                if (dist >= 500.0f) {
-                    return 0;
-                }
-                if (fn_8029B3B0(a, 0xB3D49C39) == 0) {
-                    return 0;
-                }
+        if (t == NULL || SendMsg(t->handle, 0x400, &info) == 0 || info.unk0C == 0 ||
+            QueryVar(t->handle, 0x1C1A4CC9, &v) == 0 || v != -1) {
+            fn_800BBCA8(a);
+            a->anim = 0;
+        } else {
+            float p[3];
+            float dist;
+            p[0] = (float)t->pos[0];
+            p[1] = (float)t->pos[1];
+            p[2] = (float)t->pos[2];
+            dist = 1000.0f;
+            ActorAimOffset2D(a, p, NULL, &dist);
+            if (dist < 500.0f && fn_8029B3B0(a, 0xB3D49C39) != 0) {
                 fn_801174B0(a, t);
                 RangeResetPending(a->conds);
                 return 1;
             }
         }
-        fn_800BBCA8(a);
-        a->anim = 0;
     }
     return 0;
 }
@@ -653,106 +654,94 @@ int AllyEnterState4(void* p) {
     return 1;
 }
 
-int AllyUpdateState4(Actor* a) {
+int AllyUpdateState4(void* owner) {
+    Actor* t;
+    Actor* a = (Actor*)owner;
     AllyBeh* b = a->beh;
     float step = a->dt / a->timeScale / fn_802A2080();
+    ActorInfoMsg info;
+    int v;
+    float p[3];
+    float dist;
     if (a->mode != 0) {
         return 1;
     }
     if (fn_800B26B8(a) == 4) {
         return 1;
     }
-    {
-        Actor* t = FollowGetTargetObj(a->conds);
-        ActorInfoMsg info;
-        int v;
-        if (t == NULL) {
-            a->unk268 = 4;
-            RangeResetPending(a->conds);
-            return 1;
-        }
-        if (SendMsg(t->handle, 0x400, &info) == 0 || info.unk0C == 0) {
-            a->unk268 = 4;
-            RangeResetPending(a->conds);
-            return 1;
-        }
-        if ((info.flags & 1) != 0) {
-            a->unk268 = 4;
-            RangeResetPending(a->conds);
-            return 1;
-        }
-        {
-            int r = QueryVar(t->handle, 0x6C47D293, &v);
-            if (r != 0 && (u32)v >> 24 == 1) {
-                a->unk268 = 4;
-                RangeResetPending(a->conds);
-                return 1;
+    t = FollowGetTargetObj(a->conds);
+    if (t == NULL) {
+        a->unk268 = 4;
+        RangeResetPending(a->conds);
+        return 1;
+    }
+    if (SendMsg(t->handle, 0x400, &info) == 0 || info.unk0C == 0) {
+        a->unk268 = 4;
+        RangeResetPending(a->conds);
+        return 1;
+    }
+    if (info.flags & 1) {
+        a->unk268 = 4;
+        RangeResetPending(a->conds);
+        return 1;
+    }
+    if (QueryVar(t->handle, 0x6C47D293, &v) != 0 && (int)((u32)v >> 24) == 1) {
+        a->unk268 = 4;
+        RangeResetPending(a->conds);
+        return 1;
+    }
+    if (QueryVar(t->handle, 0x1C1A4CC9, &v) != 0 && v != -1) {
+        a->unk268 = 4;
+        RangeResetPending(a->conds);
+        return 1;
+    }
+    if ((int)((u32)t->handle >> 24) == 0x13 && MemFlagIsSet(t->conds, 0xB) != 0) {
+        a->unk268 = 4;
+        RangeResetPending(a->conds);
+        return 1;
+    }
+    if (fn_800BAF40(a) == -1 || (b->unk0C += step) > 1000.0f) {
+        int slow;
+        fn_800BBCA8(a);
+        a->anim = 0;
+        if (b->timer > 0.0f) {
+            QueryVar(t->handle, 0x2EAA5F62, &slow);
+            if (b->timer > (float)lbl_804D38B4 && slow != 0) {
+                b->timer = (float)lbl_804D38B4;
             }
-        }
-        {
-            int r = QueryVar(t->handle, 0x1C1A4CC9, &v);
-            if (r != 0 && v != -1) {
-                a->unk268 = 4;
-                RangeResetPending(a->conds);
-                return 1;
-            }
-        }
-        if ((u32)t->handle >> 24 == 0x13 && MemFlagIsSet(t->conds, 0xB) != 0) {
-            a->unk268 = 4;
-            RangeResetPending(a->conds);
-            return 1;
-        }
-        {
-            int moving = fn_800BAF40(a);
-            if (moving != -1) {
-                float c = b->unk0C + step;
-                int over = c > 1000.0f;
-                b->unk0C = c;
-                if (!over) {
-                    goto aim;
-                }
-            }
-            fn_800BBCA8(a);
-            a->anim = 0;
-            if (b->timer <= 0.0f) {
-                AllyStartMove(a, t);
-                a->anim = 3;
-                QueryVar(t->handle, 0x2EAA5F62, &v);
-                b->timer = AllyReactTime(v != 0);
+            b->timer -= step;
+        } else {
+            AllyStartMove(a, t);
+            a->anim = 3;
+            QueryVar(t->handle, 0x2EAA5F62, &slow);
+            if (slow != 0) {
+                b->timer = (float)lbl_804D38B4;
             } else {
-                QueryVar(t->handle, 0x2EAA5F62, &v);
-                if ((float)lbl_804D38B4 < b->timer && v != 0) {
-                    b->timer = (float)lbl_804D38B4;
-                }
-                b->timer = b->timer - step;
+                b->timer = (float)lbl_804D38B0;
             }
-        }
-    aim:
-        {
-            float p[3];
-            float dist;
-            p[0] = (float)t->pos[0];
-            p[1] = (float)t->pos[1];
-            dist = 1000.0f;
-            p[2] = (float)t->pos[2];
-            ActorAimOffset2D(a, p, NULL, &dist);
-            if (dist >= 500.0f || fn_8029B3B0(a, 0x55F3E922) == 0) {
-                return 0;
-            }
-            fn_801174B0(a, t);
-            RangeResetPending(a->conds);
-            SetVar(t->handle, 0x392F63E9, 0);
-            fn_8001EAF8(a->pos, 20000, (void*)AllyNearCallback, t, 0);
-            return 1;
         }
     }
+    p[0] = (float)t->pos[0];
+    p[1] = (float)t->pos[1];
+    p[2] = (float)t->pos[2];
+    dist = 1000.0f;
+    ActorAimOffset2D(a, p, NULL, &dist);
+    if (dist < 500.0f && fn_8029B3B0(a, 0x55F3E922) != 0) {
+        fn_801174B0(a, t);
+        RangeResetPending(a->conds);
+        SetVar(t->handle, 0x392F63E9, 0);
+        fn_8001EAF8(a->pos, 20000, (void*)AllyNearCallback, t, 0);
+        return 1;
+    }
+    return 0;
 }
 
 int AllyTrue4(Actor* a) {
     return 1;
 }
 
-int AllyEnterState3(Actor* a) {
+int AllyEnterState3(void* owner) {
+    Actor* a = (Actor*)owner;
     Actor* t;
     int slot;
     AllyBeh* b;
@@ -787,59 +776,59 @@ int AllyEnterState3(Actor* a) {
     return 1;
 }
 
-int AllyUpdateState3(Actor* a) {
+int AllyUpdateState3(void* owner) {
+    Actor* a = (Actor*)owner;
     AllyBeh* b = a->beh;
     Actor* t = FollowGetTargetObj(a->conds);
     ActorInfoMsg info;
     int v;
+    float p[3];
+    float dist;
     b->timer -= a->dt;
-    if (t == NULL || SendMsg(t->handle, 0x400, &info) == 0 || info.unk0C == 0) {
+    if (t == NULL || SendMsg(t->handle, 0x400, &info) == 0) {
+        return 1;
+    }
+    if (info.unk0C == 0) {
         return 1;
     }
     if (QueryVar(t->handle, 0x1C1A4CC9, &v) != 0 && v != -1) {
         return 1;
     }
-    if ((u32)t->handle >> 24 == 0x13 && MemFlagIsSet(t->conds, 0xB) != 0) {
+    if ((int)((u32)t->handle >> 24) == 0x13 && MemFlagIsSet(t->conds, 0xB) != 0) {
         RangeResetPending(a->conds);
         a->other = NULL;
         a->mode = 0;
         return 1;
     }
-    {
-        float p[3];
-        float dist;
-        p[0] = (float)t->pos[0];
-        p[1] = (float)t->pos[1];
-        dist = 1000.0f;
-        p[2] = (float)t->pos[2];
-        ActorAimOffset2D(a, p, NULL, &dist);
-        if (dist >= 500.0f || fn_801174B0(a, t) == 0) {
-            if (b->timer < 0.0f) {
-                AllyStartMove(a, t);
-                b->timer = (float)lbl_804D38B0;
-            }
-            return 0;
-        }
+    p[0] = (float)t->pos[0];
+    p[1] = (float)t->pos[1];
+    p[2] = (float)t->pos[2];
+    dist = 1000.0f;
+    ActorAimOffset2D(a, p, NULL, &dist);
+    if (dist < 500.0f && fn_801174B0(a, t) != 0) {
         RangeResetPending(a->conds);
         a->other = NULL;
         a->mode = 0;
-        switch ((u32)t->handle >> 24) {
+        switch ((int)((u32)t->handle >> 24)) {
         case 2:
             SetVar(t->handle, 0x392F63E9, 0);
             fn_8001EAF8(a->pos, 20000, (void*)AllyNearCallback, t, 0);
             fn_8029B218(a, 0x55F3E922);
             break;
-        case 0:
+        case 0x13:
+            fn_801BDC3C(t->info[3], a);
             break;
         case 1:
             fn_8029B218(a, 0xB3D49C39);
             break;
-        case 0x13:
-            fn_801BDC3C(*(int*)(*(int*)((char*)t + 0xC4) + 0xC), a);
-            break;
         }
         return 1;
     }
+    if (b->timer < 0.0f) {
+        AllyStartMove(a, t);
+        b->timer = (float)lbl_804D38B0;
+    }
+    return 0;
 }
 
 int AllyExit(Actor* a) {
@@ -849,36 +838,35 @@ int AllyExit(Actor* a) {
     return 1;
 }
 
-int AllyEnterState2(Actor* a) {
+int AllyEnterState2(void* owner) {
+    Actor* a = (Actor*)owner;
     AllyBeh* b = a->beh;
+    ActorInfoMsg info;
     int v;
     b->state = 2;
     a->anim = 0;
     b->unk10 = 0;
     RangeResetPending(a->conds);
-    fn_800BBCA8(a);
+    fn_800BBCA8(owner);
     ConditionUpdateBit(a->conds, 4, 1);
     ConditionUpdateBit(a->conds, 3, 0);
-    if (a->mode == 5 && a->other != NULL) {
-        ActorInfoMsg info;
-        if (SendMsg(a->other->handle, 0x400, &info) != 0) {
-            if (info.unk0C == 0) {
-                a->mode = 0;
-                return 0;
-            }
-            if (QueryVar(a->other->handle, 0x1C1A4CC9, &v) == 0 || v == -1) {
-                FollowSetTargetObj(a->conds, a->other);
-                AllyStartMove(a, a->other);
-                a->anim = 3;
-                b->timer = (float)lbl_804D38B0;
-                return 1;
-            }
-            a->mode = 0;
-            return 0;
-        }
+    if (a->mode != 5 || a->other == NULL || SendMsg(a->other->handle, 0x400, &info) == 0) {
+        a->mode = 0;
+        return 0;
     }
-    a->mode = 0;
-    return 0;
+    if (info.unk0C == 0) {
+        a->mode = 0;
+        return 0;
+    }
+    if (QueryVar(a->other->handle, 0x1C1A4CC9, &v) != 0 && v != -1) {
+        a->mode = 0;
+        return 0;
+    }
+    FollowSetTargetObj(a->conds, a->other);
+    AllyStartMove(a, a->other);
+    a->anim = 3;
+    b->timer = (float)lbl_804D38B0;
+    return 1;
 }
 
 int AllyUpdateState2(Actor* a) {
@@ -905,7 +893,7 @@ int AllyUpdateState2(Actor* a) {
 }
 
 int AllyLeave(Actor* a) {
-    a->update = (void*)fn_800A70D0;
+    a->update = (void*)FollowOffsetUpdate;
     if (a->mode == 4) {
         a->mode = 0;
     }
@@ -920,54 +908,45 @@ int AllyEnterState1(Actor* a) {
     return 1;
 }
 
-int AllyUpdateState1(Actor* a) {
+int AllyUpdateState1(void* owner) {
+    Actor* a = (Actor*)owner;
     AllyBeh* b = a->beh;
+    int slot;
     b->unk3C += a->dt / a->timeScale;
-    if (a->mode == 0) {
-        if (b->unk3C > 1000.0f) {
-            Mtx34 m;
-            Vec3 up;
-            float e[3];
-            Vec3 pos;
-            ActorGetMatrix(&m, a);
-            fn_800A025C(&up, &m, 1);
-            if (!(up.x > 1.1920929e-07f) && !(up.y > 1.1920929e-07f)) {
-                up.x = 0.0f;
-                up.y = 0.0f;
-                up.z = 0.0f;
-            } else {
-                float inv = 1.0f / sqrtf(up.x * up.x + up.y * up.y);
-                up.x *= inv;
-                up.y *= inv;
-                up.z = 0.0f * inv;
-            }
-            fn_8016D440(e, &up);
-            e[1] = e[1] + 90.0f;
-            EulerNormalize((Vec3*)e, (Vec3*)e);
-            fn_8016D4EC(&pos, e);
-            pos.x += a->fpos[0];
-            pos.y += a->fpos[1];
-            pos.z += a->fpos[2];
-            FollowSetTargetVec(a->conds, &pos);
-            b->unk3C = 0.0f;
-        }
-        {
-            int slot = fn_800B26B8(a);
-            if (slot < 4) {
-                Actor* t;
-                int r = fn_800B22F8(a, slot);
-                fn_800B261C(a, slot, &t);
-                fn_800B1F20(a, slot);
-                a->unk268 = r;
-                if (fn_800B2454(a, slot) == 0) {
-                    fn_800B2418(5000.0f, a, slot);
-                    return 1;
-                }
-            }
-        }
-        return 0;
+    if (a->mode != 0) {
+        return 1;
     }
-    return 1;
+    if (b->unk3C > 1000.0f) {
+        Mtx34 m;
+        Vec3 dir;
+        Vec3 e;
+        ActorGetMatrix(&m, a);
+        fn_800A025C(&dir, &m, 1);
+        dir.z = 0.0f;
+        VecNormalize(&dir, &dir);
+        fn_8016D440(&e, &dir);
+        e.z += 90.0f;
+        EulerNormalize(&e, &e);
+        fn_8016D4EC(&dir, &e);
+        dir.x += a->fpos[0];
+        dir.y += a->fpos[1];
+        dir.z += a->fpos[2];
+        FollowSetTargetVec(a->conds, &dir);
+        b->unk3C = 0.0f;
+    }
+    slot = fn_800B26B8(a);
+    if (slot < 4) {
+        Actor* t;
+        int next = fn_800B22F8(a, slot);
+        fn_800B261C(a, slot, &t);
+        fn_800B1F20(a, slot);
+        a->unk268 = next;
+        if (fn_800B2454(a, slot) == 0) {
+            fn_800B2418(5000.0f, a, slot);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int AllyTrue5(Actor* a) {
@@ -1722,7 +1701,7 @@ bool AllyPickFilter(int id, Actor* self) {
     if (SendMsg(id, 0x400, &info) == 0 || info.actor == NULL) {
         return 0;
     }
-    return !(OwnerValue(self, info.actor) < 4000.0f);
+    return !(OwnerValue((Owner*)self, info.actor) < 4000.0f);
 }
 
 int AllyNearCallback(void* aArg, Actor* b) {
@@ -1754,7 +1733,7 @@ int AllyStartMove(Actor* a, Actor* target) {
         angle = ActorAimAngleToPos(target, &from);
         if (fn_800BAF40(a) == -1) {
             if ((angle < 0.0f ? -angle : angle) <= 40.0f) {
-                float dist = OwnerValue(a, target);
+                float dist = OwnerValue((Owner*)a, target);
                 if (dist >= 1500.0f) {
                     char buf[32];
                     Vec3 dir;
@@ -1780,20 +1759,20 @@ int AllyStartMove(Actor* a, Actor* target) {
                     side = ((float)rand() / 32767.0f >= 0.5f) ? -1 : 1;
                     {
                         float jitter = 500.0f + (2000.0f - 500.0f) * ((float)rand() / 32767.0f);
-                        float yaw[3];
-                        fn_8016D440(yaw, &dir);
-                        yaw[1] = (float)side * (50.0f - 10.0f) * ((float)rand() / 32767.0f) + yaw[1];
-                        fn_8016D4EC(&pt, yaw);
+                        Vec3 yaw;
+                        fn_8016D440(&yaw, &dir);
+                        yaw.y = (float)side * (50.0f - 10.0f) * ((float)rand() / 32767.0f) + yaw.y;
+                        fn_8016D4EC(&pt, &yaw);
                         fn_800E1098(jitter, &pt, &pt);
                         pt.x += a->fpos[0];
                         pt.y += a->fpos[1];
                         pt.z += a->fpos[2];
                         if (fn_800BB218(*(float*)((char*)a + 0x900), a, *(int*)((char*)a + 0x2C4),
                                         a->fpos, &pt, a, &dummy0, &dummy1, &dummy2) != 0) {
-                            fn_8016D440(yaw, &dir);
-                            yaw[1] = -1.0f * (float)side * (50.0f - 10.0f) *
-                                         ((float)rand() / 32767.0f) + yaw[1];
-                            fn_8016D4EC(&pt, yaw);
+                            fn_8016D440(&yaw, &dir);
+                            yaw.y = -1.0f * (float)side * (50.0f - 10.0f) *
+                                         ((float)rand() / 32767.0f) + yaw.y;
+                            fn_8016D4EC(&pt, &yaw);
                             fn_800E1098(jitter, &pt, &pt);
                             pt.x += a->fpos[0];
                             pt.y += a->fpos[1];
@@ -1826,11 +1805,11 @@ int AllyStartMove(Actor* a, Actor* target) {
                 Mtx34 m;
                 Vec3 up;
                 float k = 45.0f;
-                float yaw[3];
+                Vec3 yaw;
                 ActorGetMatrix(&m, target);
                 fn_800A025C(&up, &m, 1);
-                fn_8016D440(yaw, &up);
-                EulerNormalize((Vec3*)yaw, (Vec3*)yaw);
+                fn_8016D440(&yaw, &up);
+                EulerNormalize(&yaw, &yaw);
                 if (b->unk10 == 0) {
                     if (0.0f < angle) {
                         k = k * -1.0f;
@@ -1838,8 +1817,8 @@ int AllyStartMove(Actor* a, Actor* target) {
                 } else {
                     k = k * (float)b->unk10;
                 }
-                yaw[2] = yaw[2] + (k + angle);
-                fn_8016D4EC(&side, yaw);
+                yaw.z = yaw.z + (k + angle);
+                fn_8016D4EC(&side, &yaw);
                 fn_800E1098(1024.0f, &side, &side);
                 side.x += m.m[0][3];
                 side.y += m.m[1][3];
@@ -1850,8 +1829,8 @@ int AllyStartMove(Actor* a, Actor* target) {
                         return 1;
                     }
                     k = k * -2.0f;
-                    yaw[2] = yaw[2] + k;
-                    fn_8016D4EC(&side, yaw);
+                    yaw.z = yaw.z + k;
+                    fn_8016D4EC(&side, &yaw);
                     fn_800E1098(1024.0f, &side, &side);
                     side.x += m.m[0][3];
                     side.y += m.m[1][3];
@@ -1877,10 +1856,10 @@ int AllyStartMove(Actor* a, Actor* target) {
 
 AllyState gAllyStates[8] = {
     { (int (*)(void*))AllyEnterState0, AllyTrue5, AllyUpdateState1, "" },
-    { (int (*)(void*))AllyEnterState1, AllyLeave, AllyUpdateState2, "" },
-    { (int (*)(void*))AllyEnterState2, AllyExit, AllyUpdateState3, "" },
-    { (int (*)(void*))AllyEnterState3, AllyTrue4, AllyUpdateState4, "" },
-    { AllyEnterState4, AllyTrue3, AllyUpdateState5, "" },
+    { (int (*)(void*))AllyEnterState1, AllyLeave, (int (*)(void*))AllyUpdateState2, "" },
+    { AllyEnterState2, AllyExit, AllyUpdateState3, "" },
+    { AllyEnterState3, AllyTrue4, AllyUpdateState4, "" },
+    { AllyEnterState4, AllyTrue3, (int (*)(void*))AllyUpdateState5, "" },
     { (int (*)(void*))AllyEnterState5, AllyTrue2, AllyUpdateState6, "" },
     { (int (*)(void*))AllyEnterState6, AllyTrue1, AllyUpdateFollow, "" },
     { AllyEnterFollow, AllyReset, AllyUpdateWander, "" },
