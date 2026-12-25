@@ -983,9 +983,12 @@ extern "C" int fn_800CBAA0(MoveDraw* draw, int force, int skip) {
     o->timer13C = 0.0f;
 
     int state;
-    int handle = fn_800AFD48(o, &state, skip);
-    u8* map = ModelAnimate(o->model, 0, 0);
-    Mtx34* mtx = fn_8003A1F0(handle, (Bone*)o->bones, map);
+    Mtx34* mtx;
+    u8* map;
+    int handle;
+    handle = fn_800AFD48(o, &state, skip);
+    map = ModelAnimate(o->model, 0, 0);
+    mtx = fn_8003A1F0(handle, (Bone*)o->bones, map);
     if (WeatherGetTypeId(fn_800C5E6C(), 1) == 0x9B286E6F) {
         DeferAdd(4, (Vec3*)&o->x84, fn_800CC0F0, o);
         return 1;
@@ -1051,18 +1054,16 @@ extern "C" int fn_800CBAA0(MoveDraw* draw, int force, int skip) {
     int link = o->link->host;
     if (link >= 0) {
         Actor* player = GetPlayer();
-        if (PlayerInHost(player) && !HasCondition(o->cond270, 0x23)) {
-            MoveOwner* host = ((MovePlayer*)player)->host;
-            if (host == 0) {
-                return 1;
+        MoveOwner* host;
+        // a player inside a host only sees the hosts of class 1 and the ghosts that move
+        if (!PlayerInHost(player) || HasCondition(o->cond270, 0x23)
+            || ((host = ((MovePlayer*)player)->host) != 0
+                && ((int)((u32)host->id >> 24) == 1
+                    || ((int)((u32)host->id >> 24) == 0x13 && IsMoveKind(host->kind->hash))))) {
+            if (lbl_804D4084 == 0) {
+                Mtx34* linkMtx = fn_8003A1F0(link, (Bone*)o->bones, map);
+                fn_8003F15C(link, linkMtx, o->boneCount, 0, sHostDraw, 1.0f);
             }
-            int type = (int)((u32)host->id >> 24);
-            if (type != 1 && !(type == 0x13 && IsMoveKind(host->kind->hash))) {
-                return 1;
-            }
-        }
-        if (lbl_804D4084 == 0) {
-            fn_8003F15C(link, fn_8003A1F0(link, (Bone*)o->bones, map), o->boneCount, 0, sHostDraw, 1.0f);
         }
     }
     return 1;
