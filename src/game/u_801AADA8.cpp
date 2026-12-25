@@ -701,13 +701,11 @@ int FSHSVEFollowUpdate(Actor* actor)
         }
     } else {
         Actor* curTarget;
-        if (fn_800B261C(actor, kind, (int*)&curTarget) == 0 ||
-            curTarget != target) {
-            if (fn_800B1EF4(actor, kind) == 0) {
-                return 1;
-            }
-        } else {
+        if (fn_800B261C(actor, kind, (int*)&curTarget) != 0 &&
+            curTarget == target) {
             fn_800B1F20(actor, kind);
+        } else if (fn_800B1EF4(actor, kind) == 0) {
+            return 1;
         }
     }
 
