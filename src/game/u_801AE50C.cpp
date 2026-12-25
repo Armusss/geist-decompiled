@@ -1539,14 +1539,9 @@ extern "C" int fn_801B0D5C(void* oArg) {
 }
 
 // Enters mode 1: heads for a spot picked by difficulty; falls back to mode 3 without one.
-extern "C" int fn_801B0F14(void* oArg) {
-    if (oArg == 0) {
-        return 0;
-    }
-    EnemyObj* o = (EnemyObj*)oArg;
-    EnemyData* d = o->data;
-    d->state = 1;
-    d->f0 = 0;
+// Picks the next spot by difficulty. Inline: retail writes every result straight into the callee-saved register of
+// one variable, as for a value returned through two levels of inlining.
+static inline int EnemyPickSpot(EnemyObj* o) {
     int found;
     switch (o->i5D0) {
     case 0:
@@ -1565,7 +1560,18 @@ extern "C" int fn_801B0F14(void* oArg) {
         found = EnemyNearestSpot(o);
         break;
     }
-    d->f8 = found;
+    return found;
+}
+
+extern "C" int fn_801B0F14(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 1;
+    d->f0 = 0;
+    d->f8 = EnemyPickSpot(o);
     d->f1C = 200.0f;
     d->f18 = 7000.0f * RandUnit() + 1500.0f;
     if (d->f8 == -1) {
