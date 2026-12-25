@@ -783,10 +783,8 @@ static inline void SlotAppend(int slot, int view)
     } else {
         int prev;
 
-        do {
-            prev = cur;
-            cur = lbl_8044FE00[prev].next[view];
-        } while (cur != -1);
+        for (prev = cur; (cur = lbl_8044FE00[prev].next[view]) != -1; prev = cur) {
+        }
         lbl_8044FE00[prev].next[view] = slot;
     }
 }
