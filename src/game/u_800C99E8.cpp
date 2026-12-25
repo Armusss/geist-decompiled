@@ -283,6 +283,9 @@ extern "C" int fn_80049940();
 extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags, float value, float radius);
 extern "C" int fn_8016F120(int sound, int* pos);
 
+// The larger of two ints (retail: srawi/andc on a copy of the argument).
+static inline int MaxI(int a, int b) { return a < b ? b : a; }
+
 //@@800C99E8
 // Keeps up to three saved poses: the wanted count follows the frame time scaled into [lo, hi]; the oldest
 // poses are freed down to one less than it, then the current bone poses are saved with the two frame bytes.
@@ -293,8 +296,7 @@ extern "C" void fn_800C99E8(MoveOwner* o, u8 frameA, u8 frameB, int lo, int hi, 
         float t = o->snapRate * fn_802A2080();
         int n = lo + (int)((t - 1.0f) / span * (float)(hi - lo));
         count = n < 0 ? 0 : (n > 3 ? 3 : n);
-        int keep = count - 1;
-        while (o->snaps->Count() > (u32)(keep < 0 ? 0 : keep)) {
+        while (o->snaps->Count() > (u32)MaxI(count - 1, 0)) {
             VFree(o->snaps->Begin()->bones);
             o->snaps->Erase((char*)o->snaps->Begin(), sizeof(PoseSnap));
         }
