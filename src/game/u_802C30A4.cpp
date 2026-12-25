@@ -209,6 +209,11 @@ static inline int ClampByte(int v) {
     return (v < 0) ? 0 : ((v > 0xFF) ? 0xFF : v);
 }
 
+// Retail repeats this clamp in both fade branches of BossFadeTick.
+static inline float Clamp01(float v) {
+    return (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
+}
+
 // Flash fraction for a hit-flash timer (0 = no flash, 1 = full).
 static inline float FlashFrac(float t) {
     float f;
@@ -1030,50 +1035,23 @@ int BossFadeTick(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
     if (s->type == 10) {
-        double t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
-        if (0.1f <= t) {
-            if (t <= 0.8f) {
-                s->fade = 1.0f;
-                fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, 0xFF);
-            } else {
-                float v = 5.0f * (float)(t - 0.8f);
-                float c = 0.0f;
-                int a;
-                int i;
-                if (0.0f <= v) {
-                    c = v;
-                    if (1.0f < v)
-                        c = 1.0f;
-                }
-                s->fade = 1.0f - c;
-                a = (int)(255.0f * s->fade);
-                if (a < 0)
-                    a = 0;
-                else if (a >= 0x100)
-                    a = 0xFF;
-                for (i = 0; i < 4; i++)
-                    fn_80037EC0(b->model, lbl_803C4DF0[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
-                fn_80037EC0(b->model, lbl_804D3AB0, 0, 0xFF, 0xFF, 0xFF, 0xFF);
-                fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
-                fn_800381F8(b->model, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
-            }
-        } else {
-            float v = (float)(10.0 * t);
-            int a;
-            float c = 0.0f;
-            if (0.0f <= v) {
-                c = v;
-                if (1.0f < v)
-                    c = 1.0f;
-            }
-            s->fade = c;
-            a = (int)(s->fade * (float)(0xFF - lbl_804D39F0));
-            if (a < 0)
-                a = 0;
-            else if (a >= 0x100)
-                a = 0xFF;
+        float t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
+        if (t < 0.1f) {
+            s->fade = Clamp01(10.0f * t);
+            int a = ClampByte((int)(s->fade * (float)(0xFF - lbl_804D39F0)));
             fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
-            BossPartInit(b);
+            BossUpdateParts(b, s);
+        } else if (t > 0.8f) {
+            s->fade = 1.0f - Clamp01(5.0f * (t - 0.8f));
+            int a = ClampByte((int)(255.0f * s->fade));
+            for (int i = 0; i < 4; i++)
+                fn_80037EC0(b->model, lbl_803C4DF0[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
+            fn_80037EC0(b->model, lbl_804D3AB0, 0, 0xFF, 0xFF, 0xFF, 0xFF);
+            fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
+            fn_800381F8(b->model, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
+        } else {
+            s->fade = 1.0f;
+            fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, 0xFF);
         }
     }
     b->phaseTimer = 0.0f;
