@@ -794,7 +794,7 @@ config.libs = [
             Object(Matching, "game/u_801A1D24.cpp"),  # guess
             Object(NonMatching, "game/u_801A28A4.cpp"),  # pinned
             Object(NonMatching, "game/u_801A6094.cpp"),  # pinned
-            Object(NonMatching, "game/u_801AADA8.cpp"),  # pinned
+            Object(Matching, "game/u_801AADA8.cpp"),  # pinned
             Object(NonMatching, "game/u_801AE50C.cpp"),  # enemy character (split 2026-11-22)
             Object(NonMatching, "game/u_801B47CC.cpp"),  # AI state callbacks (split from u_801AE50C)
             Object(NonMatching, "game/u_801B829C.cpp"),  # Overlay actor (split from u_801AE50C)
