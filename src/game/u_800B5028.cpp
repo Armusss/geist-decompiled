@@ -2367,7 +2367,7 @@ void VecSwapXY(IVec3* a, IVec3* b);
 void VecSwapXY2(IVec3* a, IVec3* b);
 void ActorRelinkOwners(Actor* actor);
 
-int GroupDrawDebugOverlay(void* actorPtr, void* data);
+int GroupDrawDebugOverlay(GroupEntry* actor, void* data);
 
 // Group message handler: dispatch, then the per-message group bookkeeping.
 int GroupMessageHandler(int msg, void* data)
@@ -2532,10 +2532,8 @@ struct Rgba8 {
 // Debug overlay for a group message target: axes from the actor matrix, a
 // colour-coded sphere at the actor position, and the line to the actor the
 // group is currently talking to.  Address-based name (0x800BA3CC).
-int GroupDrawDebugOverlay(void* actorPtr, void* data)
+int GroupDrawDebugOverlay(GroupEntry* actor, void* data)
 {
-    GroupEntry* actor = (GroupEntry*)actorPtr;
-
     if (fn_800BA7FC(0x15) != 0) {
         Mtx34 matrix;
         ActorGetMatrix(&matrix, (Actor*)actor);

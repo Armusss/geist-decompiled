@@ -1509,14 +1509,12 @@ static inline s32 HazardTargetRemove(HazardTargetList* list, s32 handle) {
 }
 
 // Keeps the owner's list of up to four tracked targets up to date. Twin of fn_8012E9C0 (u_8012E648).
-// Zone walk callback (ZoneWalkFn): `node` is the message port of the object found, `arg` the tracking actor.
-s32 HazardTrackTarget(u32 type, u32 node, f32 distSq, s32 arg) {
-    HazardTrackActor* actor = (HazardTrackActor*)arg;
+s32 HazardTrackTarget(f32 distSq, s32 type, HazardMsgPort* port, HazardTrackActor* actor) {
     HazardTrackOwner* owner = actor->owner;
     Msg400 q;
 
-    q.actor = (Actor*)node;
-    ((HazardMsgPort*)node)->send(0x400, &q);
+    q.actor = (Actor*)port;
+    port->send(0x400, &q);
     switch (type) {
     case 0:
     case 1: {
@@ -2499,7 +2497,7 @@ extern HazardStateFns lbl_8039F528[];
 // The zone walk takes the walker as an int (see the retail mangled name).
 typedef s32 (*ZoneWalkFn)(u32, u32, f32, s32);
 void ZoneWalkNodes(ZoneList*, ZoneWalkFn, s32);
-s32 HazardTrackTarget(u32 type, u32 node, f32 distSq, s32 arg);
+s32 HazardTrackTarget(f32, s32, HazardMsgPort*, HazardTrackActor*);
 
 // State the list asks for: idle until it has a target, then a transition
 // through the queued state, then the distance/time based decisions. Several
@@ -2541,7 +2539,7 @@ s32 HazardTrackStateUpdate(void* owner, void* p) {
         return 0;
     }
 
-    ZoneWalkNodes((ZoneList*)&self->zoneList, HazardTrackTarget, (s32)owner);
+    ZoneWalkNodes((ZoneList*)&self->zoneList, (ZoneWalkFn)HazardTrackTarget, (s32)owner);
 
     if (lbl_8039F528[list->index].update(owner, self) != 0) {
         s32 next = HazardTrackStatePick(owner, self);

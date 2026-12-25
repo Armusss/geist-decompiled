@@ -1565,7 +1565,7 @@ game/Cube, 66/112 -> 67/112:
 - 2026-12-25 opus (p94), argument lists and near misses. main.dol unchanged.
   - Argument lists corrected (0 diffs with the new one unless noted): ActorFn8002378C (pointers; 23 files), ParticleStep and FxListUpdate (float), FollowLineCheck,
     PlayerUpdateHeldSlots/Stun/MotionInput/Seek/Brake/Path/GunSway (Player*), PlayerGunFxUpdate(void*, float), DebugDrawSphere (floats first), OwnerExpireAnimActors(void*),
-    HazardTargetAimDir(void*, Vec3*), HazardSplineZoneCheck (int before the float; 96.4 %), HazardTrackTarget(ulong, ulong, float, int): measured with the FastSqrt asm (scratch only)
+    HazardTargetAimDir(void*, Vec3*), HazardSplineZoneCheck (int before the float; 96.4 %), (HazardTrackTarget: (ulong, ulong, float, int) and (float, int, void*, void*) both give 0, typed pointers do not; not renamed, open question): measured with the FastSqrt asm (scratch only)
     the typed pointers give 23, integers 0 and (float, int, void*, void*) also 0, so the code rules out the typed pointers only; integers come from ZoneWalkNodes' callback type.
     With the C square root all lists give the same code. Not changed: LightFxSetFlash (22 either way), PlayerModelAnimUpdate (matches as is).
   - u_800448D0 Matching (172nd file). Its counter lbl_804D4004 stays extern: it is in the first file's .sbss block. u_801D8134 8/8, u_801E5B3C 10/10 (BeamVertex inline taking the
