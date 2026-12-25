@@ -896,7 +896,7 @@ inline void FxInstUpdate(FxInst* inst, float dt) {
 }
 
 // Per-frame update of every instance: sends the 0x801 update message and fades f58 toward zero.
-int FxListUpdate(double dt) {
+int FxListUpdate(float dt) {
     int i;
     for (i = 0; i < lbl_804D4578; i++) {
         FxInstUpdate(&lbl_804D4574[i], dt);
