@@ -1888,7 +1888,13 @@ struct Actor;
 
 extern "C" void* fn_800A384C(void* obj);
 extern "C" s32 fn_800A1BC8(s32 a, s32 b, s32 c, s32 d, s32 e);
-extern "C" u32 lbl_803B9378[];
+// One 0x48-byte row of the held-item state table (see u_801EDE74).
+struct PlayerSlotEntry {
+    void* callbacks[3];         // 0x00
+    s32 anims[14];              // 0x0c: per host index
+    s32 value44;                // 0x44
+};
+extern "C" PlayerSlotEntry lbl_803B9378[];
 void PlayerInHost(Actor* actor);
 int HasCondition(void* set, int condition);
 int PlayerItemMessageHandler(int msg, void* p);
@@ -1910,7 +1916,7 @@ void PlayerItemBegin(void* self)
             flag = 1;
     }
     PlayerInHost((Actor*)self);
-    slot = (s32*)&lbl_803B9378[0x17D + p->field73c];
+    slot = &lbl_803B9378[21].anims[p->field73c];
     p->field98 = fn_800A1BC8(anim->field14, anim->field18, slot[0], flag, 0);
     p->handler = PlayerItemMessageHandler;
     p->fielda4 = 0x19;
