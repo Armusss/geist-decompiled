@@ -52,6 +52,17 @@ struct FireEmitParams {
     float keys[16];                            // 0xFC
 };
 
+// Spawn request passed to fn_800C7E80 (0x38 bytes; only the fields set here are named).
+struct FireSpawn {
+    Vec3 pos;    // 0x00
+    int unkC[4]; // 0x0C
+    void* asset; // 0x1C
+    int unk20;   // 0x20
+    int unk24;   // 0x24
+    int unk28;   // 0x28
+    int unk2C[3]; // 0x2C
+};
+
 struct TexEntry {
     const char* path;
     unsigned long bank;
@@ -61,8 +72,8 @@ struct TexEntry {
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
-int fn_800C8198(void* place);
-int fn_800C7E80(IVec3* pos);
+int fn_800C8198();
+void* fn_800C7E80(void* desc);
 int fn_8001F718(Actor* a, IVec3* ray, int b, int c, int (*cb)(Actor*, int*), int* out);
 int fn_8001ED98(IVec3* center, int radius, int (*cb)(Actor*, FireGroup**), void* arg, int flag);
 int fn_8016F120(int sound, IVec3* pos);
@@ -91,6 +102,9 @@ int FxFind(const char* name);
 void HazardSetActive(int light, int on);
 void HazardMove(int light, Vec3* pos);
 void HazardDestroy(int light);
+void* AssetFind(unsigned long table, unsigned long key);
+int HazardSplineZoneCreate(float a, float b, float c, float d, Actor* actor, int handle, float* pos, int type);
+void SplineClearNameHashes(TexEntry* entries, int count);
 int ActorInitBase(Actor* actor);
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);
 void ActorUpdate(Actor* actor, float dt);
@@ -113,6 +127,7 @@ extern "C" void fn_801D0FC8(Actor* actor);
 extern "C" void fn_801D0FC4(Actor* actor);
 extern "C" void fn_801D1A48(Fire* f);
 extern "C" void fn_801D1D3C(Fire* f);
+extern "C" int fn_801D0FA4(Actor* a, int* out);
 extern "C" int fn_801D2114(Actor* actor, Fire* f);
 extern "C" int fn_801D20BC(Actor* a, FireGroup** out);
 
@@ -193,33 +208,33 @@ inline void FireGroupLight(FireGroup* g) {
 }
 
 // Places a new fire on the ground under `pos`.
-extern "C" int fn_801D0C18(IVec3* pos, void (*onOut)(int arg), int arg) {
+extern "C" int fn_801D0C18(Vec3* pos, void (*onOut)(int arg), int arg) {
     Fire* f;
     Actor* a;
-    IVec3 spawn;
     IVec3 ray[2];
-    int ground;
-    PlaceF place;
+    int ground[3];
+    FireSpawn spawn;
 
-    if (fn_800C8198(&place) == 0) {
+    if (fn_800C8198() == 0) {
         return 0;
     }
     f = (Fire*)VAlloc(sizeof(Fire));
     memset(f, 0, sizeof(Fire));
-    spawn = *pos;
+    spawn.unk20 = 0x0D0270C1;
+    spawn.asset = AssetFind(0x87DE5E6A, 0xD46C0A13);
+    spawn.unk28 = -1;
+    spawn.pos = *pos;
     a = (Actor*)fn_800C7E80(&spawn);
     if (a == 0) {
         VFree(f);
         return 0;
     }
-    ray[0].x = a->place.pos.x;
-    ray[0].y = a->place.pos.y;
-    ray[0].z = a->place.pos.z + 200;
-    ray[1].x = ray[0].x;
-    ray[1].y = ray[0].y;
-    ray[1].z = a->place.pos.z - 100000;
-    if (fn_8001F718(a, ray, 0, 0, (int (*)(Actor*, int*))0, &ground)) {
-        a->place.pos.z = ground;
+    ray[0] = a->place.pos;
+    ray[1] = a->place.pos;
+    ray[0].z += 200;
+    ray[1].z -= 100000;
+    if (fn_8001F718(a, ray, 0, 0, fn_801D0FA4, ground)) {
+        a->place.pos.z = ground[0];
     }
     a->data = f;
     a->type = &lbl_803AD370;
@@ -231,11 +246,11 @@ extern "C" int fn_801D0C18(IVec3* pos, void (*onOut)(int arg), int arg) {
     f->group = 0;
     fn_801D1D3C(f);
     f->sound = fn_8016F120(FxFind("imp_flame"), &a->place.pos);
-    f->light = fn_80121BB4(a, a->handle, (Vec3*)pos, 0x20EE36, 0.0f, 800.0f, 10.0f, 1500.0f);
+    f->light = HazardSplineZoneCreate(0.0f, 800.0f, 10.0f, 1500.0f, a, a->handle, (float*)pos, 0x20EE36);
     if (f->light >= 0) {
         HazardSetActive(f->light, 0);
     }
-    fn_80101F3C(lbl_803AD3A0, 8);
+    SplineClearNameHashes(lbl_803AD3A0, 8);
     if (fn_801D2114(a, f) == 0) {
         ActorRender(a);
         return 0;
