@@ -561,7 +561,7 @@ int DogActorTickAiAndGetState(Actor* actor) {
 
 // Plays entry `sub` (negative: random) of the current state's animation set. Retail has this block inlined in
 // several state entries, each reloading actor->ai and bounds-checking the constant or computed index.
-static inline void DogActorPlayStateAnim(Actor* actor, int sub) {
+static inline void DogActorPlayStateAnim(Actor* actor, int sub, int loop, int blend) {
     AiStateMachine* anim = actor->ai;
 
     if (HasCondition(&actor->conditions, 0x0c) != 0) {
@@ -586,8 +586,8 @@ static inline void DogActorPlayStateAnim(Actor* actor, int sub) {
                               actor->context->value1C,
                               lbl_803AAAD8[anim->state].unk00, sub, 0);
     fn_8008F230(actor->zone, 0, 1, 100.0f);
-    ConditionSetBit(&actor->conditions, 0, 0);
-    fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
+    ConditionSetBit(&actor->conditions, 0, loop);
+    fn_80090974(actor->zone, 0, anim->unk04, 1.0f, blend, lbl_803AAAD8[anim->state].unk10, actor);
     if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
         fn_8016EEF4(anim->unk28);
         anim->unk28 = -1;
@@ -626,7 +626,7 @@ int DogActorChooseAiSubState(Actor* actor) {
         if (state->unk30 == 3)
             state->unk30 = 0;
 
-        DogActorPlayStateAnim(actor, state->unk30);
+        DogActorPlayStateAnim(actor, state->unk30, 0, 1);
     }
 
     if (ai->unk0C != actor->unk288) {
@@ -1034,37 +1034,13 @@ int GeistA7F94EnterFleeState(Actor* actor) {
     ai->unk10 = ai->unk0C;
     ai->unk0C = 0;
 
-    int sub = ai->unk30;
-    ai = actor->ai;
+    DogActorPlayStateAnim(actor, ai->unk30, 1, 8);
 
-    if (HasCondition(&actor->conditions, 0x0c) != 0) {
-        ConditionSetBit(&actor->conditions, 0x0c, 0);
-        ConditionSetBit(&actor->conditions, 0x0e, 1);
-        fn_8008F4E8(actor->zone, 0);
-        fn_8008F378(actor->zone);
-        fn_8008F4EC(actor->zone, 0);
-    }
-
-    int count = AnimBankGetSetCount(actor->context->value14,
-                                    actor->context->value1C,
-                                    lbl_803AAAD8[ai->state].unk00);
-    if (count != 0 && sub <= count) {
-        if (sub < 0)
-            sub = rand() % count;
-        ai->unk04 = fn_800A1BC8(actor->context->value14,
-                                actor->context->value1C,
-                                lbl_803AAAD8[ai->state].unk00, sub, 0);
-        fn_8008F230(actor->zone, 0, 1, 100.0f);
-        ConditionSetBit(&actor->conditions, 0, 1);
-        fn_80090974(actor->zone, 0, ai->unk04, 1.0f, 8, lbl_803AAAD8[ai->state].unk10, actor);
-        if (ai->unk28 != -1 && ai->state != 0 && ai->state != 1) {
-            fn_8016EEF4(ai->unk28);
-            ai->unk28 = -1;
-        }
-    }
-
-    if ((signed char)ai->unk30 == 3)
+    switch ((signed char)ai->unk30) {
+    case 3:
         fn_8016F120(lbl_804D30A8, (u8*)actor + 0x24);
+        break;
+    }
     return 1;
 }
 
@@ -1110,7 +1086,7 @@ int GeistA81D0EnterState19(void* p) {
     ai->unk10 = ai->unk0C;
     ai->unk0C = 0;
 
-    DogActorPlayStateAnim(actor, 0);
+    DogActorPlayStateAnim(actor, 0, 0, 1);
     return 1;
 }
 
