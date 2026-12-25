@@ -291,12 +291,15 @@ void ClockCheckProximityTrigger(ClockProximitySource* source,
         ClockProximityCamera* camera = fn_800C64AC();
         Vec3  offset;
         IVec3 extent;
+        float camX = camera->pos.x;
+        float camY = camera->pos.y;
+        float camZ = camera->pos.z;
         float distance;
         float radius;
 
-        offset.x = camera->pos.x - (float)source->x;
-        offset.y = camera->pos.y - (float)source->y;
-        offset.z = camera->pos.z - (float)source->z;
+        offset.x = camX - (float)source->x;
+        offset.y = camY - (float)source->y;
+        offset.z = camZ - (float)source->z;
         distance = fn_800E1020((float*)&offset);
 
         extent.x = source->box[3] - source->box[0];

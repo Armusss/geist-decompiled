@@ -633,13 +633,12 @@ int EmitterCreate(EmitterDesc* desc)
 // Destroy every live emitter and release the three global emitter pools.
 void EmitterDestroyAll(void)
 {
-    int offset = 0;
-    EmitterBank* bank;
     int i;
     Emitter* em;
+    EmitterBank* bank;
 
     for (i = 0; i < lbl_804D4964; i++) {
-        em = (Emitter*)((u8*)lbl_804D4960 + offset);
+        em = &lbl_804D4960[i];
         if (em->field98 != 0) {
             switch (em->state) {
             case 0: {
@@ -687,7 +686,6 @@ void EmitterDestroyAll(void)
             }
             }
         }
-        offset += 0xC0;
     }
     if (lbl_804D4954 != 0) {
         VFree(lbl_804D4954);
