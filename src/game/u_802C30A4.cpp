@@ -1486,8 +1486,8 @@ int BossEnterIdleBase(Boss* b) {
 
 // Rebuilds the boss's ring of orbiting effects (one set per heart segment).
 void BossPartInit(Boss* b) {
-    BossState* s = b->state;
     int i;
+    BossState* s = b->state;
     while ((u32)s->list.mLength >> 2 != 0) {
         BossSendSetting(*(int*)s->list.mUnk0C, 0x1FF464, 1);
         s->list.Erase(s->list.mUnk0C, 4);
