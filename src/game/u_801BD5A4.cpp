@@ -83,7 +83,7 @@ void fn_802C9818();
 }
 void CreatureInit(Creature*);
 void CreatureFree(Creature*);
-void CreatureUpdate(Creature*);
+void CreatureUpdate(void*);
 void FSHSVEBlockInit(Actor*);
 void FSHSVEBlockFree(Actor*);
 void UpdateFSHSVE(void*);

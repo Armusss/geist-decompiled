@@ -195,7 +195,7 @@ struct MsgSave {
 
 extern "C" {
 int fn_800BEF9C(int v);
-int fn_800BAF40(Creature* c);
+int fn_800BAF40(void* c);
 void fn_80162658(Creature* c, void* p);
 int fn_801DDEF0(void* p);
 void VFree(void* p);
@@ -203,9 +203,9 @@ void* VAlloc(int size);
 void fn_800CE96C(void);
 void fn_800CF064(void);
 void fn_800CC984(void);
-int fn_800B26B8(Creature* c);
+int fn_800B26B8(void* c);
 int fn_800B1EF4(Creature* c, int a);
-int fn_800B261C(Creature* c, int a, void** out);
+int fn_800B261C(void* c, int a, void** out);
 int fn_800B22F8(Creature* c, int a);
 }
 void ConditionUpdateBit(void* set, int i, int v);
@@ -223,20 +223,24 @@ int FollowOffsetUpdate(void* self);
 int AssetFind(u32 a, u32 b);
 
 extern "C" {
-void fn_800B1F20(Creature* c, int slot);
-void fn_800B1AB8(float a, Creature* c, int slot, int n);
+void fn_800B1F20(void* c, int slot);
+void fn_800B1AB8(float a, void* c, int slot, int n);
 void OwnerSlotAdd(void* owner, int slot, u32 callback, u32 target, u32 time);
 int SendMsg(int to, int msg, void* data);
 }
 int ActorPlayAnim(int to, u32 msg, int from);
 void FollowSetTargetObj(void* set, void* target);
-void CreatureChargeCallback(Creature* c, void* target);
+void CreatureChargeCallback(void* owner, void* target);
+
+struct QueryValue {
+    String text;
+};
 
 struct QueryMsg {
     int a;
     u32 hash;
     int c;
-    String text;
+    QueryValue result;
 };
 
 extern "C" {
@@ -247,7 +251,7 @@ void fn_800BBCA8(Creature* c);
 void fn_800BC56C(Creature* c, void* target);
 }
 int MemFlagIsSet(void* set, int i);
-void CreatureShootCallback(Creature* c, void* target);
+void CreatureShootCallback(void* owner, void* target);
 
 
 extern "C" {
@@ -341,20 +345,20 @@ int CreatureEndGuard(Creature* c);
 int CreatureStartShoot(void* p);
 int CreatureClearFlags3(Creature* c);
 u32 CreatureCanChase(Creature* c);
-int CreatureStartCharge(Creature* c);
+int CreatureStartCharge(void* owner);
 int CreatureClearFlags2(Creature* c);
-bool CreatureShouldLeave(Creature* c);
+bool CreatureShouldLeave(void* owner);
 int CreatureStartGuard(Creature* c);
 int CreatureStopShoot(Creature* c);
 int CreatureStartSeek(void* p);
 int CreatureStopHold(Creature* c);
-int CreatureHoldUpdate(Creature* c);
+int CreatureHoldUpdate(void* owner);
 int CreatureStartApproach(void* cArg);
 int CreatureStopChase(Creature* c);
-int CreatureShootUpdate(Creature* c);
+int CreatureShootUpdate(void* owner);
 int CreatureStartRetreat(Creature* c);
 int CreatureClearFlags(Creature* c);
-int CreatureWantsAttack(Creature* c);
+int CreatureWantsAttack(void* owner);
 extern "C" {
 int fn_801DDE08(void* p);
 int fn_801DDDB0(Creature* c);
@@ -369,7 +373,7 @@ int fn_801DD2B0(Creature* c);
 int fn_801DD1B4(Creature* c);
 int fn_801DD05C(void* p);
 int fn_801DCFFC(Creature* c);
-int fn_801DCA38(Creature* c);
+int fn_801DCA38(void* p);
 int fn_801DC930(void* p);
 int fn_801DC8C4(Creature* c);
 int fn_801DC498(Creature* c);
@@ -387,17 +391,17 @@ CreatureOps lbl_803ADBF8[16] = {
     { fn_801DD528, fn_801DD4E4, (CreatureFn)fn_801DD3AC, "" },
     { fn_801DD2B0, fn_801DD4E4, (CreatureFn)fn_801DD3AC, "" },
     { fn_801DD1B4, fn_801DD4E4, (CreatureFn)fn_801DD3AC, "" },
-    { (CreatureFn)fn_801DD05C, fn_801DCFFC, fn_801DCA38, "" },
+    { (CreatureFn)fn_801DD05C, fn_801DCFFC, (CreatureFn)fn_801DCA38, "" },
     { (CreatureFn)fn_801DC930, fn_801DC8C4, fn_801DC498, "" },
     { (CreatureFn)fn_801DC388, fn_801DC354, (CreatureFn)fn_801DC1C4, "" },
     { (CreatureFn)CreatureStartWatch, fn_801DC354, (CreatureFn)CreatureSeekUpdate, "" },
     { CreatureStartHold, CreatureEndGuard, (CreatureFn)fn_801DB8FC, "" },
     { (CreatureFn)CreatureStartShoot, CreatureClearFlags3, (CreatureFn)CreatureCanChase, "" },
-    { CreatureStartCharge, CreatureClearFlags2, (CreatureFn)CreatureShouldLeave, "" },
+    { (CreatureFn)CreatureStartCharge, CreatureClearFlags2, (CreatureFn)CreatureShouldLeave, "" },
     { CreatureStartGuard, CreatureStopShoot, (CreatureFn)fn_801DB48C, "" },
-    { (CreatureFn)CreatureStartSeek, CreatureStopHold, CreatureHoldUpdate, "" },
-    { (CreatureFn)CreatureStartApproach, CreatureStopChase, CreatureShootUpdate, "" },
-    { CreatureStartRetreat, CreatureClearFlags, CreatureWantsAttack, "" },
+    { (CreatureFn)CreatureStartSeek, CreatureStopHold, (CreatureFn)CreatureHoldUpdate, "" },
+    { (CreatureFn)CreatureStartApproach, CreatureStopChase, (CreatureFn)CreatureShootUpdate, "" },
+    { CreatureStartRetreat, CreatureClearFlags, (CreatureFn)CreatureWantsAttack, "" },
 };
 
 // The asset found by AssetFind for the 0x832DF50A query, looked up on first use (two words, like the same variable in
@@ -680,39 +684,41 @@ extern "C" int fn_801D9A70(int msg, void* data) {
 }
 
 // Per-frame update: runs the current state's update, switches state when allowed.
-int CreatureUpdate(Creature* c) {
+int CreatureUpdate(void* owner) {
+    Creature* c;
     CreatureAi* ai;
     int changed;
-    if (c == NULL)
+    if (owner == NULL)
         return 0;
+    c = (Creature*)owner;
     ai = c->ai;
-    if (HasCondition(&c->flags270, 9) == 0 && HasCondition(&c->flags270, 10) == 0 && HasCondition(&c->flags270, 0xB) == 0) {
-        if (fn_800BEF9C(c->maxHp) < c->hp)
-            c->hp = fn_800BEF9C(c->maxHp);
-        changed = lbl_803ADBF8[ai->state].update(c);
-        if (fn_800BAF40(c) == -1) {
-            c->unk288 = 0;
-            c->unk26C = 0;
-        }
-        ai->time += c->dt;
+    if (HasCondition(&c->flags270, 9) != 0 || HasCondition(&c->flags270, 10) != 0 || HasCondition(&c->flags270, 0xB) != 0) {
         fn_80162658(c, c->sub894);
-        if (changed != 0 || (ai->flags & 1) != 0) {
-            int next;
-            ai->flags &= ~1;
-            next = fn_801DDEF0(c);
-            if (next != ai->state && lbl_803ADBF8[ai->state].canLeave(c) != 0) {
-                if (lbl_803ADBF8[next].enter(c) == 0)
-                    lbl_803ADBF8[ai->state].enter(c);
-                ai->time = 0.0f;
-                ConditionSetBit(&c->flags270, 0x40, 0);
-                ConditionSetBit(&c->flags270, 0x41, 0);
-                ConditionSetBit(&c->flags270, 0x43, 0);
-                ConditionSetBit(&c->flags270, 0x42, 0);
-            }
-        }
         return 1;
     }
+    if (c->hp > fn_800BEF9C(c->maxHp))
+        c->hp = fn_800BEF9C(c->maxHp);
+    changed = lbl_803ADBF8[ai->state].update(c);
+    if (fn_800BAF40(owner) == -1) {
+        c->unk288 = 0;
+        c->unk26C = 0;
+    }
+    ai->time += c->dt;
     fn_80162658(c, c->sub894);
+    if (changed != 0 || (ai->flags & 1) != 0) {
+        int next;
+        ai->flags &= ~1;
+        next = fn_801DDEF0(c);
+        if (next != ai->state && lbl_803ADBF8[ai->state].canLeave(c) != 0) {
+            if (lbl_803ADBF8[next].enter(c) == 0)
+                lbl_803ADBF8[ai->state].enter(c);
+            ai->time = 0.0f;
+            ConditionSetBit(&c->flags270, 0x40, 0);
+            ConditionSetBit(&c->flags270, 0x41, 0);
+            ConditionSetBit(&c->flags270, 0x43, 0);
+            ConditionSetBit(&c->flags270, 0x42, 0);
+        }
+    }
     return 1;
 }
 
@@ -749,30 +755,33 @@ void CreatureInit(Creature* c) {
 }
 
 // Decides whether the creature may leave its idle state to attack.
-int CreatureWantsAttack(Creature* c) {
+int CreatureWantsAttack(void* owner) {
+    Creature* c = (Creature*)owner;
+    int slot;
+    CreatureAi* ai;
     void* pick[1];
     pick[0] = 0;
     if (c == NULL)
         return 0;
-    {
-        CreatureAi* ai = c->ai;
-        if (c->unk220 == 0 || ai->time <= 2000.0f) {
-            int slot = fn_800B26B8(c);
-            if (slot != 4 && fn_800B1EF4(c, slot) == 0) {
-                fn_800B261C(c, slot, pick);
-                if (pick[0] != FollowGetTargetObj(&c->flags270) && pick[0] != 0)
-                    return 1;
-                if (fn_800B22F8(c, slot) < 2)
-                    return 1;
-                if (3000.0f < ai->time)
-                    return 1;
-            }
-            if (slot < 3 || (RangeResetPending(&c->flags270), ai->time <= 3000.0f))
-                return 0;
-            return 1;
-        }
+    ai = c->ai;
+    if (c->unk220 != 0 && ai->time > 2000.0f)
         return 1;
+    slot = fn_800B26B8(c);
+    if (slot != 4 && fn_800B1EF4(c, slot) == 0) {
+        fn_800B261C(c, slot, pick);
+        if (pick[0] != FollowGetTargetObj(&c->flags270) && pick[0] != 0)
+            return 1;
+        if (fn_800B22F8(c, slot) <= 1)
+            return 1;
+        if (ai->time > 3000.0f)
+            return 1;
     }
+    if (slot > 2) {
+        RangeResetPending(&c->flags270);
+        if (ai->time > 3000.0f)
+            return 1;
+    }
+    return 0;
 }
 
 int CreatureClearFlags(Creature* c) {
@@ -812,9 +821,10 @@ int CreatureStartRetreat(Creature* c) {
     return 1;
 }
 
-bool CreatureShouldLeave(Creature* c) {
-    CreatureAi* ai;
+bool CreatureShouldLeave(void* owner) {
+    Creature* c = (Creature*)owner;
     int slot;
+    CreatureAi* ai;
     void* who[1];
     if (c == NULL)
         return false;
@@ -841,43 +851,44 @@ int CreatureClearFlags2(Creature* c) {
     return 1;
 }
 
+// Sends a command with an int argument. Inline: retail loads the id before it builds the message.
+static inline void CreatureCommand(int id, u32 hash, int value) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.c = 0;
+    SendMsg(id, 0x41D, &q);
+}
+
 // Starts the charge attack against the nearest target in range.
-int CreatureStartCharge(Creature* c) {
+int CreatureStartCharge(void* owner) {
+    Creature* c;
     CreatureAi* ai;
     int slot;
-    void* target;
-    if (c == NULL)
+    void* who[1];
+    if (owner == NULL)
         return 0;
+    c = (Creature*)owner;
     ai = c->ai;
-    slot = fn_800B26B8(c);
+    slot = fn_800B26B8(owner);
     if (slot == 4)
         return 0;
-    {
-        void* who[1];
-        fn_800B261C(c, slot, who);
-        target = (int*)who[0];
-    }
-    if (target == NULL)
+    fn_800B261C(owner, slot, who);
+    if (who[0] == NULL)
         return 0;
-    fn_800B1F20(c, slot);
-    if (ActorPlayAnim(*(int*)((u8*)c + 0x38), 0xB1C7633C, *(int*)((u8*)target + 0x38)) != 0)
+    fn_800B1F20(owner, slot);
+    if (ActorPlayAnim(*(int*)((u8*)c + 0x38), 0xB1C7633C, ((CreatureTarget*)who[0])->id) != 0)
         return 0;
-    fn_800B1AB8(-1.0f, c, slot, 3);
-    FollowSetTargetObj(&c->flags270, target);
+    fn_800B1AB8(-1.0f, owner, slot, 3);
+    FollowSetTargetObj(&c->flags270, who[0]);
     c->unk288 = 0;
     c->hp = 3;
     ai->state = 11;
     ai->t10 = 0.0f;
     ConditionUpdateBit(&c->flags270, 4, 1);
     ConditionUpdateBit(&c->flags270, 9, 1);
-    {
-        QueryMsg q;
-        q.a = 0;
-        q.hash = 0xF9D0235B;
-        q.c = 0;
-        SendMsg(*(int*)((u8*)c + 0x38), 0x41D, &q);
-    }
-    OwnerSlotAdd(c, slot, (u32)CreatureChargeCallback, (u32)target, 0x28);
+    CreatureCommand(*(int*)((u8*)c + 0x38), 0xF9D0235B, 1);
+    OwnerSlotAdd(c, slot, (u32)CreatureChargeCallback, (u32)who[0], 0x28);
     if (c->unk220 == 4)
         c->unk220 = 0;
     return 1;
@@ -897,9 +908,10 @@ u32 CreatureCanChase(Creature* c) {
             return 1;
         if (fn_800B22F8(c, slot) <= 2)
             return 1;
-        return ai->time > 3000.0f;
+    } else {
+        return 1;
     }
-    return 1;
+    return ai->time > 3000.0f;
 }
 
 int CreatureClearFlags3(Creature* c) {
@@ -948,9 +960,10 @@ int CreatureStartShoot(void* p) {
 }
 
 // Per-frame shooting update; returns nonzero when the state should end.
-int CreatureShootUpdate(Creature* c) {
-    CreatureAi* ai;
+int CreatureShootUpdate(void* owner) {
+    Creature* c = (Creature*)owner;
     int slot;
+    CreatureAi* ai;
     void* who[1];
     if (c == NULL)
         return 0;
@@ -961,7 +974,7 @@ int CreatureShootUpdate(Creature* c) {
         fn_800B261C(c, slot, who);
         if (who[0] != 0 && who[0] != FollowGetTargetObj(&c->flags270))
             return 1;
-        if (fn_800B22F8(c, slot) < 3 && (fn_800B1ED4(c, slot) & 8) == 0)
+        if (fn_800B22F8(c, slot) <= 2 && (fn_800B1ED4(c, slot) & 8) == 0)
             return 1;
     }
     who[0] = FollowGetTargetObj(&c->flags270);
@@ -1213,26 +1226,28 @@ int CreatureStartHold(Creature* c) {
     return 1;
 }
 
-int CreatureHoldUpdate(Creature* c) {
-    CreatureAi* ai;
+int CreatureHoldUpdate(void* owner) {
+    Creature* c = (Creature*)owner;
     int slot;
+    CreatureAi* ai;
     void* who[1];
     if (c == NULL)
         return 0;
     ai = c->ai;
     slot = fn_800B26B8(c);
-    if (slot == 4)
-        return 1;
-    fn_800B261C(c, slot, who);
-    if (who[0] == FollowGetTargetObj(&c->flags270) && fn_800B22F8(c, slot) > 2 && (fn_800B1ED4(c, slot) & 0x10) == 0 &&
-        (ai->flags & 0x10) == 0) {
-        if (8000.0f < ai->time) {
+    if (slot != 4) {
+        fn_800B261C(c, slot, who);
+        if (who[0] != FollowGetTargetObj(&c->flags270) || fn_800B22F8(c, slot) <= 2 ||
+            (fn_800B1ED4(c, slot) & 0x10) != 0 || (ai->flags & 0x10) != 0)
+            return 1;
+        if (ai->time > 8000.0f) {
             fn_800B1AB8(-1.0f, c, slot, 1);
             return 1;
         }
-        return 0;
+    } else {
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
 int CreatureStopHold(Creature* c) {
@@ -1323,17 +1338,18 @@ int CreatureSeekUpdate(void* p) {
 }
 
 int CreatureStartWatch(void* p) {
-    Creature* c = (Creature*)p;
+    Creature* c;
     int slot;
     void* who[1];
-    if (c == NULL)
+    if (p == NULL)
         return 0;
+    c = (Creature*)p;
     c->ai->state = 8;
     ConditionUpdateBit(&c->flags270, 3, 1);
     slot = fn_800B26B8(c);
     if (slot == 4)
         return 0;
-    fn_800B1F20(c, slot);
+    fn_800B1F20(p, slot);
     fn_800B1AB8(-1.0f, c, slot, 1);
     fn_800B261C(c, slot, who);
     if (who[0] != 0) {
@@ -1401,12 +1417,13 @@ extern "C" int fn_801DC354(Creature* c) {
 }
 
 extern "C" int fn_801DC388(void* p) {
-    Creature* c = (Creature*)p;
+    Creature* c;
     CreatureAi* ai;
     int slot;
     void* who[1];
-    if (c == NULL)
+    if (p == NULL)
         return 0;
+    c = (Creature*)p;
     ai = c->ai;
     ai->state = 7;
     ConditionUpdateBit(&c->flags270, 4, 1);
@@ -1414,7 +1431,7 @@ extern "C" int fn_801DC388(void* p) {
     slot = fn_800B26B8(c);
     if (slot == 4)
         return 0;
-    fn_800B1F20(c, slot);
+    fn_800B1F20(p, slot);
     fn_800B1AB8(-1.0f, c, slot, 1);
     fn_800B261C(c, slot, who);
     if (who[0] != 0) {
@@ -1514,12 +1531,13 @@ extern "C" int fn_801DC8C4(Creature* c) {
 }
 
 extern "C" int fn_801DC930(void* p) {
-    Creature* c = (Creature*)p;
+    Creature* c;
     CreatureAi* ai;
     int slot;
     void* who[1];
-    if (c == NULL)
+    if (p == NULL)
         return 0;
+    c = (Creature*)p;
     ai = c->ai;
     ai->state = 6;
     ConditionUpdateBit(&c->flags270, 4, 1);
@@ -1533,7 +1551,7 @@ extern "C" int fn_801DC930(void* p) {
     if (c->unk220 == 4)
         c->unk220 = 0;
     if (fn_800B1EF4(c, slot) == 0) {
-        fn_800B1F20(c, slot);
+        fn_800B1F20(p, slot);
         fn_800B1AB8(-1.0f, c, slot, 1);
         fn_800C9FC0(c, ((CreatureTarget*)who[0])->id, 10000.0f);
     }
@@ -1542,13 +1560,15 @@ extern "C" int fn_801DC930(void* p) {
 
 // Combat update: keeps the target of the best weapon slot and picks the weapon by range, then moves, backs off
 // or turns on the target depending on what the weapon state allows.
-extern "C" int fn_801DCA38(Creature* c) {
+extern "C" int fn_801DCA38(void* p) {
+    Creature* c;
     CreatureAi* ai;
     int slot;
     void* who[1];
 
-    if (c == NULL)
+    if (p == NULL)
         return 0;
+    c = (Creature*)p;
     ai = c->ai;
     if (MemFlagIsSet(&c->flags270, 0x15) != 0 && c->unk220 != 0)
         return 1;
@@ -1563,7 +1583,7 @@ extern "C" int fn_801DCA38(Creature* c) {
                     return 1;
                 }
                 fn_800B2418(5000.0f, c, slot);
-                fn_800B1F20(c, slot);
+                fn_800B1F20(p, slot);
                 fn_800B1AB8(-1.0f, c, slot, 1);
             } else {
                 if (fn_800B2454(c, slot) != 0)
@@ -1657,13 +1677,14 @@ extern "C" int fn_801DCFFC(Creature* c) {
 
 // Enters state 5: picks the first turn delay and takes up the current weapon slot's target.
 extern "C" int fn_801DD05C(void* p) {
-    Creature* c = (Creature*)p;
+    Creature* c;
     CreatureAi* ai;
     int slot;
     void* who[1];
 
-    if (c == NULL)
+    if (p == NULL)
         return 0;
+    c = (Creature*)p;
     ai = c->ai;
     c->unk288 = 3;
     ai->state = 5;
@@ -1672,7 +1693,7 @@ extern "C" int fn_801DD05C(void* p) {
     ai->t14 = 500.0f * (rand() / 32767.0f) + 300.0f;
     ConditionUpdateBit(&c->flags270, 4, 1);
     ConditionUpdateBit(&c->flags270, 3, 1);
-    slot = fn_800B26B8(c);
+    slot = fn_800B26B8(p);
     if (slot == 4)
         return 0;
     fn_800B261C(c, slot, who);
@@ -1810,15 +1831,16 @@ extern "C" int fn_801DD528(Creature* c) {
 
 // Path update: while no weapon is selected it follows the path target; with one it attacks the target.
 extern "C" int fn_801DD61C(void* p) {
-    Creature* c = (Creature*)p;
+    Creature* c;
     CreatureAi* ai;
     int slot;
     int slotFlags;
     void* who[1];
     Msg400 q;
 
-    if (c == NULL)
+    if (p == NULL)
         return 0;
+    c = (Creature*)p;
     ai = c->ai;
     if (MemFlagIsSet(&c->flags270, 0x15) == 0) {
         slot = fn_800B26B8(c);
@@ -1834,7 +1856,7 @@ extern "C" int fn_801DD61C(void* p) {
                     fn_800B1AB8(-1.0f, c, slot, 3);
                     return 1;
                 }
-                fn_800B1F20(c, slot);
+                fn_800B1F20(p, slot);
             }
         }
         if (c->unk220 == 0 && MemFlagIsSet(&c->flags270, 5) == 0)
@@ -2084,34 +2106,26 @@ void CreatureSeekCallback(Creature* c, void* target) {
         ConditionUpdateBit(&c->flags270, 0x13, 1);
 }
 
-void CreatureChargeCallback(Creature* c, void* target) {
+void CreatureChargeCallback(void* owner, void* target) {
     CreatureAi* ai;
-    if (c != NULL) {
-        ai = c->ai;
-        if (ai == NULL)
-            return;
-        if (ai->state != 14) {
-            if (lbl_803ADBF8[ai->state].canLeave(c) != 0) {
-                FollowSetTargetObj(&c->flags270, target);
-                if (lbl_803ADBF8[14].enter(c) != 0)
-                    lbl_803ADBF8[ai->state].enter(c);
-            }
-        }
+    Creature* c = (Creature*)owner;
+    if (c == NULL || (ai = c->ai) == NULL)
+        return;
+    if (ai->state != 14 && lbl_803ADBF8[ai->state].canLeave(c) != 0) {
+        FollowSetTargetObj(&c->flags270, target);
+        if (lbl_803ADBF8[14].enter(c) != 0)
+            lbl_803ADBF8[ai->state].enter(c);
     }
 }
 
-void CreatureShootCallback(Creature* c, void* target) {
+void CreatureShootCallback(void* owner, void* target) {
     CreatureAi* ai;
-    if (c != NULL) {
-        ai = c->ai;
-        if (ai == NULL)
-            return;
-        if (ai->state != 12) {
-            if (lbl_803ADBF8[ai->state].canLeave(c) != 0) {
-                FollowSetTargetObj(&c->flags270, target);
-                if (lbl_803ADBF8[12].enter(c) == 0)
-                    lbl_803ADBF8[ai->state].enter(c);
-            }
-        }
+    Creature* c = (Creature*)owner;
+    if (c == NULL || (ai = c->ai) == NULL)
+        return;
+    if (ai->state != 12 && lbl_803ADBF8[ai->state].canLeave(c) != 0) {
+        FollowSetTargetObj(&c->flags270, target);
+        if (lbl_803ADBF8[12].enter(c) == 0)
+            lbl_803ADBF8[ai->state].enter(c);
     }
 }
