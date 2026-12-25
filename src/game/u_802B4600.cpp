@@ -548,14 +548,12 @@ static inline void CrabStrafeBlend(Actor* a) {
     if (b->state == 2) {
         float cur = b->strafe;
 
-        if (b->strafeGoal <= cur) {
-            if (b->strafeGoal < cur) {
-                b->strafe = -(100.0f * 0.0010000000474974513f * a->dt - cur);
-                b->strafe = (b->strafe < b->strafeGoal) ? b->strafeGoal : b->strafe;
-            }
-        } else {
-            b->strafe = 100.0f * 0.0010000000474974513f * a->dt + cur;
-            b->strafe = (b->strafeGoal < b->strafe) ? b->strafeGoal : b->strafe;
+        if (b->strafeGoal > cur) {
+            b->strafe = 100.0f * (0.001f * a->dt) + cur;
+            b->strafe = (b->strafe < b->strafeGoal) ? b->strafe : b->strafeGoal;
+        } else if (b->strafeGoal < cur) {
+            b->strafe = -(100.0f * (0.001f * a->dt) - cur);
+            b->strafe = (b->strafe > b->strafeGoal) ? b->strafe : b->strafeGoal;
         }
         {
             float k = ClampF(b->strafe / 40.0f + b->lean / 20.0f, -1.0f, 1.0f);
@@ -594,7 +592,7 @@ int CrabUpdateStrafe(Actor* a) {
         }
         fn_80037EC0(a->model, lbl_804D395C, 1, 0xFF, 0xFF, (int)(255.0f * b->rage), 0xFF);
     }
-    if (0.0f < a->f28C) {
+    if (a->f28C > 0.0f) {
         float k = 1.2000000476837158f * (a->f28C / 7539.82275390625f);
 
         if (b->rage < 1.0f) {
@@ -1062,7 +1060,7 @@ void CrabSetAnim(Actor* a, int flags) {
         fn_8008F4EC(a->anim, 0);
     }
     speed = 1.0f;
-    if ((b->state == 2 || b->state == 3) && 0.0f < a->f28C) {
+    if ((b->state == 2 || b->state == 3) && a->f28C > 0.0f) {
         speed = a->f28C / 7539.82275390625f;
     }
     anim = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[b->state].key,
@@ -1072,11 +1070,11 @@ void CrabSetAnim(Actor* a, int flags) {
         ConditionSetBit(a->st, 0x1D, 1);
     }
     ConditionSetBit(a->st, 0, (flags >> 3) & 1);
-    if (HasCondition(a->st, 0xE) == 0) {
-        fn_8008F230(a->anim, 0, 1, 150.0f);
-    } else {
+    if (HasCondition(a->st, 0xE) != 0) {
         fn_8008F230(a->anim, 0, 0, 0.0f);
         ConditionSetBit(a->st, 0xE, 0);
+    } else {
+        fn_8008F230(a->anim, 0, 1, 150.0f);
     }
     b->anim = anim;
     fn_80090974(a->anim, 0, anim, speed, flags, (void*)lbl_803C43A8[b->state].onAnim, a);
