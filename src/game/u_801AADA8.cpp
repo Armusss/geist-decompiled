@@ -479,36 +479,23 @@ int UpdateFSHSVE(Actor* actor)
     } else {
         if (st->unk2C < 1.0f) {
             st->unk2C += delta / riseTime;
-            if (st->unk2C >= 1.0f) {
-                st->unk2C = 1.0f;
-            }
+            st->unk2C = st->unk2C < 1.0f ? st->unk2C : 1.0f;
         }
     }
 
     if (st->unk24 & 2) {
         if (ratio < 1.0f) {
             ratio += delta / (float)lbl_804D30EC;
-            if (ratio >= 1.0f) {
-                ratio = 1.0f;
-            }
+            ratio = ratio < 1.0f ? ratio : 1.0f;
         }
     } else {
         if (ratio > 0.0f) {
             ratio -= delta / (float)lbl_804D30F0;
-            if (ratio <= 0.0f) {
-                ratio = 0.0f;
-            }
+            ratio = ratio > 0.0f ? ratio : 0.0f;
         }
     }
 
-    float blend;
-    if (ratio < 0.0f) {
-        blend = 0.0f;
-    } else if (ratio > 1.0f) {
-        blend = 1.0f;
-    } else {
-        blend = ratio;
-    }
+    float blend = ratio < 0.0f ? 0.0f : (ratio > 1.0f ? 1.0f : ratio);
 
     if (fn_802A2080() < 1.0f) {
         actor->unk91C = blend * (lbl_804D30C8 - 1.0f) + 1.0f;
