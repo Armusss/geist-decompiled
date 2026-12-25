@@ -1110,47 +1110,44 @@ int BossStunTick(Boss* b) {
     return s->type;
 }
 
+// True while any of the four parts still has health.
+static inline int BossAnyPartAlive(BossState* s) {
+    for (int i = 0; i < 4; i++) {
+        if (s->partHp[i] > 0.0f) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // Chooses the next state while the boss is idle between attacks.
 int BossIdleNext(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
-    if (HasCondition(&b->flags270, 4) == 0) {
-        if (0.0f < s->heartHp) {
-            if (MemFlagIsSet(&b->flags270, 10) == 0)
-                s->hitTimer -= *(float*)((u8*)b + 0x138);
-            if (0.0f < s->hitTimer) {
-                BossUpdateParts(b, s);
-                return s->type;
-            }
-            return 6;
+    if (HasCondition(&b->flags270, 4) != 0) {
+        ConditionSetBit(&b->flags270, 4, 0);
+        if (b->health <= 0.0f) {
+            return 10;
         }
+        if (s->heartHp <= 0.0f) {
+            return 9;
+        }
+        if (BossAnyPartAlive(s)) {
+            return 7;
+        }
+        return 8;
+    }
+    if (s->heartHp <= 0.0f) {
         return 6;
     }
-    ConditionSetBit(&b->flags270, 4, 0);
-    if (0.0f < b->health) {
-        if (0.0f < s->heartHp) {
-            bool any = false;
-            if (s->partHp[0] <= 0.0f) {
-                if (s->partHp[1] <= 0.0f) {
-                    if (s->partHp[2] <= 0.0f) {
-                        if (0.0f < s->partHp[3])
-                            any = true;
-                    } else {
-                        any = true;
-                    }
-                } else {
-                    any = true;
-                }
-            } else {
-                any = true;
-            }
-            if (any)
-                return 7;
-            return 8;
-        }
-        return 9;
+    if (MemFlagIsSet(&b->flags270, 10) == 0) {
+        s->hitTimer -= b->dt;
     }
-    return 10;
+    if (s->hitTimer <= 0.0f) {
+        return 6;
+    }
+    BossUpdateParts(b, s);
+    return s->type;
 }
 
 int BossHitTick(Boss* b) {
