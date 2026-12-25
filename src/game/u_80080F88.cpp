@@ -1143,21 +1143,28 @@ int AnimTrackStart(int level, u32 handle, u32 trackId) {
     return 1;
 }
 
+// True when a table of `size` bytes holds records after its 8-byte header.
+static inline bool TableHasRecords(int size)
+{
+    return size - 8 > 0 && size - 8 > 0;
+}
+
 // File handler for the animation group table.
 int AnimTrackFileGroups(void* data, int size) {
     AnimTrackGroup* group;
-    AnimTrackGroup* next;
     int i;
+    char* walk;
 
     lbl_804D4640 = (size > 0) ? (AnimTrackTable*)data : 0;
-    group = (size - 8 > 0) ? (AnimTrackGroup*)((char*)data + 8) : 0;
-    lbl_804D4644 = group;
+    lbl_804D4644 = (AnimTrackGroup*)(TableHasRecords(size) ? (char*)data + 8 : 0);
+    group = lbl_804D4644;
     FileFlushBuffer(lbl_804D4640, 8);
-    next = group;
+    walk = (char*)group;
     for (i = 0; i < lbl_804D4640->count; i++) {
         fn_800070C0(group);
-        next = (AnimTrackGroup*)((char*)next + 8 + 16 * group->count);
-        group = next;
+        walk += 8;
+        walk += group->count * 16;
+        group = (AnimTrackGroup*)walk;
     }
     if (lbl_804D4640->pad0 != 1) {
         lbl_804D4640 = 0;
@@ -1165,18 +1172,12 @@ int AnimTrackFileGroups(void* data, int size) {
     return 1;
 }
 
-// True when a table of `size` bytes holds records after its 8-byte header.
-static inline bool TableHasRecords(int size)
-{
-    return size - 8 > 0 && size - 8 > 0;
-}
-
 // File handler for the animation track table.
 int AnimTrackFileTracks(void* data, int size) {
     AnimSlotGroup* group;
+    int i;
     char* walk;
     AnimEventSlot* slot;
-    int i;
     int j;
 
     lbl_804D4630 = (size > 0) ? (AnimTrackTable*)data : 0;
