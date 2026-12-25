@@ -386,36 +386,37 @@ extern "C" int fn_800F8130(const char* list, int index);
 extern "C" int fn_800F7A90(void);
 extern "C" unsigned int fn_800F8AF4(int entry);
 extern "C" int fn_800F7994(int entry, unsigned long key);
-int fn_800DEF3C(int entry, unsigned long key);
-double fn_800DEDF8(int entry, unsigned long key);
+int VarEventInt(int entry, unsigned long key);
+float VarEventFloat(int entry, unsigned long key);
 int fn_8007EB34(unsigned long a, unsigned long b);
 
 // Loads the hint page list from the hint-name message and creates the hint
 // render object; falls back to a single default page when none is authored.
 extern "C" void GhostHintInit(int index)
 {
-    const char* list;
-    void* target;
-    int pageCount;
     int i;
+    const char* list;
+    int pageCount;
+    int target;
 
-    target = (void*)*(int*)((char*)ActorGet(index) + 0x38);
+    target = *(int*)((char*)ActorGet(index) + 0x38);
     {
         QueryMsg query;
 
         *(int*)&query.result = 0;
         query.hash = 0x2da8293c;
         query.unk8 = 0;
-        SendMsg((int)target, 0x41e, &query);
+        SendMsg(target, 0x41e, &query);
         list = *(const char**)&query.result;
     }
 
     lbl_804D50F4 = 0;
+    i = 0;
     lbl_804D50F8 = 0;
     pageCount = fn_800F81EC(list);
     lbl_804D50F0 = 0.0f;
     if (pageCount > 0) {
-        for (i = 0; i < pageCount; i++) {
+        do {
             int entry = fn_800F8130(list, i);
             int type = fn_800F7A90();
 
@@ -431,20 +432,21 @@ extern "C" void GhostHintInit(int index)
                     lbl_804D50F4 += 1;
                 } else if ((type == 0x9860B61Cu || type == 0x276198) &&
                            fn_800F8AF4(entry) != 0x3BAD43EFu) {
-                    int sub = fn_800F7994(entry, 0xc1e64319);
+                    entry = fn_800F7994(entry, 0xc1e64319);
 
                     lbl_804959E0[lbl_804D50F4] =
-                        fn_800DEF3C(sub, 0x7cce3f4d);
+                        VarEventInt(entry, 0x7cce3f4d);
                     lbl_80495A20[lbl_804D50F4] =
-                        fn_800DEF3C(sub, 0x5edd9dc7);
+                        VarEventInt(entry, 0x5edd9dc7);
                     lbl_80495A60[lbl_804D50F4] =
-                        fn_800DEF3C(sub, 0x94001120);
+                        VarEventInt(entry, 0x94001120);
                     lbl_80495AA0[lbl_804D50F4] =
-                        (float)fn_800DEDF8(sub, 0x2e53de90);
+                        VarEventFloat(entry, 0x2e53de90);
                     lbl_804D50F4 += 1;
                 }
             }
-        }
+            i++;
+        } while (i < pageCount);
     }
     if (lbl_804D50F4 < 1) {
         lbl_80495A20[0] = fn_8007EB34(0xbaa22e62, 0x3e7efa10);
