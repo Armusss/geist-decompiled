@@ -175,8 +175,9 @@ struct TeamBase {
     u8 pad88[4];
     int id;                 // 0x8C
     int model;              // 0x90
-    u8 pad94[0x9C - 0x94];
-    int bone;               // 0x9C (the model's bone poses)
+    int unk94;              // 0x94
+    u8 pad98[4];
+    char* bone;             // 0x9C (the model's bone poses)
     u8 padA0[4];
     TeamBaseData* data;     // 0xA4
     u8 padA8[0x110 - 0xA8];
@@ -208,17 +209,18 @@ extern "C" {
 int SplineAssetResolve(char* names, int n, int i);                  // 0x80101FC8
 void SplineBitClearSpan(void* a, void* b, int c, void* d);          // 0x801020B4
 void SplineClearNameHashes(char* names, int n);                     // 0x80101F3C
-void fn_800913EC(float dt, int a, void* out);
-int ModelAnimate(int model, int bone, int a);                       // 0x8003AA9C
-void AnimApply(int a, int b, int c, int d);                         // 0x8008F630
-void ModelSetMatrix(int model, void* m, int bone);                  // 0x8003A66C
+void fn_800913EC(int anim, float time, Vec3* out);                  // 0x800913EC
 int ActorDefaultMsg(int a, int msg, void* data);                    // 0x800E4C64
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 void fn_800FB630(TeamBase* a);
 int fn_800FBE88(TeamBase* a, int* m);
 int fn_80019F88(int* m, TeamBase* a);
-void ActorUpdate(float dt, void* a);
 }
+char* ModelAnimate(int model, char* bones, int a);                  // 0x8003AA9C
+void AnimApply(int h, char* pose, int anim, int d);                 // 0x8008F630
+void ActorGetMatrix(Mtx34* m, const Actor* a);                      // 0x8009ED70
+void ModelSetMatrix(int model, Mtx34* m, char* pose);               // 0x8003A66C
+void ActorUpdate(Actor* a, float dt);                               // ActorUpdate__FP5Actorf
 void ModelNodeSetup(int model, int node, int a, int b);
 void* SplineSlotAlloc(void* base, int len, u32* d, int n);         // 0x801020E0
 int ActorInitBase(Actor* a);
@@ -231,8 +233,8 @@ void EmitterDestroy(int id);                                        // 0x800D369
 // Removes the pad's emitters and shows only the unlit node of the current team colour. Retail repeats the
 // block in TeamBaseDestroy, TeamBaseUpdate and fn_800FBE88.
 static inline void TeamBaseStop(TeamBase* a) {
-    TeamBaseData* d = a->data;
     int i;
+    TeamBaseData* d = a->data;
 
     for (i = 0; i < 6; i++) {
         EmitterDestroy(d->slot[i]);
@@ -267,8 +269,8 @@ void TeamBaseDestroy(TeamBase* a) {
 // Sets the team colour of a pad: lights the two colour nodes with the team's colour (the neutral colour when
 // the minigame has no team rule) and remembers the team.
 static inline void TeamBaseSetTeam(TeamBase* a, int team) {
-    TeamBaseData* d = a->data;
     float* c;
+    TeamBaseData* d = a->data;
 
     if (team >= 0 && fn_800FC3B8(10) != 0) {
         c = (float*)fn_800FD3FC(team);
@@ -285,23 +287,29 @@ static inline void TeamBaseSetTeam(TeamBase* a, int team) {
 // colour when the timer runs out.
 void TeamBaseUpdate(float dt, TeamBase* a) {
     TeamBaseData* d = a->data;
-    int allowed = GetVarInt(0x4B000000, 0xF90653CA);
+    int count = GetVarInt(0x4B000000, 0xF90653CA);
     int mask = GetVarInt(0x4B000000, 0x67FFEA96);
-    char matBuf[0x34];
-    float anim[3];
-    int boneAnim;
-    fn_800913EC(dt, 0, matBuf);
-    boneAnim = ModelAnimate(a->model, a->bone, 1);
-    ((float*)(&a->bone))[0] = ((float*)(&a->bone))[0];
-    AnimApply(0, a->bone, boneAnim, a->id);
+    Vec3 anim;
+    Mtx34 mtx;
+    char* pose;
+    TeamPose* bone;
+
+    fn_800913EC(a->anim110, dt, &anim);
+    pose = ModelAnimate(a->model, a->bone, 1);
+    bone = (TeamPose*)a->bone;
+    bone->pos.x = 0.0f;
+    bone->pos.y = 0.0f;
+    bone->pos.z = 0.0f;
+    AnimApply(a->anim110, a->bone, (int)pose, a->unk94);
+    ActorGetMatrix(&mtx, (const Actor*)a);
+    ModelSetMatrix(a->model, &mtx, a->bone);
     if (d->active == 1) {
-        int i;
         ModelNodeSetup(a->model, gTeamNode4, 1, 1);
         ModelNodeSetup(a->model, gTeamNode5, 1, 1);
         ModelNodeSetup(a->model, gTeamNode6, 1, 1);
         ModelNodeSetup(a->model, gTeamNode7, 1, 1);
         d->cooldown -= dt;
-        if (d->cooldown <= lbl_804D74A0) {
+        if (d->cooldown <= 0.0f) {
             TeamBaseStop(a);
             d->active = 0;
             d->owner = 0;
@@ -309,20 +317,21 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
     }
     if (lbl_804D4BC4 != 0 && d->owner == 0 && d->active == 0) {
         d->timer -= dt;
-        if (d->timer <= lbl_804D74A0) {
+        if (d->timer <= 0.0f) {
             d->timer = lbl_804D74A4 * (float)lbl_804D2D80;
-            if (lbl_804D4BC8 == 0) {
-                do {
-                    d->team = (d->team + 1) & 7;
-                } while ((mask & 4 << d->team) == 0);
-            } else {
+            if (lbl_804D4BC8 != 0) {
                 int r = Rand();
-                d->team = r % mask;
+                d->team = r % count;
+            } else {
+                do {
+                    d->team++;
+                    d->team %= 8;
+                } while ((mask & 4 << d->team) == 0);
             }
             if (fn_800FC3B8(10) == 0) {
                 d->team = -1;
             } else {
-                int reply[8];
+                int reply[2];
 
                 TeamBaseSetTeam(a, d->team);
                 SendMsg(a->id, 0x41A, reply);
@@ -332,7 +341,7 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
             }
         }
     }
-    ActorUpdate(dt, a);
+    ActorUpdate((Actor*)a, dt);
 }
 
 // Message handler of a team pad: answers the team queries (0x41E) and the colour flags (0x400).
