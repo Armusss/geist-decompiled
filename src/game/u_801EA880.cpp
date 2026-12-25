@@ -197,16 +197,24 @@ void ScreenPrintf(const char* fmt, ...)
 // the debug string buffer (guessed: TextDebugFlush).
 void TextDebugFlush(void)
 {
-    if (gTextCmdCursor + 9 - gTextCmdBuffer < 0x4000) {
+    if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
         u8* p = gTextCmdCursor;
 
-        p[0] = 9;                   // 0x0: command id
-        *(u16*)(p + 1) = 0x14;      // 0x1
-        *(u16*)(p + 3) = 0x280;     // 0x3
-        *(u16*)(p + 5) = 0;         // 0x5
-        *(u16*)(p + 7) = 0x1CC;     // 0x7
-        gTextCmdCursor = p + 9;
-        p[9] = 0;                   // 0x9: terminator
+        *p++ = 9;                   // command id
+        gTextCmdCursor = p;
+        *(u16*)p = 0x14;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = 0x280;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = 0;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = 0x1CC;
+        p += 2;
+        gTextCmdCursor = p;
+        *p = 0;                     // terminator
     }
     TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, lbl_804D331C, 2, lbl_804D3320,
                  0, 0, 0, 0, 0);
