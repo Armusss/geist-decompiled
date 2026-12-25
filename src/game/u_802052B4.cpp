@@ -1562,7 +1562,6 @@ int TurretGunStateMsg(int msg, void* data)
 {
     Actor* self = (Actor*)data;
     TurretBeh* beh = self->beh;
-    int state;
     int idx;
     int v;
 
@@ -1573,8 +1572,7 @@ int TurretGunStateMsg(int msg, void* data)
         } else {
             beh->state = 2;
         }
-        state = self->beh->state;
-        if (state == 1 || state == 2 || state == 3) {
+        if (self->beh->state == 1 || self->beh->state == 2 || self->beh->state == 3) {
             idx = 0x11;
         } else {
             idx = 8;
@@ -1681,6 +1679,7 @@ struct EmitterDescFx {
     s32   fdc;         // 0xdc
     s32   fe0;         // 0xe0
     s32   fe4;         // 0xe4
+    s32   fe8;         // 0xe8
 };
 
 // Anchor shared by the second muzzle emitter.
