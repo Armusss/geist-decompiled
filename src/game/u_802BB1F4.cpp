@@ -1924,6 +1924,7 @@ struct FshPlayerObj {
 struct FshActorQuery {
     Actor* actor; // 0x00
     s32    owner; // 0x04
+    u32    unk08[6]; // 0x08 (the 0x400 query is 0x20 bytes)
 };
 
 // Argument block for the 0x40B scene query. The first word is left for the
@@ -1996,7 +1997,7 @@ u32 FshSveQueryResponse(MsgArg* args)
     if (player == 0)
         return 0;
     if (player->unk26E4 != 0 &&
-        (*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1)
+        (int)(*(u32*)((u8*)player->unk26E4 + 0x38) >> 24) == 1)
         return 0;
     if (FshSveHostId(player) == 0x04624485 ||
         FshSveHostId(player) == 0x00013C05 ||
@@ -2007,12 +2008,12 @@ u32 FshSveQueryResponse(MsgArg* args)
         return 0;
     if (args[2].u == 0x7C44EC3D) {
         mode = fn_800B26B8(actor);
-        if (mode != 4 && fn_800B22F8(actor, mode) < 2)
+        if (mode != 4 && fn_800B22F8(actor, mode) <= 1)
             return 0;
     }
-    args[3].u = 0x272CAC;
     r.unk04 = 0;
     r.unk0C = -1;
+    args[3].u = 0x272CAC;
     r.hash = args[3].u;
     SendMsg(args[1].i, 0x40B, &r);
     return 1;
