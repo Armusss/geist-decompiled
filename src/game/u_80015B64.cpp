@@ -84,11 +84,11 @@ u32 ViewFrustumClassifyPoints(const int* planes, const Vec3* pts, u32* out, int 
     u32 any = 0;
 
     while (count > 0) {
-        const float* p = (const float*)planes + first * 4;
+        const float* p;
         int i;
 
         *out = 0;
-        for (i = first; i < planes[0]; i++, p += 4) {
+        for (i = first, p = (const float*)planes + first * 4; i < planes[0]; i++, p += 4) {
             float d = p[4] * pts->x + p[5] * pts->y + p[6] * pts->z + p[7];
             int side;
             u32 v;

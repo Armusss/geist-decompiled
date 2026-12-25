@@ -203,12 +203,13 @@ inline int BeamTune(BeamObj* obj, BeamCmdMsg* m) {
 }
 
 int fn_8017D794(u8 slot, int msg, void* data) {
+    BeamObj* obj;
+    int i;
+    int idx = slot;
+
     switch (msg) {
     case 0x7700: {
         BeamCreateMsg* m = (BeamCreateMsg*)data;
-        int i;
-        BeamObj* obj;
-
         i = BitsetFirstSet(lbl_804D50A8, 1, 32);
         BitClear(lbl_804D50A8, i);
         BitSet(lbl_804D50AC, i);
@@ -237,12 +238,12 @@ int fn_8017D794(u8 slot, int msg, void* data) {
         return 1;
     }
     case 0x41D:
-        if (BeamTune(lbl_80494A80[slot], (BeamCmdMsg*)data)) {
+        if (BeamTune(lbl_80494A80[idx], (BeamCmdMsg*)data)) {
             return 1;
         }
         break;
     case 0x7701: {
-        BeamObj* obj = lbl_80494A80[slot];
+        obj = lbl_80494A80[idx];
 
         if (obj != 0) {
             if (((BeamCmdMsg*)data)->cmd != 0) {
@@ -254,12 +255,12 @@ int fn_8017D794(u8 slot, int msg, void* data) {
         return 1;
     }
     case 0x7801:
-        if (lbl_80494A80[slot] != 0) {
-            VFree(lbl_80494A80[slot]);
+        if (lbl_80494A80[idx] != 0) {
+            VFree(lbl_80494A80[idx]);
         }
-        lbl_80494A80[slot] = 0;
-        BitSet(lbl_804D50A8, slot);
-        BitClear(lbl_804D50AC, slot);
+        lbl_80494A80[idx] = 0;
+        BitSet(lbl_804D50A8, idx);
+        BitClear(lbl_804D50AC, idx);
         return 1;
     }
     return 0;

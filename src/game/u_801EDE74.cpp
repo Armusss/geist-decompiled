@@ -155,6 +155,16 @@ static inline void PlayerWeaponQueryName(int* out, void* host, u32 hash)
     SendMsg((int)host, 0x41e, &query);
     *out = *(int*)&query.result;
 }
+// Named value set on the host (message 0x41d).
+static inline void PlayerWeaponSetName(void* host, u32 hash, u32 value)
+{
+    QueryMsg query;
+
+    query.hash = hash;
+    *(u32*)&query.result = value;
+    query.unk8 = 0;
+    SendMsg((int)host, 0x41d, &query);
+}
 // One 0x48-byte row of the held-item state table: three state callbacks, then
 // per-state data.
 // Plain 0x20-byte action query sent before a message is handled.
@@ -176,6 +186,7 @@ struct PlayerSlotEntry {
 extern "C" PlayerSlotEntry lbl_803B9378[];
 extern "C" void fn_8008E824(void*, int);
 extern "C" float fabsf(float);
+float __fabsf(float x);
 extern "C" int fn_801F0994(void*, float);
 int PlayerHeldItemSlotCheck(void*, float);
 extern "C" int rand(void);
@@ -627,25 +638,17 @@ void PlayerZoomIntroAnim(void* pv)
     ActorPlayAnim(0x02000000, 0xd39f69b4u, model);
 }
 
-// 0x801EEED4: per-frame gun/zoom mode update whose held-slot flag ends at 1.
-// Starts from the same unarmed/aiming test as 0x801EE718, but on the early exit
-// it also drops the zoom back to the base FOV and clears the zoom-active bit.
-void PlayerGunZoomAnimUpdate(void* pv, float f)
-{
-    PlayerObj* p = (PlayerObj*)pv;
-    int prevMode;
 
-    p->field638 = 1;
-    p->field7b4 &= ~1u;
-    fn_800769A0(p, f);
-    PlayerSelectCollisionUpdate(p, f);
+// The zoom button handling shared by the zoom states (expanded in PlayerGunZoomAnimUpdate, PlayerZoomStateTick
+// and PlayerGunZoomActionUpdate). Returns 1 when the press put the item away instead of zooming.
+static inline int PlayerZoomInput(PlayerObj* p) {
+    int prevMode = p->field7e0;
 
-    prevMode = p->field7e0;
     if ((p->field328 == 1 || p->field328 == 3) &&
         p->field314 != 2 && p->field314 != 1) {
         if (p->field7a4 == 1) {
             PlayerSetHeldSlotMode(p, 2);
-            goto done;
+            return 1;
         }
         PlayerResetGunTimer(p);
         if (p->field7e0 == 0)
@@ -671,7 +674,22 @@ void PlayerGunZoomAnimUpdate(void* pv, float f)
         else
             FxStart(FxFind("zoom_level1"), 0, 0);
     }
-done:
+    return 0;
+}
+
+// 0x801EEED4: per-frame gun/zoom mode update whose held-slot flag ends at 1.
+// Starts from the same unarmed/aiming test as 0x801EE718, but on the early exit
+// it also drops the zoom back to the base FOV and clears the zoom-active bit.
+void PlayerGunZoomAnimUpdate(void* pv, float f)
+{
+    PlayerObj* p = (PlayerObj*)pv;
+
+    p->field638 = 1;
+    p->field7b4 &= ~1u;
+    fn_800769A0(p, f);
+    PlayerSelectCollisionUpdate(p, f);
+
+    PlayerZoomInput(p);
     if (p->field7e0 != 0) {
         p->field7e0 = 0;
         ZoomSource* z = (ZoomSource*)p->field26c8;
@@ -860,21 +878,11 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
     float maxAbs;
-    int prevMode;
-    bool handled;
+    int nameA;
+    int nameB;
 
-    {
-        QueryMsg msg;
-        msg.hash = 0x2da8293c;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-    }
-    {
-        QueryMsg msg;
-        msg.hash = 0xdff3097a;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-    }
+    PlayerWeaponQueryName(&nameA, p->field38, 0x2da8293c);
+    PlayerWeaponQueryName(&nameB, p->field38, 0xdff3097a);
 
     p->field638 = 1;
     p->field7b4 &= ~1u;
@@ -882,57 +890,25 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
     PlayerSelectCollisionUpdate(p, f);
     p->field7d0 = 1;
 
-    maxAbs = fabsf(p->field394);
-    if (maxAbs < fabsf(p->field38c))
-        maxAbs = fabsf(p->field38c);
+    maxAbs = __fabsf(p->field38c) > __fabsf(p->field394) ? __fabsf(p->field38c) : __fabsf(p->field394);
     if (0.0f != maxAbs)
         fn_8008E824(p->field7c, 0);
 
     if (0.0f == p->field7d8) {
         PlayerSetHeldSlotMode(p, 0);
-        goto done;
+        return;
     }
     if (p->field678 & 0x80) {
         p->field678 &= ~0x80u;
         PlayerSetActionMode(p, 3);
-        goto done;
+        return;
     }
     PlayerSetValue4(&p->field7a4, 3);
     if (fn_801F0994(p, f) != 0)
-        goto done;
+        return;
 
-    prevMode = p->field7e0;
-    handled = false;
-    if ((p->field328 == 1 || p->field328 == 3) &&
-        p->field314 != 2 && p->field314 != 1) {
-        if (p->field7a4 == 1) {
-            PlayerSetHeldSlotMode(p, 2);
-            handled = true;
-        } else {
-            PlayerResetGunTimer(p);
-            if (p->field7e0 == 0)
-                p->field7e0 = 3;
-            else
-                p->field7e0 = 0;
-        }
-    }
-    if (!handled) {
-        if (p->field7e0 == 3) {
-            CameraSetFov(p->field184, 26.0f);
-        } else if (p->field7e0 == 0) {
-            ZoomSource* z = (ZoomSource*)p->field26c8;
-            CameraSetFov(p->field184, (float)z->field104);
-        }
-        if (p->field7e0 != prevMode) {
-            if (prevMode < p->field7e0)
-                FxStart(FxFind("zoom_out"), 0, 0);
-            else
-                FxStart(FxFind("zoom_level1"), 0, 0);
-        }
+    if (!PlayerZoomInput(p))
         PlayerHeldItemSlotCheck(p, f);
-    }
-done:
-    ;
 }
 
 int Fn800F7DEC(int, int, int, int, void*);
@@ -1073,8 +1049,6 @@ void PlayerBeginZoomHeldItemState(void* pv)
 void PlayerZoomStateTick(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    int prevMode;
-    int mode;
     int skip;
 
     p->field638 = 1;
@@ -1091,38 +1065,7 @@ void PlayerZoomStateTick(void* pv, float f)
     if (fn_801F0994(p, f) != 0)
         return;
 
-    mode = p->field328;
-    prevMode = p->field7e0;
-    skip = 0;
-    if ((mode == 1 || mode == 3) &&
-        p->field314 != 2 && p->field314 != 1) {
-        if (p->field7a4 == 1) {
-            PlayerSetHeldSlotMode(p, 2);
-            skip = 1;
-        } else {
-            PlayerResetGunTimer(p);
-            if (p->field7e0 == 0)
-                p->field7e0 = 3;
-            else
-                p->field7e0 = 0;
-        }
-    }
-
-    if (!skip) {
-        mode = p->field7e0;
-        if (mode == 3) {
-            CameraSetFov(p->field184, 26.0f);
-        } else if (mode == 0) {
-            ZoomSource* z = (ZoomSource*)p->field26c8;
-            CameraSetFov(p->field184, (float)z->field104);
-        }
-        if (p->field7e0 != prevMode) {
-            if (prevMode < p->field7e0)
-                FxStart(FxFind("zoom_out"), 0, 0);
-            else
-                FxStart(FxFind("zoom_level1"), 0, 0);
-        }
-    }
+    skip = PlayerZoomInput(p);
 
     if (!skip && (p->field320 & 1)) {
         if (p->field7d0 == 0)
@@ -1165,46 +1108,13 @@ void PlayerGunTimerResetState(void* pv)
 void PlayerGunZoomActionUpdate(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    int prevMode;
 
     p->field638 = 1;
     p->field7b4 &= ~1u;
     p->field7d0 = 1;
     PlayerSetValue4(&p->field7a4, 3);
 
-    prevMode = p->field7e0;
-
-    if ((p->field328 == 1 || p->field328 == 3) &&
-        p->field314 != 2 && p->field314 != 1) {
-        if (p->field7a4 == 1) {
-            PlayerSetHeldSlotMode(p, 2);
-            goto done;
-        }
-        PlayerResetGunTimer(p);
-        if (p->field7e0 == 0)
-            p->field7e0 = 3;
-        else
-            p->field7e0 = 0;
-    }
-
-    switch (p->field7e0) {
-    case 0: {
-        ZoomSource* z = (ZoomSource*)p->field26c8;
-        CameraSetFov(p->field184, (float)z->field104);
-        break;
-    }
-    case 3:
-        CameraSetFov(p->field184, 26.0f);
-        break;
-    }
-
-    if (p->field7e0 != prevMode) {
-        if (prevMode < p->field7e0)
-            FxStart(FxFind("zoom_out"), 0, 0);
-        else
-            FxStart(FxFind("zoom_level1"), 0, 0);
-    }
-done:
+    PlayerZoomInput(p);
     if (fn_801F0994(p, f) == 0)
         PlayerHeldItemSlotCheck(p, f);
     if (0.0f != p->field394 || 0.0f != p->field38c ||
@@ -1332,26 +1242,13 @@ int PlayerHeldItemSlotCheck(void* pv, float dt) {
 int PlayerGunAimStateUpdate(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    void* nameA;
-    void* nameB;
+    int nameA;
+    int nameB;
     int handled;
     int ret;
-    int mode;
 
-    {
-        QueryMsg msg;
-        msg.hash = 0x2da8293c;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameA = *(void**)&msg.result.name;
-    }
-    {
-        QueryMsg msg;
-        msg.hash = 0xdff3097a;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameB = *(void**)&msg.result.name;
-    }
+    PlayerWeaponQueryName(&nameA, p->field38, 0x2da8293c);
+    PlayerWeaponQueryName(&nameB, p->field38, 0xdff3097a);
 
     if (p->field314 > 0)
         lbl_804D52A8 += f;
@@ -1371,73 +1268,67 @@ int PlayerGunAimStateUpdate(void* pv, float f)
             }
             lbl_804D52A8 = 0.0f;
             PlayerResetGunTimer(p);
-            ret = Fn800F7DEC((int)nameA, (int)nameB, 0x20ee36,
+            ret = Fn800F7DEC(nameA, nameB, 0x20ee36,
                              fn_800498D0(p), 0);
-            if (ret == 0x11d2c025) {
+            switch (ret) {
+            case 0x4a3e183:
+                PlayerSetHeldSlotMode(p, 5);
+                return 1;
+            case (int)0xc0becf7e:
+                if (Fn800F7DEC(nameA, nameB, 0xe6b71bcc, fn_800498D0(p), 0) == 0x4a3e183u) {
+                    PlayerSetHeldSlotMode(p, 10);
+                    return 1;
+                }
+                break;
+            case 0x11d2c025:
                 if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
-                    QueryMsg msg;
-                    msg.hash = 0x7ffcfd4f;
-                    msg.unk8 = 0;
-                    *(u32*)&msg.result.name = 0x91a0cef7;
-                    SendMsg((int)p->field38, 0x41d, &msg);
+                    PlayerWeaponSetName(p->field38, 0x7ffcfd4f, 0x91a0cef7);
                 }
                 if (p->field7a4 == 5)
                     PlayerSetHeldSlotMode(p, 3);
-            } else if (ret < 0x11d2c025) {
-                if (ret == 0x4a3e183) {
-                    PlayerSetHeldSlotMode(p, 5);
-                    return 1;
-                }
-                if (ret < 0x4a3e183 && ret == -0x3f413082) {
-                    mode = Fn800F7DEC((int)nameA, (int)nameB, 0xe6b71bcc,
-                                      fn_800498D0(p), 0);
-                    if (mode == 0x4a3e183) {
-                        PlayerSetHeldSlotMode(p, 10);
-                        return 1;
-                    }
-                }
-            } else if (ret == 0x3da260f7 && p->field7a4 == 5) {
-                PlayerSetHeldSlotMode(p, 3);
+                break;
+            case 0x3da260f7:
+                if (p->field7a4 == 5)
+                    PlayerSetHeldSlotMode(p, 3);
+                break;
             }
         } else if (p->field7a4 == 5) {
             lbl_804D52A8 = 0.0f;
             PlayerSetHeldSlotMode(p, 3);
         }
-    } else if ((p->field314 & 1) != 0 || 1000.0f < lbl_804D52A8) {
+    } else if ((p->field314 & 1) != 0 || lbl_804D52A8 > 1000.0f) {
         if (p->field7a4 == 1) {
             PlayerSetHeldSlotMode(p, 2);
             return 1;
         }
         lbl_804D52A8 = 0.0f;
         PlayerResetGunTimer(p);
-        ret = Fn800F7DEC((int)nameA, (int)nameB, 0xf829db93,
+        ret = Fn800F7DEC(nameA, nameB, 0xf829db93,
                          fn_800498D0(p), 0);
-        if (ret == 0x11d2c025) {
+        switch (ret) {
+        case 0x4a3e183:
+            if (p->field7a4 != 8) {
+                PlayerSetHeldSlotMode(p, 8);
+                return 1;
+            }
+            break;
+        case (int)0xc0becf7e:
+            if (Fn800F7DEC(nameA, nameB, 0x968cbe3d, fn_800498D0(p), 0) == 0x4a3e183u) {
+                PlayerSetHeldSlotMode(p, 11);
+                return 1;
+            }
+            break;
+        case 0x11d2c025:
             if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
-                QueryMsg msg;
-                msg.hash = 0x7ffcfd4f;
-                msg.unk8 = 0;
-                *(u32*)&msg.result.name = 0x91a0cef7;
-                SendMsg((int)p->field38, 0x41d, &msg);
+                PlayerWeaponSetName(p->field38, 0x7ffcfd4f, 0x91a0cef7);
             }
             if (p->field7a4 == 8)
                 PlayerSetHeldSlotMode(p, 3);
-        } else if (ret < 0x11d2c025) {
-            if (ret == 0x4a3e183) {
-                if (p->field7a4 != 8) {
-                    PlayerSetHeldSlotMode(p, 8);
-                    return 1;
-                }
-            } else if (ret < 0x4a3e183 && ret == -0x3f413082) {
-                mode = Fn800F7DEC((int)nameA, (int)nameB, 0x968cbe3d,
-                                  fn_800498D0(p), 0);
-                if (mode == 0x4a3e183) {
-                    PlayerSetHeldSlotMode(p, 11);
-                    return 1;
-                }
-            }
-        } else if (ret == 0x3da260f7 && p->field7a4 == 8) {
-            PlayerSetHeldSlotMode(p, 3);
+            break;
+        case 0x3da260f7:
+            if (p->field7a4 == 8)
+                PlayerSetHeldSlotMode(p, 3);
+            break;
         }
     } else if (p->field7a4 == 8) {
         lbl_804D52A8 = 0.0f;

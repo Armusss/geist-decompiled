@@ -76,12 +76,6 @@ extern s32 lbl_804D3320;
 extern s32 lbl_804D5298;        // current save depth
 extern s32 lbl_804D52A0;
 extern FontHeader* gTextFont;   // font arena carved from the OS arena
-extern f32 lbl_804D8F30;
-extern f64 lbl_804D8F38;
-extern f32 lbl_804D8F44;
-extern f32 lbl_804D8F48;
-extern f32 lbl_804D8F4C;
-extern f32 lbl_804D8F50;
 extern f64 lbl_804D8F58;
 extern f32 gAspectScale;
 extern f32 gAspectScale;
@@ -203,16 +197,24 @@ void ScreenPrintf(const char* fmt, ...)
 // the debug string buffer (guessed: TextDebugFlush).
 void TextDebugFlush(void)
 {
-    if (gTextCmdCursor + 9 - gTextCmdBuffer < 0x4000) {
+    if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
         u8* p = gTextCmdCursor;
 
-        p[0] = 9;                   // 0x0: command id
-        *(u16*)(p + 1) = 0x14;      // 0x1
-        *(u16*)(p + 3) = 0x280;     // 0x3
-        *(u16*)(p + 5) = 0;         // 0x5
-        *(u16*)(p + 7) = 0x1CC;     // 0x7
-        gTextCmdCursor = p + 9;
-        p[9] = 0;                   // 0x9: terminator
+        *p++ = 9;                   // command id
+        gTextCmdCursor = p;
+        *(u16*)p = 0x14;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = 0x280;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = 0;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = 0x1CC;
+        p += 2;
+        gTextCmdCursor = p;
+        *p = 0;                     // terminator
     }
     TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, lbl_804D331C, 2, lbl_804D3320,
                  0, 0, 0, 0, 0);
@@ -242,7 +244,7 @@ int TextLayoutMeasure(const char* str, int id)
     lbl_8049C228.cur.w[16] = id;
     lbl_8049C228.cur.w[8] = id * (u32)gTextFont->cellWidth;
     lbl_8049C228.cur.w[7] =
-        (int)((f32)((f64)lbl_8049C228.cur.w[8] - lbl_804D8F38) * lbl_804D8F30
+        (int)((f32)lbl_8049C228.cur.w[8] * 1.33f
               / gAspectScale);
 
     TextMeasureRun((char*)&flag, 0x2800, &width, &unk10, &unkC, &unk8);
@@ -495,7 +497,7 @@ void TextProcessCommands(u8* buffer)
             buffer += 3;
             cur->w[16] = v;
             cur->w[8] = v * gTextFont->cellWidth;
-            cur->w[7] = (int)((f32)((f64)cur->w[8] - lbl_804D8F38) * lbl_804D8F30
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f
                               / gAspectScale);
             break;
         }
@@ -764,7 +766,7 @@ restart:
             str += 3;
             cur->w[16] = size;
             cur->w[8] = (s32)size * font->cellWidth;
-            cur->w[7] = (int)((f32)cur->w[8] * lbl_804D8F30 / gAspectScale);
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f / gAspectScale);
             break;
         }
 
@@ -772,7 +774,7 @@ restart:
             cur->w[16] += (s32)(s8)str[1];
             str += 2;
             cur->w[8] = (s32)cur->w[16] * font->cellWidth;
-            cur->w[7] = (int)((f32)cur->w[8] * lbl_804D8F30 / gAspectScale);
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f / gAspectScale);
             break;
 
         case 4: {
@@ -927,7 +929,7 @@ void TextDrawRun(short x, int y, char* text)
             str += 3;
             cur->w[16] = size;
             cur->w[8] = (s32)size * font->cellWidth;
-            cur->w[7] = (int)((f32)cur->w[8] * lbl_804D8F30 / gAspectScale);
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f / gAspectScale);
             break;
         }
 
@@ -935,7 +937,7 @@ void TextDrawRun(short x, int y, char* text)
             cur->w[16] += (s32)(s8)str[1];
             str += 2;
             cur->w[8] = (s32)cur->w[16] * font->cellWidth;
-            cur->w[7] = (int)((f32)cur->w[8] * lbl_804D8F30 / gAspectScale);
+            cur->w[7] = (int)((f32)cur->w[8] * 1.33f / gAspectScale);
             break;
 
         case 4: {
@@ -989,14 +991,14 @@ void TextDrawRun(short x, int y, char* text)
             str++;
             if (cur->w[9] & 8) {
                 u32 shadow;
-                f32 scale = lbl_804D8F44 -
-                    lbl_804D8F48 * ((f32)cur->w[8] / (f32)font->cellHeight -
-                                    lbl_804D8F4C);
+                f32 scale = 0.14f -
+                    0.004f * ((f32)cur->w[8] / (f32)font->cellHeight -
+                                    10.0f);
 
-                if (scale < lbl_804D8F50)
-                    scale = lbl_804D8F50;
-                else if (scale > lbl_804D8F44)
-                    scale = lbl_804D8F44;
+                if (scale < 0.06f)
+                    scale = 0.06f;
+                else if (scale > 0.14f)
+                    scale = 0.14f;
 
                 shadow = (lbl_804DBB18 & 0xFFFFFF00) | (cur->w[2] & 0xFF);
 
@@ -1396,13 +1398,9 @@ void TextSetSize(int size)
 }
 
 // Clamps one text coordinate into [0, max] (guessed: TextClampCoord).
-static inline s16 TextClampCoord(int value, int max)
+static inline int TextClampCoord(int value, int max)
 {
-    if (value < 0)
-        return 0;
-    if (value > max)
-        return max;
-    return value;
+    return value < 0 ? 0 : (value > max ? max : value);
 }
 
 // Appends the rectangle command (id 10): four clamped screen coordinates and
@@ -1413,25 +1411,33 @@ void TextSetRect(int x, int y, int width, int height, int u, int v, int a,
     if (gTextCmdCursor - gTextCmdBuffer + 0x13 < 0x4000) {
         u8* p = gTextCmdCursor;
 
-        p[0] = 10;                              // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = TextClampCoord(x, 0x280);      // 0x1: x
-        gTextCmdCursor = p + 3;
-        *(u16*)(p + 3) = TextClampCoord(y, 0x280);      // 0x3: y
-        gTextCmdCursor = p + 5;
-        *(u16*)(p + 5) = TextClampCoord(width, 0x1E0);  // 0x5: width
-        gTextCmdCursor = p + 7;
-        *(u16*)(p + 7) = TextClampCoord(height, 0x1E0); // 0x7: height
-        gTextCmdCursor = p + 9;
-        *(u16*)(p + 9) = u;                     // 0x9
-        gTextCmdCursor = p + 0xB;
-        *(u16*)(p + 0xB) = v;                   // 0xB
-        gTextCmdCursor = p + 0xD;
-        *(u32*)(p + 0xD) = a;                   // 0xD
-        gTextCmdCursor = p + 0x11;
-        *(u32*)(p + 0x11) = b;                  // 0x11
-        gTextCmdCursor = p + 0x15;
-        p[0x15] = 0;                            // 0x15: terminator
+        *p++ = 10;                              // command id
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(x, 0x280);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(y, 0x280);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(width, 0x1E0);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(height, 0x1E0);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = u;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = v;
+        p += 2;
+        gTextCmdCursor = p;
+        *(u32*)p = a;
+        p += 4;
+        gTextCmdCursor = p;
+        *(u32*)p = b;
+        p += 4;
+        gTextCmdCursor = p;
+        *p = 0;                                 // terminator
     }
 }
 
@@ -1442,17 +1448,21 @@ void TextSetBox(int x, int y, int width, int height)
     if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
         u8* p = gTextCmdCursor;
 
-        p[0] = 9;                               // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = TextClampCoord(x, 0x280);      // 0x1: x
-        gTextCmdCursor = p + 3;
-        *(u16*)(p + 3) = TextClampCoord(y, 0x280);      // 0x3: y
-        gTextCmdCursor = p + 5;
-        *(u16*)(p + 5) = TextClampCoord(width, 0x1E0);  // 0x5: width
-        gTextCmdCursor = p + 7;
-        *(u16*)(p + 7) = TextClampCoord(height, 0x1E0); // 0x7: height
-        gTextCmdCursor = p + 9;
-        p[9] = 0;                               // 0x9: terminator
+        *p++ = 9;                               // command id
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(x, 0x280);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(y, 0x280);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(width, 0x1E0);
+        p += 2;
+        gTextCmdCursor = p;
+        *(u16*)p = TextClampCoord(height, 0x1E0);
+        p += 2;
+        gTextCmdCursor = p;
+        *p = 0;                                 // terminator
     }
 }
 
@@ -1555,7 +1565,7 @@ void TextStateInit(void)
     cur->w[6] = 0x1E0;
     size = (u32)gTextFont->cellWidth * 12;
     cur->w[8] = size;
-    scaled = (s32)((f32)((f64)size - lbl_804D8F38) * lbl_804D8F30 /
+    scaled = (s32)((f32)size * 1.33f /
                    gAspectScale);
     cur->w[9] = 0;
     cur->w[10] = 0;
@@ -1622,7 +1632,7 @@ void TextDrawBeginFrame(void)
 {
     f32 width = (f32)gTextFont->sheetWidth;
     f32 height = (f32)gTextFont->sheetHeight;
-    fn_8010EC10(lbl_804D8F60 / width, lbl_804D8F60 / height, 0);
+    fn_8010EC10(1.0f / width, 1.0f / height, 0);
     fn_8010C880();
     GfxSetBlendMode(1, 4, 5, 0);
     GXSetZMode(0, 7, 0);
@@ -1878,7 +1888,13 @@ struct Actor;
 
 extern "C" void* fn_800A384C(void* obj);
 extern "C" s32 fn_800A1BC8(s32 a, s32 b, s32 c, s32 d, s32 e);
-extern "C" u32 lbl_803B9378[];
+// One 0x48-byte row of the held-item state table (see u_801EDE74).
+struct PlayerSlotEntry {
+    void* callbacks[3];         // 0x00
+    s32 anims[14];              // 0x0c: per host index
+    s32 value44;                // 0x44
+};
+extern "C" PlayerSlotEntry lbl_803B9378[];
 void PlayerInHost(Actor* actor);
 int HasCondition(void* set, int condition);
 int PlayerItemMessageHandler(int msg, void* p);
@@ -1894,13 +1910,13 @@ void PlayerItemBegin(void* self)
     s32* slot;
     u32 flag = 0;
 
-    if ((host->type >> 24) == 0x13) {
+    if ((int)(host->type >> 24) == 0x13) {
         anim = (PlayerItemAnim*)fn_800A384C(host);
         if (HasCondition(host->conditions, 0xb))
             flag = 1;
     }
     PlayerInHost((Actor*)self);
-    slot = (s32*)&lbl_803B9378[0x17D + p->field73c];
+    slot = lbl_803B9378[21].anims + p->field73c;
     p->field98 = fn_800A1BC8(anim->field14, anim->field18, slot[0], flag, 0);
     p->handler = PlayerItemMessageHandler;
     p->fielda4 = 0x19;

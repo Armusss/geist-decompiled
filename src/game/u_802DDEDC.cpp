@@ -214,7 +214,7 @@ static inline u32 CardCrc(u32* data, u32 len) {
 static int CardVerifyCrc(u32* data, u32 size) {
     u32 saved = *data;
     *data = 0;
-    if ((int)data[1] < 1 || (int)data[2] < 1 || size < data[1] + data[2]) {
+    if ((int)data[1] <= 0 || (int)data[2] <= 0 || data[1] + data[2] > size) {
         return 0;
     }
     {
@@ -228,9 +228,9 @@ static int CardVerifyCrc(u32* data, u32 size) {
 }
 
 static inline CardMsg* CardMsgFind(int id) {
+    int i = 0;
     CardMsg* tbl = gCardMsgs[OSGetFontEncode() & 0xFFFF];
-    int i;
-    for (i = 0; tbl[i].id != -0x80; i++) {
+    for (; tbl[i].id != -0x80; i++) {
         if (id == tbl[i].id) {
             return &tbl[i];
         }
@@ -395,20 +395,20 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
 int fn_802DE64C(int msgId, int* out) {
     CardMsg* msg = CardMsgFind(msgId);
     int count;
-    if (msg == NULL) {
-        return 0;
-    }
-    count = msg->count;
-    if (count < 0) {
-        if (out != NULL) {
-            *out = 1;
+    if (msg != NULL) {
+        count = msg->count;
+        if (count < 0) {
+            if (out != NULL) {
+                *out = 1;
+            }
+            return 1;
         }
-        return 1;
+        if (count == 1 && out != NULL) {
+            *out = msg->choice[msg->defaultSel].result;
+        }
+        return count;
     }
-    if (count == 1 && out != NULL) {
-        *out = msg->choice[msg->defaultSel].result;
-    }
-    return count;
+    return 0;
 }
 
 // Debug trace of the CARDGuide1 check-file state.
@@ -471,15 +471,187 @@ struct CardCheck {
     int flagB;              // 0x78
 };
 
-int CardGuide1CheckFile(CardCheck* c, int flagB) {
-    int r;
-    int bytesFree;
+// One helper per step of the check-file machine. Retail pools their OSReport strings last step first,
+// so they are defined in that order.
+static void CardCheckSpace(CardCheck* c) {
     int filesFree;
-    CARDFileInfo info;
-    CARDFileInfo tmpInfo;
-    CARDStat stat;
-    int need;
+    int bytesFree;
+    int r = CARDFreeBlocks(c->chan, &bytesFree, &filesFree);
+    int need = c->desc->size;
 
+    OSReport(" CARDFreeBlocks(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD7;
+        break;
+    case 0:
+        if (filesFree >= 1 && bytesFree >= need) {
+            c->state = 1;
+        } else if (c->flagA != 0) {
+            c->state = -0x1C;
+        } else {
+            c->state = -0x1D;
+        }
+        break;
+    case -3:
+    case -6:
+    case -0x80:
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardCheckDeleteTemp(CardCheck* c) {
+    int r;
+
+    if (c->tmpFileNo == -1) {
+        r = 0;
+    } else {
+        r = CARDFastDelete(c->chan, c->tmpFileNo);
+    }
+    OSReport(" CARDFastDelete(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD6;
+        break;
+    case 0:
+        c->state = 1;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardCheckRestoreTemp(CardCheck* c) {
+    int r = CARDRename(c->chan, c->tmpName, c->name);
+
+    if (r == 0) {
+        c->fileNo = c->tmpFileNo;
+    }
+    OSReport(" CARDRename(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD5;
+        break;
+    case 0:
+        c->state = 1;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardCheckDeleteFile(CardCheck* c) {
+    int r;
+
+    if (c->fileNo == -1) {
+        r = 0;
+    } else {
+        r = CARDFastDelete(c->chan, c->fileNo);
+    }
+    OSReport(" CARDFastDelete(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD4;
+        break;
+    case 0:
+        c->state = 0xD5;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardCheckTemp(CardCheck* c) {
+    CARDStat stat;
+    int r = CARDGetStatus(c->chan, c->tmpFileNo, &stat);
+
+    OSReport(" CARDGetStatus(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD3;
+        break;
+    case 0:
+        if (stat.commentAddr <= stat.length - 0x40U) {
+            c->state = 0xD4;
+        } else {
+            c->state = 0xD6;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardCheckOpenTemp(CardCheck* c) {
+    CARDFileInfo info;
+    int r = CARDOpen(c->chan, c->tmpName, &info);
+
+    if (r == 0) {
+        c->tmpFileNo = info.fileNo;
+    } else {
+        c->tmpFileNo = -1;
+    }
+    OSReport(" CARDOpen(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD2;
+        break;
+    case 0:
+        c->state = 0xD3;
+        break;
+    case -4:
+        if (c->tmpFileNo == -1 && c->fileNo == -1) {
+            c->state = 0xD7;
+        } else {
+            c->state = 1;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardCheckOpenFile(CardCheck* c) {
+    CARDFileInfo info;
+    int r;
+
+    memset(&info, 0, sizeof(info));
+    r = CARDOpen(c->chan, c->name, &info);
+    if (r == 0) {
+        c->fileNo = info.fileNo;
+    } else {
+        c->fileNo = -1;
+    }
+    OSReport(" CARDOpen(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xD1;
+        break;
+    case 0:
+    case -4:
+        c->state = 0xD2;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+int CardGuide1CheckFile(CardCheck* c, int flagB) {
     c->flagB = flagB;
     CardCheckPrintState(c->state);
     switch (c->state) {
@@ -489,176 +661,84 @@ int CardGuide1CheckFile(CardCheck* c, int flagB) {
         c->state = 0xD1;
         return -1;
     case 0xD1:
-        memset(&info, 0, sizeof(info));
-        r = CARDOpen(c->chan, c->name, &info);
-        if (r == 0) {
-            c->fileNo = info.fileNo;
-        } else {
-            c->fileNo = -1;
-        }
-        OSReport(" CARDOpen(): %d\n", r);
-        if (r == -1) {
-            c->state = 0xD1;
-            return -1;
-        }
-        if (r == -4 || (r > -2 && r < 1)) {
-            c->state = 0xD2;
-            return -1;
-        }
-        OSReport("Unexpected Error %d\n", r);
-        c->state = 0;
+        CardCheckOpenFile(c);
         return -1;
     case 0xD2:
-        r = CARDOpen(c->chan, c->tmpName, &tmpInfo);
-        if (r == 0) {
-            c->tmpFileNo = tmpInfo.fileNo;
-        } else {
-            c->tmpFileNo = -1;
-        }
-        OSReport(" CARDOpen(): %d\n", r);
-        if (r == -1) {
-            c->state = 0xD2;
-        } else if (r == -4) {
-            if (c->tmpFileNo == -1 && c->fileNo == -1) {
-                c->state = 0xD7;
-                return -1;
-            }
-            c->state = 1;
-            return -1;
-        } else if (r > -2 && r < 1) {
-            c->state = 0xD3;
-            return -1;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckOpenTemp(c);
         return -1;
     case 0xD3:
-        r = CARDGetStatus(c->chan, c->tmpFileNo, &stat);
-        OSReport(" CARDGetStatus(): %d\n", r);
-        if (r == 0) {
-            if (stat.length - 0x40U < stat.commentAddr) {
-                c->state = 0xD6;
-            } else {
-                c->state = 0xD4;
-            }
-        } else if (r < 0 && r > -2) {
-            c->state = 0xD3;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckTemp(c);
         return -1;
     case 0xD4:
-        if (c->fileNo == -1) {
-            r = 0;
-        } else {
-            r = CARDFastDelete(c->chan, c->fileNo);
-        }
-        OSReport(" CARDFastDelete(): %d\n", r);
-        if (r == 0) {
-            c->state = 0xD5;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xD4;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckDeleteFile(c);
         return -1;
     case 0xD5:
-        r = CARDRename(c->chan, c->tmpName, c->name);
-        if (r == 0) {
-            c->fileNo = c->tmpFileNo;
-        }
-        OSReport(" CARDRename(): %d\n", r);
-        if (r == 0) {
-            c->state = 1;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xD5;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckRestoreTemp(c);
         return -1;
     case 0xD6:
-        if (c->tmpFileNo == -1) {
-            r = 0;
-        } else {
-            r = CARDFastDelete(c->chan, c->tmpFileNo);
-        }
-        OSReport(" CARDFastDelete(): %d\n", r);
-        if (r == 0) {
-            c->state = 1;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xD6;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardCheckDeleteTemp(c);
         return -1;
     case 0xD7:
         if (c->flagB == 0) {
             c->state = 1;
-            return -1;
+        } else {
+            CardCheckSpace(c);
         }
-        r = CARDFreeBlocks(c->chan, &bytesFree, &filesFree);
-        need = c->desc->size;
-        OSReport(" CARDFreeBlocks(): %d\n", r);
-        if (r != -3 && r > -4) {
-            if (r == 0) {
-                if (filesFree > 0 && need <= bytesFree) {
-                    c->state = 1;
-                    return -1;
-                }
-                if (c->flagA != 0) {
-                    c->state = -0x1C;
-                    return -1;
-                }
-                c->state = -0x1D;
-                return -1;
-            }
-            if (r < 0 && r > -2) {
-                c->state = 0xD7;
-                return -1;
-            }
-        }
-        OSReport("Unexpected Error %d\n", r);
-        c->state = 0;
         return -1;
     case -0x1A:
-        if (c->mode == 1) {
+        switch (c->mode) {
+        case 1:
             c->state = 0xD6;
-        } else {
+            break;
+        case 0:
+        default:
             c->state = -0x1A;
+            break;
         }
         return -0x1A;
     case -0x1B:
-        if (c->mode == 1) {
+        switch (c->mode) {
+        case 1:
             c->state = 0xD4;
-        } else {
+            break;
+        case 0:
+        default:
             c->state = -0x1B;
+            break;
         }
         return -0x1B;
     case -0x1D:
-        if (c->mode == 3) {
+        switch (c->mode) {
+        case 3:
             c->state = 2;
-        } else if (c->mode == 5) {
-            c->state = 4;
-        } else if (c->mode == 4) {
+            break;
+        case 4:
             c->state = 0xD0;
-        } else {
+            break;
+        case 5:
+            c->state = 4;
+            break;
+        case 0:
+        default:
             c->state = -0x1D;
+            break;
         }
         return -0x1D;
     case -0x1C:
-        if (c->mode == 3) {
+        switch (c->mode) {
+        case 3:
             c->state = 2;
-        } else if (c->mode == 5) {
-            c->state = 4;
-        } else if (c->mode == 4) {
+            break;
+        case 4:
             c->state = 0xD0;
-        } else {
+            break;
+        case 5:
+            c->state = 4;
+            break;
+        case 0:
+        default:
             c->state = -0x1C;
+            break;
         }
         return -0x1C;
     case 4:
@@ -728,180 +808,152 @@ struct CardFig2Ctx {
     int memSize;            // 0x30
 };
 
-int CardGuideFig2(CardFig2Ctx* c) {
+static void CardFig2Unmount(CardFig2Ctx* c) {
+    int r = CARDUnmount(c->chan);
+
+    OSReport(" CARDUnFormat(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xB6;
+        break;
+    case 0:
+        c->state = -0x13;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0x13;
+        break;
+    }
+}
+
+static void CardFig2Format(CardFig2Ctx* c) {
     static int sFormatDelay = 0x1E;     // 0x804D583C
     int r;
 
+    if (sFormatDelay > 0) {
+        sFormatDelay--;
+        r = -1;
+    } else {
+        r = CARDFormat(c->chan);
+        OSReport(" CARDFormat(): %d\n", r);
+    }
+    switch (r) {
+    case -3:
+        c->state = -0xB;
+        sFormatDelay = 0x1E;
+        break;
+    case -1:
+        c->state = 0xB5;
+        break;
+    case 0:
+        c->state = -0xA;
+        sFormatDelay = 0x1E;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0xC;
+        c->cardState = CARDProbe(c->unk00);
+        sFormatDelay = 0x1E;
+        break;
+    }
+}
+
+static void CardFig2Check(CardFig2Ctx* c) {
+    int r = CARDCheck(c->chan);
+
+    OSReport(" CARDCheck(): %d\n", r);
+    switch (r) {
+    case -3:
+        c->state = 0xB0;
+        break;
+    case -1:
+        c->state = 0xB3;
+        break;
+    case -6:
+        c->state = -0x10;
+        break;
+    case -0xD:
+        c->state = -0xE;
+        break;
+    case -5:
+        c->state = -0x13;
+        break;
+    case 0:
+        c->state = 1;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0x13;
+        break;
+    }
+}
+
+static void CardFig2Mount(CardFig2Ctx* c) {
+    int r = CARDMount(c->chan, c->workArea, 0);
+
+    OSReport(" CARDMount(): %d\n", r);
+    switch (r) {
+    case -2:
+        c->state = -0xF;
+        break;
+    case -3:
+        c->state = 0xB0;
+        break;
+    case -1:
+        c->state = 0xB2;
+        break;
+    case -6:
+    case 0:
+        c->state = 0xB3;
+        break;
+    case -0xD:
+        c->state = -0xE;
+        break;
+    case -5:
+    case -0x80:
+        c->state = -0x13;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0x13;
+        break;
+    }
+}
+
+static void CardFig2Probe(CardFig2Ctx* c) {
+    int r = CARDProbeEx(c->chan, &c->memSize, &c->sectorSize);
+
+    c->ext[0x2C / 4] = 0;
+    OSReport(" CARDProbeEx(): %d\n", r);
+    switch (r) {
+    case -3:
+        c->state = -0x11;
+        break;
+    case -1:
+        c->state = 0xB1;
+        break;
+    case -2:
+        c->state = -0xF;
+        break;
+    case 0:
+        c->state = 0xB4;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0x13;
+        break;
+    }
+}
+
+int CardGuideFig2(CardFig2Ctx* c) {
     CardFig2PrintState(c->state);
     switch (c->state) {
-    case 0:
-        c->state = 0xB0;
-        return 0;
-    case -0xE:
-        if (c->mode == 1) {
-            c->state = -0xD;
-        } else if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode == 4) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0xE;
-        }
-        return -0xE;
-    case -0x11:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0x11;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0x11;
-    case -0xF:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0xF;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0xF;
-    case -0x10:
-        if (c->mode == 2) {
-            c->state = 2;
-        } else if (c->mode == 1) {
-            c->state = -0xD;
-        } else if (c->mode == 4) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0x10;
-        }
-        return -0x10;
-    case -0x13:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0x13;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0x13;
-    case -0x12:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0x12;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0x12;
-    case -0xB:
-        if (c->mode == 1) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0xB;
-        }
-        return -0xB;
-    case -0xD:
-        if (c->mode == 1) {
-            c->state = 0xB5;
-        } else if (c->mode < 1 || c->mode > 2) {
-            c->state = -0xD;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0xD;
-    case -0xC:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0xC;
-        } else if (c->ext[0x2C / 4] == 1) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0xC;
-        }
-        return -0xC;
-    case -0xA:
-        if (c->mode == 1) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0xA;
-        }
-        return -0xA;
     case 0xB0:
         c->state = 0xB1;
         return -1;
     case 0xB1:
-        r = CARDProbeEx(c->chan, &c->memSize, &c->sectorSize);
-        c->ext[0x2C / 4] = 0;
-        OSReport(" CARDProbeEx(): %d\n", r);
-        if (r == -1) {
-            c->state = 0xB1;
-        } else if (r == -3) {
-            c->state = -0x11;
-        } else if (r == -2) {
-            c->state = -0xF;
-        } else if (r == 0) {
-            c->state = 0xB4;
-        } else {
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0x13;
-        }
+        CardFig2Probe(c);
         return -1;
-    case 2:
-        c->state = 0xB0;
-        return 2;
-    case 1:
-        c->state = 0xB0;
-        return 1;
-    case 0xB2:
-        r = CARDMount(c->chan, c->workArea, 0);
-        OSReport(" CARDMount(): %d\n", r);
-        if (r == -5 || r == -0x80) {
-            c->state = -0x13;
-        } else if (r == -0xD) {
-            c->state = -0xE;
-        } else if (r >= -6 && r < -0xD) {
-            c->state = 0xB3;
-        } else if (r == -1) {
-            c->state = 0xB2;
-        } else if (r == -3) {
-            c->state = 0xB0;
-        } else if (r == -2) {
-            c->state = -0xF;
-        } else if (r == 0) {
-            c->state = 0xB3;
-        } else {
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0x13;
-        }
-        return -1;
-    case 0xB5:
-        if (sFormatDelay > 0) {
-            sFormatDelay--;
-            r = -1;
-        } else {
-            r = CARDFormat(c->chan);
-            OSReport(" CARDFormat(): %d\n", r);
-        }
-        if (r == -1) {
-            c->state = 0xB5;
-        } else if (r == -3) {
-            c->state = -0xB;
-            sFormatDelay = 0x1E;
-            return -3;
-        } else if (r == 0) {
-            c->state = -0xA;
-            sFormatDelay = 0x1E;
-            return -3;
-        } else {
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0xC;
-            c->cardState = CARDProbe(c->unk00);
-            sFormatDelay = 0x1E;
-        }
-        return -3;
     case 0xB4:
         if (c->sectorSize == 0x2000) {
             c->state = 0xB2;
@@ -909,46 +961,172 @@ int CardGuideFig2(CardFig2Ctx* c) {
             c->state = -0x12;
         }
         return -1;
+    case 0xB2:
+        CardFig2Mount(c);
+        return -1;
     case 0xB3:
-        r = CARDCheck(c->chan);
-        OSReport(" CARDCheck(): %d\n", r);
-        switch (r) {
-        case 0:
-            c->state = 1;
-            break;
-        case -0xD:
-            c->state = -0xE;
-            break;
-        case -6:
-            c->state = -0x10;
-            break;
-        case -5:
-            c->state = -0x13;
-            break;
-        case -3:
+        CardFig2Check(c);
+        return -1;
+    case 0xB5:
+        CardFig2Format(c);
+        return -3;
+    case 0xB6:
+        CardFig2Unmount(c);
+        return -1;
+    case -0x13:
+        switch (c->mode) {
+        case 4:
             c->state = 0xB0;
             break;
-        case -1:
-            c->state = 0xB3;
+        case 3:
+            c->state = 2;
             break;
+        case 0:
         default:
-            OSReport("Unexpeted Error = %d\n", r);
             c->state = -0x13;
             break;
         }
-        return -1;
-    case 0xB6:
-        r = CARDUnmount(c->chan);
-        OSReport(" CARDUnFormat(): %d\n", r);
-        if (r == 0) {
-            c->state = -0x13;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xB6;
-        } else {
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0x13;
+        return -0x13;
+    case -0x12:
+        switch (c->mode) {
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x12;
+            break;
         }
-        return -1;
+        return -0x12;
+    case -0x11:
+        switch (c->mode) {
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x11;
+            break;
+        }
+        return -0x11;
+    case -0x10:
+        switch (c->mode) {
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 1:
+            c->state = -0xD;
+            break;
+        case 2:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x10;
+            break;
+        }
+        return -0x10;
+    case -0xF:
+        switch (c->mode) {
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0xF;
+            break;
+        }
+        return -0xF;
+    case -0xE:
+        switch (c->mode) {
+        case 1:
+            c->state = -0xD;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 0:
+        case 2:
+        default:
+            c->state = -0xE;
+            break;
+        }
+        return -0xE;
+    case -0xD:
+        switch (c->mode) {
+        case 1:
+            c->state = 0xB5;
+            break;
+        case 2:
+            c->state = 0xB0;
+            break;
+        case 0:
+        default:
+            c->state = -0xD;
+            break;
+        }
+        return -0xD;
+    case -0xC:
+        switch (c->mode) {
+        case 4:
+            if (c->ext[0x2C / 4] == 1) {
+                c->state = 0xB0;
+            } else {
+                c->state = -0xC;
+            }
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0xC;
+            break;
+        }
+        return -0xC;
+    case -0xB:
+        switch (c->mode) {
+        case 1:
+            c->state = 0xB0;
+            break;
+        case 0:
+        default:
+            c->state = -0xB;
+            break;
+        }
+        return -0xB;
+    case -0xA:
+        switch (c->mode) {
+        case 1:
+            c->state = 0xB0;
+            break;
+        case 0:
+        default:
+            c->state = -0xA;
+            break;
+        }
+        return -0xA;
+    case 1:
+        c->state = 0xB0;
+        return 1;
+    case 2:
+        c->state = 0xB0;
+        return 2;
+    case 0:
+        c->state = 0xB0;
+        return 0;
     }
     OSPanic("MemCard.c", 0x8F0, "Illegal state in CARDGuideFig2\n");
     return 2;
@@ -999,16 +1177,261 @@ struct CardSave {
     CARDStat stat;          // 0xF8
     char name[0x20];        // 0x164
     CARDFileInfo info;      // 0x184
-    int pad198;
     int fileNo;             // 0x198
     int useTemp;            // 0x19C
 };
 
-int CardGuide1SaveFile(CardSave* c) {
+static void CardSaveCloseFile(CardSave* c) {
     int r;
+
+    if (c->fileNo == -1) {
+        r = 0;
+    } else {
+        r = CARDClose(&c->info);
+    }
+    OSReport(" CARDClose(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xE9;
+        break;
+    case 0:
+        c->desc->saved = 1;
+        c->unkA8 = 0;
+        c->state = -0x3A;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveRename(CardSave* c) {
+    int r = CARDRename(c->chan, c->tmpName, c->name);
+
+    OSReport(" CARDRename(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xE8;
+        break;
+    case 0:
+        c->state = 0xE9;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveDeleteFile(CardSave* c) {
+    int r;
+
+    if (c->fileNo == -1) {
+        r = 0;
+    } else {
+        r = CARDFastDelete(c->chan, c->fileNo);
+    }
+    switch (r) {
+    case -1:
+        c->state = 0xE7;
+        break;
+    case 0:
+        c->state = 0xE8;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveCloseTemp(CardSave* c) {
+    int r = CARDClose(&c->tmpInfo);
+
+    OSReport(" CARDClose(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xE6;
+        break;
+    case 0:
+        c->state = 0xE7;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveSetStatus(CardSave* c) {
     int i;
-    int fileNo;
+    int r;
+
+    c->stat.commentAddr = c->desc->commentAddr;
+    c->stat.iconAddr = c->desc->iconAddr;
+    c->stat.bannerFormat = (c->stat.bannerFormat & 0xFC) | c->desc->bannerFormat;
+    c->stat.bannerFormat = (c->stat.bannerFormat & 0xFB) | (u8)c->desc->iconAnim;
+    for (i = 0; (u32)i < (u32)c->desc->iconCount; i++) {
+        u16 mask = ~(3 << (i * 2));
+        c->stat.iconFormat = (c->stat.iconFormat & mask) | (c->desc->iconFormat << (i * 2));
+        c->stat.iconSpeed = (c->stat.iconSpeed & mask) | (c->desc->iconSpeed[i] << (i * 2));
+    }
+    if ((u32)c->desc->iconCount < 8) {
+        c->stat.iconFormat = c->stat.iconFormat & ~(3 << (c->desc->iconCount * 2));
+        c->stat.iconSpeed = c->stat.iconSpeed & ~(3 << (c->desc->iconCount * 2));
+    }
+    if (c->useTemp != 0) {
+        r = CARDSetStatus(c->chan, c->tmpFileNo, &c->stat);
+    } else {
+        r = CARDSetStatus(c->chan, c->fileNo, &c->stat);
+    }
+    switch (r) {
+    case -1:
+        c->state = 0xE5;
+        break;
+    case 0:
+        if (c->useTemp != 0) {
+            c->state = 0xE6;
+        } else {
+            c->state = 0xE9;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveWriteTemp(CardSave* c) {
+    int r = CARDWrite(&c->tmpInfo, c->desc->data, c->desc->size, 0);
+
+    OSReport(" CARDWrite(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xE4;
+        break;
+    case 0:
+        c->state = 0xE5;
+        break;
+    case -5:
+        c->state = -0x38;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveWriteNoTemp(CardSave* c) {
+    int r = CARDWrite(&c->info, c->desc->data, c->desc->size, 0);
+
+    OSReport(" CARDWrite(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xEA;
+        break;
+    case 0:
+        c->state = 0xE5;
+        break;
+    case -5:
+        c->state = -0x38;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveGetStatus(CardSave* c) {
+    int r;
+
+    if (c->useTemp != 0) {
+        r = CARDGetStatus(c->chan, c->tmpFileNo, &c->stat);
+    } else {
+        r = CARDGetStatus(c->chan, c->fileNo, &c->stat);
+    }
+    OSReport(" CARDGetStatus(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xE3;
+        break;
+    case 0:
+        if (c->useTemp != 0) {
+            c->state = 0xE4;
+        } else {
+            c->state = 0xEA;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveCreateTemp(CardSave* c) {
+    int r = CARDCreate(c->chan, c->tmpName, c->desc->size, &c->tmpInfo);
+
+    OSReport(" CARDCreate(): %d\n", r);
+    if (r == 0) {
+        c->tmpFileNo = c->tmpInfo.fileNo;
+    }
+    switch (r) {
+    case -1:
+        c->state = 0xE2;
+        break;
+    case 0:
+        c->state = 0xE3;
+        break;
+    case -8:
+    case -9:
+        c->useTemp = 0;
+        c->state = 0xEA;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardSaveOpenFile(CardSave* c) {
+    int r = CARDOpen(c->chan, c->name, &c->info);
+
+    OSReport(" CARDOpen(): %d\n", r);
+    if (r == 0) {
+        c->fileNo = c->info.fileNo;
+    } else if (r == -4) {
+        c->fileNo = -1;
+    }
+    switch (r) {
+    case -1:
+        c->state = 0xE1;
+        break;
+    case -4:
+        c->state = 0xE2;
+        break;
+    case 0:
+        if (c->desc->saved == 0) {
+            c->state = -0x3B;
+        } else {
+            c->state = 0xE2;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+int CardGuide1SaveFile(CardSave* c) {
     u32* data;
+    u32 size;
     u32 len;
 
     CardSavePrintState(c->state);
@@ -1019,246 +1442,110 @@ int CardGuide1SaveFile(CardSave* c) {
         c->fileNo = -1;
         c->tmpFileNo = -1;
         data = c->desc->data;
-        len = c->desc->size;
+        size = c->desc->size;
         *data = 0;
-        if (data[2] + data[1] <= len) {
-            len = data[2] + data[1];
-        }
+        len = data[2] + data[1] > size ? size : data[2] + data[1];
         *data = CardCrc(data, len);
         DCFlushRange(data, len);
         c->state = 0xE1;
         c->useTemp = 1;
         return -1;
+    case 0xE1:
+        CardSaveOpenFile(c);
+        return -1;
+    case 0xE2:
+        CardSaveCreateTemp(c);
+        return -2;
+    case 0xE3:
+        CardSaveGetStatus(c);
+        return -2;
+    case 0xE4:
+        CardSaveWriteTemp(c);
+        return -2;
+    case 0xE5:
+        CardSaveSetStatus(c);
+        return -2;
+    case 0xE6:
+        CardSaveCloseTemp(c);
+        return -2;
+    case 0xE7:
+        CardSaveDeleteFile(c);
+        return -2;
+    case 0xE8:
+        CardSaveRename(c);
+        return -2;
+    case 0xE9:
+        CardSaveCloseFile(c);
+        return -2;
+    case 0xEA:
+        CardSaveWriteNoTemp(c);
+        return -2;
+    case 1:
+        c->state = 0xE0;
+        return 1;
+    case 2:
+        c->state = 0xE0;
+        return 2;
     case 0:
         c->state = 0xE0;
         return 0;
-    case -0x39:
-        if (c->mode == 1) {
-            c->state = 2;
-        } else {
-            c->state = -0x39;
-        }
-        return -0x39;
+    case 5:
+        c->state = 0xE0;
+        return 5;
     case -0x3B:
-        if (c->mode == 1) {
+        switch (c->mode) {
+        case 1:
             if (c->desc->saved == 0 && lbl_804D5828 == 1) {
                 c->state = 5;
             } else {
                 c->state = 0xE2;
             }
-        } else if (c->mode < 1 || c->mode > 2) {
-            c->state = -0x3B;
-        } else {
+            break;
+        case 2:
             c->state = 1;
+            break;
+        case 0:
+        default:
+            c->state = -0x3B;
+            break;
         }
         return -0x3B;
     case -0x3A:
-        if (c->mode == 1) {
+        switch (c->mode) {
+        case 1:
             c->state = 1;
-        } else {
+            break;
+        case 0:
+        default:
             c->state = -0x3A;
+            break;
         }
         return -0x3A;
-    case -0x38:
-        if (c->mode == 3) {
+    case -0x39:
+        switch (c->mode) {
+        case 1:
             c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0x38;
-        } else {
+            break;
+        case 0:
+        default:
+            c->state = -0x39;
+            break;
+        }
+        return -0x39;
+    case -0x38:
+        switch (c->mode) {
+        case 4:
             c->state = 0;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x38;
+            break;
         }
         return -0x38;
-    case 5:
-        c->state = 0xE0;
-        return 5;
-    case 2:
-        c->state = 0xE0;
-        return 2;
-    case 1:
-        c->state = 0xE0;
-        return 1;
-    case 0xE6:
-        r = CARDClose(&c->tmpInfo);
-        OSReport(" CARDClose(): %d\n", r);
-        if (r == 0) {
-            c->state = 0xE7;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xE6;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
-    case 0xE3:
-        if (c->useTemp == 0) {
-            r = CARDGetStatus(c->chan, c->fileNo, &c->stat);
-        } else {
-            r = CARDGetStatus(c->chan, c->tmpFileNo, &c->stat);
-        }
-        OSReport(" CARDGetStatus(): %d\n", r);
-        if (r == 0) {
-            if (c->useTemp == 0) {
-                c->state = 0xEA;
-            } else {
-                c->state = 0xE4;
-            }
-        } else if (r < 0 && r > -2) {
-            c->state = 0xE3;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
-    case 0xE5:
-        c->stat.commentAddr = c->desc->commentAddr;
-        c->stat.iconAddr = c->desc->iconAddr;
-        c->stat.bannerFormat = (c->stat.bannerFormat & 0xFC) | c->desc->bannerFormat;
-        c->stat.bannerFormat = (c->stat.bannerFormat & 0xFB) | (u8)c->desc->iconAnim;
-        for (i = 0; (u32)i < (u32)c->desc->iconCount; i++) {
-            u16 mask = ~(3 << (i * 2));
-            c->stat.iconFormat = (c->stat.iconFormat & mask) | (c->desc->iconFormat << (i * 2));
-            c->stat.iconSpeed = (c->stat.iconSpeed & mask) | (c->desc->iconSpeed[i] << (i * 2));
-        }
-        if ((u32)c->desc->iconCount < 8) {
-            c->stat.iconFormat = c->stat.iconFormat & ~(3 << (c->desc->iconCount * 2));
-            c->stat.iconSpeed = c->stat.iconSpeed & ~(3 << (c->desc->iconCount * 2));
-        }
-        if (c->useTemp == 0) {
-            r = CARDSetStatus(c->chan, c->fileNo, &c->stat);
-        } else {
-            r = CARDSetStatus(c->chan, c->tmpFileNo, &c->stat);
-        }
-        if (r == 0) {
-            if (c->useTemp == 0) {
-                c->state = 0xE9;
-            } else {
-                c->state = 0xE6;
-            }
-        } else if (r < 0 && r > -2) {
-            c->state = 0xE5;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
-    case 0xE4:
-        r = CARDWrite(&c->tmpInfo, c->desc->data, c->desc->size, 0);
-        OSReport(" CARDWrite(): %d\n", r);
-        if (r == -1) {
-            c->state = 0xE4;
-        } else if (r == -5) {
-            c->state = -0x38;
-        } else if (r == 0) {
-            c->state = 0xE5;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
-    case 0xE1:
-        r = CARDOpen(c->chan, c->name, &c->info);
-        OSReport(" CARDOpen(): %d\n", r);
-        if (r == 0) {
-            c->fileNo = c->info.fileNo;
-        } else if (r == -4) {
-            c->fileNo = -1;
-        }
-        if (r == -1) {
-            c->state = 0xE1;
-        } else if (r == -4) {
-            c->state = 0xE2;
-            return -1;
-        } else if (r == 0) {
-            if (c->desc->saved == 0) {
-                c->state = -0x3B;
-                return -1;
-            }
-            c->state = 0xE2;
-            return -1;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -1;
-    case 0xE2:
-        r = CARDCreate(c->chan, c->tmpName, c->desc->size, &c->tmpInfo);
-        OSReport(" CARDCreate(): %d\n", r);
-        if (r == 0) {
-            c->tmpFileNo = c->tmpInfo.fileNo;
-        }
-        if (r == -1) {
-            c->state = 0xE2;
-        } else if (r == 0) {
-            c->state = 0xE3;
-            return -2;
-        } else if (r < -7 && r > -10) {
-            c->useTemp = 0;
-            c->state = 0xEA;
-            return -2;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
-    case 0xE9:
-        if (c->fileNo == -1) {
-            r = 0;
-        } else {
-            r = CARDClose(&c->info);
-        }
-        OSReport(" CARDClose(): %d\n", r);
-        if (r == 0) {
-            c->desc->saved = 1;
-            c->unkA8 = 0;
-            c->state = -0x3A;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xE9;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
-    case 0xE8:
-        r = CARDRename(c->chan, c->tmpName, c->name);
-        OSReport(" CARDRename(): %d\n", r);
-        if (r == 0) {
-            c->state = 0xE9;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xE8;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
-    case 0xE7:
-        if (c->fileNo == -1) {
-            r = 0;
-        } else {
-            r = CARDFastDelete(c->chan, c->fileNo);
-        }
-        if (r == 0) {
-            c->state = 0xE8;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xE7;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
-    case 0xEA:
-        r = CARDWrite(&c->info, c->desc->data, c->desc->size, 0);
-        OSReport(" CARDWrite(): %d\n", r);
-        if (r == -1) {
-            c->state = 0xEA;
-        } else if (r == -5) {
-            c->state = -0x38;
-        } else if (r == 0) {
-            c->state = 0xE5;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -2;
     }
     OSPanic("MemCard.c", 0x56C, "Illegal state in CARDGuide1SaveFile\n");
     return 0;
@@ -1297,128 +1584,135 @@ struct CardRead {
     int mode;               // 0x08
     int state;              // 0x0C
     CARDFileInfo info;      // 0x10
-    int pad24;
     CARDStat stat;          // 0x24
     int fileNo;             // 0x90
     int corrupt;            // 0x94
 };
 
-int CardGuide1ReadFile(CardRead* c) {
-    int r;
+static void CardReadDeleteFile(CardRead* c) {
+    int r = CARDFastDelete(c->chan, c->fileNo);
 
+    OSReport(" CARDFastDelete(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xC6;
+        break;
+    case 0:
+        if (c->corrupt == 1) {
+            c->state = 3;
+        } else {
+            c->state = 1;
+        }
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardReadCloseFile(CardRead* c) {
+    int r = CARDClose(&c->info);
+
+    if (r == 0) {
+        c->desc->saved = 1;
+    }
+    OSReport(" CARDClose(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xC5;
+        break;
+    case 0:
+        c->state = 1;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardReadData(CardRead* c) {
+    int r = CARDRead(&c->info, c->desc->data, c->desc->size, 0);
+
+    OSReport(" CARDRead(): %d\n", r);
+    if (r == 0) {
+        DCInvalidateRange(c->desc->data, c->desc->size);
+    }
+    switch (r) {
+    case -1:
+        c->state = 0xC3;
+        break;
+    case 0:
+        c->state = 0xC4;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardReadGetStatus(CardRead* c) {
+    int r = CARDGetStatus(c->chan, c->fileNo, &c->stat);
+
+    OSReport(" CARDGetStatus(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xC2;
+        break;
+    case 0:
+        c->state = 0xC3;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+static void CardReadOpenFile(CardRead* c) {
+    int r = CARDOpen(c->chan, c->desc->name, &c->info);
+
+    OSReport(" CARDOpen(): %d\n", r);
+    if (r == 0) {
+        c->fileNo = c->info.fileNo;
+    } else if (r == -4) {
+        c->fileNo = -1;
+    }
+    switch (r) {
+    case -4:
+        c->state = -0x27;
+        break;
+    case -1:
+        c->state = 0xC1;
+        break;
+    case 0:
+        c->state = 0xC2;
+        break;
+    default:
+        OSReport("Unexpected Error %d\n", r);
+        c->state = 0;
+        break;
+    }
+}
+
+int CardGuide1ReadFile(CardRead* c) {
     CardReadPrintState(c->state);
     switch (c->state) {
-    case 3:
-        c->state = 0xC0;
-        return 3;
-    case -0x24:
-        if (c->mode == 1) {
-            c->state = 2;
-        } else {
-            c->state = -0x24;
-        }
-        return -0x24;
-    case -0x26:
-        if (c->mode == 1) {
-            c->corrupt = 1;
-            c->state = 0xC6;
-        } else {
-            c->state = -0x26;
-        }
-        return -0x26;
-    case -0x25:
-        if (c->mode == 1) {
-            c->state = 1;
-        } else {
-            c->state = -0x25;
-        }
-        return -0x25;
-    case -0x27:
-        if (c->mode == 1) {
-            c->state = 3;
-        } else if (c->mode < 1 || c->mode != 4) {
-            c->state = -0x27;
-        } else {
-            c->state = 0xC0;
-        }
-        return -0x27;
-    case 1:
-        c->state = 0xC0;
-        return 1;
-    case 2:
-        c->state = 0xC0;
-        return 2;
-    case 0:
-        c->state = 0xC0;
-        return 0;
-    case 0xC3:
-        r = CARDRead(&c->info, c->desc->data, c->desc->size, 0);
-        OSReport(" CARDRead(): %d\n", r);
-        if (r == 0) {
-            DCInvalidateRange(c->desc->data, c->desc->size);
-        }
-        if (r == 0) {
-            c->state = 0xC4;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xC3;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -1;
-    case 0xC1:
-        r = CARDOpen(c->chan, c->desc->name, &c->info);
-        OSReport(" CARDOpen(): %d\n", r);
-        if (r == 0) {
-            c->fileNo = c->info.fileNo;
-        } else if (r == -4) {
-            c->fileNo = -1;
-        }
-        if (r == -1) {
-            c->state = 0xC1;
-        } else if (r == -4) {
-            c->state = -0x27;
-            return -1;
-        } else if (r == 0) {
-            c->state = 0xC2;
-            return -1;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -1;
-    case 0xC2:
-        r = CARDGetStatus(c->chan, c->fileNo, &c->stat);
-        OSReport(" CARDGetStatus(): %d\n", r);
-        if (r == 0) {
-            c->state = 0xC3;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xC2;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
-        return -1;
     case 0xC0:
         c->corrupt = 1;
         DCInvalidateRange(c->desc->data, c->desc->size);
         c->state = 0xC1;
         return -1;
-    case 0xC6:
-        r = CARDFastDelete(c->chan, c->fileNo);
-        OSReport(" CARDFastDelete(): %d\n", r);
-        if (r == 0) {
-            if (c->corrupt == 1) {
-                c->state = 3;
-            } else {
-                c->state = 1;
-            }
-        } else if (r < 0 && r > -2) {
-            c->state = 0xC6;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+    case 0xC1:
+        CardReadOpenFile(c);
+        return -1;
+    case 0xC2:
+        CardReadGetStatus(c);
+        return -1;
+    case 0xC3:
+        CardReadData(c);
         return -1;
     case 0xC4:
         if (CardVerifyCrc(c->desc->data, c->desc->size)) {
@@ -1428,20 +1722,71 @@ int CardGuide1ReadFile(CardRead* c) {
         }
         return -1;
     case 0xC5:
-        r = CARDClose(&c->info);
-        if (r == 0) {
-            c->desc->saved = 1;
-        }
-        OSReport(" CARDClose(): %d\n", r);
-        if (r == 0) {
-            c->state = 1;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xC5;
-        } else {
-            OSReport("Unexpected Error %d\n", r);
-            c->state = 0;
-        }
+        CardReadCloseFile(c);
         return -1;
+    case 0xC6:
+        CardReadDeleteFile(c);
+        return -1;
+    case -0x26:
+        switch (c->mode) {
+        case 1:
+            c->corrupt = 1;
+            c->state = 0xC6;
+            break;
+        case 0:
+        default:
+            c->state = -0x26;
+            break;
+        }
+        return -0x26;
+    case -0x27:
+        switch (c->mode) {
+        case 1:
+            c->state = 3;
+            break;
+        case 4:
+            c->state = 0xC0;
+            break;
+        case 0:
+        default:
+            c->state = -0x27;
+            break;
+        }
+        return -0x27;
+    case -0x25:
+        switch (c->mode) {
+        case 1:
+            c->state = 1;
+            break;
+        case 0:
+        default:
+            c->state = -0x25;
+            break;
+        }
+        return -0x25;
+    case -0x24:
+        switch (c->mode) {
+        case 1:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x24;
+            break;
+        }
+        return -0x24;
+    case 3:
+        c->state = 0xC0;
+        return 3;
+    case 1:
+        c->state = 0xC0;
+        return 1;
+    case 2:
+        c->state = 0xC0;
+        return 2;
+    case 0:
+        c->state = 0xC0;
+        return 0;
     }
     OSPanic("MemCard.c", 0x313, "Illegal state in CARDGuide1ReadFile\n");
     return 0;
@@ -1488,50 +1833,55 @@ struct CardMgr {
 
 // Chooses the next state after the check-file pass.
 void CardInitStatCheck(int* m) {
-    int mode = m[0x14 / 4];
-    if (mode == 2) {
+    if (m[0x14 / 4] == 2) {
         m[8 / 4] = CardGuide1CheckFile((CardCheck*)(m + 0x34 / 4), 0);
     } else {
         m[8 / 4] = CardGuide1CheckFile((CardCheck*)(m + 0x34 / 4), 1);
     }
     switch (m[8 / 4]) {
-    case 2:
-        m[4 / 4] = 2;
-        break;
-    case 0:
-        m[4 / 4] = 0xA1;
-        break;
     case 1:
-        mode = m[0x14 / 4];
-        if (mode == 2) {
-            m[4 / 4] = 0xA4;
-        } else if (mode >= 1 && mode < 2) {
+        switch (m[0x14 / 4]) {
+        case 1:
             m[4 / 4] = 1;
-        } else if (mode > 2 && mode < 4) {
+            break;
+        case 3:
             m[4 / 4] = 0xA3;
-        } else {
+            break;
+        case 2:
+            m[4 / 4] = 0xA4;
+            break;
+        default:
             OSPanic("MemCard.c", 0x1F1, "Bad Command in FUNC_INIT_STAT_CHECK\n");
+            break;
+        }
+        break;
+    case 3:
+        switch (m[0x14 / 4]) {
+        case 1:
+            m[4 / 4] = 3;
+            break;
+        case 3:
+            m[4 / 4] = 0xA3;
+            break;
+        case 2:
+            m[4 / 4] = 3;
+            break;
+        default:
+            OSPanic("MemCard.c", 0x208, "Bad Command in FUNC_INIT_STAT_CHECK\n");
+            break;
         }
         break;
     case 4:
         m[4 / 4] = 4;
         break;
-    case 3:
-        mode = m[0x14 / 4];
-        if (mode == 2) {
-            m[4 / 4] = 3;
-        } else if (mode >= 1 && mode < 2) {
-            m[4 / 4] = 3;
-        } else if (mode > 2 && mode < 4) {
-            m[4 / 4] = 0xA3;
-        } else {
-            OSPanic("MemCard.c", 0x208, "Bad Command in FUNC_INIT_STAT_CHECK\n");
-        }
+    case 0:
+        m[4 / 4] = 0xA1;
         break;
-    default:
-        if (m[8 / 4] < 0 && m[8 / 4] > -2) {
-            m[4 / 4] = 0xA2;
-        }
+    case 2:
+        m[4 / 4] = 2;
+        break;
+    case -1:
+        m[4 / 4] = 0xA2;
         break;
     }
 }
@@ -1555,33 +1905,6 @@ int fn_802E1728(int* m, int flagB) {
     m[0x2D] = flagB;
     state = m[1];
     switch (state) {
-    case 5:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 5;
-    case 2:
-        m[1] = 0xA1;
-        m[5] = 0;
-        return 2;
-    case 3:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 3;
-    case 4:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 4;
-    case 0:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 0;
-    case 1:
-        m[1] = 0xA0;
-        m[5] = 0;
-        return 1;
-    case 0xA2:
-        CardInitStatCheck(m);
-        break;
     case 0xA0:
         m[9] = 0xB0;
         m[6] = m[0];
@@ -1596,57 +1919,110 @@ int fn_802E1728(int* m, int flagB) {
         m[0x68] = m[0];
         m[0x69] = m[4];
         m[2] = -1;
-        if (m[5] == 2) {
-            m[1] = 0xA4;
-        } else if (m[5] == 0) {
-            m[1] = 0xA0;
-        } else if (m[5] >= 0 && m[5] < 2) {
+        switch (m[5]) {
+        case 1:
             m[1] = 0xA1;
-        } else if (m[5] < 4) {
+            break;
+        case 3:
             m[1] = 0xA3;
+            break;
+        case 2:
+            m[1] = 0xA4;
+            break;
+        case 0:
+            m[1] = 0xA0;
+            break;
         }
         break;
     case 0xA1:
         m[2] = CardGuideFig2((CardFig2Ctx*)m);
-        if (m[2] == 2) {
-            m[1] = 2;
-        } else if (m[2] > 0 && m[2] < 2) {
+        switch (m[2]) {
+        case 1:
             m[3] = CARDProbe(m[0]);
             if (m[5] == 2) {
                 m[1] = 0xA4;
             } else {
                 m[1] = 0xA2;
             }
+            break;
+        case 2:
+            if (m[5] == 2) {
+                m[1] = 2;
+            } else if (m[5] == 3) {
+                m[1] = 2;
+            } else {
+                m[1] = 2;
+            }
+            break;
+        }
+        break;
+    case 0xA2:
+        CardInitStatCheck(m);
+        break;
+    case 0xA3:
+        m[2] = CardGuide1SaveFile((CardSave*)m);
+        switch (m[2]) {
+        case 1:
+            m[1] = 1;
+            break;
+        case 0:
+            m[1] = 0xA1;
+            break;
+        case -1:
+            m[1] = 0xA3;
+            break;
+        case 2:
+            m[1] = 2;
+            break;
+        case 5:
+            m[1] = 5;
+            break;
         }
         break;
     case 0xA4:
         m[2] = CardGuide1ReadFile((CardRead*)(m + 0x68));
-        if (m[2] == 1) {
+        switch (m[2]) {
+        case 1:
             m[1] = 1;
-        } else if (m[2] == -1) {
-            m[1] = 0xA4;
-        } else if (m[2] < 1 && m[2] > -2) {
-            m[1] = 0xA1;
-        } else if (m[2] == 3) {
+            break;
+        case 3:
             m[1] = 3;
-        } else if (m[2] < 3) {
-            m[1] = 2;
-        }
-        break;
-    case 0xA3:
-        m[2] = CardGuide1SaveFile((CardSave*)m);
-        if (m[2] == 2) {
-            m[1] = 2;
-        } else if (m[2] == 0) {
+            break;
+        case 0:
             m[1] = 0xA1;
-        } else if (m[2] < 0 && m[2] > -2) {
-            m[1] = 0xA3;
-        } else if (m[2] > 0 && m[2] < 2) {
-            m[1] = 1;
-        } else if (m[2] == 5) {
-            m[1] = 5;
+            break;
+        case -1:
+            m[1] = 0xA4;
+            break;
+        case 2:
+            m[1] = 2;
+            break;
         }
         break;
+    case 1:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 1;
+    case 3:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 3;
+    case 4:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 4;
+    case 0:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 0;
+    case 2:
+        m[1] = 0xA1;
+        m[5] = 0;
+        return 2;
+    case 5:
+        m[1] = 0xA0;
+        m[5] = 0;
+        return 5;
     default:
         OSPanic("MemCard.c", 0x164, "Illegal state in CARDGuide1Init\n");
         return 0;
@@ -1662,16 +2038,18 @@ int fn_802E1728(int* m, int flagB) {
 // CardChanged (called by other units under its placeholder name)
 int fn_802E1B38(int* m) {
     int r = CARDProbe(m[0]);
-    if (m[3] == (int)0xDEADF00D || r == m[3]) {
-        return 0;
+    int old = m[3];
+
+    if (old != (int)0xDEADF00D && r != old) {
+        m[3] = r;
+        ((CardSaveDesc*)m[0x2E])->saved = 0;
+        ((int*)m[4])[0x2C / 4] = 1;
+        if (((int**)m[4])[0x28 / 4] != NULL) {
+            *((int**)m[4])[0x28 / 4] = 1;
+        }
+        return 1;
     }
-    m[3] = r;
-    ((CardSaveDesc*)m[0x2E])->saved = 0;
-    ((int*)m[4])[0x2C / 4] = 1;
-    if (((int**)m[4])[0x28 / 4] != NULL) {
-        *((int**)m[4])[0x28 / 4] = 1;
-    }
-    return 1;
+    return 0;
 }
 
 // Starts an operation on an idle manager.
@@ -1707,7 +2085,7 @@ void fn_802E1C1C(int* m) {
 
 // Builds the CRC32 table and sets up the manager for `chan`.
 // CardMgrInit (called by other units under its placeholder name)
-void fn_802E1C48(int* m, int chan, CardSaveDesc* desc, void* workArea) {
+static inline void CardMakeCrcTable(void) {
     u32 i;
     u32 v;
     u32* p = lbl_804A4AA8;
@@ -1723,6 +2101,10 @@ void fn_802E1C48(int* m, int chan, CardSaveDesc* desc, void* workArea) {
         }
         *p = v;
     }
+}
+
+void fn_802E1C48(int* m, int chan, CardSaveDesc* desc, void* workArea) {
+    CardMakeCrcTable();
     m[1] = 0xA0;
     m[5] = 0;
     m[0] = chan;
@@ -1815,7 +2197,8 @@ struct AimPacket {
 
 int BehTarget(Beh* beh);
 TargetInfo* OwnerGetInfo(u32 id);
-float OwnerValue(Actor* a);
+struct Owner;
+float OwnerValue(Owner* owner, void* target);
 int OwnerId(Actor* a);
 void BehUpdate(Actor* a, Beh* beh);
 void BehDone(Beh* beh);
@@ -1950,20 +2333,20 @@ static inline void BehSelectRange(Actor* a, Beh* beh, int hasInfo) {
             beh->flags |= 2;
         }
         if (BehTarget(beh) != -1) {
-            BehTarget(beh);
-            if (OwnerGetInfo(BehTarget(beh)) != NULL) {
-                dist = OwnerValue(a);
-                if ((float)beh->nearMin <= dist && dist <= (float)beh->nearMax) {
+            TargetInfo* t = OwnerGetInfo(BehTarget(beh));
+            if (t != NULL) {
+                dist = OwnerValue((Owner*)a, t);
+                if (dist >= (float)beh->nearMin && dist <= (float)beh->nearMax) {
                     beh->flags |= 4;
                 }
-                if ((float)beh->farMin <= dist && dist <= (float)beh->farMax) {
+                if (dist >= (float)beh->farMin && dist <= (float)beh->farMax) {
                     beh->flags |= 8;
                 }
                 if (beh->flags == 0) {
-                    if ((float)beh->nearMin <= dist) {
-                        beh->flags = 0x80;
+                    if (dist < (float)beh->nearMin) {
+                        beh->flags |= 0x40;
                     } else {
-                        beh->flags = 0x40;
+                        beh->flags |= 0x80;
                     }
                 }
             }
@@ -2103,62 +2486,53 @@ static inline void AimEnter(Actor* a, BehData* d) {
 }
 
 // AimBehMsg (called by other units under its placeholder name)
+static inline void AimChange(Actor* a, BehData* d) {
+    if (lbl_803C6328[d->cur].exit != NULL) {
+        lbl_803C6328[d->cur].exit(a, &a->beh);
+    }
+    d->cur = d->next;
+    a->beh.state = d->next;
+    if (a->beh.onState != NULL) {
+        a->beh.onState(a, &a->beh, d->arg);
+    }
+    AimEnter(a, d);
+}
+
 int fn_802E29F8(Actor* a, Beh* beh, int msg) {
-    BehData* d;
     if (beh == NULL) {
         return 0;
     }
-    d = beh->data;
-    if (msg == 1) {
+    BehData* d = beh->data;
+    switch (msg) {
+    case 0:
+        d->next = 0;
+        d->arg = 0;
+        AimChange(a, d);
+        break;
+    case 1:
         d->next = 4;
         d->arg = 1;
         if (d->cur == 0) {
-            if (lbl_803C6328[0].exit != NULL) {
-                lbl_803C6328[0].exit(a, &a->beh);
-            }
-            d->cur = d->next;
-            a->beh.state = d->next;
-            if (a->beh.onState != NULL) {
-                a->beh.onState(a, &a->beh, d->arg);
-            }
-            AimEnter(a, d);
+            AimChange(a, d);
         }
-    } else if (msg < 1) {
-        if (msg >= 0) {
-            d->next = 0;
-            d->arg = 0;
-            if (lbl_803C6328[d->cur].exit != NULL) {
-                lbl_803C6328[d->cur].exit(a, &a->beh);
-            }
-            d->cur = d->next;
-            a->beh.state = d->next;
-            if (a->beh.onState != NULL) {
-                a->beh.onState(a, &a->beh, d->arg);
-            }
-            AimEnter(a, d);
-        }
-    } else if (msg == 0x1B83833F) {
-        if (lbl_803C6328[d->cur].exit != NULL) {
-            lbl_803C6328[d->cur].exit(a, &a->beh);
-        }
-        d->cur = d->next;
-        a->beh.state = d->next;
-        if (a->beh.onState != NULL) {
-            a->beh.onState(a, &a->beh, d->arg);
-        }
-        AimEnter(a, d);
+        break;
+    case 0x1B83833F:
+        AimChange(a, d);
+        break;
     }
     return 1;
 }
 
 // AimBehTick (called by other units under its placeholder name)
 int fn_802E2C30(Actor* a, Beh* beh) {
-    BehData* d;
     if (beh == NULL) {
         return 0;
     }
-    d = beh->data;
-    if (!HasCondition(a->conds, 9) && !HasCondition(a->conds, 10) && !HasCondition(a->conds, 0xB)) {
+    BehData* d = beh->data;
+    if (HasCondition(a->conds, 9) || HasCondition(a->conds, 10) || HasCondition(a->conds, 0xB)) {
+        BehReset(beh);
+        BehDone(beh);
+    } else {
         if (lbl_803C6328[d->cur].update != NULL) {
             lbl_803C6328[d->cur].update(a, beh);
         }
@@ -2175,9 +2549,6 @@ int fn_802E2C30(Actor* a, Beh* beh) {
                 lbl_803C6328[d->cur].enter(a, (Beh*)beh);
             }
         }
-    } else {
-        BehReset(beh);
-        BehDone(beh);
     }
     return 1;
 }

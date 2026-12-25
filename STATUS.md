@@ -188,6 +188,28 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-25 opus-1 p95 (close-the-gaps round; no unit reached 100%, none flipped):
+  - u_80153C10: GhostPossessNotify matched; PossessAttempt 44->93, PossessEnd 74->98, FlashFindSpot 61->75,
+    PossessTick 380->152 diffs, SystemReset 95.3 (r3/r4). GhostCanPossess is a forced copy of GhostSlotCanPossess.
+  - u_801D25CC: ClipPoly 79, SphereCollide 93, CapsuleCollide 90, BoxCollide 69, BoxCorners 73 (dead stores).
+  - u_801D0C18: fn_801D2114 matched; fn_801D12D8 4->97, fn_801D0C18/1054/1D3C 99, fn_801D1A48 92 (auto_inline pair).
+  - u_80159AF4: fn_8015A78C, fn_8015A570 matched; fn_80159C0C 99.6, fn_80159D48 93, fn_8015A1A0 98 (sqrt asm).
+  - Corona: fn_80234BE0 99, fn_80234900 92; fn_80234EE0/FC8/5114 unchanged.
+  - u_801EDE74: PlayerZoomInput helper; five open functions 98+, only register ranking left.
+  - u_802AE27C: BehParams Init/Chase/Spawn/Follow/Wait matched; Roam 99.8, FrameUpdate 97, MsgHandler 89.
+  - u_80080F88: Select, Update, FrameUpdate, FileTracks matched; Start 99.6, binders 96+, ApplyPose/UpdateScene/
+    Animate/SyncVisibility not worked.
+  - u_801EA880: TextDrawBeginFrame matched; SetBox 99, DebugFlush 96, PlayerItemBegin 94. New .sdata2 literals:
+    check the split before a flip.
+  - u_802DDEDC: CardGuide1CheckFile, CardGuideFig2, CardInitStatCheck, fn_802E1728, fn_802E1B38, fn_802E1C48 matched
+    (one static helper per state step, order from .rodata). Retail string "Illegal state in FUNC_SAVE_STAT" has no
+    code reference and is not in the source.
+  - u_80176044: GunStateTimerTick/Step/Finish, GunPoolFreeSize matched; fn_8017B488/B7A4 likely separate
+    file-scope arrays (data split).
+  - u_80022B10: Crc32Compute 99, PoolAlloc 93. u_80015B64: ClassifyPoints 95.
+  - u_801CC6D0: unchanged; with game/vecnorm.h Update 100, Msg 99.7, Command 99.8 (trial c6a88cf1, reverted).
+  - u_800FC2F4 small signed-compare gains; ZoneListInit (u_800D14A8) and fn_800F7AF0 (u_800F77F8) matched;
+    Fn800F840C 63->91. u_8017D794: fn_8017D794 97; DF34 92 only with vecnorm.h (not kept).
 - 2026-12-24 opus-1 p93 (close-the-gaps round; all units stay NonMatching; diffs = unit.py counts):
   - u_8028865C (13->16/25): ClockInitRenderState, fn_802886B4, ClockEmitParticlePage matched (.bss globals defined here,
     sdata2 literals). ClockCheckProximityTrigger 85->20 (retail preloads camera y,z), fn_80288CE0 195->157 (vector

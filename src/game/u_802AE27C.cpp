@@ -7,7 +7,7 @@
 // From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
 // unit's .rodata pool).
 static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
 };
 
 struct BehSlot {
@@ -171,36 +171,77 @@ static inline unsigned int BehNameHash(const char* str)
     return h;
 }
 
+// Reads the 4-byte block tag from the stream and compares it with the hash of name.
+static inline int BehStreamCheckTag(MsgStream* m, const char* name)
+{
+    unsigned int word;
+
+    if (m->written < 4) {
+        return 0;
+    }
+    word = *(unsigned int*)m->cursor;
+    m->written += 4;
+    m->remaining -= 4;
+    m->cursor += 4;
+    if (word == BehNameHash(name)) {
+        return 1;
+    }
+    return 0;
+}
+
 // Handles the behaviour-parameter messages: state entry (0x803), emitter reset
 // (0xc14), the FASSVE string message (0x41e) and the two 0x7102/0x7103 stream
 // directions that serialise the 0x68-byte behaviour block under a name hash.
 int BehParamsMsgHandler(int msg, void* data)
 {
-    MsgStream* m = (MsgStream*)data;
     BehParams* beh;
+    MsgStream* m = (MsgStream*)data;
     unsigned int h;
-    unsigned int ch;
-    unsigned int word;
-    unsigned char* s;
-    unsigned char* e;
-    int ok;
 
     switch (msg) {
     case 0:
         return GhostActorStreamMsg(m, 0);
 
-    case 0x41e:
+    case 0x7300:
+        return GhostActorStreamMsg(m, 1);
+
+    case 0x3300:
+        return 1;
+
+    case 0x7102:
         beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
-        if (m->remaining != (int)0xAD8576FA) {
-            return 0;
+        if (beh != 0) {
+            if (m->remaining < 0x6c) {
+                m->status = 0;
+                return 1;
+            }
+            h = BehNameHash("[FASSVE]");
+            memcpy(m->cursor, &h, 4);
+            m->written += 4;
+            m->remaining -= 4;
+            m->cursor += 4;
+            memcpy(m->cursor, beh, 0x68);
+            m->written += 0x68;
+            m->remaining -= 0x68;
+            m->cursor += 0x68;
         }
-        {
-            String name(lbl_803C4138[beh->state].name);
-            String newline("\n");
-            const String& text = name + newline;
-            fn_8028C188(&m->written, text.mData, text.mLength);
+        return 1;
+
+    case 0x7103:
+        beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
+        if (beh != 0) {
+            if (m->written < 0x6c) {
+                m->status = 0;
+                return 1;
+            }
+            if (!BehStreamCheckTag(m, "[FASSVE]")) {
+                return 1;
+            }
+            memcpy(beh, m->cursor, 0x68);
+            m->written -= 0x68;
+            m->cursor += 0x68;
         }
-        return 0;
+        return 1;
 
     case 0x803:
         beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
@@ -209,71 +250,34 @@ int BehParamsMsgHandler(int msg, void* data)
         }
         return 0;
 
-    case 0xc14:
+    case 0x41e:
         beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
-        if (m->written != (int)0xFCFCA566) {
+        switch (m->remaining) {
+        case (int)0xAD8576FA: {
+            String name(lbl_803C4138[beh->state].name);
+            String newline("\n");
+            const String& text = name + newline;
+            fn_8028C188(&m->written, text.mData, text.mLength);
             return 0;
         }
-        if (beh->slot0.emitter != -1) {
-            EmitterDestroy(beh->slot0.emitter);
-            beh->slot0.emitter = -1;
-        }
-        if (beh->slot1.emitter != -1) {
-            EmitterDestroy(beh->slot1.emitter);
-            beh->slot1.emitter = -1;
         }
         return 0;
 
-    case 0x3300:
-        return 1;
-
-    case 0x7102:
+    case 0xc14:
         beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
-        if (beh == 0) {
-            return 1;
+        switch (m->written) {
+        case (int)0xFCFCA566:
+            if (beh->slot0.emitter != -1) {
+                EmitterDestroy(beh->slot0.emitter);
+                beh->slot0.emitter = -1;
+            }
+            if (beh->slot1.emitter != -1) {
+                EmitterDestroy(beh->slot1.emitter);
+                beh->slot1.emitter = -1;
+            }
+            return 0;
         }
-        if (m->remaining < 0x6c) {
-            m->status = 0;
-            return 1;
-        }
-        h = BehNameHash("[FASSVE]");
-        memcpy(m->cursor, &h, 4);
-        m->written += 4;
-        m->remaining -= 4;
-        m->cursor += 4;
-        memcpy(m->cursor, beh, 0x68);
-        m->written += 0x68;
-        m->remaining -= 0x68;
-        m->cursor += 0x68;
-        return 1;
-
-    case 0x7103:
-        beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
-        if (beh == 0) {
-            return 1;
-        }
-        if (m->written < 0x6c) {
-            m->status = 0;
-            return 1;
-        }
-        ok = 0;
-        if (m->written >= 4) {
-            word = *(unsigned int*)m->cursor;
-            m->written += 4;
-            m->remaining -= 4;
-            m->cursor += 4;
-            ok = (word == BehNameHash("[FASSVE]"));
-        }
-        if (!ok) {
-            return 1;
-        }
-        memcpy(beh, m->cursor, 0x68);
-        m->written -= 0x68;
-        m->cursor += 0x68;
-        return 1;
-
-    case 0x7300:
-        return GhostActorStreamMsg(m, 1);
+        return 0;
     }
     return 0;
 }
@@ -501,6 +505,53 @@ bool SetBehSecondaryState(void* selfPtr, int value)
     return true;
 }
 
+struct MsgBuf {
+    unsigned char unk00[0x14];
+    void* unk14;                        // 0x14
+    unsigned char unk18[0x1c - 0x18];
+    void* unk1c;                        // 0x1c
+};
+
+extern "C" void fn_8008F4E8(void* handle, int arg);
+extern "C" void fn_8008F378(void* handle);
+extern "C" void fn_8008F4EC(void* handle, int arg);
+extern "C" int fn_800A1BC8(void* a, void* b, int c, int d, int e);
+extern "C" void fn_80090974(void* handle, int a, int b, float f, int c, void* cb, void* actor);
+extern "C" void fn_8008F230(void* handle, int a, int b, float f);
+
+// Starts a ghost behaviour state's emitter cue: clears the pending cue flag,
+// arms the held flag, resets the emitter and plays the state's effect callback
+// with the state's animation id.  `loop` selects a looping animation set.
+static inline void GhostCueStart(void* actorPtr, int loop)
+{
+    BehActor* a = (BehActor*)actorPtr;
+    BehParams* beh;
+    MsgBuf* buf;
+
+    if (a != 0) {
+        beh = a->beh;
+        if (HasCondition(a->cond, 0xc)) {
+            ConditionSetBit(a->cond, 0xc, 0);
+            ConditionSetBit(a->cond, 0xe, 1);
+            fn_8008F4E8(a->unk0d4, 0);
+            fn_8008F378(a->unk0d4);
+            fn_8008F4EC(a->unk0d4, 0);
+        }
+        buf = (MsgBuf*)a->msgCtx;
+        beh->unk0c = fn_800A1BC8(buf->unk14, buf->unk1c,
+                                  lbl_803C4138[beh->state].unk00, loop, 0);
+        fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
+        if (HasCondition(a->cond, 0xe)) {
+            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
+            ConditionSetBit(a->cond, 0xe, 0);
+        } else if (beh->unk10 == beh->unk0c) {
+            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
+        } else {
+            fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
+        }
+    }
+}
+
 // Spawns the actor's ghost at the player-relative position for each free timed
 // slot, then returns the behaviour block's main state.
 int BehParamsSpawnGhost(void* actorPtr)
@@ -625,36 +676,36 @@ int BehParamsGhostChaseState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 6;
-        }
-        if (a->unk26c == 0) {
-            return 1;
-        }
-        if (fn_8016325C(a->unk894) == 0) {
-            return 4;
-        }
-        dir = ZoneClassifyDirection(a, (Vec3*)&a->unk240);
-        if (beh->unk18 != dir) {
-            beh->unk18 = dir;
-            return 5;
-        }
-        turn = a->turn.z;
-        if (turn < 0.0f) {
-            turn = -turn;
-        }
-        if (turn <= 35.0f) {
-            return beh->state;
-        }
+    if (HasCondition(a->cond, 9) && !HasCondition(a->cond, 10) &&
+        !HasCondition(a->cond, 0xb)) {
+        return 0xb;
+    }
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 6;
+    }
+    if (a->unk26c == 0) {
+        return 1;
+    }
+    if (fn_8016325C(a->unk894) == 0) {
+        return 4;
+    }
+    dir = ZoneClassifyDirection(a, (Vec3*)&a->unk240);
+    if (beh->unk18 != dir) {
+        beh->unk18 = dir;
+        return 5;
+    }
+    turn = a->turn.z;
+    if (turn < 0.0f) {
+        turn = -turn;
+    }
+    if (turn > 35.0f) {
         return 7;
     }
-    return 0xb;
+    return beh->state;
 }
 
 // Picks the ghost's next state while its spawn payload is armed: 0xb when all
@@ -674,36 +725,36 @@ int BehParamsGhostSpawnState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 6;
-        }
-        if (a->unk288 == 0) {
-            return 10;
-        }
-        if (fn_8016325C(a->unk894) == 4 || fn_8016325C(a->unk894) == 5) {
-            return 5;
-        }
-        dir = ZoneClassifyDirection(a, (Vec3*)&a->unk240);
-        if (beh->unk18 != dir) {
-            beh->unk18 = dir;
-            return 4;
-        }
-        turn = a->turn.z;
-        if (turn < 0.0f) {
-            turn = -turn;
-        }
-        if (turn <= 35.0f) {
-            return beh->state;
-        }
+    if (HasCondition(a->cond, 9) && !HasCondition(a->cond, 10) &&
+        !HasCondition(a->cond, 0xb)) {
+        return 0xb;
+    }
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 6;
+    }
+    if (a->unk288 == 0) {
+        return 10;
+    }
+    if (fn_8016325C(a->unk894) == 4 || fn_8016325C(a->unk894) == 5) {
+        return 5;
+    }
+    dir = ZoneClassifyDirection(a, (Vec3*)&a->unk240);
+    if (beh->unk18 != dir) {
+        beh->unk18 = dir;
+        return 4;
+    }
+    turn = a->turn.z;
+    if (turn < 0.0f) {
+        turn = -turn;
+    }
+    if (turn > 35.0f) {
         return 7;
     }
-    return 0xb;
+    return beh->state;
 }
 
 // Picks the ghost's next state while it waits on the player: 0xb when all the
@@ -756,31 +807,31 @@ int BehParamsGhostFollowState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 2;
-        }
-        if (a->unk26c != 0) {
-            return 5;
-        }
-        if (fn_8016325C(a->unk894) == 0) {
-            return 0;
-        }
-        turn = a->turn.z;
-        if (turn < 0.0f) {
-            turn = -turn;
-        }
-        if (turn <= 35.0f) {
-            return beh->state;
-        }
+    if (HasCondition(a->cond, 9) && !HasCondition(a->cond, 10) &&
+        !HasCondition(a->cond, 0xb)) {
+        return 0xb;
+    }
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 2;
+    }
+    if (a->unk26c != 0) {
+        return 5;
+    }
+    if (fn_8016325C(a->unk894) == 0) {
+        return 0;
+    }
+    turn = a->turn.z;
+    if (turn < 0.0f) {
+        turn = -turn;
+    }
+    if (turn > 35.0f) {
         return 3;
     }
-    return 0xb;
+    return beh->state;
 }
 
 // Picks the ghost's next state while it waits on the player after the serialised
@@ -800,53 +851,40 @@ int BehParamsGhostWaitState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 2;
-        }
-        if (a->unk26c != 0) {
-            return 9;
-        }
-        if (fn_8016325C(a->unk894) == 4 || fn_8016325C(a->unk894) == 5) {
-            return 1;
-        }
-        turn = a->turn.z;
-        if (turn < 0.0f) {
-            turn = -turn;
-        }
-        if (turn > 35.0f) {
-            return 3;
-        }
-        if (beh->state != 8) {
-            timer = beh->unk50 - a->unk138;
-            beh->unk50 = timer;
-            if (timer <= 0.0f) {
-                return 8;
-            }
-        }
-        return beh->state;
+    if (HasCondition(a->cond, 9) != 0 && HasCondition(a->cond, 10) == 0 &&
+        HasCondition(a->cond, 0xb) == 0) {
+        return 0xb;
     }
-    return 0xb;
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 2;
+    }
+    if (a->unk26c != 0) {
+        return 9;
+    }
+    if (fn_8016325C(a->unk894) == 4 || fn_8016325C(a->unk894) == 5) {
+        return 1;
+    }
+    turn = a->turn.z;
+    if (turn < 0.0f) {
+        turn = -turn;
+    }
+    if (turn > 35.0f) {
+        return 3;
+    }
+    if (beh->state != 8) {
+        timer = beh->unk50 - a->unk138;
+        beh->unk50 = timer;
+        if (timer <= 0.0f) {
+            return 8;
+        }
+    }
+    return beh->state;
 }
 
-struct MsgBuf {
-    unsigned char unk00[0x14];
-    void* unk14;                        // 0x14
-    unsigned char unk18[0x1c - 0x18];
-    void* unk1c;                        // 0x1c
-};
-
-extern "C" void fn_8008F4E8(void* handle, int arg);
-extern "C" void fn_8008F378(void* handle);
-extern "C" void fn_8008F4EC(void* handle, int arg);
-extern "C" int fn_800A1BC8(void* a, void* b, int c, int d, int e);
-extern "C" void fn_80090974(void* handle, int a, int b, float f, int c, void* cb, void* actor);
-extern "C" void fn_8008F230(void* handle, int a, int b, float f);
 extern "C" void fn_8008DE4C(void* handle, int a, int b, int c);
 extern "C" int fn_802A1D04(void);
 extern "C" void fn_800FC764(int id, int arg);
@@ -1295,67 +1333,26 @@ int BehParamsGhostRoamState(void* actorPtr)
     beh = a->beh;
     beh->state = 8;
     beh->state2 = 0;
-    beh->unk50 = 3e+03f * ((float)(unsigned int)rand() / 32767.0f) + 3e+03f;
+    beh->unk50 = 3e+03f * ((float)rand() / 32767.0f) + 3e+03f;
     beh->unk18 = 0;
     beh->unk10 = beh->unk0c;
     ctx = (MsgBuf*)a->msgCtx;
     setCount = AnimBankGetSetCount((int)ctx->unk14, (int)ctx->unk1c,
                                    lbl_803C4138[beh->state].unk00);
-    if (setCount < 1) {
-        if (a != 0) {
-            beh = a->beh;
-            beh->state = 0;
-            beh->state2 = 0;
-            beh->unk18 = 0;
-            beh->unk10 = beh->unk0c;
-            if (a != 0) {
-                beh = a->beh;
-                if (HasCondition(a->cond, 0xc)) {
-                    ConditionSetBit(a->cond, 0xc, 0);
-                    ConditionSetBit(a->cond, 0xe, 1);
-                    fn_8008F4E8(a->unk0d4, 0);
-                    fn_8008F378(a->unk0d4);
-                    fn_8008F4EC(a->unk0d4, 0);
-                }
-                ctx = (MsgBuf*)a->msgCtx;
-                beh->unk0c = fn_800A1BC8(ctx->unk14, ctx->unk1c,
-                                          lbl_803C4138[beh->state].unk00, 0, 0);
-                fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
-                if (HasCondition(a->cond, 0xe)) {
-                    fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-                    ConditionSetBit(a->cond, 0xe, 0);
-                } else if (beh->unk10 == beh->unk0c) {
-                    fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-                } else {
-                    fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
-                }
-            }
-        }
+    if (setCount > 0) {
+        set = rand() % setCount;
+        GhostCueStart(a, set);
         return 1;
     }
-    set = rand() % setCount;
-    if (a != 0) {
-        beh = a->beh;
-        if (HasCondition(a->cond, 0xc)) {
-            ConditionSetBit(a->cond, 0xc, 0);
-            ConditionSetBit(a->cond, 0xe, 1);
-            fn_8008F4E8(a->unk0d4, 0);
-            fn_8008F378(a->unk0d4);
-            fn_8008F4EC(a->unk0d4, 0);
-        }
-        ctx = (MsgBuf*)a->msgCtx;
-        beh->unk0c = fn_800A1BC8(ctx->unk14, ctx->unk1c,
-                                  lbl_803C4138[beh->state].unk00, set, 0);
-        fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
-        if (HasCondition(a->cond, 0xe)) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-            ConditionSetBit(a->cond, 0xe, 0);
-        } else if (beh->unk10 == beh->unk0c) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-        } else {
-            fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
-        }
+    if (a == 0) {
+        return 0;
     }
+    beh = a->beh;
+    beh->state = 0;
+    beh->state2 = 0;
+    beh->unk18 = 0;
+    beh->unk10 = beh->unk0c;
+    GhostCueStart(a, 0);
     return 1;
 }
 
@@ -1556,39 +1553,6 @@ int BehParamsGhostState4(void* actorPtr)
     return 1;
 }
 
-// Starts a ghost behaviour state's emitter cue: clears the pending cue flag,
-// arms the held flag, resets the emitter and plays the state's effect callback
-// with the state's animation id.  `loop` selects a looping animation set.
-static inline void GhostCueStart(void* actorPtr, int loop)
-{
-    BehActor* a = (BehActor*)actorPtr;
-    BehParams* beh;
-    MsgBuf* buf;
-
-    if (a != 0) {
-        beh = a->beh;
-        if (HasCondition(a->cond, 0xc)) {
-            ConditionSetBit(a->cond, 0xc, 0);
-            ConditionSetBit(a->cond, 0xe, 1);
-            fn_8008F4E8(a->unk0d4, 0);
-            fn_8008F378(a->unk0d4);
-            fn_8008F4EC(a->unk0d4, 0);
-        }
-        buf = (MsgBuf*)a->msgCtx;
-        beh->unk0c = fn_800A1BC8(buf->unk14, buf->unk1c,
-                                  lbl_803C4138[beh->state].unk00, loop, 0);
-        fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
-        if (HasCondition(a->cond, 0xe)) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-            ConditionSetBit(a->cond, 0xe, 0);
-        } else if (beh->unk10 == beh->unk0c) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-        } else {
-            fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
-        }
-    }
-}
-
 // Behaviour update for state 3: enters the state and starts its emitter cue,
 // looping the animation while the object's progress value is below the
 // threshold and playing it once otherwise.
@@ -1732,7 +1696,7 @@ void ModelSetMatrix(int model, Mtx34* mtx, char* node);
 extern "C" void ActorGetMatrix(Mtx34* mtx, const void* actor);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);  // MtxTransformVec3 (u_8009DE94)
-extern "C" void fn_800A025C(Mtx34* out, Mtx34* in, int flag);
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int column);    // one column of the rotation
 extern "C" void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);
 extern "C" float fn_800E1020(Vec3* v);
 extern "C" void fn_8016D4EC(Vec3* out, Vec3* in);
@@ -1741,21 +1705,31 @@ int MemFlagIsSet(void* cond, int bit);
 extern "C" float fn_800A1394(float x);
 extern "C" float fn_800A1418(float x);
 
+// Clears the translation the animation step left in the node.
+static inline void GhostNodeClearOffset(void* node)
+{
+    Vec3* offset = (Vec3*)((unsigned char*)node + 0x10);
+
+    offset->x = 0.0f;
+    offset->y = 0.0f;
+    offset->z = 0.0f;
+}
+
 // Builds the actor's placement matrix for the current euler angles (the roll
 // stored in angles.z) and pushes it to the model node.
-static inline void GhostPlaceMatrix(BehActor* a, Mtx34* mtx, Vec3* tmp)
+static inline void GhostPlaceMatrix(BehActor* a, Mtx34* mtx)
 {
+    Vec3 rot;
     float* trans;
 
-    Vec3Set(tmp, a->angles.z, 0.0f, 0.0f);
-    EulerNormalize(tmp, tmp);
-    MtxSetEuler(mtx, tmp);
+    Vec3Set(&rot, a->angles.z, 0.0f, 0.0f);
+    EulerNormalize(&rot, &rot);
+    MtxSetEuler(mtx, &rot);
     trans = (float*)((unsigned char*)mtx + 0x24);
     trans[0] = (float)a->unk24;
     trans[1] = (float)a->unk28;
     trans[2] = (float)a->unk2c;
     PlacementToMatrix((Place*)a, mtx);
-    ModelSetMatrix(a->model, mtx, (char*)a->unk0f0);
 }
 
 // Per-frame ghost update: advances the behaviour timers, integrates the
@@ -1765,190 +1739,176 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
 {
     BehActor* a = (BehActor*)actorPtr;
     BehParams* beh = a->beh;
-    Vec3 rot;                           // scratch vector
-    Vec3 tmp;
-    Vec3 axis;
+    Vec3 move;                          // movement of this animation step
     Mtx34 mtx;
-    Mtx34 mtxRot;
-    Mtx34 mtxPlace;
     float limit;
     float f;
-    float spd;
     int anim;
 
     if (fn_8008E964(a->unk0d4) == 0 && HasCondition(a->cond, 0xc) != 0) {
         return;
     }
-    limit = a->unk138 / a->unk91c;
+    f = a->unk138 / a->unk91c;
     if (*(int*)a->msgCtx == (int)0xFE14BFB5 && HasCondition(a->cond, 9) != 0) {
-        fn_800913EC(a->unk0d4, limit, &rot);
+        fn_800913EC(a->unk0d4, f, &move);
     } else {
-        fn_800913EC(a->unk0d4, a->unk138, &rot);
+        fn_800913EC(a->unk0d4, a->unk138, &move);
     }
     anim = ModelAnimate(a->model, (char*)a->unk0f0, 1);
     AnimApply((int)a->unk0d4, (char*)a->unk0f0, anim, a->unk0d0);
 
-    if (HasCondition(a->cond, 0xd) != 0 || HasCondition(a->cond, 0xc) != 0) {
+    if (HasCondition(a->cond, 0xd) == 0 && HasCondition(a->cond, 0xc) == 0) {
+        float yawRate;
+        float rate;
+        float spd;
+        float accel;
+        float step;
+        Vec3 axis;
+        Vec3 dir;
+        Mtx34 mtxRot;
+
+        limit = *(float*)((unsigned char*)a->msgCtx + 8);
+        a->angles.x = a->angles.x < -limit ? -limit : (a->angles.x > limit ? limit : a->angles.x);
+        beh->unk54 = beh->unk54 + a->unk138;
+        f = fn_800A1394(0.05f * beh->unk54);
+        a->unk8c = a->unk8c + (a->unk138 * (1e+02f * f)) / 1e+03f;
         f = fn_800CC308(a, beh->unk64, 1, 0, &beh->unk14);
-        if (HasCondition(a->cond, 0xc) != 0) {
-            if (fn_8008EA9C(a->unk0d4, 0) != 0) {
-                if (HasCondition(a->cond, 0xc) != 0) {
-                    BoneGetMatrix(&mtxPlace, a->unk0f0);
-                    MtxGetEuler(&a->angles, &mtxPlace);
-                    PlacementToMatrix((Place*)a, &mtxPlace);
-                    a->unk84 = *(float*)((unsigned char*)a->unk0f0 + 0x10);
-                    a->unk88 = *(float*)((unsigned char*)a->unk0f0 + 0x14);
-                    a->unk8c = *(float*)((unsigned char*)a->unk0f0 + 0x18);
-                    a->unk24 = (int)*(float*)((unsigned char*)a->unk0f0 + 0x10);
-                    a->unk28 = (int)*(float*)((unsigned char*)a->unk0f0 + 0x14);
-                    a->unk2c = (int)*(float*)((unsigned char*)a->unk0f0 + 0x18);
-                } else {
-                    GhostPlaceMatrix(a, &mtxPlace, &tmp);
-                }
+        if (f != -999999.0f) {
+            float d = a->unk8c - f;
+
+            if (d < 3e+02f) {
+                a->unk8c = 3e+02f + f;
+            } else if (d > 7e+02f) {
+                a->unk8c = 7e+02f + f;
             }
-            ModelSetMatrix(a->model, 0, (char*)a->unk0f0);
-        } else {
-            if (f != -999999.0f) {
-                a->unk8c = a->unk8c + *(float*)((unsigned char*)a->unk0f0 + 0x18);
-                *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
-            }
-            a->unk2c = (int)a->unk8c;
-            *(float*)((unsigned char*)a->unk0f0 + 0x10) = 0.0f;
-            *(float*)((unsigned char*)a->unk0f0 + 0x14) = 0.0f;
-            *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
-            ActorGetMatrix(&mtx, a);
-            fn_800A0168(&mtx, &mtx);
-            fn_800A0030(&rot, &mtx, &rot);
-            a->unk240 = rot.x;
-            a->unk244 = rot.y;
-            a->unk248 = rot.z;
+        }
+        a->unk2c = (int)a->unk8c;
+        GhostNodeClearOffset(a->unk0f0);
+        if (HasCondition(a->cond, 0) != 0) {
+            Mtx34 inv;
+
+            ActorGetMatrix(&inv, a);
+            fn_800A0168(&inv, &inv);
+            fn_800A0030(&move, &inv, &move);
+            a->unk240 = move.x;
+            a->unk244 = move.y;
+            a->unk248 = move.z;
             a->unk248 = 0.0f;
             f = 1e+03f / a->unk138;
             a->unk240 = a->unk240 * f;
             a->unk244 = a->unk244 * f;
             a->unk248 = a->unk248 * f;
-            GhostPlaceMatrix(a, &mtxPlace, &tmp);
-        }
-        return;
-    }
+        } else {
+            rate = a->turn.z;
+            yawRate = a->turn.x;
+            lbl_804D5778 = lbl_804D5778 + a->unk138;
+            beh->unk5c = 0.0f;
+            if (rate > 1.1920929e-07f) {
+                accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
+                step = accel < rate ? accel : rate;
+                a->angles.z = a->angles.z + step;
+                step = 5.0f * rate;
+                spd = step < 3e+01f ? step : 3e+01f;
+            } else if (rate < -1.1920929e-07f) {
+                accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
+                step = -accel > rate ? -accel : rate;
+                a->angles.z = a->angles.z + step;
+                step = 5.0f * rate;
+                spd = step > -3e+01f ? step : -3e+01f;
+            } else {
+                spd = 0.0f;
+            }
+            if (yawRate > 1.1920929e-07f) {
+                accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
+                step = accel < yawRate ? accel : yawRate;
+                a->angles.x = a->angles.x + step;
+            } else if (yawRate < -1.1920929e-07f) {
+                accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
+                step = -accel > yawRate ? -accel : yawRate;
+                a->angles.x = a->angles.x + step;
+            }
+            if (a->unk26c != 0) {
+                beh->unk5c = 57.29578f
+                           * ((a->unk138
+                               * (lbl_804D38F4
+                                  * fn_800A1394(lbl_804D5778 * lbl_804D38F0)))
+                              / 1e+03f);
+                beh->unk60 = 57.29578f
+                           * ((a->unk138
+                               * (lbl_804D38F4
+                                  * fn_800A1418(lbl_804D5778 * lbl_804D38F0)))
+                              / 1e+03f);
+                if (beh->unk58 < spd) {
+                    float diff = spd - beh->unk58;
 
-    limit = *(float*)((unsigned char*)a->msgCtx + 8);
-    if (a->angles.x < -limit) {
-        a->angles.x = -limit;
-    } else if (a->angles.x > limit) {
-        a->angles.x = limit;
-    }
-    f = 0.05f;
-    beh->unk54 = beh->unk54 + a->unk138;
-    f = fn_800A1394(f * beh->unk54);
-    a->unk8c = a->unk8c
-             + (a->unk138 * (1e+02f * f)) / 1e+03f;
-    f = fn_800CC308(a, beh->unk64, 1, 0, &beh->unk14);
-    if (f != -999999.0f) {
-        float d = a->unk8c - f;
+                    accel = 0.001f * (45.0f * a->unk138);
+                    beh->unk58 = beh->unk58 + (accel < diff ? accel : diff);
+                } else if (beh->unk58 > spd) {
+                    float diff = spd - beh->unk58;
 
-        if (d < 3e+02f) {
-            a->unk8c = 3e+02f + f;
-        } else if (d > 7e+02f) {
-            a->unk8c = 7e+02f + f;
+                    accel = 0.001f * (45.0f * a->unk138);
+                    beh->unk58 = beh->unk58 + (-accel > diff ? -accel : diff);
+                }
+            }
         }
-    }
-    a->unk2c = (int)a->unk8c;
-    *(float*)((unsigned char*)a->unk0f0 + 0x10) = 0.0f;
-    *(float*)((unsigned char*)a->unk0f0 + 0x14) = 0.0f;
-    *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
-    if (HasCondition(a->cond, 0) != 0) {
-        ActorGetMatrix(&mtx, a);
-        fn_800A0168(&mtx, &mtx);
-        fn_800A0030(&rot, &mtx, &rot);
-        a->unk240 = rot.x;
-        a->unk244 = rot.y;
-        a->unk248 = rot.z;
+        MtxSetEuler(&mtxRot, &a->angles);
+        fn_800A025C(&dir, &mtxRot, 1);
+        fn_8016D648(&axis, &a->angles, &a->turn);
+        MtxSetEuler(&mtxRot, &axis);
+        fn_800A025C(&dir, &mtxRot, 1);
+        EulerNormalize(&a->angles, &a->angles);
+        if (beh->unk18 == 0 && HasCondition(a->cond, 0) == 0 &&
+            MemFlagIsSet(a->cond, 4) == 0) {
+            f = fn_800E1020((Vec3*)&a->unk240);
+            fn_8016D4EC((Vec3*)&a->unk240, &a->angles);
+            fn_800E1098((Vec3*)&a->unk240, (Vec3*)&a->unk240, f);
+        }
+        GhostPlaceMatrix(a, &mtx);
+        ModelSetMatrix(a->model, &mtx, (char*)a->unk0f0);
+    } else if (HasCondition(a->cond, 0xc) != 0) {
+        fn_800CC308(a, beh->unk64, 1, 0, &beh->unk14);
+        if (fn_8008EA9C(a->unk0d4, 0) != 0) {
+            if (HasCondition(a->cond, 0xc) != 0) {
+                BoneGetMatrix(&mtx, a->unk0f0);
+                MtxGetEuler(&a->angles, &mtx);
+                PlacementToMatrix((Place*)a, &mtx);
+                Vec3* offset = (Vec3*)((unsigned char*)a->unk0f0 + 0x10);
+                a->unk84 = offset->x;
+                a->unk88 = offset->y;
+                a->unk8c = offset->z;
+                offset = (Vec3*)((unsigned char*)a->unk0f0 + 0x10);
+                a->unk24 = (int)offset->x;
+                a->unk28 = (int)offset->y;
+                a->unk2c = (int)offset->z;
+            } else {
+                GhostPlaceMatrix(a, &mtx);
+            }
+        }
+        ModelSetMatrix(a->model, 0, (char*)a->unk0f0);
+    } else {
+        Mtx34 inv;
+
+        f = fn_800CC308(a, beh->unk64, 1, 0, &beh->unk14);
+        if (f != -999999.0f) {
+            a->unk8c = f + *(float*)((unsigned char*)a->unk0f0 + 0x18);
+            *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
+        }
+        a->unk2c = (int)a->unk8c;
+        GhostNodeClearOffset(a->unk0f0);
+        ActorGetMatrix(&inv, a);
+        fn_800A0168(&inv, &inv);
+        fn_800A0030(&move, &inv, &move);
+        a->unk240 = move.x;
+        a->unk244 = move.y;
+        a->unk248 = move.z;
         a->unk248 = 0.0f;
         f = 1e+03f / a->unk138;
         a->unk240 = a->unk240 * f;
         a->unk244 = a->unk244 * f;
         a->unk248 = a->unk248 * f;
-    } else {
-        float rate = a->turn.z;
-        float yawRate = a->turn.x;
-        float accel;
-        float v;
-
-        lbl_804D5778 = lbl_804D5778 + a->unk138;
-        beh->unk5c = 0.0f;
-        accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
-        if (rate > 1.1920929e-07f) {
-            v = accel;
-            if (v > rate) {
-                v = rate;
-            }
-            a->angles.z = a->angles.z + v;
-            v = 5.0f * rate;
-            spd = (v < 3e+01f) ? v : 3e+01f;
-        } else if (rate < -1.1920929e-07f) {
-            v = -accel;
-            if (v < rate) {
-                v = rate;
-            }
-            a->angles.z = a->angles.z + v;
-            v = 5.0f * rate;
-            spd = (v > -3e+01f) ? v : -3e+01f;
-        } else {
-            spd = 0.0f;
-        }
-        if (yawRate <= 1.1920929e-07f) {
-            if (yawRate < -1.1920929e-07f) {
-                v = -accel;
-                if (yawRate < v) {
-                    yawRate = v;
-                }
-                a->angles.x = a->angles.x + yawRate;
-            }
-        } else {
-            v = accel;
-            if (v < yawRate) {
-                yawRate = v;
-            }
-            a->angles.x = a->angles.x + yawRate;
-        }
-        if (a->unk26c != 0) {
-            beh->unk5c = 57.29578f
-                       * ((a->unk138
-                           * (lbl_804D38F4
-                              * fn_800A1394(lbl_804D5778 * lbl_804D38F0)))
-                          / 1e+03f);
-            beh->unk60 = 57.29578f
-                       * ((a->unk138
-                           * (lbl_804D38F4
-                              * fn_800A1418(lbl_804D5778 * lbl_804D38F0)))
-                          / 1e+03f);
-            v = 0.001f * (45.0f * a->unk138);
-            if (beh->unk58 < spd) {
-                float diff = spd - beh->unk58;
-
-                beh->unk58 = beh->unk58 + ((v < diff) ? v : diff);
-            } else if (beh->unk58 > spd) {
-                float diff = spd - beh->unk58;
-
-                v = -v;
-                beh->unk58 = beh->unk58 + ((v > diff) ? v : diff);
-            }
-        }
+        GhostPlaceMatrix(a, &mtx);
+        ModelSetMatrix(a->model, &mtx, (char*)a->unk0f0);
     }
-    MtxSetEuler(&mtxRot, &a->angles);
-    fn_800A025C(&mtx, &mtxRot, 1);
-    fn_8016D648(&axis, &a->angles, &a->turn);
-    MtxSetEuler(&mtxRot, &axis);
-    fn_800A025C(&mtx, &mtxRot, 1);
-    EulerNormalize(&a->angles, &a->angles);
-    if (beh->unk18 == 0 && HasCondition(a->cond, 0) == 0 &&
-        MemFlagIsSet(a->cond, 4) == 0) {
-        f = fn_800E1020((Vec3*)&a->unk240);
-        fn_8016D4EC((Vec3*)&a->unk240, &a->angles);
-        fn_800E1098((Vec3*)&a->unk240, (Vec3*)&a->unk240, f);
-    }
-    GhostPlaceMatrix(a, &mtxPlace, &tmp);
 }
 
 // ---- ghost model/effect stream update ---------------------------------------

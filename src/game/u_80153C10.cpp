@@ -100,8 +100,8 @@ int ActorAim(int* out, const Actor* actor, int flag);
 void VecToAngles(IVec3* out, const IVec3* in);
 void VecSwapXY2(IVec3* out, IVec3* in);
 
-extern "C" void fn_800A3990(unsigned long value);
-extern "C" int fn_800A384C(void);
+extern "C" void* fn_800A3990(unsigned long handle);
+extern "C" int fn_800A384C(void* object);
 extern "C" int fn_8020D4BC(GhostSlot* slot);
 extern "C" void fn_80049940(void);
 extern "C" void fn_8001BAA8(int value);
@@ -132,6 +132,21 @@ static inline void Query(int* out, int target, int msg, unsigned long hash) {
     *out = *(int*)&m.result;
 }
 
+// The same query, answering by value.
+static inline int QueryValue(int target, unsigned long hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, 0x41E, &m);
+    return *(int*)&m.result;
+}
+
+// The id the host-side query answers for `id`.
+static inline int HostValue(unsigned long id) {
+    return fn_800A384C(fn_800A3990(id));
+}
+
 // Possesses now: the slot's own hook, then the common tick. (The same two
 // calls, with the slot copied to a second register, appear twice in retail.)
 static inline void GhostRunPossess(GhostSlot* slot) {
@@ -157,8 +172,8 @@ static inline int QuerySent(int* out, int target, unsigned long hash) {
 // Hands a value to the target under a name hash (message 0x41D).
 static inline void QueryTell(int target, unsigned long hash, int value) {
     QueryMsg m;
-    *(int*)&m.result = value;
     m.hash = hash;
+    *(int*)&m.result = value;
     m.unk8 = 0;
     SendMsg(target, 0x41D, &m);
 }
@@ -170,6 +185,17 @@ struct MsgC14 {
     unsigned long value;
     unsigned long hash;
 };
+
+// Sends the possessor's id to `to` (message 0xC14). Retail reads both ids before testing the target.
+static inline void GhostSendC14(int to, unsigned long value, void* arg, unsigned long hash) {
+    if (to != -1) {
+        MsgC14 msg;
+        msg.value = value;
+        msg.hash = hash;
+        msg.arg = arg;
+        SendMsg(to, 0xC14, &msg);
+    }
+}
 
 // Payload of message 0x40D (draw state): the actor and two mode words.
 struct Msg40D {
@@ -263,6 +289,28 @@ check_done:
     return 0;
 }
 
+// Possesses `other` with `self`, unless an active slot already holds it or (in game state 8) the 0x41E query
+// refuses. GhostPossessNotify expands this block twice.
+static inline void GhostRepossess(GhostSlot* self, GhostSlot* other, int mode) {
+    for (int i = 0; i < lbl_804D4E20; i++) {
+        GhostSlot* s = lbl_803A5968[i];
+        if (s->active != 0 && s->unk04 == other) {
+            return;
+        }
+    }
+    if (fn_802A1D04() == 8) {
+        QueryMsg m;
+        *(int*)&m.result = (int)other;
+        m.hash = 0xA92756;
+        m.unk8 = 0;
+        SendMsg(0x4B000000, 0x41E, &m);
+        if (*(int*)&m.result == 0) {
+            return;
+        }
+    }
+    fn_801554E0(self, other, mode);
+}
+
 // 0x80153F88: notify a ghost that `target` should be (re)possessed.  The
 // target is either the ghost itself (kind 2, possess its unk04 partner) or an
 // actor of kind 0x13 found through fn_80116DC4.
@@ -272,9 +320,8 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
         return 0;
     }
     for (int i = 0; i < lbl_804D4E20; i++) {
-        GhostSlot* s = lbl_803A5968[i];
-        if (s->unk00 == target) {
-            slot = s;
+        if (lbl_803A5968[i]->unk00 == target) {
+            slot = lbl_803A5968[i];
             break;
         }
     }
@@ -284,7 +331,7 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
     self->unk7C = 1;
     if (self->unk04 != 0 && self->unk60 == 0) {
         self->unk60 = 1;
-        if ((self->unk00->id >> 24) == 2) {
+        if ((int)(self->unk00->id >> 24) == 2) {
             if (self->unk04 != 0) {
                 ActorPlayAnim(self->unk04->id, 0xBCC6ABCD, self->unk00->id);
             }
@@ -297,13 +344,48 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
         GhostPossessEnd(self);
         self->unk88 = 1;
     }
-    unsigned long kind = target->id >> 24;
-    if (kind != 2) {
-        if (kind != 0x13) {
-            return 1;
+    int kind = target->id >> 24;
+    if (kind == 2) {
+        GhostSlot* other = slot->unk04;
+        self->unk58 = 1;
+        for (int i = 0; i < 4; i++) {
+            if (lbl_803A59A8[i * 2] == 0) {
+                lbl_803A59A8[i * 2 + 1] = other->id;
+                lbl_803A59A8[i * 2] = self->unk00->id;
+                break;
+            }
         }
+        if (slot->unk60 == 0) {
+            slot->unk60 = 1;
+            if ((int)(slot->unk00->id >> 24) == 2) {
+                if (slot->unk04 != 0) {
+                    ActorPlayAnim(slot->unk04->id, 0xBCC6ABCD, slot->unk00->id);
+                }
+                Msg40D msg;
+                msg.unk0 = slot->unk00;
+                msg.mode = 1;
+                msg.count = 0x1000002;
+                slot->unk00->handler(0x40D, &msg);
+            }
+            if (mode != 0) {
+                slot->unk6C = fn_8007EFA4(slot->unk64, 1, "Red Flash", 0, 0, 0, 0);
+                slot->unk70 = fn_8007EFA4(slot->unk64, 1, "Repossess", 0, 0, (int)GhostPossessMenuNotify, (int)slot);
+                if (slot->unk70 == -1) {
+                    GhostPossessEnd(slot);
+                }
+                slot->unk74 = fn_8007EFA4(slot->unk64, 1, "Focus", 0, 0, 0, 0);
+            } else {
+                GhostPossessEnd(slot);
+                slot->unk88 = 1;
+            }
+        }
+        GhostRepossess(self, other, mode);
+        if (other != 0 && (int)(other->id >> 24) == 0x13) {
+            other->unk924 = 1;
+        }
+    } else if (kind == 0x13) {
         GhostSlot* other = fn_80116DC4(target);
-        if (other != 0 && (other->id >> 24) == 0x13) {
+        if (other != 0 && (int)(other->id >> 24) == 0x13) {
             other->unk924 = 1;
         }
         for (int i = 0; i < 4; i++) {
@@ -314,96 +396,14 @@ unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode) {
             }
         }
         fn_80116E30(target);
-        for (int i = 0; i < lbl_804D4E20; i++) {
-            GhostSlot* s = lbl_803A5968[i];
-            if (s->active != 0 && s->unk04 == other) {
-                goto resolve;
-            }
-        }
-        if (fn_802A1D04() == 8) {
-            QueryMsg m;
-            *(int*)&m.result = (int)other;
-            m.hash = 0xA92756;
-            m.unk8 = 0;
-            SendMsg(0x4B000000, 0x41E, &m);
-            if (*(int*)&m.result == 0) {
-                goto resolve;
-            }
-        }
-        fn_801554E0(self, other, mode);
-    resolve:
+        GhostRepossess(self, other, mode);
         {
             int answer;
             Query(&answer, 0x4B000000, 0x41E, 0x896F8C7F);
-            if (fn_802A1D04() == 0) {
-                return 1;
-            }
-            if (answer != 1) {
-                return 1;
-            }
-            MsgC14 msg;
-            msg.value = self->unk00->id;
-            if ((int)other->id != -1) {
-                msg.hash = 0x672F35C2;
-                msg.arg = 0;
-                SendMsg(other->id, 0xC14, &msg);
+            if (fn_802A1D04() != 0 && answer == 1) {
+                GhostSendC14(other->id, self->unk00->id, 0, 0x672F35C2);
             }
         }
-        return 1;
-    }
-    GhostSlot* other = slot->unk04;
-    self->unk58 = 1;
-    for (int i = 0; i < 4; i++) {
-        if (lbl_803A59A8[i * 2] == 0) {
-            lbl_803A59A8[i * 2 + 1] = other->id;
-            lbl_803A59A8[i * 2] = self->unk00->id;
-            break;
-        }
-    }
-    if (slot->unk60 == 0) {
-        slot->unk60 = 1;
-        if ((slot->unk00->id >> 24) == 2) {
-            if (slot->unk04 != 0) {
-                ActorPlayAnim(slot->unk04->id, 0xBCC6ABCD, slot->unk00->id);
-            }
-            Msg40D msg;
-            msg.unk0 = slot->unk00;
-            msg.mode = 1;
-            msg.count = 0x1000002;
-            slot->unk00->handler(0x40D, &msg);
-        }
-        if (mode == 0) {
-            GhostPossessEnd(slot);
-            slot->unk88 = 1;
-        } else {
-            slot->unk6C = fn_8007EFA4(slot->unk64, 1, "Red Flash", 0, 0, 0, 0);
-            slot->unk70 = fn_8007EFA4(slot->unk64, 1, "Repossess", 0, 0, (int)GhostPossessMenuNotify, (int)slot);
-            if (slot->unk70 == -1) {
-                GhostPossessEnd(slot);
-            }
-            slot->unk74 = fn_8007EFA4(slot->unk64, 1, "Focus", 0, 0, 0, 0);
-        }
-    }
-    for (int i = 0; i < lbl_804D4E20; i++) {
-        GhostSlot* s = lbl_803A5968[i];
-        if (s->active != 0 && s->unk04 == other) {
-            goto done;
-        }
-    }
-    if (fn_802A1D04() == 8) {
-        QueryMsg m;
-        *(int*)&m.result = (int)other;
-        m.hash = 0xA92756;
-        m.unk8 = 0;
-        SendMsg(0x4B000000, 0x41E, &m);
-        if (*(int*)&m.result == 0) {
-            goto done;
-        }
-    }
-    fn_801554E0(self, other, mode);
-done:
-    if (other != 0 && (other->id >> 24) == 0x13) {
-        other->unk924 = 1;
     }
     return 1;
 }
@@ -464,6 +464,11 @@ struct Msg407 {
     float unkC;            // 0x0C
     int unk10;             // 0x10
     unsigned long hash;    // 0x14
+    char pad18[0x44 - 0x18];
+    int unk44;             // 0x44
+    int unk48;             // 0x48
+    float unk4C;           // 0x4C
+    char pad50[0x60 - 0x50];
 };
 
 // 0x8015474C: release the ghost's possessed actor and clear the possession
@@ -472,42 +477,29 @@ int GhostPossessEnd(GhostSlot* self) {
     if (self->unk04 == 0) {
         return 0;
     }
-    int name0;
-    int name1;
-    Query(&name0, self->unk04->id, 0x41E, 0x2DA8293C);
-    Query(&name1, self->unk04->id, 0x41E, 0xDFF3097A);
+    int name0 = QueryValue(self->unk04->id, 0x2DA8293C);
+    int name1 = QueryValue(self->unk04->id, 0xDFF3097A);
     fn_800F7AF0(name0, name1);
-    if ((int)self->unk04->id != -1) {
-        MsgC14 msg;
-        msg.arg = self;
-        msg.value = self->unk00->id;
-        msg.hash = 0x237655D3;
-        SendMsg(self->unk04->id, 0xC14, &msg);
-    }
+    GhostSendC14(self->unk04->id, self->unk00->id, self, 0x237655D3);
     if (self->unk98 != 0) {
         self->unk98(self);
     }
-    if ((int)self->unk04->id != -1) {
-        MsgC14 msg;
-        msg.arg = self;
-        msg.value = self->unk00->id;
-        msg.hash = 0x39CB0CB0;
-        SendMsg(self->unk04->id, 0xC14, &msg);
-    }
+    GhostSendC14(self->unk04->id, self->unk00->id, self, 0x39CB0CB0);
 
     Msg407 payload;
     payload.actor = self->unk04;
     payload.ghost = self->unk00;
     payload.id = self->unk00->id;
+    payload.unk4C = lbl_804D7CA0;
+    payload.unk44 = -1;
 
     int state = fn_802A1D04();
     if (state != 3) {
         if ((fn_802A1D04() == 2 || fn_802A1D04() == 1) &&
-            (self->unk00->id >> 24) == 2) {
+            (int)(self->unk00->id >> 24) == 2) {
             QueryMsg m;
             *(int*)&m.result = (int)self->unk00->id;
             m.hash = 0x0E4043D9;
-            m.unk8 = 0;
             HudMsgDispatch(0, 0x41E, &m, 0);
             float scale = lbl_804D7CA4 -
                 lbl_804D7CA8 * (float)(*(int*)&m.result - 2);
@@ -522,21 +514,11 @@ int GhostPossessEnd(GhostSlot* self) {
     payload.hash = 0x672F35C2;
     payload.actor->handler(0x407, &payload);
 
-    if (fn_802A1D04() == 3) {
-        if ((self->unk04->id >> 24) == 0x13) {
-            QueryMsg m;
-            *(int*)&m.result = -1;
-            m.hash = 0x1C1A4CC9;
-            m.unk8 = 0;
-            SendMsg(self->unk04->id, 0x41D, &m);
-        }
-    } else {
-        int found;
-        Query(&found, 0x4B000000, 0x41E, 0x001512C7);
-        if (found != 0) {
+    if (fn_802A1D04() != 3) {
+        if (QueryValue(0x4B000000, 0x001512C7) != 0) {
             int actorType = 3;
             int actorIdx = 0;
-            switch (self->unk04->id >> 24) {
+            switch ((int)(self->unk04->id >> 24)) {
             case 2:
                 actorType = 0;
                 actorIdx = HandleToPlayer(self->unk04->id);
@@ -550,10 +532,12 @@ int GhostPossessEnd(GhostSlot* self) {
                     actorIdx = self->unk04->id & 0xFFFFFF;
                 }
                 break;
+            case 1:
+                break;
             }
             int ghostType = 3;
             int ghostIdx = 0;
-            switch (self->unk00->id >> 24) {
+            switch ((int)(self->unk00->id >> 24)) {
             case 2:
                 ghostType = 0;
                 ghostIdx = HandleToPlayer(self->unk00->id);
@@ -567,29 +551,29 @@ int GhostPossessEnd(GhostSlot* self) {
                     ghostIdx = self->unk00->id & 0xFFFFFF;
                 }
                 break;
+            case 1:
+                break;
             }
             float value = StatGet(0x7BFB940D, ghostType, ghostIdx);
             StatSet(0x7BFB940D, actorType, actorIdx, value);
             StatSet(0x7BFB940D, ghostType, ghostIdx, lbl_804D7CA0);
         }
+    } else {
+        if ((int)(self->unk04->id >> 24) == 0x13) {
+            QueryTell(self->unk04->id, 0x1C1A4CC9, -1);
+        }
     }
 
-    if ((self->unk04->id >> 24) == 1 &&
+    if ((int)(self->unk04->id >> 24) == 1 &&
         *(int*)((char*)self->unk04->unk84 + 4) == 0x2DF51005) {
         GhostFlashNotify(self, 5);
-    } else if (lbl_804D7CA0 < self->unk50) {
-        GhostFlashNotify(self, 2);
-    } else {
+    } else if (self->unk50 <= lbl_804D7CA0) {
         GhostFlashNotify(self, 4);
+    } else {
+        GhostFlashNotify(self, 2);
     }
 
-    if ((int)self->unk04->id != -1) {
-        MsgC14 msg;
-        msg.arg = self;
-        msg.value = self->unk00->id;
-        msg.hash = 0xD5746CF2;
-        SendMsg(self->unk04->id, 0xC14, &msg);
-    }
+    GhostSendC14(self->unk04->id, self->unk00->id, self, 0xD5746CF2);
     ActorPlayAnim(self->unk04->id, 0xC6144531, self->unk00->id);
     ActorPlayAnim(self->unk00->id, 0x2085A009, self->unk04->id);
     self->unk04 = 0;
@@ -613,23 +597,27 @@ struct Msg401 {
     int unkC;      // 0x0C
     float f10;     // 0x10
     float f14;     // 0x14
+    int unk18[2];  // 0x18
 };
 
 // Payload of message 0x402: a single 16-bit mode.
 struct Msg402 {
     int unk0;              // 0x00
     unsigned short unk4;   // 0x04
+    int unk8[2];           // 0x08
 };
 
 // Payload of message 0x410: the actor itself.
 struct Msg410 {
     void* owner;   // 0x00
+    int unk4[3];   // 0x04
 };
 
 // Payload of message 0x419: the actor and its returned value.
 struct Msg419 {
     void* owner;   // 0x00
     int value;     // 0x04
+    int unk8[2];   // 0x08
 };
 
 // Payload of message 0x409: the actor plus a name hash.
@@ -638,6 +626,7 @@ struct Msg409 {
     int unk4;              // 0x04
     int unk8;              // 0x08
     unsigned long hash;    // 0x0C
+    int unk10[4];          // 0x10
 };
 
 // Output buffer filled by ActorAim; the vector used by the 0xC07 message
@@ -662,6 +651,7 @@ struct MsgC07 {
 struct MsgC00 {
     void* unk0;  // 0x00
     int value;   // 0x04
+    int unk8[2];  // 0x08
 };
 
 // 0x80154D90: per-frame possession update.  Recomputes the ghost's aim and
@@ -673,7 +663,12 @@ int GhostPossessTick(GhostSlot* self) {
         return 0;
     }
     self->unk08 = 0;
+    AimBuffer aim;
+    Msg402 m402;
+    IVec3 swapped;
+    MsgC07 flash;
     Msg401 aimMsg;
+    Msg409 m409;
     aimMsg.owner = actor;
     actor->handler(0x401, &aimMsg);
     self->unk54 = aimMsg.f14;
@@ -681,11 +676,10 @@ int GhostPossessTick(GhostSlot* self) {
     self->unk50 = aimMsg.f10;
 
     if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
-        if ((self->unk00->id >> 24) == 2) {
+        if ((int)(self->unk00->id >> 24) == 2) {
             QueryMsg m;
             *(int*)&m.result = (int)self->unk00->id;
             m.hash = 0x0E4043D9;
-            m.unk8 = 0;
             HudMsgDispatch(0, 0x41E, &m, 0);
             float scale = lbl_804D7CA4 +
                 lbl_804D7CA8 * (float)(*(int*)&m.result - 2);
@@ -697,7 +691,6 @@ int GhostPossessTick(GhostSlot* self) {
         }
     }
 
-    Msg402 m402;
     m402.unk4 = 0xFFFF;
     SendMsg(actor->id, 0x402, &m402);
 
@@ -707,14 +700,13 @@ int GhostPossessTick(GhostSlot* self) {
 
     GhostSlot* target = self->unk04;
     int result;
-    unsigned long kind = target->id >> 24;
+    int kind = target->id >> 24;
     if (kind == 0x13) {
         if (OwnerIsFollowing(target) != 0) {
-            fn_800A3990(*(unsigned long*)((char*)target->unk5EC + 0xBC));
+            result = HostValue(*(unsigned long*)((char*)target->unk5EC + 0xBC));
         } else {
-            fn_800A3990(target->id);
+            result = HostValue(target->id);
         }
-        result = fn_800A384C();
     } else if (kind == 2) {
         Msg419 m419;
         m419.owner = target;
@@ -726,53 +718,42 @@ int GhostPossessTick(GhostSlot* self) {
     self->unk0C = result;
 
     if (self->unk7C == 1) {
-        if ((int)self->unk04->id != -1) {
-            MsgC14 msg;
-            msg.arg = self;
-            msg.value = self->unk00->id;
-            msg.hash = 0x672F35C2;
-            SendMsg(self->unk04->id, 0xC14, &msg);
-        }
+        GhostSendC14(self->unk04->id, self->unk00->id, self, 0x672F35C2);
     }
     if (self->unk94 != 0) {
         self->unk94(self);
     }
 
-    AimBuffer aim;
-    IVec3 pos;
     IVec3 angles;
-    IVec3 swapped;
+    IVec3 pos;
     ActorAim((int*)&pos, (Actor*)&aim, 1);
     pos.z = 0;
     VecToAngles(&angles, &pos);
     VecSwapXY2(&swapped, &angles);
 
-    MsgC07 flash;
     flash.unk4 = 3;
     flash.x = aim.vec.x;
     flash.y = aim.vec.y;
     flash.z = aim.vec.z;
     SendMsg(self->unk00->id, 0xC07, &flash);
 
-    if ((self->unk00->id >> 24) == 2 && (self->unk04->id >> 24) != 1) {
+    if ((int)(self->unk00->id >> 24) == 2 && (int)(self->unk04->id >> 24) != 1) {
         fn_80049940();
     }
 
-    Msg409 m409;
     m409.owner = actor;
     m409.hash = 0x1379C466;
     actor->handler(0x409, &m409);
 
-    int found;
-    Query(&found, 0x4B000000, 0x41E, 0x001512C7);
-    if (found != 0) {
+    if (QueryValue(0x4B000000, 0x001512C7) != 0) {
         int actorType = 3;
         int actorIdx = 0;
-        unsigned long actorKind = self->unk04->id >> 24;
-        if (actorKind == 2) {
+        switch ((int)(self->unk04->id >> 24)) {
+        case 2:
             actorType = 0;
             actorIdx = HandleToPlayer(self->unk04->id);
-        } else if (actorKind == 0x13) {
+            break;
+        case 0x13:
             if (OwnerIsFollowing(self->unk04) != 0) {
                 actorType = 0;
                 actorIdx = HandleToPlayer(self->unk04->id);
@@ -780,14 +761,18 @@ int GhostPossessTick(GhostSlot* self) {
                 actorType = 3;
                 actorIdx = self->unk04->id & 0xFFFFFF;
             }
+            break;
+        case 1:
+            break;
         }
         int ghostType = 3;
         int ghostIdx = 0;
-        unsigned long ghostKind = self->unk00->id >> 24;
-        if (ghostKind == 2) {
+        switch ((int)(self->unk00->id >> 24)) {
+        case 2:
             ghostType = 0;
             ghostIdx = HandleToPlayer(self->unk00->id);
-        } else if (ghostKind == 0x13) {
+            break;
+        case 0x13:
             if (OwnerIsFollowing(self->unk04) != 0) {
                 ghostType = 0;
                 ghostIdx = HandleToPlayer(self->unk00->id);
@@ -795,35 +780,16 @@ int GhostPossessTick(GhostSlot* self) {
                 ghostType = 3;
                 ghostIdx = self->unk00->id & 0xFFFFFF;
             }
+            break;
+        case 1:
+            break;
         }
         float value = StatGet(0x7BFB940D, actorType, actorIdx);
         StatSet(0x7BFB940D, ghostType, ghostIdx, value);
         StatSet(0x7BFB940D, actorType, actorIdx, lbl_804D7CA0);
     }
 
-    if (lbl_804D7CA0 < self->unk50) {
-        if ((int)self->unk04->id != -1) {
-            MsgC14 msg;
-            msg.arg = self;
-            msg.value = self->unk00->id;
-            msg.hash = 0x7BF91F20;
-            SendMsg(self->unk04->id, 0xC14, &msg);
-        }
-        ActorPlayAnim(self->unk04->id, 0x24AFB4E1, self->unk00->id);
-        ActorPlayAnim(0x4E000000, 0x3C9C44F6, self->unk00->id);
-        ActorPlayAnim(0x38000000, 0x3C9C44F6, self->unk00->id);
-        if (self->unk80 != -1) {
-            MsgC00 m;
-            m.value = 1;
-            SendMsg(self->unk80, 0xC00, &m);
-            QueryMsg q;
-            *(int*)&q.result = (int)self->unk00->id;
-            q.hash = 0x5CE116F5;
-            q.unk8 = 0;
-            SendMsg(self->unk80, 0x41D, &q);
-            self->unk80 = -1;
-        }
-    } else {
+    if (self->unk50 <= lbl_804D7CA0) {
         self->unk58 = 0;
         if (fn_800886C8() == (void*)GhostFrameUpdate) {
             fn_800886F0();
@@ -849,6 +815,18 @@ int GhostPossessTick(GhostSlot* self) {
             self->unk74 = fn_8007EFA4(self->unk64, 1, "Focus", 0, 0, 0, 0);
         }
         return 0;
+    }
+
+    GhostSendC14(self->unk04->id, self->unk00->id, self, 0x7BF91F20);
+    ActorPlayAnim(self->unk04->id, 0x24AFB4E1, self->unk00->id);
+    ActorPlayAnim(0x4E000000, 0x3C9C44F6, self->unk00->id);
+    ActorPlayAnim(0x38000000, 0x3C9C44F6, self->unk00->id);
+    if (self->unk80 != -1) {
+        MsgC00 m;
+        m.value = 1;
+        SendMsg(self->unk80, 0xC00, &m);
+        QueryTell(self->unk80, 0x5CE116F5, (int)self->unk00->id);
+        self->unk80 = -1;
     }
     self->unk58 = 0;
     self->unk7C = 0;
@@ -917,13 +895,11 @@ unsigned long fn_801554E0(GhostSlot* self, GhostSlot* target, int mode) {
             target->handler(0x40D, &msg);
             break;
         }
-        case 1: {
-            MsgC00 msg;
-            msg.unk0 = target;
-            msg.value = 0;
-            target->handler(0xC00, &msg);
+        case 1:
+            release.unk0 = target;
+            release.value = 0;
+            target->handler(0xC00, &release);
             break;
-        }
         default:
             return 0;
         }
@@ -1017,7 +993,7 @@ struct GhostActor {
     char pad12B8[0xC];
     int unk12C4;                     // 0x12C4
     char pad12C8[0x140C - 0x12C8];
-    int unk140C;                     // 0x140C
+    char* unk140C;                   // 0x140C
     char pad1410[0x1BA0 - 0x1410];
     GhostActor* unk1BA0;             // 0x1BA0
     char pad1BA4[0x1C98 - 0x1BA4];
@@ -1025,7 +1001,7 @@ struct GhostActor {
     char pad1C9C[0x1D68 - 0x1C9C];
     GhostActor* unk1D68;             // 0x1D68
     char pad1D6C[0x2668 - 0x1D6C];
-    unsigned long unk2668;           // 0x2668
+    float unk2668;                   // 0x2668
     char pad266C[0x26C4 - 0x266C];
     int** unk26C4;                   // 0x26C4
     int* unk26C8;                    // 0x26C8
@@ -1061,18 +1037,71 @@ extern "C" int fn_80176044(double a, double b, double c, int d, unsigned long e,
 extern "C" void fn_80176000(int a, int b);
 extern "C" int fn_8003AA9C(int a, int b, int c);
 int ModelBoneCount(int a);
+int ModelAnimate(int model, char* buffer, int arg);
+void AnimApply(int anim, char* buffer, int mode, int count);
+void ModelNodeSetup(int a, int b, int c, int d);
+void ModelSetMatrix(int model, Mtx34* mtx, char* buffer);
+void SplineQuatRotateRamp(float* out, float t, int a, int b, unsigned long c);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 extern "C" void fn_8008F630(int a, int b, int c, int d);
 extern "C" void fn_8009ED70(void* dst, void* src);
 extern "C" void fn_8003A66C(int a, void* b, int c);
 extern "C" void fn_80101740(double value, int a, unsigned char b, unsigned char c, int d);
 extern "C" void fn_80158B90(int a, int b, int c);
 
-extern unsigned long lbl_804D7CB8;
+extern float lbl_804D7CB8;
 extern float lbl_804D7CBC;
 extern float lbl_804D7CC0;
 extern float lbl_804D7CC4;
 
 unsigned long GhostAimTargetFilter(int value, int owner);
+
+// Whether `self` may possess `target` now. A copy of GhostSlotCanPossess below: retail expands it three times in
+// GhostPossessAttempt, which comes first in address order.
+static inline int GhostCanPossess(GhostSlot* self, GhostActor* target) {
+    if (self->unk04 != 0) {
+        return 0;
+    }
+    if (target == 0) {
+        return 0;
+    }
+    int answer;
+    Query(&answer, self->unk00->id, 0x41E, 0xFA969430);
+    GhostSlot* slot;
+    int i;
+    for (i = 0; i < lbl_804D4E20; i++) {
+        slot = lbl_803A5968[i];
+        if (slot->active != 0 &&
+            (slot->unk04 == (GhostSlot*)target || slot->unk08 == (GhostSlot*)target)) {
+            return 0;
+        }
+    }
+    if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// Attaches `self` to `target` unless another active ghost already holds it.
+static inline int GhostAttach(GhostSlot* self, GhostSlot* target) {
+    for (int i = 0; i < lbl_804D4E20; i++) {
+        GhostSlot* s = lbl_803A5968[i];
+        if (s->active != 0 && s->unk04 == target) {
+            return 0;
+        }
+    }
+    if (fn_802A1D04() == 8) {
+        QueryMsg m;
+        *(int*)&m.result = (int)target;
+        m.hash = 0xA92756;
+        m.unk8 = 0;
+        SendMsg(0x4B000000, 0x41E, &m);
+        if (*(int*)&m.result == 0) {
+            return 0;
+        }
+    }
+    return fn_801554E0(self, target, 1);
+}
 
 // 0x80155BBC: per-frame possession attempt.  Looks at the ghost's current
 // target, asks the world whether the ghost may take it, and on success
@@ -1080,80 +1109,45 @@ unsigned long GhostAimTargetFilter(int value, int owner);
 unsigned long GhostPossessAttempt(GhostSlot* self) {
     GhostActor* owner = (GhostActor*)self->unk00;
     GhostActor* target = owner->unk1D68;
-    int ok;
 
-    if ((target->id >> 24) == 0x13) {
-        if (owner->unk26E4 != 0) {
-            ok = 0;
-        } else if (target == 0) {
-            ok = 0;
-        } else {
-            int answer;
-            Query(&answer, owner->unk26E0->id, 0x41E, 0xFA969430);
-            for (int i = 0; i < lbl_804D4E20; i++) {
-                GhostSlot* s = lbl_803A5968[i];
-                if (s->active != 0 &&
-                    (s->unk04 == (GhostSlot*)target || s->unk08 == (GhostSlot*)target)) {
-                    ok = 0;
-                    goto taken13;
-                }
-            }
-            if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
-                ok = 1;
-            } else {
-                ok = 0;
-            }
-        }
-    taken13:
-        if (ok) {
-            target = owner->unk1D68;
-            if (*(int*)target->unkC8 == (int)0xAF7258AD ||
-                *(int*)target->unkC8 == (int)0xFE14BFB5) {
-                int id;
-                Query(&id, target->id, 0x41E, 0x6C47D293);
+    if ((int)(target->id >> 24) == 0x13) {
+        if (GhostCanPossess((GhostSlot*)&owner->unk26E0, target)) {
+            GhostActor* desired = owner->unk1D68;
+            if (*(int*)desired->unkC8 == (int)0xAF7258AD ||
+                *(int*)desired->unkC8 == (int)0xFE14BFB5) {
+                int id = QueryValue(desired->id, 0x6C47D293);
                 if (id == -1) {
                     return 1;
                 }
-                fn_80116E30((GhostSlot*)target);
+                fn_80116E30((GhostSlot*)desired);
                 int buf[8];
                 SendMsg(id, 0x400, buf);
                 owner->unk1D68 = *(GhostActor**)buf;
                 MsgC00 m;
                 m.value = 3;
-                SendMsg(target->id, 0xC00, &m);
-                self->unk80 = target->id;
+                SendMsg(desired->id, 0xC00, &m);
+                self->unk80 = desired->id;
             }
         }
     }
 
-    if (fn_802A1D04() == 0 && owner->unk1C98 != 1) {
-        target = owner->unk1D68;
-        unsigned long kind = target->id >> 24;
-        if (kind == 0x13 || kind == 1) {
-            if (owner->unk26E4 != 0) {
-                ok = 0;
-            } else if (target == 0) {
-                ok = 0;
-            } else {
-                int answer;
-                Query(&answer, owner->unk26E0->id, 0x41E, 0xFA969430);
-                for (int i = 0; i < lbl_804D4E20; i++) {
-                    GhostSlot* s = lbl_803A5968[i];
-                    if (s->active != 0 &&
-                        (s->unk04 == (GhostSlot*)target || s->unk08 == (GhostSlot*)target)) {
-                        ok = 0;
-                        goto taken1;
-                    }
-                }
-                if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 ||
-                    answer != 0) {
-                    ok = 1;
-                } else {
-                    ok = 0;
-                }
+    if (fn_802A1D04() != 0 || owner->unk1C98 == 1) {
+        if (GhostCanPossess((GhostSlot*)&owner->unk26E0, owner->unk1D68)) {
+            if (GhostAttach((GhostSlot*)&owner->unk26E0, (GhostSlot*)owner->unk1D68) == 1) {
+                self->unk58 = 1;
+                owner->flags |= 0x1000002;
+                fn_8001BAA8(0);
+                GhostSendC14(owner->unk1D68->id, owner->id, 0, 0x672F35C2);
+                fn_80225CF8();
+                return 1;
             }
-        taken1:
-            if (ok) {
+            return 0;
+        }
+    } else {
+        target = owner->unk1D68;
+        int kind = target->id >> 24;
+        if (kind == 0x13 || kind == 1) {
+            if (GhostCanPossess((GhostSlot*)&owner->unk26E0, target)) {
                 self->unk58 = 1;
                 fn_802A209C(0);
                 fn_8001BAA8(0);
@@ -1166,17 +1160,15 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                     msg.hash = 0x672F35C2;
                     SendMsg(targetId, 0xC14, &msg);
                 }
-                if (self->unk84 == 0) {
+                if ((int)self->unk84 == 0) {
                     target = owner->unk1D68;
-                    unsigned long k = target->id >> 24;
-                    int* aim = 0;
+                    int k = target->id >> 24;
+                    int* aim;
                     if (k == 0x13) {
-                        if (OwnerIsFollowing((GhostSlot*)target) == 0) {
-                            fn_800A3990(target->id);
-                            aim = (int*)fn_800A384C();
+                        if (OwnerIsFollowing((GhostSlot*)target) != 0) {
+                            aim = (int*)HostValue(*(unsigned long*)((char*)target->unk5EC + 0xBC));
                         } else {
-                            fn_800A3990(*(unsigned long*)((char*)target->unk5EC + 0xBC));
-                            aim = (int*)fn_800A384C();
+                            aim = (int*)HostValue(target->id);
                         }
                     } else if (k == 2) {
                         Msg419 m;
@@ -1193,13 +1185,17 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                 }
 
                 target = owner->unk1D68;
-                unsigned long kind2 = target->id >> 24;
+                int kind2 = target->id >> 24;
                 if (kind2 == 0x13) {
-                    int* src = (int*)fn_800A384C();
+                    int* src = (int*)fn_800A384C(target);
                     unsigned short table[12];
                     for (int i = 0; i < 11; i++) {
                         int v = *(int*)((char*)src + 0x3C + i * 12);
-                        table[i] = (v < 0) ? 0xFFFF : (unsigned short)v;
+                        if (v >= 0) {
+                            table[i] = v;
+                        } else {
+                            table[i] = 0xFFFF;
+                        }
                     }
                     fn_8003D7A0(table, 11);
                     fn_80007158();
@@ -1211,7 +1207,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                         FxStart(handle, 0, 0);
                     }
                     unsigned long ev = AssetFind(0xD9044CBB, 0x50EC64DA);
-                    fn_80038AE8(owner->unk58, ev, 1, 1);
+                    ModelNodeSetup(owner->unk58, ev, 1, 1);
                 } else if (kind2 == 1) {
                     int handle = *(int*)((char*)target->unk84 + 0xAC);
                     if (handle != -1) {
@@ -1240,7 +1236,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                 owner->unk273C = 1;
                 owner->unk2668 = lbl_804D7CB8;
                 target = owner->unk1D68;
-                unsigned long kind3 = target->id >> 24;
+                int kind3 = target->id >> 24;
                 if (kind3 == 1) {
                     fn_800C64E4();
                     int basis = fn_800C6510();
@@ -1257,15 +1253,15 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                         sub = (int*)target->unkC4;
                     }
                     if (sub != 0) {
-                        int key = sub[0];
-                        if (key == 0x4624485 || key == 0x13C05 || key == (int)0xE0AB9B4F ||
-                            key == 0x1091C || key == (int)0xA7F71344 || key == 0x11BAC ||
+                        unsigned long key = sub[0];
+                        if (key == 0x4624485 || key == 0x13C05 || key == 0xE0AB9B4F ||
+                            key == 0x1091C || key == 0xA7F71344 || key == 0x11BAC ||
                             key == 0xFFF5 || key == 0x4A86D09) {
                             fn_800C64E4();
                             int basis = fn_800C6510();
                             owner->unk279C = fn_80176044(
                                 (double)lbl_804D7CC4, (double)lbl_804D7CA0,
-                                (double)(float)sub[0x42], owner->unk248,
+                                (double)*(float*)&sub[0x42], owner->unk248,
                                 owner->unk1D68->id, basis + 0x24,
                                 (void*)GhostAimTargetFilter, (int)owner);
                         } else {
@@ -1273,7 +1269,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                             int basis = fn_800C6510();
                             owner->unk279C = fn_80176044(
                                 (double)lbl_804D7CC4, (double)lbl_804D7CC0,
-                                (double)(float)sub[0x42], owner->unk248,
+                                (double)*(float*)&sub[0x42], owner->unk248,
                                 owner->unk1D68->id, basis + 0x24,
                                 (void*)GhostAimTargetFilter, (int)owner);
                         }
@@ -1282,106 +1278,42 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                 fn_80176000(owner->unk279C, owner->unk248);
                 owner->unk78 = 1;
                 owner->unk1BA0 = owner->unk26E8;
-                int draw = fn_8003AA9C(owner->unk58, owner->unk140C, 1);
+                int draw = ModelAnimate(owner->unk58, owner->unk140C, 1);
                 unsigned long arg = ModelBoneCount(owner->unk58);
-                fn_8008F630(owner->unkD4, owner->unk140C, draw, arg);
-                float zero2 = lbl_804D7CA0;
-                int state = owner->unk78;
-                if (state == 1) {
-                    Msg402 m;
-                    m.unk4 = 0;
-                    SendMsg(owner->unk1BA0->id, 0x402, &m);
-                    char matA[48];
-                    char matB[48];
-                    fn_8009ED70(matA, matB);
-                    fn_8003A66C(owner->unk58, matA, owner->unk140C);
-                } else if (state < 1 && -1 < state) {
-                    int dst = owner->unk140C;
+                AnimApply(owner->unkD4, owner->unk140C, draw, arg);
+                switch (owner->unk78) {
+                case 0: {
+                    float zero2 = lbl_804D7CA0;
+                    char* dst = owner->unk140C;
                     *(float*)(dst + 0x10) = lbl_804D7CA0;
                     *(float*)(dst + 0x14) = zero2;
                     *(float*)(dst + 0x18) = zero2;
-                    fn_80101740((double)owner->unk1F0, owner->unk140C,
+                    SplineQuatRotateRamp((float*)owner->unk140C, owner->unk1F0,
                                 *(unsigned char*)(draw + owner->unk12C4),
                                 *(unsigned char*)(draw + owner->unk12B4),
                                 **owner->unk26C4);
-                    char matC[56];
-                    fn_8009ED70(matC, owner);
-                    fn_8003A66C(owner->unk58, matC, owner->unk140C);
+                    Mtx34 matC;
+                    ActorGetMatrix(&matC, (Actor*)owner);
+                    ModelSetMatrix(owner->unk58, &matC, owner->unk140C);
+                    break;
+                }
+                case 1: {
+                    Msg402 m;
+                    m.unk4 = 0;
+                    SendMsg(owner->unk1BA0->id, 0x402, &m);
+                    Mtx34 matA;
+                    Mtx34 matB;
+                    ActorGetMatrix(&matA, (Actor*)&matB);
+                    ModelSetMatrix(owner->unk58, &matA, owner->unk140C);
+                    break;
+                }
                 }
                 fn_80158B90(owner->unk248, (int)owner, (int)owner->unk26E8);
                 return 1;
             }
         }
-        return 0;
     }
-
-    target = owner->unk1D68;
-    if (owner->unk26E4 == 0) {
-        if (target == 0) {
-            ok = 0;
-        } else {
-            int answer;
-            Query(&answer, owner->unk26E0->id, 0x41E, 0xFA969430);
-            for (int i = 0; i < lbl_804D4E20; i++) {
-                GhostSlot* s = lbl_803A5968[i];
-                if (s->active != 0 &&
-                    (s->unk04 == (GhostSlot*)target || s->unk08 == (GhostSlot*)target)) {
-                    ok = 0;
-                    goto taken3;
-                }
-            }
-            if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
-                ok = 1;
-            } else {
-                ok = 0;
-            }
-        }
-    } else {
-        ok = 0;
-    }
-taken3:
-    if (!ok) {
-        return 0;
-    }
-
-    GhostActor* desired = owner->unk1D68;
-    int result = -1;
-    for (int i = 0; i < lbl_804D4E20; i++) {
-        GhostSlot* s = lbl_803A5968[i];
-        if (s->active != 0 && s->unk04 == (GhostSlot*)desired) {
-            result = 0;
-            goto attached;
-        }
-    }
-    if (fn_802A1D04() == 8) {
-        QueryMsg m;
-        m.hash = 0xA92756;
-        m.unk8 = 0;
-        *(int*)&m.result = (int)desired;
-        SendMsg(0x4B000000, 0x41E, &m);
-        if (*(int*)&m.result == 0) {
-            result = 0;
-            goto attached;
-        }
-    }
-    result = fn_801554E0((GhostSlot*)((char*)owner + 0x26E0), (GhostSlot*)desired, 1);
-attached:
-    if (result != 1) {
-        return 0;
-    }
-    self->unk58 = 1;
-    owner->flags |= 0x1000002;
-    fn_8001BAA8(0);
-    int attachedId = owner->unk1D68->id;
-    if (attachedId != -1) {
-        MsgC14 msg;
-        msg.arg = 0;
-        msg.value = owner->id;
-        msg.hash = 0x672F35C2;
-        SendMsg(attachedId, 0xC14, &msg);
-    }
-    fn_80225CF8();
-    return 1;
+    return 0;
 }
 
 // 0x8015670C: aim-target filter used when the possession builds its target
@@ -1572,6 +1504,8 @@ int BitsetFirstClear(unsigned long* bits, int start, int count);
 extern "C" int rand(void);
 extern "C" float sqrtf(float);
 extern "C" float fabsf(float);
+float __fabsf(float x);
+double __frsqrte(double x);
 extern "C" void fn_8001ED98(int* dst, int size, void (*callback)(void), void* arg, int flag);
 extern "C" int fn_8001ACD4(Actor* actor, Vec3* pos, Vec3* ax, Vec3* ay, Vec3* az,
                            Vec3* offset, unsigned long flags, void* callback,
@@ -1678,6 +1612,40 @@ int GhostFlashNotify(GhostSlot* self, int mode) {
     return 1;
 }
 
+// C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res asm block), which may
+// only be used once the whole unit flips to Matching: replace this with the include then.
+static inline void FlashNormalize(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        double x = (double)src->x;
+        double y = (double)src->y;
+        double z = (double)src->z;
+        double inv = __frsqrte(x * x + y * y + z * z);
+        dst->x = (float)(x * inv);
+        dst->y = (float)(y * inv);
+        dst->z = (float)(z * inv);
+    }
+}
+
+static inline void FlashVecAdd(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+static inline void FlashVecSub(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
 // 0x80156D90: pick a random free spot in the actor's bounds and build the
 // flash matrix there.  Returns 0 (with the plain actor matrix) when every slot
 // has already been tried.
@@ -1692,33 +1660,25 @@ int GhostFlashFindSpot(Mtx34* out, GhostSlot* self, float angle) {
     Vec3 az;
     Vec3 ay;
     Vec3 ax;
-    unsigned long used;
+    unsigned long used[1];
     int flag;
     int done;
 
     ActorGetMatrix(&base, (Actor*)self->unk00);
     MtxGetEuler(&euler, &base);
-    used = 0;
+    used[0] = 0;
     done = 0;
     euler.x = lbl_804D7CA0;
     euler.y = lbl_804D7CA0;
 
-    do {
-        if (done) {
-            MtxSetEuler(out, &dir);
-            out->m[2][1] = pos.x;
-            out->m[2][2] = pos.y;
-            out->m[2][3] = pos.z;
-            return 1;
-        }
-        if (BitsetFirstClear(&used, 1, lbl_804D2F20) == -1) {
+    while (!done) {
+        if (BitsetFirstClear(used, 1, lbl_804D2F20) == -1) {
             *out = base;
             return 0;
         }
         int k = rand() % lbl_804D2F20;
-        unsigned long mask = 1UL << (k & 31);
-        if ((used & mask) == 0) {
-            used |= mask;
+        if ((used[k / 32] & (1UL << (k & 31))) == 0) {
+            used[k / 32] |= 1UL << (k & 31);
 
             float spread = (float)k * (lbl_804D2F1C / (float)(lbl_804D2F20 - 1)) -
                            lbl_804D2F1C * lbl_804D7CD4;
@@ -1727,26 +1687,12 @@ int GhostFlashFindSpot(Mtx34* out, GhostSlot* self, float angle) {
             EulerNormalize(&dir, &dir);
             fn_8016D4EC(&vec, &dir);
 
-            float inv;
-            if (fabsf(vec.x) > lbl_804D7CD8 || fabsf(vec.y) > lbl_804D7CD8 ||
-                fabsf(vec.z) > lbl_804D7CD8) {
-                inv = 1.0f / sqrtf(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
-                vec.x = vec.x * inv;
-                vec.y = vec.y * inv;
-                vec.z = vec.z * inv;
-                inv = 1.0f / inv;
-            } else {
-                vec.x = lbl_804D7CA0;
-                vec.y = lbl_804D7CA0;
-                vec.z = lbl_804D7CA0;
-            }
+            FlashNormalize(&vec, &vec);
 
             vec.x = vec.x * lbl_804D2F18;
             vec.y = vec.y * lbl_804D2F18;
             vec.z = vec.z * lbl_804D2F18;
-            pos.x = vec.x + base.m[2][1];
-            pos.y = vec.y + base.m[2][2];
-            pos.z = vec.z + base.m[2][3];
+            FlashVecAdd(&pos, &vec, (Vec3*)&base.m[2][1]);
 
             int* bounds = *(int**)((char*)self->unk00 + 0x40);
             float minHW = (float)(bounds[4] - bounds[1]);
@@ -1761,9 +1707,7 @@ int GhostFlashFindSpot(Mtx34* out, GhostSlot* self, float angle) {
             fn_800A025C(&az, &base, 2);
             fn_800E1098(&az, &az, lbl_804D7CDC * (float)(bounds[5] - bounds[2]));
 
-            offset.x = pos.x - base.m[2][1];
-            offset.y = pos.y - base.m[2][2];
-            offset.z = pos.z - base.m[2][3];
+            FlashVecSub(&offset, &pos, (Vec3*)&base.m[2][1]);
 
             int found = fn_8001ACD4((Actor*)self->unk00, (Vec3*)&base.m[2][1],
                                     &ax, &ay, &az, &offset, 0x10000000,
@@ -1782,7 +1726,13 @@ int GhostFlashFindSpot(Mtx34* out, GhostSlot* self, float angle) {
                 done = 1;
             }
         }
-    } while (1);
+    }
+
+    MtxSetEuler(out, &dir);
+    out->m[2][1] = pos.x;
+    out->m[2][2] = pos.y;
+    out->m[2][3] = pos.z;
+    return 1;
 }
 // 0x80157288: candidate filter for the flash-position search.  Passes a
 // candidate unless its id is the target id.

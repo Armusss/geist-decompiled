@@ -454,15 +454,14 @@ int ZoneFlagSet(ZoneList* list, int flag, int on) {
 // Clears the node pool and threads every node onto the free list, newest
 // block first. The used list starts empty.
 int ZoneListInit(ZoneList* list) {
-    int off;
     int i;
 
     memset(list->buf, 0, list->count << 4);
     list->head = 0;
     list->free = 0;
-    for (i = 0, off = 0; i < list->count; i++, off += 0x10) {
-        ((ZoneListNode*)(list->buf + off))->next = list->free;
-        list->free = (ZoneListNode*)(list->buf + off);
+    for (i = 0; i < list->count; i++) {
+        ((ZoneListNode*)(list->buf + i * 0x10))->next = list->free;
+        list->free = (ZoneListNode*)(list->buf + i * 0x10);
     }
     return 1;
 }

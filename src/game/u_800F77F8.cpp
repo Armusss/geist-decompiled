@@ -197,15 +197,14 @@ static inline int RowValid(u32 row) {
 }
 
 static inline EffectKind* KindOfRow(u32 row) {
-    int hash = VarFindHash(0x47F42363, ((EffectRow*)lbl_804D4B94->data)[row].id, 0x3DC50993);
+    u32 hash = VarFindHash(0x47F42363, ((EffectRow*)lbl_804D4B94->data)[row].id, 0x3DC50993);
     u32 n = lbl_804D4B90->bytes >> 2;
     int off = 0;
-    for (; n != 0; n--) {
+    for (u32 i = 0; i < n; i++, off += 4) {
         EffectKind* k = *(EffectKind**)(lbl_804D4B90->data + off);
-        if (hash == (int)k->hash) {
+        if (hash == k->hash) {
             return k;
         }
-        off += 4;
     }
     return NULL;
 }
@@ -464,43 +463,43 @@ int Fn800F840C(int handle, int row, int n) {
         return 0;
     }
     inst = fn_80086928(e->list, row, (void*)InstRowDiffers);
-    if (inst == NULL) {
-        int off;
-        inst = (EffectInst*)fn_80086AC0(&lbl_804D4B8C);
-        if (inst == NULL) {
-            return 0;
-        }
-        inst->active = 1;
-        off = row * 0x10;
-        k = KindOfRow(row);
-        if (k != NULL && k->create != NULL) {
-            inst->data = k->create(handle, row);
-            if (inst->data == -1) {
-                inst->active = 0;
-                fn_80086B20(&lbl_804D4B8C, inst);
-                return 0;
-            }
-        } else {
-            inst->data = 0;
-        }
-        inst->row = row;
-        inst->emitter = handle;
-        inst->count = n;
-        limit = VarFindFloat(0x47F42363, *(u32*)(lbl_804D4B94->data + off), 0x61837036);
+    if (inst != NULL) {
+        before = inst->count;
+        limit = VarFindFloat(0x47F42363, ((EffectRow*)lbl_804D4B94->data)[row].id, 0x61837036);
+        inst->count += n;
         if ((int)limit < inst->count) {
-            limit = VarFindFloat(0x47F42363, *(u32*)(lbl_804D4B94->data + off), 0x61837036);
             inst->count = (int)limit;
         }
-        fn_80086B20(e->list, inst);
-        return inst->count;
+        return inst->count - before;
     }
-    before = inst->count;
-    limit = VarFindFloat(0x47F42363, ((EffectRow*)lbl_804D4B94->data)[row].id, 0x61837036);
-    inst->count += n;
+    int off;
+    inst = (EffectInst*)fn_80086AC0(&lbl_804D4B8C);
+    if (inst == NULL) {
+        return 0;
+    }
+    inst->active = 1;
+    off = row * 0x10;
+    k = KindOfRow(row);
+    if (k != NULL && k->create != NULL) {
+        inst->data = k->create(handle, row);
+        if (inst->data == -1) {
+            inst->active = 0;
+            fn_80086B20(&lbl_804D4B8C, inst);
+            return 0;
+        }
+    } else {
+        inst->data = 0;
+    }
+    inst->row = row;
+    inst->emitter = handle;
+    inst->count = n;
+    limit = VarFindFloat(0x47F42363, *(u32*)(lbl_804D4B94->data + off), 0x61837036);
     if ((int)limit < inst->count) {
+        limit = VarFindFloat(0x47F42363, *(u32*)(lbl_804D4B94->data + off), 0x61837036);
         inst->count = (int)limit;
     }
-    return inst->count - before;
+    fn_80086B20(e->list, inst);
+    return inst->count;
 }
 
 // Removes every effect from `handle` and returns the emitter to the pool.

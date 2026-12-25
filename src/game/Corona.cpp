@@ -146,7 +146,6 @@ extern int lbl_803BDA8C[5];
 // Starts an async draw pass: snapshots the camera and replays the queued draw jobs.
 extern "C" void fn_80234900(void) {
     CoronaState* s = &lbl_8049F460;
-    CoronaSnap* snap = &s->snap;
     DrawJob* j;
     int n;
     if (lbl_804D5450 != 0 && lbl_804D4084 == 0) {
@@ -161,6 +160,7 @@ extern "C" void fn_80234900(void) {
                 lbl_804D5464 = 0;
                 lbl_804D545C = 1;
                 cam = fn_800C5DD8();
+                CoronaSnap* snap = &s->snap;
                 snap->view = cam->view;
                 snap->fovB = cam->fovB;
                 snap->fovA = cam->fovA;
@@ -225,8 +225,10 @@ extern "C" void fn_80234BE0(float* pos, int texture) {
                 float dx = pos[0] - j->pos[0];
                 float dy = pos[1] - j->pos[1];
                 float dz = pos[2] - j->pos[2];
-                if ((__fabsf(dx) > 1.1920929e-07f) + (__fabsf(dy) > 1.1920929e-07f) +
-                        (__fabsf(dz) > 1.1920929e-07f) == 0) {
+                float az = __fabsf(dz);
+                float ay = __fabsf(dy);
+                float ax = __fabsf(dx);
+                if ((ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f) == 0) {
                     j->active = 1;
                     fn_80008AD8(j->state);
                     return;

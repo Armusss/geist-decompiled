@@ -347,9 +347,9 @@ int MinigameIsArenaMap(void);
 // Finds a target or spawn point for actor `who` and links the two (variable 0x7C18FE9E on
 // both, spawn command 0xC07).  Returns 1 when one was found.
 int fn_800FC764(u32 who, int arg) {
-    u32 found = 0xFFFFFFFF;
+    u32 found = -1;
     u32 pick;
-    if (who == 0xFFFFFFFF) {
+    if ((int)who == -1) {
         return 0;
     }
     MinigameStreakDown(who);
@@ -361,7 +361,7 @@ int fn_800FC764(u32 who, int arg) {
             SendMsg(who, 0x40D, msg);
             return 1;
         }
-        if (who != 0xFFFFFFFF) {
+        if ((int)who != -1) {
             int m[4];
             m[1] = arg;
             m[2] = 0x4B000000;
@@ -373,7 +373,7 @@ int fn_800FC764(u32 who, int arg) {
             return 0;
         }
     } else {
-        if (who != 0xFFFFFFFF) {
+        if ((int)who != -1) {
             int m[4];
             m[1] = arg;
             m[2] = 0x4B000000;
@@ -385,7 +385,7 @@ int fn_800FC764(u32 who, int arg) {
             return 0;
         }
     }
-    if (who >> 24 == 2 || who >> 24 == 0x13) {
+    if ((int)(who >> 24) == 2 || (int)(who >> 24) == 0x13) {
         int mode = fn_802A1D04();
         if (mode == 1 || mode == 2) {
             int slot = PlayerSlotOf(who);
@@ -409,7 +409,7 @@ int fn_800FC764(u32 who, int arg) {
         }
     }
     pick = found;
-    if (found == 0xFFFFFFFF) {
+    if ((int)found == -1) {
         int holder = GetVarInt(who, 0x7C18FE9E);
         int ok = 1;
         if (ok) {
@@ -428,7 +428,7 @@ int fn_800FC764(u32 who, int arg) {
             }
         }
     }
-    if (pick == 0xFFFFFFFF) {
+    if ((int)pick == -1) {
         return 0;
     }
     {
@@ -463,7 +463,7 @@ int MinigameIsArenaMap(void) {
 
 // Awards a "kill streak" step to the player `handle` when the match counters allow it.
 void MinigameStreakUp(u32 handle) {
-    if (handle >> 24 == 0x13) {
+    if ((int)(handle >> 24) == 0x13) {
         if (PlayerSlotOf(handle) == -1) {
             int streak = GetVarInt(0x4B000000, 0x82A1DD29);
             if (streak < 3) {
@@ -496,7 +496,7 @@ void MinigameStreakUp(u32 handle) {
 
 // Takes back one streak step from the player `handle`.
 void MinigameStreakDown(u32 handle) {
-    if (handle >> 24 == 0x13) {
+    if ((int)(handle >> 24) == 0x13) {
         if (PlayerSlotOf(handle) == -1) {
             int streak = GetVarInt(0x4B000000, 0x82A1DD29);
             if (streak != 0) {

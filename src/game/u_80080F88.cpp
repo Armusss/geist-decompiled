@@ -4,6 +4,12 @@
 
 typedef unsigned long u32;
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 struct AnimTrackTable;
 struct AnimEventSlot;
 
@@ -101,6 +107,12 @@ struct AnimTrackGroup {
 struct AnimTrackTable {
     int pad0;  // +0x0
     int count; // +0x4
+};
+
+// Header of one named track set in the track table; its trigger slots follow.
+struct AnimSlotGroup {
+    u32 id;    // +0x0
+    int count; // +0x4: number of AnimEventSlots
 };
 
 // Payload of message 0x3002. The receiver fills unk0.
@@ -334,16 +346,19 @@ void AnimTrackSelect(int id, int offset) {
         }
     }
     if (lbl_804D4644 != 0) {
-        AnimTrackGroup* group = lbl_804D4644;
-        char* walk = (char*)group;
-        int count = lbl_804D4640->count;
         int i;
+        char* walk;
+        AnimTrackGroup* group;
+        int count;
 
+        group = lbl_804D4644;
+        walk = (char*)group;
+        count = lbl_804D4640->count;
         for (i = 0; i < count; i++) {
+            walk += 8;
             if (group->id == id) {
                 break;
             }
-            walk += 8;
             walk += group->count * 16;
             group = (AnimTrackGroup*)walk;
         }
@@ -353,8 +368,8 @@ void AnimTrackSelect(int id, int offset) {
             lbl_804D464C = 0;
         } else {
             lbl_804D4648 = group;
-            lbl_804D464C = group->entries;
-            lbl_804D4650 = group->entries;
+            lbl_804D464C = (AnimTrackEntry*)walk;
+            lbl_804D4650 = (AnimTrackEntry*)walk;
         }
     }
     lbl_804D4654 = offset;
@@ -362,29 +377,25 @@ void AnimTrackSelect(int id, int offset) {
 
 // Play every queued track entry whose timestamp has been reached.
 void AnimTrackUpdate(void) {
-    AnimTrackEntry* entry;
     AnimTrackEvent ev;
-    u32 asset;
 
     if (lbl_804D29C8 == -1) {
         return;
     }
-    if (lbl_804D4648 == 0) {
-        return;
-    }
-    while ((int)(lbl_804D4650 - lbl_804D464C) < lbl_804D4648->count) {
-        entry = lbl_804D4650;
-        if (entry->time + lbl_804D4654 > lbl_804D461C) {
-            return;
+    if (lbl_804D4648 != 0) {
+        while ((int)(lbl_804D4650 - lbl_804D464C) < lbl_804D4648->count) {
+            if (lbl_804D4650->time + lbl_804D4654 > lbl_804D461C) {
+                return;
+            }
+            ev.time = lbl_804D4650->time + lbl_804D4654;
+            ev.limit = lbl_804D461C;
+            ev.anim = lbl_804D4650->anim;
+            int asset = AssetFind((u32)-1, lbl_804D4650->asset);
+            if (ActorPlayAnim(asset, lbl_804D4650->anim, 0x2C000000) == 0) {
+                SendMsg(asset, 0x3002, &ev);
+            }
+            lbl_804D4650++;
         }
-        ev.time = entry->time + lbl_804D4654;
-        ev.limit = lbl_804D461C;
-        ev.anim = entry->anim;
-        asset = AssetFind((u32)-1, entry->asset);
-        if (ActorPlayAnim(asset, entry->anim, 0x2C000000) == 0) {
-            SendMsg(asset, 0x3002, &ev);
-        }
-        lbl_804D4650++;
     }
 }
 
@@ -395,13 +406,13 @@ void AnimTrackFrameUpdate(float dt) {
     int found;
 
     if (fn_800D8BDC(0x5A) == 1) {
-        DebugPrintf("Preload: ");
+        DebugPrintf("Preload:\n");
         SltUnloadAll();
         lbl_804D4668 = 1;
         SltLoadIndex(lbl_804D465C, 0x80);
     }
     if (fn_800D8BDC(0x58) == 1) {
-        DebugPrintf("Play it..");
+        DebugPrintf("Play it..\n");
         if (lbl_804D4668 == 0) {
             SltUnloadAll();
         } else {
@@ -414,7 +425,7 @@ void AnimTrackFrameUpdate(float dt) {
         return;
     }
     if (lbl_804D4658 != 0) {
-        ScreenPrintf("RTA Frame: %d", lbl_804D461C);
+        ScreenPrintf("RTA Frame: %d\n", lbl_804D461C);
     }
     if (fn_8003B98C(lbl_804D29C8) == 0) {
         return;
@@ -430,8 +441,29 @@ void AnimTrackFrameUpdate(float dt) {
         AnimTrackEvent ev;
 
         SendMsg(0x2D000000, 0x300A, &ev);
-        if ((lbl_804D4624 & 2) == 0 || lbl_804D461C < ev.limit - 1) {
-            QueryArgs q = { -1, 0, 1 };
+        if ((lbl_804D4624 & 2) != 0 && lbl_804D461C >= ev.limit - 1) {
+            if (lbl_804D4624 & 4) {
+                lbl_804D4624 &= ~4;
+                if (lbl_804D29CC == fn_800C64E4()) {
+                    fn_800C6664(lbl_804D29CC);
+                    if (lbl_804D29D0 != 0xFF) {
+                        fn_800C6834(lbl_804D29D0);
+                    }
+                }
+                found = 0;
+            } else if ((lbl_804D4624 & 0x10) == 0) {
+                lbl_804D4624 |= 0x10;
+                SltRelease(lbl_804D462C);
+                lbl_804D29C8 = -1;
+                ActorPlayAnim(0x4E000000, 0xDC649061, 0x4E000000);
+                return;
+            }
+        } else {
+            QueryArgs q;
+
+            q.a = -1;
+            q.b = 0;
+            q.c = 1;
 
             found = fn_80080864(lbl_804D29C4, &q, (void*)AnimTrackQueryCallback, 8);
             if (found == -1) {
@@ -439,7 +471,9 @@ void AnimTrackFrameUpdate(float dt) {
                     found = 0;
                 }
             } else if (q.b != q.c) {
-                found = (found > q.c) ? found - q.c : 0;
+                int ahead = found - q.c;
+
+                found = ahead < 0 ? 0 : ahead;
             }
             if (found == -1) {
                 if (lbl_804D461C > 0) {
@@ -449,23 +483,6 @@ void AnimTrackFrameUpdate(float dt) {
                 }
                 return;
             }
-        } else if ((lbl_804D4624 & 4) == 0) {
-            if ((lbl_804D4624 & 0x10) == 0) {
-                lbl_804D4624 |= 0x10;
-                SltRelease(lbl_804D462C);
-                lbl_804D29C8 = -1;
-                ActorPlayAnim(0x4E000000, 0xDC649061, 0x4E000000);
-                return;
-            }
-        } else {
-            lbl_804D4624 &= ~4;
-            if (lbl_804D29CC == fn_800C64E4()) {
-                fn_800C6664(lbl_804D29CC);
-                if (lbl_804D29D0 != 0xFF) {
-                    fn_800C6834(lbl_804D29D0);
-                }
-            }
-            found = 0;
         }
     }
 
@@ -492,7 +509,7 @@ void AnimTrackFrameUpdate(float dt) {
         if (lbl_804D29C8 != -1) {
             level = lbl_804D461C;
         }
-        if (level >= 0 && gWideScreen != lbl_804D4664) {
+        if (level > -1 && gWideScreen != lbl_804D4664) {
             if (gWideScreen == 0) {
                 lbl_804D29C0 = FontLoad(0, "LBox On", 5, 0, 0, 0);
                 lbl_8043CA90.fade = lbl_804D6818;
@@ -790,7 +807,7 @@ int AnimTrackQueryCallback(void* obj, int* args) {
             VFree(lbl_804D4628);                                       \
             lbl_804D4628 = 0;                                          \
         }                                                              \
-        if (flag) {                                                    \
+        if (flags) {                                                   \
             CreditsTipClear();                                         \
         }                                                              \
         lbl_804D29C8 = -1;                                             \
@@ -800,7 +817,6 @@ int AnimTrackQueryCallback(void* obj, int* args) {
 // pending track entries and free the slot pool.
 void AnimTrackStop(char* level, int handle, int arg, int flags) {
     AnimTrackEvent data;
-    int flag;
     int i;
 
     if (lbl_804D29C0 != -1) {
@@ -816,10 +832,10 @@ void AnimTrackStop(char* level, int handle, int arg, int flags) {
         return;
     }
     fn_8001BAA8(1);
-    flag = flags & 1;
     lbl_804D4624 &= ~2;
     lbl_804D4624 &= ~8;
-    if (flag) {
+    flags &= 1;
+    if (flags) {
         ActorPlayAnim(0x4E000000, 0xDC649061, 0x4E000000);
     }
     fn_80080714(lbl_804D29C4);
@@ -1049,30 +1065,32 @@ void AnimTrackSyncVisibility(int model, int target, AnimTrackSet* set,
 // Start the animation track `id` for the current level: allocate the slot
 // pool, bind every trigger slot and queue the matching file group.
 int AnimTrackStart(int level, u32 handle, u32 trackId) {
-    AnimEventSlot* group;
-    AnimEventSlot* next;
-    AnimTrackGroup* grp;
-    AnimTrackEntry* entries;
-    int count;
     int i;
+    char* walk;
+    AnimSlotGroup* group;
+    AnimEventSlot* slot;
+    AnimTrackEntry* entries;
+    AnimTrackGroup* grp;
+    int count;
     int j;
 
-    group = lbl_804D4634;
+    group = (AnimSlotGroup*)lbl_804D4634;
     fn_8004FD70(GetPlayer());
     if (lbl_804D4630 == 0 || lbl_804D4634 == 0) {
         return 0;
     }
-    next = lbl_804D4634;
+    walk = (char*)lbl_804D4634;
     for (i = 0; i < lbl_804D4630->count; i++) {
-        if (group->id == trackId) {
+        walk += 8;
+        if ((int)group->id == (int)trackId) {
             lbl_804D4638 = (AnimTrackTable*)group;
             break;
         }
-        next = (AnimEventSlot*)((char*)next + 8);
         for (j = 0; j < group->count; j++) {
-            next = (AnimEventSlot*)((char*)next + 4 * next->count + 0x18);
+            walk += ((AnimEventSlot*)walk)->count * 4;
+            walk += 0x18;
         }
-        group = next;
+        group = (AnimSlotGroup*)walk;
     }
     lbl_804D4628 = (AnimTrackSlot*)VAlloc(group->count * 0x1BD8);
     if (lbl_804D4628 == 0) {
@@ -1082,16 +1100,19 @@ int AnimTrackStart(int level, u32 handle, u32 trackId) {
         return 0;
     }
     lbl_804D4638 = (AnimTrackTable*)group;
-    lbl_804D463C = next;
+    lbl_804D463C = (AnimEventSlot*)walk;
+    slot = (AnimEventSlot*)walk;
     for (j = 0; j < group->count; j++) {
-        next->state = 0;
-        next->prevState = -1;
-        next->dirty = 1;
-        lbl_804D4628[j].id = next->id;
-        lbl_804D4628[j].link = next;
+        slot->state = 0;
+        slot->prevState = -1;
+        slot->dirty = 1;
+        lbl_804D4628[j].id = slot->id;
+        lbl_804D4628[j].link = slot;
         lbl_804D4628[j].active = 0;
         lbl_804D4628[j].prevActive = 1;
-        next = (AnimEventSlot*)((char*)next + 4 * next->count + 0x18);
+        walk += slot->count * 4;
+        walk += 0x18;
+        slot = (AnimEventSlot*)walk;
     }
     fn_8017BDC0();
     fn_8001BAA8(0);
@@ -1102,7 +1123,7 @@ int AnimTrackStart(int level, u32 handle, u32 trackId) {
         count = lbl_804D4640->count;
         for (i = 0; i < count; i++) {
             entries = (AnimTrackEntry*)((char*)entries + 8);
-            if (grp->id == trackId) {
+            if (grp->id == (int)trackId) {
                 break;
             }
             entries = (AnimTrackEntry*)((char*)entries + 16 * grp->count);
@@ -1137,21 +1158,29 @@ int AnimTrackStart(int level, u32 handle, u32 trackId) {
     return 1;
 }
 
+// True when a block of `length` bytes at `offset` lies in a file of `size` bytes. The same check as for the
+// chunks in AppMain and Msx; here the block is the rest of the file, so retail tests size - 8 twice.
+static inline bool FileHasBlock(int size, int offset, int length)
+{
+    return size - offset > 0 && length > 0;
+}
+
 // File handler for the animation group table.
 int AnimTrackFileGroups(void* data, int size) {
-    AnimTrackGroup* group;
-    AnimTrackGroup* next;
     int i;
+    char* walk;
+    AnimTrackGroup* group;
 
     lbl_804D4640 = (size > 0) ? (AnimTrackTable*)data : 0;
-    group = (size - 8 > 0) ? (AnimTrackGroup*)((char*)data + 8) : 0;
-    lbl_804D4644 = group;
+    lbl_804D4644 = (AnimTrackGroup*)(FileHasBlock(size, 8, size - 8) ? (char*)data + 8 : 0);
+    group = lbl_804D4644;
     FileFlushBuffer(lbl_804D4640, 8);
-    next = group;
+    walk = (char*)group;
     for (i = 0; i < lbl_804D4640->count; i++) {
         fn_800070C0(group);
-        next = (AnimTrackGroup*)((char*)next + 8 + 16 * group->count);
-        group = next;
+        walk += 8;
+        walk += group->count * 16;
+        group = (AnimTrackGroup*)walk;
     }
     if (lbl_804D4640->pad0 != 1) {
         lbl_804D4640 = 0;
@@ -1161,9 +1190,10 @@ int AnimTrackFileGroups(void* data, int size) {
 
 // File handler for the animation track table.
 int AnimTrackFileTracks(void* data, int size) {
-    AnimEventSlot* group;
-    AnimEventSlot* next;
+    AnimSlotGroup* group;
     int i;
+    char* walk;
+    AnimEventSlot* slot;
     int j;
 
     lbl_804D4630 = (size > 0) ? (AnimTrackTable*)data : 0;
@@ -1172,18 +1202,39 @@ int AnimTrackFileTracks(void* data, int size) {
         lbl_804D4630 = 0;
         return 1;
     }
-    group = (size - 8 > 0) ? (AnimEventSlot*)((char*)data + 8) : 0;
-    lbl_804D4634 = group;
-    next = group;
+    lbl_804D4634 = (AnimEventSlot*)(FileHasBlock(size, 8, size - 8) ? (char*)data + 8 : 0);
+    walk = (char*)lbl_804D4634;
+    group = (AnimSlotGroup*)walk;
     for (i = 0; i < lbl_804D4630->count; i++) {
         fn_800070C0(group);
-        next = (AnimEventSlot*)((char*)next + 8);
+        walk += 8;
+        slot = (AnimEventSlot*)walk;
         for (j = 0; j < group->count; j++) {
-            next = (AnimEventSlot*)((char*)next + 4 * next->count + 0x18);
+            walk += 4 * slot->count;
+            walk += 0x18;
+            slot = (AnimEventSlot*)walk;
         }
-        group = next;
+        group = (AnimSlotGroup*)walk;
     }
     return 1;
+}
+
+// Looks a resource name up in the intern table.
+static inline ResNameEntry* FindResName(const char* name)
+{
+    ResNameEntry* entry;
+    int i;
+
+    if (lbl_804D4674 == 0) {
+        return 0;
+    }
+    entry = lbl_804D4674->entries;
+    for (i = 0; i < lbl_804D4674->count; i++, entry++) {
+        if (strcmp(entry->name, name) == 0) {
+            return entry;
+        }
+    }
+    return 0;
 }
 
 // Bind the resource described by the reader at reader+4 into the three
@@ -1194,7 +1245,6 @@ void* AnimTrackBindResource(void* reader) {
     char* name;
     int value = 0;
     ResNameEntry* entry = 0;
-    int i;
 
     if (((u32)header & 3) == 0) {
         id = *(u32*)header;
@@ -1206,22 +1256,7 @@ void* AnimTrackBindResource(void* reader) {
         value = *(int*)(header + 8);
     }
     if ((int)id != -1) {
-        if (lbl_804D4674 == 0) {
-            entry = 0;
-        } else {
-            entry = lbl_804D4674->entries;
-            i = 0;
-            while (i < lbl_804D4674->count) {
-                if (strcmp(entry->name, name) == 0) {
-                    break;
-                }
-                entry++;
-                i++;
-            }
-            if (i == lbl_804D4674->count) {
-                entry = 0;
-            }
-        }
+        entry = FindResName(name);
     }
     if (entry != 0) {
         if ((int)id >= 0) {
@@ -1293,7 +1328,6 @@ void* AnimTrackBindResourceId(void* reader) {
     int type;
     char* name;
     ResNameEntry* entry = 0;
-    int i;
 
     if (((u32)header & 3) == 0) {
         id = *(u32*)header;
@@ -1305,28 +1339,13 @@ void* AnimTrackBindResourceId(void* reader) {
         name = *(char**)(header + 8);
     }
     if ((int)id != -1) {
-        if (lbl_804D4674 == 0) {
-            entry = 0;
-        } else {
-            entry = lbl_804D4674->entries;
-            i = 0;
-            while (i < lbl_804D4674->count) {
-                if (strcmp(entry->name, name) == 0) {
-                    break;
-                }
-                entry++;
-                i++;
-            }
-            if (i == lbl_804D4674->count) {
-                entry = 0;
-            }
-        }
+        entry = FindResName(name);
     }
     if (entry != 0 && (int)id >= 0) {
         ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
 
         while (node != 0) {
-            if (node->id == (int)id && node->type == type) {
+            if ((int)id == node->id && type == node->type) {
                 break;
             }
             node = node->next;
@@ -1352,7 +1371,6 @@ void* AnimTrackBindResourceSub(void* reader) {
     int type;
     char* name;
     ResNameEntry* entry;
-    int i;
 
     if (((u32)header & 3) == 0) {
         id = *(u32*)header;
@@ -1363,27 +1381,12 @@ void* AnimTrackBindResourceSub(void* reader) {
     if ((((u32)header + 8) & 3) == 0) {
         name = *(char**)(header + 8);
     }
-    if (lbl_804D4674 == 0) {
-        entry = 0;
-    } else {
-        entry = lbl_804D4674->entries;
-        i = 0;
-        while (i < lbl_804D4674->count) {
-            if (strcmp(entry->name, name) == 0) {
-                break;
-            }
-            entry++;
-            i++;
-        }
-        if (i == lbl_804D4674->count) {
-            entry = 0;
-        }
-    }
+    entry = FindResName(name);
     if (entry != 0) {
         ResNode* node = lbl_8043EBA0[id];
 
         while (node != 0) {
-            if (node->id == (int)id && node->type == type) {
+            if ((int)id == node->id && type == node->type) {
                 break;
             }
             node = node->next;

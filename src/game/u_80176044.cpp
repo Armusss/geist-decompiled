@@ -891,9 +891,9 @@ struct GunMsgBeh8017744C {
     GunMsgBlock8017744C* block;           // 0x54
 };
 
-// Reply/parameter buffer filled by Fn80161FF4 (retail stack slot is 0x6c).
+// Reply/parameter buffer filled by Fn80161FF4 (0x60 bytes).
 struct GunMsgPayload8017744C {
-    unsigned char data[0x6c];
+    unsigned char data[0x60];
 };
 
 int Fn800F7F5C(int a, int b, int c, int d, void* data, float f);
@@ -904,16 +904,14 @@ int Fn80161FF4(Owner* owner, void* data, float f);
 // name): picks the next state from the message id, fires the weapon when asked
 // to and reports whether the behaviour should keep running.
 extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
-    GunMsgOwner8017744C* owner;
-    GunMsgBlock8017744C* block;
     GunMsgPayload8017744C payload;
     int reply;
 
     if (behArg == 0) {
         return 0;
     }
-    owner = (GunMsgOwner8017744C*)ownerArg;
-    block = ((GunMsgBeh8017744C*)behArg)->block;
+    GunMsgBlock8017744C* block = ((GunMsgBeh8017744C*)behArg)->block;
+    GunMsgOwner8017744C* owner = (GunMsgOwner8017744C*)ownerArg;
     switch (msg) {
     case 1:
         if (block->state == 0 && block->time <= 0.0f) {
@@ -935,6 +933,9 @@ extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
             block->next = 7;
         }
         break;
+    case 0x1b83833f:
+        block->flags |= 0x10;
+        break;
     case 0x20ee36:
         if ((block->flags & 1) == 0) {
             reply = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
@@ -949,9 +950,6 @@ extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
                 block->time = 4000.0f;
             }
         }
-        break;
-    case 0x1b83833f:
-        block->flags |= 0x10;
         break;
     case 0xe6b71bcc:
     case 0x968cbe3d:
@@ -3360,7 +3358,7 @@ struct GunTrailEntry8017AFA4 {
     int next;                           // 0x04
     unsigned char unk08[0x0c - 0x08];   // 0x08
     GunTrailData8017AFA4 data;          // 0x0c
-    TrailBuffer* trail;                 // 0x3c
+    unsigned char trail[4];             // 0x3c: embedded TrailBuffer (size unknown)
 };
 
 
@@ -3402,7 +3400,7 @@ void GunTrailEntryInit8017AFA4(void* block, void* sample, float dt) {
     data = (GunTrailData8017AFA4*)sample;
     entry->data = *data;
     entry->data.vec3.z -= 100.0f;
-    TrailBufferPush(entry->trail, &entry->data.vec3.x);
+    TrailBufferPush((TrailBuffer*)entry->trail, &entry->data.vec3.x);
 }
 
 // Effect preset (0x3c bytes each) of the trail effects below: two line-fan
@@ -3597,7 +3595,6 @@ extern signed char lbl_804D5050;
 extern "C" void fn_8017B488(float dt) {
     GunTrailBlock8017B060** slot;
     GunTrailBlock8017B060* block;
-    float value;
     float sinValue;
     float cosValue;
     int counter;
@@ -3614,13 +3611,8 @@ extern "C" void fn_8017B488(float dt) {
     for (i = 0; i < 12; i++) {
         counter = lbl_804D504C + lbl_80491760.angleOffsets[i];
         angle = counter % 360 - 180;
-        value = -4.0f * (float)angle / 360.0f;
-        if (value < 0.0f) {
-            value = value * 4.0f;
-        } else {
-            value = value * 0.25f;
-        }
-        lbl_80491760.scaleY[i] = value;
+        lbl_80491760.scaleY[i] = -4.0f * (float)angle / 360.0f;
+        lbl_80491760.scaleY[i] *= lbl_80491760.scaleY[i] < 0.0f ? 4.0f : 0.25f;
         sinValue = fn_800A1394(0.25f * (float)counter);
         cosValue = fn_800A1394(0.5f * (float)counter);
         lbl_80491760.scaleXZ[i] = cosValue * sinValue;
@@ -3803,16 +3795,16 @@ int GunPoolFreeSize8017BA2C(void) {
     int d;
     int e;
 
-    if (sLastPool == -1) {
-        fileSize = FileOlcSize();
-        fn_80012E6C(&a, 0);
-        fn_8003CE8C(&b, 0);
-        fn_8000F2F0(&c, 0);
-        fn_8002FA84(&d, 0);
-        fn_8009305C(&e, 0);
-        return (0xA80000 - fileSize) - (a + b + c + d);
+    if (sLastPool != -1) {
+        return 0;
     }
-    return 0;
+    fileSize = FileOlcSize();
+    fn_80012E6C(&a, 0);
+    fn_8003CE8C(&b, 0);
+    fn_8000F2F0(&c, 0);
+    fn_8002FA84(&d, 0);
+    fn_8009305C(&e, 0);
+    return (0xA80000 - fileSize) - (a + b + c + d);
 }
 
 // Name is a guess: state word plus a countdown timer, the layout reached
@@ -3830,16 +3822,15 @@ struct GunStateTimer8017BAD0 {
 void GunStateTimerTick8017BAD0(void* p) {
     GunStateTimer8017BAD0* t = (GunStateTimer8017BAD0*)p;
 
-    if (t->timer == -9999998) {
-        return;
-    }
-    if (t->timer == -9999999) {
+    if (t->timer == -9999998 || t->timer == -9999999) {
         return;
     }
     if (t->timer < 0) {
         t->timer = 0;
     }
     switch (t->state) {
+    case 0:
+        break;
     case 1:
         t->timer--;
         if (t->timer <= 0) {
@@ -3853,6 +3844,8 @@ void GunStateTimerTick8017BAD0(void* p) {
             t->state = 0;
             t->timer = 0;
         }
+        break;
+    case 3:
         break;
     }
 }
@@ -3903,27 +3896,28 @@ struct GunStateStepBlk8017BBBC {
 void GunStateStep8017BBBC(void* p) {
     GunStateStepBlk8017BBBC* b = (GunStateStepBlk8017BBBC*)p;
 
-    if (b->id == (int)0xff676982) {
-        return;
-    }
-    if (b->id == (int)0xff676981) {
+    if (b->id == -9999998 || b->id == -9999999) {
         return;
     }
     if (b->id < 0) {
         b->id = 0;
     }
     switch (b->state) {
+    case 1:
+        b->id++;
+        break;
     case 0:
         b->state = 2;
         b->id = 1;
         break;
-    case 1:
     case 2:
         b->id++;
         break;
     case 3:
         b->state = 1;
         b->id = 1;
+        break;
+    case 4:
         break;
     }
 }
@@ -3933,16 +3927,15 @@ void GunStateStep8017BBBC(void* p) {
 void GunStateFinish8017BC5C(void* p) {
     GunStateStepBlk8017BBBC* b = (GunStateStepBlk8017BBBC*)p;
 
-    if (b->id == (int)0xff676981) {
-        return;
-    }
-    if (b->id == (int)0xff676982) {
+    if (b->id == -9999998 || b->id == -9999999) {
         return;
     }
     if (b->id < 0) {
         b->id = 0;
     }
     switch (b->state) {
+    case 0:
+        break;
     case 1:
         b->state = 3;
         b->id = 0;
@@ -3950,6 +3943,8 @@ void GunStateFinish8017BC5C(void* p) {
     case 2:
         b->state = 0;
         b->id = 0;
+        break;
+    case 3:
         break;
     }
 }

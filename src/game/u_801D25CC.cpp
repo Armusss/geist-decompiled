@@ -70,7 +70,8 @@ void Mtx34StoreTranslation(Mtx34* m, const Vec3* t);              // 0x800A0280
 extern "C" {
 void* memcpy(void* dst, const void* src, u32 n);
 void fn_800090BC(Vec3* a, Vec3* b, int r, int g, int bl);   // 0x800090BC: debug line
-int fn_8002FE64(Vec3* start, Vec3* dir, Vec3* v0, Vec3* e1, Vec3* e2, float* s, float* u, float* v);
+extern "C" float fn_8002FE64(const Vec3* start, const Vec3* dir, const Vec3* v0, const Vec3* e1, const Vec3* e2,
+                             float* s, float* u, float* v);
 int fn_80034E30(int room, float* box, int a);               // 0x80034E30: gather the triangles in a box
 int fn_80035330(int i, Tri* tri, float* surface);           // 0x80035330: one gathered triangle
 float fn_800E1020(void* v);                                 // 0x800E1020: vector length
@@ -142,7 +143,6 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
     float r2;
     Mtx34 m;
     int count;
-    int off;
     int i;
     int ntris;
 
@@ -177,7 +177,6 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
         return 0;
     }
     count = 0;
-    off = 0;
     start.x = cx - m.m[0][2] * length;
     start.y = cy - m.m[1][2] * length;
     start.z = cz - m.m[2][2] * length;
@@ -209,10 +208,9 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
         n.d /= len;
         d2 = fn_8002FE64(&start, &dir, &tri.v[0], &e1, &e2, &s, &u, &v);
         if (d2 <= r2) {
-            ContactGeom* c = (ContactGeom*)((u8*)contacts + off);
+            ContactGeom* c = (ContactGeom*)((u8*)contacts + count * skip);
             float d;
             int j;
-            int k;
 
             c->pos[0] = 0.0023818625f * (tri.v[0].x + e2.x * v + e1.x * u);
             c->pos[1] = 0.0023818625f * (tri.v[0].y + e2.y * v + e1.y * u);
@@ -227,26 +225,19 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
                 d = 1.0f / __frsqrte(d2);
             }
             c->depth = radius - d;
-            if (c->depth < -10.0f) {
-                c->depth = -10.0f;
-            } else if (c->depth > 10.0f) {
-                c->depth = 10.0f;
-            }
+            c->depth = c->depth < -10.0f ? -10.0f : c->depth > 10.0f ? 10.0f : c->depth;
             c->depth *= 0.0023818625f;
             c->count = 1;
             c->tri = i;
-            k = 0;
             for (j = 0; j < count; j++) {
-                ContactGeom* o = (ContactGeom*)((u8*)contacts + k);
+                ContactGeom* o = (ContactGeom*)((u8*)contacts + j * skip);
 
                 if (o->normal[0] * c->normal[0] + o->normal[1] * c->normal[1] + o->normal[2] * c->normal[2] >
                     0.9999f) {
                     break;
                 }
-                k += skip;
             }
             if (j == count) {
-                off += skip;
                 count++;
             } else {
                 ContactGeom* o = (ContactGeom*)((u8*)contacts + j * skip);
@@ -298,7 +289,6 @@ int RoomGeomSphereCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, 
     Vec3 q;
     float surface;
     int count;
-    int off;
     int i;
     int ntris;
 
@@ -323,7 +313,6 @@ int RoomGeomSphereCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, 
         return 0;
     }
     count = 0;
-    off = 0;
     lo = 3.0f * -r;
     hi = 2.0f * r;
     for (i = 0; i < ntris; i++) {
@@ -349,15 +338,17 @@ int RoomGeomSphereCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, 
         n.z /= len;
         n.d /= len;
         d = r + (n.d - (cx * n.x + cy * n.y + cz * n.z));
-        if (lo <= d && d <= hi) {
-            q.x = cx - n.x * r;
-            q.y = cy - n.y * r;
-            q.z = cz - n.z * r;
+        if (d >= lo && d <= hi) {
+            q.x = n.x * r;
+            q.y = n.y * r;
+            q.z = n.z * r;
+            q.x = cx - q.x;
+            q.y = cy - q.y;
+            q.z = cz - q.z;
             if (RoomGeomPointInTri(&q, &n, &tri)) {
-                ContactGeom* c = (ContactGeom*)((u8*)contacts + off);
+                ContactGeom* c = (ContactGeom*)((u8*)contacts + count * skip);
 
                 count++;
-                off += skip;
                 c->pos[0] = 0.0023818625f * q.x;
                 c->pos[1] = 0.0023818625f * q.y;
                 c->pos[2] = 0.0023818625f * q.z;
@@ -425,8 +416,8 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
     Poly poly;
     Plane n;
     int count;
-    int off;
     int i;
+    int k;
     int ntris;
 
     data = UserGeomGetId((UserGeom*)o1);
@@ -468,26 +459,28 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
     MtxGetColumn(&axes[0], &rot, 0);
     MtxGetColumn(&axes[2], &rot, 2);
     MtxGetColumn(&axes[1], &rot, 1);
+    k = 0;
     for (i = 0; i < 3; i++) {
         float h = -1.0f * half[i];
 
-        planes[i].x = axes[i].x * -1.0f;
-        planes[i].y = axes[i].y * -1.0f;
-        planes[i].z = axes[i].z * -1.0f;
-        planes[i].d = -1.0f * (axes[i].x * -(h * axes[i].x - pos.x) + axes[i].y * -(h * axes[i].y - pos.y) +
+        planes[k].x = axes[i].x * -1.0f;
+        planes[k].y = axes[i].y * -1.0f;
+        planes[k].z = axes[i].z * -1.0f;
+        planes[k].d = -1.0f * (axes[i].x * -(h * axes[i].x - pos.x) + axes[i].y * -(h * axes[i].y - pos.y) +
                                axes[i].z * -(h * axes[i].z - pos.z));
+        k++;
     }
     for (i = 0; i < 3; i++) {
         float h = 1.0f * half[i];
 
-        planes[i + 3].x = axes[i].x * 1.0f;
-        planes[i + 3].y = axes[i].y * 1.0f;
-        planes[i + 3].z = axes[i].z * 1.0f;
-        planes[i + 3].d = 1.0f * (axes[i].x * -(h * axes[i].x - pos.x) + axes[i].y * -(h * axes[i].y - pos.y) +
-                                  axes[i].z * -(h * axes[i].z - pos.z));
+        planes[k].x = axes[i].x * 1.0f;
+        planes[k].y = axes[i].y * 1.0f;
+        planes[k].z = axes[i].z * 1.0f;
+        planes[k].d = 1.0f * (axes[i].x * -(h * axes[i].x - pos.x) + axes[i].y * -(h * axes[i].y - pos.y) +
+                              axes[i].z * -(h * axes[i].z - pos.z));
+        k++;
     }
     count = 0;
-    off = 0;
     for (i = 0; i < ntris; i++) {
         int j;
 
@@ -575,9 +568,8 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
                 depth = 0.0f;
             }
             for (j = 0; j < poly.n && count < flags; j++) {
-                ContactGeom* g = (ContactGeom*)((u8*)contacts + off);
+                ContactGeom* g = (ContactGeom*)((u8*)contacts + count * skip);
                 int k;
-                int o;
 
                 g->pos[0] = poly.p[j][0];
                 g->pos[1] = poly.p[j][1];
@@ -590,9 +582,8 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
                 g->depth = depth;
                 g->count = 1;
                 g->tri = i;
-                o = 0;
                 for (k = 0; k < count; k++) {
-                    ContactGeom* h = (ContactGeom*)((u8*)contacts + o);
+                    ContactGeom* h = (ContactGeom*)((u8*)contacts + k * skip);
                     float dx = h->pos[0] - g->pos[0];
                     float dy = h->pos[1] - g->pos[1];
                     float dz = h->pos[2] - g->pos[2];
@@ -600,10 +591,8 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
                     if (dx * dx + dy * dy + dz * dz < 0.001f) {
                         break;
                     }
-                    o += skip;
                 }
                 if (k == count) {
-                    off += skip;
                     count++;
                 } else {
                     ContactGeom* h = (ContactGeom*)((u8*)contacts + k * skip);
@@ -738,9 +727,17 @@ void RoomGeomBoxCorners(float* center, float* half, Mtx34* m, float* out) {
 }
 
 // Clips a polygon against a plane (keeps the side where n.p - d >= 0).
+// The point where the edge from `a` (distance da) to `b` (distance db) crosses the clip plane.
+static inline void ClipEdge(float* out, const float* a, const float* b, float da, float db) {
+    float t = da / (da - db);
+    out[0] = t * (b[0] - a[0]) + a[0];
+    out[1] = t * (b[1] - a[1]) + a[1];
+    out[2] = t * (b[2] - a[2]) + a[2];
+}
+
 void RoomGeomClipPoly(float d, float* plane, Poly* poly) {
     float dist[8];
-    Poly out;
+    float out[8][4];
     int first = -1;
     int in = 0;
     int outside = 0;
@@ -759,77 +756,61 @@ void RoomGeomClipPoly(float d, float* plane, Poly* poly) {
             outside++;
         }
     }
-    if (in <= 0) {
-        poly->n = 0;
-        return;
-    }
-    if (outside <= 0) {
-        return;
-    }
-    k = 0;
-    if (first > 0) {
-        float t;
-        int j = first;
+    if (in > 0) {
+        if (outside > 0) {
+            k = 0;
+            if (first > 0) {
+                int j = first;
 
-        t = dist[j] / (dist[j] - dist[j - 1]);
-        out.p[0][0] = t * (poly->p[j - 1][0] - poly->p[j][0]) + poly->p[j][0];
-        out.p[0][1] = t * (poly->p[j - 1][1] - poly->p[j][1]) + poly->p[j][1];
-        out.p[0][2] = t * (poly->p[j - 1][2] - poly->p[j][2]) + poly->p[j][2];
-        k = 1;
-        for (; j < n && dist[j] >= 0.0f; j++) {
-            out.p[k][0] = poly->p[j][0];
-            out.p[k][1] = poly->p[j][1];
-            out.p[k][2] = poly->p[j][2];
-            k++;
-        }
-        if (j >= n) {
-            j = 0;
-            i = n - 1;
-        } else {
-            i = j - 1;
-        }
-        t = dist[j] / (dist[j] - dist[i]);
-        out.p[k][0] = t * (poly->p[i][0] - poly->p[j][0]) + poly->p[j][0];
-        out.p[k][1] = t * (poly->p[i][1] - poly->p[j][1]) + poly->p[j][1];
-        out.p[k][2] = t * (poly->p[i][2] - poly->p[j][2]) + poly->p[j][2];
-        k++;
-    } else {
-        float t;
-        int j;
-
-        for (j = 0; j < n && dist[j] >= 0.0f; j++) {
-            out.p[k][0] = poly->p[j][0];
-            out.p[k][1] = poly->p[j][1];
-            out.p[k][2] = poly->p[j][2];
-            k++;
-        }
-        t = dist[j] / (dist[j] - dist[j - 1]);
-        out.p[k][0] = t * (poly->p[j - 1][0] - poly->p[j][0]) + poly->p[j][0];
-        out.p[k][1] = t * (poly->p[j - 1][1] - poly->p[j][1]) + poly->p[j][1];
-        out.p[k][2] = t * (poly->p[j - 1][2] - poly->p[j][2]) + poly->p[j][2];
-        k++;
-        for (; j < n && dist[j] < 0.0f; j++) {
-        }
-        if (j < n) {
-            t = dist[j] / (dist[j] - dist[j - 1]);
-            out.p[k][0] = t * (poly->p[j - 1][0] - poly->p[j][0]) + poly->p[j][0];
-            out.p[k][1] = t * (poly->p[j - 1][1] - poly->p[j][1]) + poly->p[j][1];
-            out.p[k][2] = t * (poly->p[j - 1][2] - poly->p[j][2]) + poly->p[j][2];
-            k++;
-            for (; j < n && dist[j] >= 0.0f; j++) {
-                out.p[k][0] = poly->p[j][0];
-                out.p[k][1] = poly->p[j][1];
-                out.p[k][2] = poly->p[j][2];
+                i = j - 1;
+                ClipEdge(out[0], poly->p[j], poly->p[i], dist[j], dist[i]);
+                k = 1;
+                for (; j < n && dist[j] >= 0.0f; j++) {
+                    out[k][0] = poly->p[j][0];
+                    out[k][1] = poly->p[j][1];
+                    out[k][2] = poly->p[j][2];
+                    k++;
+                }
+                if (j >= n) {
+                    j = 0;
+                    i = n - 1;
+                } else {
+                    i = j - 1;
+                }
+                ClipEdge(out[k], poly->p[j], poly->p[i], dist[j], dist[i]);
                 k++;
+            } else {
+                int j;
+
+                for (j = 0; j < n && dist[j] >= 0.0f; j++) {
+                    out[k][0] = poly->p[j][0];
+                    out[k][1] = poly->p[j][1];
+                    out[k][2] = poly->p[j][2];
+                    k++;
+                }
+                ClipEdge(out[k], poly->p[j], poly->p[j - 1], dist[j], dist[j - 1]);
+                k++;
+                for (; j < n && dist[j] < 0.0f; j++) {
+                }
+                if (j < n) {
+                    ClipEdge(out[k], poly->p[j], poly->p[j - 1], dist[j], dist[j - 1]);
+                    k++;
+                    for (; j < n && dist[j] >= 0.0f; j++) {
+                        out[k][0] = poly->p[j][0];
+                        out[k][1] = poly->p[j][1];
+                        out[k][2] = poly->p[j][2];
+                        k++;
+                    }
+                } else {
+                    ClipEdge(out[k], poly->p[0], poly->p[n - 1], dist[0], dist[n - 1]);
+                    k++;
+                }
             }
-        } else {
-            t = dist[0] / (dist[0] - dist[n - 1]);
-            out.p[k][0] = t * (poly->p[n - 1][0] - poly->p[0][0]) + poly->p[0][0];
-            out.p[k][1] = t * (poly->p[n - 1][1] - poly->p[0][1]) + poly->p[0][1];
-            out.p[k][2] = t * (poly->p[n - 1][2] - poly->p[0][2]) + poly->p[0][2];
-            k++;
+            memcpy(poly, out, k << 4);
+            n = k;
         }
+        poly->n = n;
+    } else {
+        poly->n = 0;
     }
-    memcpy(poly, &out, k << 4);
-    poly->n = k;
 }

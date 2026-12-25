@@ -44,6 +44,9 @@ int fn_8007EE6C(int, int, int, int, int, int);
 int fn_8007EF48(int, int, const char*, int, int, int, int, int, int, int);
 void fn_8007F064(int, int);
 Actor* GetPlayer();
+void Draw3DBeginLine(int, void*, f32);
+void DrawLine(f32*, f32*, u8, u8, u8, u8, u8, u8, u8, u8);
+void DrawDisableTexOffsets();
 void GhostShotDrawAll();
 void GhostShotUpdateAll(f32);
 void GrenadeInit();
@@ -448,13 +451,12 @@ void fn_80159B2C() {
 // fn_80159B94 is HudFxList's deleting destructor, emitted here for the delete above.
 void fn_80159C0C() {
     int** p;
+    int base;
 
     for (p = (int**)((void**)lbl_804D4EA8->mUnk0C);
          p != (int**)((u8*)((void**)lbl_804D4EA8->mUnk0C) + lbl_804D4EA8->mLength); p++) {
-        int obj = (int)*p;
-        int base;
         int passA;
-        f32 alpha;
+        int obj = (int)*p;
 
         fn_80159D48((f32*)obj);
         if (*(int*)(obj + 0x48) != 0 && *(int*)(obj + 0x6c) == 0) {
@@ -466,9 +468,8 @@ void fn_80159C0C() {
                         *(u8*)(obj + 0x34), *(u8*)(obj + 0x35), *(u8*)(obj + 0x36), 0x80);
             fn_8013A3D4();
             fn_8013AC68(base, 0);
-            alpha = fn_800A1394(*(f32*)(obj + 0x5c));
             fn_8013A834(*(f32*)(obj + 0x54), 0.0f, (void*)(obj + 0x60), 0xff, 0xff, 0xff,
-                        (u8)(s32)(alpha * 64.0f + 128.0f));
+                        (u8)(s32)(64.0f * fn_800A1394(*(f32*)(obj + 0x5c)) + 128.0f));
             fn_8013A3D4();
         }
     }
@@ -477,50 +478,47 @@ void fn_80159D48(f32* p) {
     if (p != 0) {
         if (*(int*)(p + 0x1b) == 0) {
             f32* e;
-            f32 col[3];
-            f32 pos[3];
             int i;
 
-            fn_8013B6F8(3.0f, -4, p);
+            Draw3DBeginLine(-4, p, 3.0f);
             for (i = 0, e = p; i < 0x40; i++, e += 5) {
                 if (*(int*)(e + 0x1c) != 0) {
+                    Vec3 pos;
+                    Vec3 col;
                     f32 s = p[0xf];
+                    f32 x = e[0x1d] * s;
+                    f32 y = e[0x1e] * s;
+                    f32 z = e[0x1f] * s;
                     f32 k = e[0x20] * s;
 
-                    col[0] = 0.0f;
-                    col[1] = 0.0f;
-                    col[2] = 0.0f;
-                    pos[0] = e[0x1d] * s * k;
-                    pos[1] = e[0x1e] * s * k;
-                    pos[2] = e[0x1f] * s * k;
-                    pos[0] += e[0x1d] * s;
-                    pos[1] += e[0x1e] * s;
-                    pos[2] += e[0x1f] * s;
-                    fn_8013B608(col, pos, *(u8*)(p + 0xd), *(u8*)((u8*)p + 0x35),
-                                *(u8*)((u8*)p + 0x36), *(u8*)((u8*)p + 0x37),
-                                *(u8*)(p + 0xe), *(u8*)((u8*)p + 0x39),
-                                *(u8*)((u8*)p + 0x3a), *(u8*)((u8*)p + 0x3b));
+                    col.x = 0.0f;
+                    col.y = 0.0f;
+                    col.z = 0.0f;
+                    pos.x = x * k;
+                    pos.y = y * k;
+                    pos.z = z * k;
+                    pos.x += x;
+                    pos.y += y;
+                    pos.z += z;
+                    DrawLine(&col.x, &pos.x, *(u8*)(p + 0xd), *(u8*)((u8*)p + 0x35), *(u8*)((u8*)p + 0x36),
+                             *(u8*)((u8*)p + 0x37), *(u8*)(p + 0xe), *(u8*)((u8*)p + 0x39),
+                             *(u8*)((u8*)p + 0x3a), *(u8*)((u8*)p + 0x3b));
                 }
             }
-            fn_8013B5D4();
+            DrawDisableTexOffsets();
         } else if (*(int*)(p + 0x1b) == 1) {
-            f32 m[9];
+            Mtx34 m = *(Mtx34*)p;
             f32 t;
             int i;
 
-            for (i = 0; i < 9; i++) {
-                m[i] = p[i];
-            }
             t = p[0x16] / (1.0f / p[0x10]);
-            if (t > 1.0f) {
-                t = 1.0f;
-            }
+            t = t < 1.0f ? t : 1.0f;
             t = p[0xf] * t;
             for (i = 0; i < 9; i++) {
-                m[i] *= t;
+                (&m.m[0][0])[i] *= t;
             }
-            fn_800A0100(m);
-            fn_8003F15C(1.0f, *(int*)(p + 0x14), m, 1, 0, 0);
+            fn_800A0100(&m);
+            fn_8003F15C(1.0f, *(int*)(p + 0x14), &m, 1, 0, 0);
         }
     }
 }
@@ -724,25 +722,18 @@ int fn_8015A570(f32 a, f32 b, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8, u8 p9, u
         *(int*)((u8*)obj + 0x6c) = kind;
         *(f32*)((u8*)obj + 0x58) = 0.0f;
         if (kind == 0) {
-            u8* e = (u8*)obj + 0x70;
-            int n = 2;
-            int i;
+            GrenadeSpark* sparks = ((GrenadeFx*)obj)->sparks;
 
-            do {
-                for (i = 0; i < 32; i++) {
-                    *(int*)(e + i * 0x14) = 0;
-                }
-                e += 0x280;
-            } while (--n != 0);
+            for (int i = 0; i < 0x40; i++) {
+                sparks[i].active = 0;
+            }
             *(int*)((u8*)obj + 0x50) = -1;
         } else if (kind == 1) {
-            int h = fn_800391DC(arg);
-
-            *(int*)((u8*)obj + 0x50) = h;
-            if (h == arg || h == -1) {
+            *(int*)((u8*)obj + 0x50) = fn_800391DC(arg);
+            if (*(int*)((u8*)obj + 0x50) == arg || *(int*)((u8*)obj + 0x50) == -1) {
                 fn_8028B2D4(lbl_804D4EA8);
                 VFree(obj);
-                obj = 0;
+                return 0;
             }
         }
     }
@@ -757,8 +748,6 @@ int fn_8015A78C(u8 p1, u8 p2, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8) {
     }
     obj = (int*)VAlloc(0x570);
     if (obj != 0) {
-        u8* e = (u8*)obj + 0x70;
-        int n;
         int i;
 
         *(int*)lbl_804D4EA8->Insert((char*)((u8*)((void**)lbl_804D4EA8->mUnk0C) + lbl_804D4EA8->mLength), 4) = (int)obj;
@@ -779,13 +768,11 @@ int fn_8015A78C(u8 p1, u8 p2, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8) {
         *(f32*)((u8*)obj + 0x5c) = 235.0f;
         *(int*)((u8*)obj + 0x6c) = 0;
         *(f32*)((u8*)obj + 0x58) = 0.0f;
-        n = 2;
-        do {
-            for (i = 0; i < 32; i++) {
-                *(int*)(e + i * 0x14) = 0;
-            }
-            e += 0x280;
-        } while (--n != 0);
+        GrenadeSpark* sparks = ((GrenadeFx*)obj)->sparks;
+
+        for (i = 0; i < 0x40; i++) {
+            sparks[i].active = 0;
+        }
         *(int*)((u8*)obj + 0x50) = -1;
     }
     return (int)obj;
