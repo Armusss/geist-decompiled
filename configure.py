@@ -958,7 +958,7 @@ config.libs = [
             Object(NonMatching, "game/u_802C01E8.cpp"),  # guess
             Object(NonMatching, "game/u_802C30A4.cpp"),  # guess
             Object(Matching, "game/u_802C8900.cpp"),  # guess
-            Object(NonMatching, "game/u_802C9818.cpp"),  # pinned
+            Object(Matching, "game/u_802C9818.cpp"),  # pinned
             Object(NonMatching, "game/u_802CBB44.cpp"),  # pinned
             Object(NonMatching, "game/u_802CED5C.cpp"),  # split 2026-11-29
             Object(Matching, "game/u_802D1D7C.cpp"),  # hash handler (split from u_802CED5C)
