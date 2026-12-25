@@ -344,7 +344,7 @@ int CreatureStartHold(Creature* c);
 int CreatureEndGuard(Creature* c);
 int CreatureStartShoot(void* p);
 int CreatureClearFlags3(Creature* c);
-u32 CreatureCanChase(Creature* c);
+bool CreatureCanChase(void* owner);
 int CreatureStartCharge(void* owner);
 int CreatureClearFlags2(Creature* c);
 bool CreatureShouldLeave(void* owner);
@@ -894,9 +894,10 @@ int CreatureStartCharge(void* owner) {
     return 1;
 }
 
-u32 CreatureCanChase(Creature* c) {
-    CreatureAi* ai;
+bool CreatureCanChase(void* owner) {
+    Creature* c = (Creature*)owner;
     int slot;
+    CreatureAi* ai;
     void* who[1];
     if (c == NULL)
         return 0;
@@ -911,7 +912,9 @@ u32 CreatureCanChase(Creature* c) {
     } else {
         return 1;
     }
-    return ai->time > 3000.0f;
+    if (ai->time > 3000.0f)
+        return true;
+    return false;
 }
 
 int CreatureClearFlags3(Creature* c) {
