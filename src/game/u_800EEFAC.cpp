@@ -572,7 +572,6 @@ extern "C" void fn_800EFD68(SlipOwner* o, SlipSlot* slots, int i) {
 
 extern "C" int fn_800EFEB4(SlipOwner* o, int unused, SlipSlot* s);
 
-// 0x800EFD80 slot state: once the loading wait is over, white in and end the slot.
 // Drops the slot's early font and restarts its timer. Inline: retail works on a copy of the slot pointer here.
 static inline void SlipFadeRestart(SlipSlot* s) {
     if (s->timer10 <= 100.0f && s->font18 != -1) {
@@ -582,6 +581,7 @@ static inline void SlipFadeRestart(SlipSlot* s) {
     s->timer10 = 120.0f;
 }
 
+// 0x800EFD80 slot state: once the loading wait is over, white in and end the slot.
 extern "C" void fn_800EFD80(SlipOwner* o, SlipSlot* slots, int i) {
     SlipSlot* s = &slots[i];
     SlipActor* a = ActorGet(s->id & 0xFFFFFF);
