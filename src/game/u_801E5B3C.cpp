@@ -286,6 +286,14 @@ int fn_801E623C(int msg, Beam** pp) {
 }
 
 // Deferred draw: a camera-facing quad in the beam's colour, fading out over the last quarter of its life.
+// One corner of the beam quad. Inline: retail repeats this block four times; taking the colour by pointer gives its registers.
+inline void BeamVertex(const u8* color, int alpha, float x, float z, float u, float v) {
+    GXPosition3f32(x, 0.0f, z);
+    GXColor4u8(color[0], color[1], color[2], alpha);
+    GXTexCoord2f32(u, v);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
+
 void fn_801E62BC(Beam* p) {
     int alpha;
     PlaceF place;
@@ -323,22 +331,10 @@ void fn_801E62BC(Beam* p) {
     GfxSetCullMode(GX_CULL_NONE);
     CubeTevSetupWarp(p->phase);
     GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 4);
-    GXPosition3f32(-48.0f, 0.0f, -48.0f);
-    GXColor4u8(p->color[0], p->color[1], p->color[2], alpha);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(48.0f, 0.0f, -48.0f);
-    GXColor4u8(p->color[0], p->color[1], p->color[2], alpha);
-    GXTexCoord2f32(1.0f, 0.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(-48.0f, 0.0f, 48.0f);
-    GXColor4u8(p->color[0], p->color[1], p->color[2], alpha);
-    GXTexCoord2f32(0.0f, 1.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
-    GXPosition3f32(48.0f, 0.0f, 48.0f);
-    GXColor4u8(p->color[0], p->color[1], p->color[2], alpha);
-    GXTexCoord2f32(1.0f, 1.0f);
-    GXTexCoord2f32(0.0f, 0.0f);
+    BeamVertex(p->color, alpha, -48.0f, -48.0f, 0.0f, 0.0f);
+    BeamVertex(p->color, alpha, 48.0f, -48.0f, 1.0f, 0.0f);
+    BeamVertex(p->color, alpha, -48.0f, 48.0f, 0.0f, 1.0f);
+    BeamVertex(p->color, alpha, 48.0f, 48.0f, 1.0f, 1.0f);
 }
 
 // Whether the last updated beam is still young (age <= 1100).
