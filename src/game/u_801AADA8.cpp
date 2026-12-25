@@ -48,6 +48,14 @@ struct FSHSVE {
     float unk3C;                 // 0x3C
 };
 
+// One of the actor's four follow slots (at +0x144, 0x28 bytes each).
+struct FollowSlotState {
+    u32 flags;
+    u8 unk04[0x10];
+    u32 condition;
+    u8 unk18[0x10];
+};
+
 class Actor : public Owner {
 public:
     u8 unk24[0x38 - 0x24];       // 0x24
@@ -75,22 +83,8 @@ public:
     float unk138;                // 0x138
     float unk13C;                // 0x13C
     u8 unk140[0x144 - 0x140];    // 0x140
-    u32 unk144;                  // 0x144 follow slot 0 flags
-    u8 unk148[0x158 - 0x148];    // 0x148
-    u32 unk158;                  // 0x158 follow slot 0 condition flags
-    u8 unk15C[0x16C - 0x15C];    // 0x15C
-    u32 unk16C;                  // 0x16C follow slot 1 flags
-    u8 unk170[0x180 - 0x170];    // 0x170
-    u32 unk180;                  // 0x180 follow slot 1 condition flags
-    u8 unk184[0x194 - 0x184];    // 0x184
-    u32 unk194;                  // 0x194 follow slot 2 flags
-    u8 unk198[0x1A8 - 0x198];    // 0x198
-    u32 unk1A8;                  // 0x1A8 follow slot 2 condition flags
-    u8 unk1AC[0x1BC - 0x1AC];    // 0x1AC
-    u32 unk1BC;                  // 0x1BC follow slot 3 flags
-    u8 unk1C0[0x1D0 - 0x1C0];    // 0x1C0
-    u32 unk1D0;                  // 0x1D0 follow slot 3 condition flags
-    u8 unk1D4[0x21C - 0x1D4];    // 0x1D4
+    FollowSlotState slot[4];     // 0x144
+    u8 unk1E4[0x21C - 0x1E4];    // 0x1E4
     s32 unk21C;                  // 0x21C queued state
     s32 unk220;                  // 0x220 follow mode
     u8 unk224[0x22C - 0x224];    // 0x224
@@ -485,36 +479,23 @@ int UpdateFSHSVE(Actor* actor)
     } else {
         if (st->unk2C < 1.0f) {
             st->unk2C += delta / riseTime;
-            if (st->unk2C >= 1.0f) {
-                st->unk2C = 1.0f;
-            }
+            st->unk2C = st->unk2C < 1.0f ? st->unk2C : 1.0f;
         }
     }
 
     if (st->unk24 & 2) {
         if (ratio < 1.0f) {
             ratio += delta / (float)lbl_804D30EC;
-            if (ratio >= 1.0f) {
-                ratio = 1.0f;
-            }
+            ratio = ratio < 1.0f ? ratio : 1.0f;
         }
     } else {
         if (ratio > 0.0f) {
             ratio -= delta / (float)lbl_804D30F0;
-            if (ratio <= 0.0f) {
-                ratio = 0.0f;
-            }
+            ratio = ratio > 0.0f ? ratio : 0.0f;
         }
     }
 
-    float blend;
-    if (ratio < 0.0f) {
-        blend = 0.0f;
-    } else if (ratio > 1.0f) {
-        blend = 1.0f;
-    } else {
-        blend = ratio;
-    }
+    float blend = ratio < 0.0f ? 0.0f : (ratio > 1.0f ? 1.0f : ratio);
 
     if (fn_802A2080() < 1.0f) {
         actor->unk91C = blend * (lbl_804D30C8 - 1.0f) + 1.0f;
@@ -674,6 +655,32 @@ extern "C" void fn_800BAFF8(Actor* actor, Vec3* vec, int a, int b, Vec3* other,
 extern "C" void fn_800BC5A8(Actor* actor, Vec3* vec);
 extern "C" float fabsf(float);
 
+// Whether the actor's state allows the sound loop to start: not yet running, the armed value `want`
+// is set, and no blocking condition.
+static inline int FshCanStartLoop(Actor* actor, float want)
+{
+    if ((actor->unk130->unk24 & 2) == 0 && want == actor->unk130->unk2C &&
+        HasCondition(actor->unk270, 9) == 0 && HasCondition(actor->unk270, 10) == 0 &&
+        fn_8029B3B0(actor, 0x3c72b83) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static inline void FshStartLoop(Actor* actor)
+{
+    FSHSVE* s = actor->unk130;
+
+    if ((s->unk24 & 2) == 0 && s->unk2C == 1.0f && fn_8029B3B0(actor, 0x3c72b83) != 0) {
+        s->unk24 |= 2;
+        s->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
+        if (s->unk34 == -1) {
+            s->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
+        }
+        s->unk38 = lbl_804D30F8;
+    }
+}
+
 // Name is a descriptive guess: follow-target update of the "[FSHSVE]" actor state.
 int FSHSVEFollowUpdate(Actor* actor)
 {
@@ -690,30 +697,28 @@ int FSHSVEFollowUpdate(Actor* actor)
         return 1;
     }
 
-    if (kind < 2) {
+    if (kind <= 1) {
         fn_800B22F8(actor, kind);
         if (fn_800B1EF4(actor, kind) == 0) {
-            int curTarget;
-            fn_800B261C(actor, kind, &curTarget);
+            Actor* curTarget;
+            fn_800B261C(actor, kind, (int*)&curTarget);
             u32 flags = fn_800B1ED4(actor, kind);
             if (flags & 0x200) {
                 st->unk2C = 1.0f;
             }
-            if (target != 0 && target != (void*)curTarget) {
+            if (target != 0 && target != curTarget) {
                 fn_800B1F20(actor, kind);
                 fn_800B2418(15000.0f, actor, kind);
                 fn_800B1AB8(-1.0f, actor, kind, 1);
             }
         }
     } else {
-        int curTarget;
-        if (fn_800B261C(actor, kind, &curTarget) == 0 ||
-            curTarget != (int)target) {
-            if (fn_800B1EF4(actor, kind) == 0) {
-                return 1;
-            }
-        } else {
+        Actor* curTarget;
+        if (fn_800B261C(actor, kind, (int*)&curTarget) != 0 &&
+            curTarget == target) {
             fn_800B1F20(actor, kind);
+        } else if (fn_800B1EF4(actor, kind) == 0) {
+            return 1;
         }
     }
 
@@ -725,39 +730,24 @@ int FSHSVEFollowUpdate(Actor* actor)
             st->unk2C = 1.0f;
         }
 
-        bool ready;
-        if ((st->unk24 & 2) == 0 && st->unk2C == 1.0f &&
-            HasCondition(actor->unk270, 9) == 0 &&
-            HasCondition(actor->unk270, 10) == 0 &&
-            fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            ready = true;
-        } else {
-            ready = false;
-        }
-
-        if (ready && (st->unk24 & 2) == 0 && st->unk2C == 1.0f &&
-            fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            st->unk24 |= 2;
-            st->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
-            if (st->unk34 == -1) {
-                st->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
-            }
-            st->unk38 = lbl_804D30F8;
+        if (FshCanStartLoop(actor, 1.0f)) {
+            FshStartLoop(actor);
         }
     }
 
-    if (fn_800A8CDC(1.0f, actor, target) == 0) {
-        if (fn_800BAF40(actor) == -1) {
-            fn_800BC56C(actor, target);
-            if (fn_800BAF40(actor) == -1) {
-                actor->unk288 = 0;
-                return 1;
-            }
+    if (fn_800A8CDC(1.0f, actor, target) != 0) {
+        return 1;
+    }
+    if (fn_800BAF40(actor) == -1) {
+        fn_800BC56C(actor, target);
+        if (fn_800BAF40(actor) != -1) {
             actor->unk288 = 3;
+        } else {
+            actor->unk288 = 0;
+            return 1;
         }
-        return 0;
     }
-    return 1;
+    return 0;
 }
 
 // Name is a descriptive guess: aborts the "[FSHSVE]" follow state.
@@ -823,14 +813,14 @@ int FSHSVEFollowProcess(Actor* actor)
             if (fn_800B1ED4(actor, kind) & 0x200) {
                 st->unk2C = 1.0f;
             }
-            int curTarget;
-            fn_800B261C(actor, kind, &curTarget);
+            Actor* curTarget;
+            fn_800B261C(actor, kind, (int*)&curTarget);
             fn_800B22F8(actor, kind);
-            if (curTarget != 0 && fn_800B22F8(actor, kind) < 2) {
+            if (curTarget != 0 && fn_800B22F8(actor, kind) <= 1) {
                 fn_800B2418(15000.0f, actor, kind);
                 fn_800B1F20(actor, kind);
                 fn_800B1AB8(-1.0f, actor, kind, 1);
-                FollowSetTargetObj(actor->unk270, (void*)curTarget);
+                FollowSetTargetObj(actor->unk270, curTarget);
             }
         } else {
             if (fn_800B2454(actor, kind) != 0) {
@@ -863,7 +853,7 @@ int FSHSVEFollowProcess(Actor* actor)
     }
 
     float dist = OwnerValue(actor, target);
-    if (dist > (float)*(u32*)((u8*)actor->unkC4 + 0xC8) ||
+    if (dist > (float)*(int*)((u8*)actor->unkC4 + 0xC8) ||
         FollowLineCheckActorDist(actor, target, 0.8f) == 0) {
         return 1;
     }
@@ -874,61 +864,22 @@ int FSHSVEFollowProcess(Actor* actor)
     if ((msg[6] & 2) == 0) {
         if (st->unk20 == 0 && (st->unk24 & 2) == 0) {
             st->unk2C = 1.0f;
-            if ((actor->unk130->unk24 & 2) == 0 &&
-                actor->unk130->unk2C == 1.0f &&
-                HasCondition(actor->unk270, 9) == 0 &&
-                HasCondition(actor->unk270, 10) == 0 &&
-                fn_8029B3B0(actor, 0x3c72b83) != 0) {
-                FSHSVE* s = actor->unk130;
-                if ((s->unk24 & 2) == 0 && s->unk2C == 1.0f &&
-                    fn_8029B3B0(actor, 0x3c72b83) != 0) {
-                    s->unk24 |= 2;
-                    s->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
-                    if (s->unk34 == -1) {
-                        s->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
-                    }
-                    s->unk38 = lbl_804D30F8;
-                }
+            if (FshCanStartLoop(actor, 1.0f)) {
+                FshStartLoop(actor);
             }
         }
 
         thrA = 1.0f;
         thrB = -1.0f;
-        if ((actor->unk130->unk24 & 2) == 0 &&
-            actor->unk130->unk2C == thrA &&
-            HasCondition(actor->unk270, 9) == 0 &&
-            HasCondition(actor->unk270, 10) == 0 &&
-            fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            FSHSVE* s = actor->unk130;
-            if ((s->unk24 & 2) == 0 && s->unk2C == 1.0f &&
-                fn_8029B3B0(actor, 0x3c72b83) != 0) {
-                s->unk24 |= 2;
-                s->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
-                if (s->unk34 == -1) {
-                    s->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
-                }
-                s->unk38 = lbl_804D30F8;
-            }
+        if (FshCanStartLoop(actor, thrA)) {
+            FshStartLoop(actor);
         }
     } else {
         st->unk1C = 5000.0f;
         thrA = -1.0f;
         thrB = 1.0f;
-        if ((actor->unk130->unk24 & 2) == 0 &&
-            actor->unk130->unk2C == thrB &&
-            HasCondition(actor->unk270, 9) == 0 &&
-            HasCondition(actor->unk270, 10) == 0 &&
-            fn_8029B3B0(actor, 0x3c72b83) != 0) {
-            FSHSVE* s = actor->unk130;
-            if ((s->unk24 & 2) == 0 && s->unk2C == 1.0f &&
-                fn_8029B3B0(actor, 0x3c72b83) != 0) {
-                s->unk24 |= 2;
-                s->unk30 = fn_8016F120(lbl_804D30BC, actor->unk24);
-                if (s->unk34 == -1) {
-                    s->unk34 = fn_8016F120(lbl_804D30C4, actor->unk24);
-                }
-                s->unk38 = lbl_804D30F8;
-            }
+        if (FshCanStartLoop(actor, thrB)) {
+            FshStartLoop(actor);
         }
     }
 
@@ -1067,12 +1018,12 @@ int FSHSVEFollowBegin(Actor* actor)
         fn_800B1F20(actor, kind);
         fn_800B1AB8(-1.0f, actor, kind, 1);
 
-        int target;
-        fn_800B261C(actor, kind, &target);
+        Actor* target;
+        fn_800B261C(actor, kind, (int*)&target);
         if (target == 0) {
             return 0;
         }
-        FollowSetTargetObj(actor->unk270, (void*)target);
+        FollowSetTargetObj(actor->unk270, target);
     }
     return 1;
 }
@@ -1123,6 +1074,16 @@ int FSHSVEResetRangeState(Actor* actor)
     return 1;
 }
 
+// The follow range used when picking a state: the type's limit, at most 8000.
+static inline int FshPickBound(Actor* actor) {
+    int bound = 0x1f40;
+    int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
+    if (limit < bound) {
+        bound = limit;
+    }
+    return bound;
+}
+
 // Name is a descriptive guess: re-validates the follow target of the "[FSHSVE]"
 // follow state and picks the next follow sub-state.
 int FSHSVEFollowTargetUpdate(Actor* actor)
@@ -1134,34 +1095,34 @@ int FSHSVEFollowTargetUpdate(Actor* actor)
     FSHSVE* st = actor->unk130;
     int kind = fn_800B26B8(actor);
 
-    if (kind == 4) {
+    if (kind != 4) {
+        if (fn_800B1EF4(actor, kind) == 0 || fn_800B2454(actor, kind) == 0) {
+            if (fn_800B1ED4(actor, kind) & 0x200) {
+                st->unk2C = 1.0f;
+            }
+
+            if (RangeIsIdle(actor->unk270) != 0) {
+                fn_800B1F20(actor, kind);
+                Vec3 pos;
+                OwnerSlotGetPosition((int)actor, kind, (float*)&pos);
+                FollowSetTargetVec(actor->unk270, &pos);
+                fn_800BC5A8(actor, &pos);
+            } else {
+                if (fn_800B1EF4(actor, kind) == 0) {
+                    RangeResetPending(actor->unk270);
+                    actor->unk268 = fn_800B22F8(actor, kind);
+                    return 1;
+                }
+                int count = fn_800B22F8(actor, kind);
+                if (count < 2) {
+                    actor->unk268 = count;
+                    return 1;
+                }
+            }
+        }
+    } else {
         actor->unk268 = 4;
         return 1;
-    }
-
-    if (fn_800B1EF4(actor, kind) == 0 || fn_800B2454(actor, kind) == 0) {
-        if (fn_800B1ED4(actor, kind) & 0x200) {
-            st->unk2C = 1.0f;
-        }
-
-        if (RangeIsIdle(actor->unk270) != 0) {
-            fn_800B1F20(actor, kind);
-            Vec3 pos;
-            OwnerSlotGetPosition((int)actor, kind, (float*)&pos);
-            FollowSetTargetVec(actor->unk270, &pos);
-            fn_800BC5A8(actor, &pos);
-        } else {
-            if (fn_800B1EF4(actor, kind) == 0) {
-                RangeResetPending(actor->unk270);
-                actor->unk268 = fn_800B22F8(actor, kind);
-                return 1;
-            }
-            int count = fn_800B22F8(actor, kind);
-            if (count < 2) {
-                actor->unk268 = count;
-                return 1;
-            }
-        }
     }
 
     if (fn_800BAF40(actor) == -1) {
@@ -1173,19 +1134,14 @@ int FSHSVEFollowTargetUpdate(Actor* actor)
             actor->unk288 = 3;
         }
 
-        if (FollowLineCheckSweep(actor, (float*)&actor->unk2B4) != 0) {
-            int maxDist = 0x1f40;
-            int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
-            if (limit < maxDist) {
-                maxDist = limit;
-            }
-            if (OwnerValue(actor, &actor->unk2B4) <= (float)maxDist) {
-                actor->unk268 = 4;
-                fn_800B2418(1.0f, actor, kind);
-                return 1;
-            }
+        if (FollowLineCheckSweep(actor, (float*)&actor->unk2B4) == 0 ||
+            OwnerValue(actor, &actor->unk2B4) > (float)FshPickBound(actor)) {
+            fn_800B2418(15000.0f, actor, kind);
+        } else {
+            actor->unk268 = 4;
+            fn_800B2418(1.0f, actor, kind);
+            return 1;
         }
-        fn_800B2418(15000.0f, actor, kind);
     }
     return 0;
 }
@@ -1356,57 +1312,38 @@ int FSHSVEPickNextState(Actor* actor)
     int state;
     Actor* target;
 
-    if ((st->unk24 & 1) != 0 &&
-        (target = (Actor*)FollowGetTargetObj(actor->unk270)) != 0) {
-        if (FollowLineCheckActorDist(actor, target, 1.0f) != 0) {
-            int bound = 0x1f40;
-            int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
-            if (limit < bound) {
-                bound = limit;
-            }
-            if (OwnerValue(actor, target) <= (float)bound) {
-                state = 2;
-            } else {
-                state = 3;
-            }
-        } else {
+    if ((st->unk24 & 1) != 0 && FollowGetTargetObj(actor->unk270) != 0) {
+        target = (Actor*)FollowGetTargetObj(actor->unk270);
+        if (FollowLineCheckActorDist(actor, target, 1.0f) == 0 ||
+            OwnerValue(actor, target) > (float)FshPickBound(actor)) {
             state = 3;
+        } else {
+            state = 2;
         }
     } else if (MemFlagIsSet(actor->unk270, 5) != 0) {
         state = 4;
-    } else if (mode < 2 || (st->unk24 & 1) != 0) {
+    } else if (mode <= 1 || (st->unk24 & 1) != 0) {
         if (kind == 4) {
             state = 0;
         } else {
-            int targetObj;
-            fn_800B261C(actor, kind, &targetObj);
+            Actor* targetObj;
+            fn_800B261C(actor, kind, (int*)&targetObj);
             if ((st->unk24 & 4) != 0) {
                 return 5;
             }
             if (targetObj == 0) {
                 state = 1;
-            } else if (((u32)((Actor*)targetObj)->unk38 >> 24) == 2) {
-                if (FollowLineCheckActorDist(actor, (void*)targetObj,
-                                             1.0f) != 0) {
-                    int bound = 0x1f40;
-                    int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
-                    if (limit < bound) {
-                        bound = limit;
-                    }
-                    if (OwnerValue(actor, (void*)targetObj) <= (float)bound) {
-                        state = 2;
-                    } else {
-                        state = 3;
-                    }
-                } else {
-                    state = 3;
-                }
-            } else {
+            } else if ((int)((u32)targetObj->unk38 >> 24) != 2) {
                 fn_800B1F20(actor, kind);
                 state = 0;
+            } else if (FollowLineCheckActorDist(actor, targetObj, 1.0f) == 0 ||
+                OwnerValue(actor, targetObj) > (float)FshPickBound(actor)) {
+                state = 3;
+            } else {
+                state = 2;
             }
         }
-    } else if (mode < 4) {
+    } else if (mode <= 3) {
         state = 1;
     } else {
         state = 0;
@@ -1475,21 +1412,11 @@ int FSHSVEFrameUpdate(Actor* actor)
         OwnerUpdateSlots(actor);
     }
 
-    if ((actor->unk144 & 1) != 0 && (actor->unk144 & 4) == 0 &&
-        (actor->unk158 & 0x200) != 0) {
-        st->unk2C = 1.0f;
-    }
-    if ((actor->unk16C & 1) != 0 && (actor->unk16C & 4) == 0 &&
-        (actor->unk180 & 0x200) != 0) {
-        st->unk2C = 1.0f;
-    }
-    if ((actor->unk194 & 1) != 0 && (actor->unk194 & 4) == 0 &&
-        (actor->unk1A8 & 0x200) != 0) {
-        st->unk2C = 1.0f;
-    }
-    if ((actor->unk1BC & 1) != 0 && (actor->unk1BC & 4) == 0 &&
-        (actor->unk1D0 & 0x200) != 0) {
-        st->unk2C = 1.0f;
+    for (int i = 0; i < 4; i++) {
+        if ((actor->slot[i].flags & 1) != 0 && (actor->slot[i].flags & 4) == 0 &&
+            (actor->slot[i].condition & 0x200) != 0) {
+            st->unk2C = 1.0f;
+        }
     }
     return 1;
 }
@@ -1551,25 +1478,15 @@ int ActorAnimState(int actor, u32 anim);
 // Seeded form of the lazy name hash: the message's own hash is folded in first.
 static inline u32 NameHashSeed(u32 hash, const char* name)
 {
-    if (name) {
-        const char* p = name;
-        const char* end = p;
-        while (*end != 0) {
-            int c = *p;
-            u32 v;
-            if (c == -1) {
-                v = 0xffffffff;
-            } else {
-                v = __upper_map[(u8)c];
-            }
-            hash *= 31;
-            hash += v & 0xff;
-            p++;
-            end++;
-        }
-        hash %= 0xffffffff;
+    const char* p;
+
+    if (name == 0) {
+        return 0;
     }
-    return hash;
+    for (p = name; *p != 0; p++) {
+        hash = hash * 31 + (u8)NameToUpper(*name++);
+    }
+    return hash % 0xffffffff;
 }
 
 // Asset tag of the actor in the player's current host slot.

@@ -259,9 +259,8 @@ void GeistA28A4StateAttach(int self)
         mem[0x16] = 1;
         *(float*)mem = 0.0f;
 
-        u8 idx = (u8)GeistA28A4DogFetchPickState(self);
-        mem[0x14] = idx;
-        lbl_803AAA08[idx].enter(self);
+        mem[0x14] = GeistA28A4DogFetchPickState(self);
+        lbl_803AAA08[((u8*)mem)[0x14]].enter(self);
 
         lbl_804D3090 = AssetFind(0xF1754BF2, 0x46B8BB2);
         lbl_804D3094 = AssetFind(0xF1754BF2, 0x68539EA1);
@@ -302,6 +301,14 @@ void GeistA28A4DogFetchInit(int self)
     lbl_804D3098 = FxFind("dog_fetch");
 }
 
+// Message 0x41D as sent here: the argument word sits in the String slot.
+struct FetchNotifyMsg {
+    int unk00;
+    u32 cmd;
+    int unk08;
+    String str;
+};
+
 // Dog-fetch state check: while the actor's condition flag is clear it
 // releases the actor's slots and broadcasts the fetch request for each of
 // its four sub-objects; otherwise it updates the owner's slots normally.
@@ -319,19 +326,16 @@ int GeistA28A4DogFetchCheck(int actor)
 
         char* slot = self;
         for (int i = 0; i < 4; i++, slot += 0x28) {
-            if (*(int*)(state + 0x10) != -1) {
-                if (*(u32*)(slot + 0x158) & 0x40)
-                    continue;
-            } else if ((*(u32*)(slot + 0x158) & 0x40) == 0 && (*(u32*)(slot + 0x158) & 1) != 0) {
+            if ((*(int*)(state + 0x10) != -1 && (*(u32*)(slot + 0x158) & 0x40) == 0) ||
+                ((*(u32*)(slot + 0x158) & 0x40) == 0 && (*(u32*)(slot + 0x158) & 1) != 0)) {
                 *(int*)(slot + 0x150) = 4;
                 int owner = *(int*)(self + 0x38);
-                String name;
-                int msg[4];
+                FetchNotifyMsg msg;
 
-                msg[1] = (int)0xF9D0235B;
-                msg[2] = 0;
-                msg[3] = 1;
-                SendMsg(owner, 0x41D, msg);
+                msg.cmd = 0xF9D0235B;
+                msg.unk08 = 0;
+                *(int*)&msg.str = 1;
+                SendMsg(owner, 0x41D, &msg);
             }
         }
 
@@ -709,12 +713,9 @@ class Owner;
 float OwnerValue(Owner* owner, void* p);
 float OwnerValue(Owner* owner, Vec3* v);
 
-int GeistA28A4FetchTrackUpdate(int actor)
+// Takes up the current follow slot; returns 1 when a fresh target was set.
+static inline int FetchTakeSlot(int actor, int mode)
 {
-    int target = FollowGetTargetObj((void*)(actor + 0x270));
-    int mode = fn_800B26B8(actor);
-    int updated = 0;
-
     if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
         int pending = fn_800B1EF4(actor, mode);
         int obj;
@@ -730,15 +731,25 @@ int GeistA28A4FetchTrackUpdate(int actor)
         }
         if (pending == 0) {
             ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
+            return 1;
         }
     }
-    if (updated) {
+    return 0;
+}
+
+int GeistA28A4FetchTrackUpdate(int actor)
+{
+    void* target = (void*)FollowGetTargetObj((void*)(actor + 0x270));
+    int mode = fn_800B26B8(actor);
+    int updated;
+
+    updated = FetchTakeSlot(actor, mode);
+    if (updated > 0) {
         if (ConditionGetOwner((void*)(actor + 0x270)) == 2) {
-            target = FollowGetTargetObj((void*)(actor + 0x270));
-            fn_800BC56C(actor, target);
+            target = (void*)FollowGetTargetObj((void*)(actor + 0x270));
+            fn_800BC56C(actor, (int)target);
         } else {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)target);
+            FollowSetTargetObj((void*)(actor + 0x270), target);
         }
     }
     if (target == 0)
@@ -746,15 +757,15 @@ int GeistA28A4FetchTrackUpdate(int actor)
     {
         float value = OwnerValue((Owner*)actor, (void*)target);
 
-        if (value < (float)*(u32*)(*(int*)(actor + 0xc4) + 0xc8))
+        if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xc8))
             return 1;
         if (fn_800BAF40(actor) == -3) {
-            if (value < 1200.0f)
-                *(int*)(actor + 0x288) = 2;
-            else
+            if (value >= 1200.0f)
                 *(int*)(actor + 0x288) = 3;
+            else
+                *(int*)(actor + 0x288) = 2;
         } else {
-            fn_800BC56C(actor, target);
+            fn_800BC56C(actor, (int)target);
             *(int*)(actor + 0x288) = 0;
         }
     }
@@ -995,24 +1006,7 @@ int GeistA28A4DogFetchRetreatUpdate(int actor)
     int updated = 0;
     int mode = fn_800B26B8(actor);
 
-    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-        int pending = fn_800B1EF4(actor, mode);
-        int obj;
-
-        fn_800B1F20(actor, mode);
-        if (fn_800B261C(actor, mode, &obj) != 0) {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-        } else {
-            float pos[3];
-
-            OwnerSlotGetPosition(actor, mode, pos);
-            FollowSetTargetVec((void*)(actor + 0x270), pos);
-        }
-        if (pending == 0) {
-            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
-        }
-    }
+    updated = FetchTakeSlot(actor, mode);
     if (updated > 0) {
         float pos[3];
 
@@ -1028,24 +1022,19 @@ int GeistA28A4DogFetchRetreatUpdate(int actor)
 
         FollowGetTargetPos((void*)(actor + 0x270), pos);
         value = OwnerValue((Owner*)actor, pos);
-        if (5000.0f < *state || 2300.0f < value) {
+        if (*state > 5000.0f || value > 2300.0f) {
             RangeResetPending((void*)(actor + 0x270));
             return 1;
         }
-        if (value >= (float)*(int*)(*(int*)(actor + 0xc4) + 0xc8)) {
-            int st = fn_800BAF40(actor);
-
-            if (st == -3) {
-                *(int*)(actor + 0x288) = 2;
-            } else {
-                st = fn_800BAF40(actor);
-                if (st == -1)
-                    *(int*)(actor + 0x288) = 0;
-            }
-            return 0;
-        }
+        if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xc8))
+            return 1;
     }
-    return 1;
+    if (fn_800BAF40(actor) == -3) {
+        *(int*)(actor + 0x288) = 2;
+    } else if (fn_800BAF40(actor) == -1) {
+        *(int*)(actor + 0x288) = 0;
+    }
+    return 0;
 }
 
 // Dog-fetch approach state update (0x801A49C0): moves the follow target a
@@ -1446,104 +1435,96 @@ int GeistA28A4SplineDebugMsg(int* p)
     int actor = p[0];
     int* state = *(int**)(actor + 0x130);
 
-    if (p[3] == 0x21C664) {
-        int buf[8];
+    switch (p[3]) {
+    case 0x21C664: {
+        u32 buf[8];
 
         memset(buf, 0, 0x20);
         if (SendMsg(p[2], 0x400, buf) != 0 && buf[0] != 0) {
             *(float*)(state + 2) = 0.0f;
             *(u8*)((char*)state + 0x15) |= 0x10;
-            *(u8*)((char*)state + 0x15) &= 0x9F;
+            *(u8*)((char*)state + 0x15) &= ~0x60;
         }
         return 1;
     }
-    if (p[3] != (int)0xF6C38C61)
-        return 0;
-
-    {
-        GeistA28A4AimReply ra;
-        GeistA28A4AimReply rb;
-        Vec3 pa;
-        Vec3 pb;
-        Vec3 delta;
-        Vec3 dir;
-        Vec3 back;
-        float len;
-        float t;
-        float scale;
-
-        ra.token = lbl_804D3090;
-        SendMsg(*(int*)(actor + 0x38), 0x411, &ra);
-        pa.x = (float)ra.x;
-        pa.y = (float)ra.y;
-        pa.z = (float)ra.z;
-
-        rb.token = lbl_804D3094;
-        SendMsg(*(int*)(state + 4), 0x411, &rb);
-        pb.x = (float)rb.x;
-        pb.y = (float)rb.y;
-        pb.z = (float)rb.z;
-
-        delta.x = pa.x - pb.x;
-        delta.y = pa.y - pb.y;
-        delta.z = pa.z - pb.z;
-
-        dir.x = delta.x;
-        dir.y = delta.y;
-        dir.z = delta.z;
-        back.x = -delta.x;
-        back.y = -delta.y;
-        back.z = -delta.z;
-
-        len = fn_800E1020(&delta.x);
-        t = (len - 400.0f) / 800.0f;
-        if (t < 0.0f)
-            t = 0.0f;
-        else if (t > 1.0f)
-            t = 1.0f;
-
-        fn_8016D440(&scale, &dir);
-        scale = scale + (70.0f * t + -80.0f);
-        if (scale < -80.0f)
-            scale = -80.0f;
-        else if (scale > 80.0f)
-            scale = 80.0f;
-        fn_8016D4EC(&dir, &scale);
-
-        fn_8016D440(&scale, &back);
-        scale = scale - (8.0f * t + -10.0f);
-        if (scale < -80.0f)
-            scale = -80.0f;
-        else if (scale > 80.0f)
-            scale = 80.0f;
-        fn_8016D4EC(&back, &scale);
-
-        fn_800E1098(&dir.x, &dir.x, -1000.0f * t + 1200.0f);
-        fn_800E1098(&back.x, &back.x, -300.0f * t + 400.0f);
-
+    case 0xF6C38C61:
         {
-            int i;
+            GeistA28A4AimReply ra;
+            GeistA28A4AimReply rb;
+            Vec3 pa;
+            Vec3 pb;
+            Vec3 delta;
+            Vec3 dir;
+            Vec3 back;
+            float len;
+            float t;
+            float scale;
 
-            for (i = 0; i < 0x20; i++) {
-                Vec3 p0;
-                Vec3 p1;
-                float v;
+            ra.token = lbl_804D3090;
+            SendMsg(*(int*)(actor + 0x38), 0x411, &ra);
+            pa.x = (float)ra.x;
+            pa.y = (float)ra.y;
+            pa.z = (float)ra.z;
 
-                SplineHermiteEval(((float)i - 0.001f) * 0.03125f,
-                                  &pb, &dir, &pa, &back, &p0);
-                SplineHermiteEval((float)(i + 1) * 0.03125f,
-                                  &pb, &dir, &pa, &back, &p1);
-                v = -5.0f * ((float)i * 0.03125f) + 8.0f;
-                Draw3DBeginLine(-3, 0, v);
-                DrawLine(&p0.x, &p1.x, 0x64, 0x14, 0x14, 0xFF, 0x64, 0x14, 0x14, 0xFF);
-                DrawDisableTexOffsets();
-                Draw3DBeginLine(-3, 0, 0.7f * v);
-                DrawLine(&p0.x, &p1.x, 0x14, 0x14, 0x14, 0xFF, 0x14, 0x14, 0x14, 0xFF);
-                DrawDisableTexOffsets();
+            rb.token = lbl_804D3094;
+            SendMsg(*(int*)(state + 4), 0x411, &rb);
+            pb.x = (float)rb.x;
+            pb.y = (float)rb.y;
+            pb.z = (float)rb.z;
+
+            delta.x = pa.x - pb.x;
+            delta.y = pa.y - pb.y;
+            delta.z = pa.z - pb.z;
+
+            len = fn_800E1020(&delta.x);
+            t = (len - 400.0f) / 800.0f;
+            t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+
+            dir.x = delta.x;
+            dir.y = delta.y;
+            dir.z = delta.z;
+            back.x = -delta.x;
+            back.y = -delta.y;
+            back.z = -delta.z;
+
+            fn_8016D440(&scale, &dir);
+            scale = scale + (70.0f * t + -80.0f);
+            scale = scale < -80.0f ? -80.0f : (scale > 80.0f ? 80.0f : scale);
+            fn_8016D4EC(&dir, &scale);
+
+            fn_8016D440(&scale, &back);
+            scale = scale - (8.0f * t + -10.0f);
+            scale = scale < -80.0f ? -80.0f : (scale > 80.0f ? 80.0f : scale);
+            fn_8016D4EC(&back, &scale);
+
+            fn_800E1098(&dir.x, &dir.x, -1000.0f * t + 1200.0f);
+            fn_800E1098(&back.x, &back.x, -300.0f * t + 400.0f);
+
+            {
+                int i;
+
+                for (i = 0; i < 0x20; i++) {
+                    Vec3 p0;
+                    Vec3 p1;
+                    float v;
+
+                    SplineHermiteEval(((float)i - 0.001f) * 0.03125f,
+                                      &pb, &dir, &pa, &back, &p0);
+                    SplineHermiteEval((float)(i + 1) * 0.03125f,
+                                      &pb, &dir, &pa, &back, &p1);
+                    v = -5.0f * ((float)i * 0.03125f) + 8.0f;
+                    Draw3DBeginLine(-3, 0, v);
+                    DrawLine(&p0.x, &p1.x, 0x64, 0x14, 0x14, 0xFF, 0x64, 0x14, 0x14, 0xFF);
+                    DrawDisableTexOffsets();
+                    Draw3DBeginLine(-3, 0, 0.7f * v);
+                    DrawLine(&p0.x, &p1.x, 0x14, 0x14, 0x14, 0xFF, 0x14, 0x14, 0x14, 0xFF);
+                    DrawDisableTexOffsets();
+                }
             }
+            return 1;
         }
-        return 1;
     }
+    return 0;
 }
 
 // Dog-fetch state picker (0x801A5E00): returns the next sub-state of the

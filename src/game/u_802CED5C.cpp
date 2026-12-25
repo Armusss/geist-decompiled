@@ -130,7 +130,7 @@ void fn_800C5E00(int a, int b, int c, int d, int e);
 void fn_800E1C04(int chan, int mode, int a, int b, int c, int d, int e);
 int rand(void);
 }
-int fn_802CF860(HitSource* p, Hitter* source);
+extern "C" int fn_802CF860(HitSource* p, Hitter* source);
 extern float lbl_804D3C08;
 extern float lbl_804D3C88;
 extern float lbl_804D3C8C;
@@ -161,7 +161,7 @@ inline int LerpInt(float lo, float hi, float t) { return t * (hi - lo) + lo; }
 // Ring update: counts down the start delay, rises between two heights, grows the radius and spins;
 // every unhit 15-degree segment of the ring sends its hit test, and near the player the ring drives
 // the blur effect, the camera shake and the pad rumble.
-int fn_802CED5C(RingObj* o, float dt) {
+extern "C" int fn_802CED5C(RingObj* o, float dt) {
     int aim[3];
     Vec3 aimF;
     Vec3 euler;
@@ -355,7 +355,7 @@ int fn_802CED5C(RingObj* o, float dt) {
     return 1;
 }
 
-int fn_802CF860(HitSource* p, Hitter* source) {
+extern "C" int fn_802CF860(HitSource* p, Hitter* source) {
     HitSource* target = p;
     Msg400Reply reply;
     HitMsg407 msg;
@@ -390,11 +390,11 @@ int fn_802CF860(HitSource* p, Hitter* source) {
 #include "game/msg.h"
 
 void DeferAdd(int layer, Vec3* pos, void (*fn)(void*), void* arg);
-int fn_802CFEA4(void* data);
+extern "C" int fn_802CFEA4(void* data);
 extern Buffer* lbl_804D57E0;
-void fn_802D02EC(void* arg);
+extern "C" void fn_802D02EC(void* arg);
 
-int fn_802CF9AC(int id, int msg, void* data) {
+extern "C" int fn_802CF9AC(int id, int msg, void* data) {
     Msg400* q0 = (Msg400*)data;
     RingObj* o0;
     q0->actor = 0;
@@ -482,7 +482,7 @@ int fn_802CF9AC(int id, int msg, void* data) {
     }
 }
 
-int fn_802CFC54(int msg, void* data) {
+extern "C" int fn_802CFC54(int msg, void* data) {
     switch (msg) {
     case 0x400: {
         Msg400* q = (Msg400*)data;
@@ -603,7 +603,7 @@ extern int lbl_804D3C3C;
 // hit point and the in-plane normal. Draft: with vecnorm.h's VecNormalize instead of VecNormalizeC this is
 // at 10 diffs (the shared 0.0f constant of the wrap loop and the zero branch is f3 here, f2 in retail, and
 // the fabs temps swap with it); the C stand-in frees f30/f31 and reshapes the frame (271 diffs).
-int fn_802CFEA4(void* data) {
+extern "C" int fn_802CFEA4(void* data) {
     RingRayMsg* q = (RingRayMsg*)data;
     RingObj* o = q->obj;
     Vec3 start;
@@ -830,7 +830,7 @@ void GfxSetMaterial(void* material);
 void GfxSetCullMode(GXCullMode mode);
 
 // Ring draw (deferred from the 0x9 message): quads over every unhit 15-degree segment of the ring band.
-void fn_802D02EC(void* arg) {
+extern "C" void fn_802D02EC(void* arg) {
     RingObj* o = (RingObj*)arg;
     int aim[3];
     Vec3 aimF;

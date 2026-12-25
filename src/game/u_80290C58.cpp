@@ -332,39 +332,39 @@ int HostUpdateBehaviour(void* owner)
     behaviour->field20 = behaviour->field1c - host->field904;
     behaviour->field1c = host->field904;
 
-    if (HasCondition(host->field270, 10) == 0 &&
-        HasCondition(host->field270, 9) == 0 &&
-        HasCondition(host->field270, 0xb) == 0) {
-        fn_80162658(host, host->field894);
-        if ((behaviour->flags & 4) != 0) {
-            fn_80162658(weapon, (u8*)weapon + 0x894);
-        }
-        if (0.0f != host->field904) {
-            host->f5c8 = lbl_804DA600 / (lbl_804DA604 * host->field904);
-            if (lbl_804DA608 < host->f5c8) {
-                host->f5c8 = lbl_804DA608;
-            }
-        }
-        behaviour->timer = behaviour->timer + host->field138;
-        if (lbl_803C2B38[behaviour->state].update(host) != 0) {
-            int index = HostPickBehaviourState(host);
-            if (lbl_803C2B38[behaviour->state].check(host) != 0) {
-                lbl_803C2B38[index].action(host);
-                ConditionSetBit(host->field270, 0x40, 0);
-                ConditionSetBit(host->field270, 0x41, 0);
-                ConditionSetBit(host->field270, 0x43, 0);
-                ConditionSetBit(host->field270, 0x42, 0);
-            }
-        }
+    if (HasCondition(host->field270, 10) != 0 ||
+        HasCondition(host->field270, 9) != 0 ||
+        HasCondition(host->field270, 0xb) != 0) {
+        host->i288 = 0;
+        host->i26c = 0;
+        host->f28c = 0.0f;
+        host->f240 = 0.0f;
+        host->f244 = 0.0f;
+        host->f248 = 0.0f;
         return 1;
     }
 
-    host->i288 = 0;
-    host->i26c = 0;
-    host->f28c = 0.0f;
-    host->f240 = 0.0f;
-    host->f244 = 0.0f;
-    host->f248 = 0.0f;
+    fn_80162658(host, host->field894);
+    if ((behaviour->flags & 4) != 0) {
+        fn_80162658(weapon, (u8*)weapon + 0x894);
+    }
+    if (0.0f != host->field904) {
+        host->f5c8 = lbl_804DA600 / (lbl_804DA604 * host->field904);
+        if (host->f5c8 > lbl_804DA608) {
+            host->f5c8 = lbl_804DA608;
+        }
+    }
+    behaviour->timer = behaviour->timer + host->field138;
+    if (lbl_803C2B38[behaviour->state].update(host) != 0) {
+        int index = HostPickBehaviourState(host);
+        if (lbl_803C2B38[behaviour->state].check(host) != 0) {
+            lbl_803C2B38[index].action(host);
+            ConditionSetBit(host->field270, 0x40, 0);
+            ConditionSetBit(host->field270, 0x41, 0);
+            ConditionSetBit(host->field270, 0x43, 0);
+            ConditionSetBit(host->field270, 0x42, 0);
+        }
+    }
     return 1;
 }
 
@@ -600,10 +600,7 @@ int HostLungeUpdate(void* owner)
     if (HasCondition(host->field270, 0x2e) != 0) {
         fn_800BBCA8(host);
         host->i288 = 0;
-        return 0;
-    }
-
-    if (HasCondition(host->field270, 0x2f) != 0) {
+    } else if (HasCondition(host->field270, 0x2f) != 0) {
         if (fn_800BAF40(host) == -1) {
             if ((behaviour->flags & 0x20) == 0) {
                 float target[3];
@@ -624,9 +621,15 @@ int HostLungeUpdate(void* owner)
                 if (fn_800BB218(host, host->i2c4, &host->x84,
                                 target, host, &scale, &outA, &outB, host->f900) != 0) {
                     scale = lbl_804DA620 * scale;
-                    target[0] = (target[0] - host->x84) * scale + host->x84;
-                    target[1] = (target[1] - host->y88) * scale + host->y88;
-                    target[2] = (target[2] - host->z8c) * scale + host->z8c;
+                    target[0] -= host->x84;
+                    target[1] -= host->y88;
+                    target[2] -= host->z8c;
+                    target[0] *= scale;
+                    target[1] *= scale;
+                    target[2] *= scale;
+                    target[0] += host->x84;
+                    target[1] += host->y88;
+                    target[2] += host->z8c;
                 }
                 fn_800BC5A8(host, target);
                 host->i288 = 3;
@@ -635,16 +638,14 @@ int HostLungeUpdate(void* owner)
                 host->i288 = 0;
             }
         }
-        return 0;
-    }
-
-    if (HasCondition(host->field270, 5) != 0) {
+    } else if (HasCondition(host->field270, 5) != 0) {
         fn_800BBCA8(host);
         host->i288 = 0;
-        return 0;
+    } else {
+        return 1;
     }
 
-    return 1;
+    return 0;
 }
 
 // 0x80291A38: check callback of the carrier's lunge state.
@@ -908,11 +909,11 @@ extern "C" void  fn_80294548(void*);
 // the traced floor height and the fall is reported to the effect helper.
 int HostCarrierDropUpdate(void* owner)
 {
-    Host* host = (Host*)owner;
-
-    if (host == 0) {
+    if (owner == 0) {
         return 0;
     }
+
+    Host* host = (Host*)owner;
 
     HostBehaviour* behaviour = host->behaviour;
 
@@ -926,16 +927,15 @@ int HostCarrierDropUpdate(void* owner)
     Vec3i position;
     fn_8009F44C(&position, target, (u8*)target + 0x24);
 
-    int value = rand();
-    int drop = value % 2000 + 0x5dc + (int)host->f900;
+    int drop = rand() % 2000 + 0x5dc + (int)host->f900;
     if (rand() % 1000 < 100) {
-        drop = -drop;
+        drop *= -1;
     }
     position.y = position.y + drop;
 
-    Vec3i scratch;
-    fn_8009F63C(&scratch, target);
-    fn_8009F44C(&position, &scratch, &position);
+    float rotation[3][4];
+    fn_8009F63C(&rotation, target);
+    fn_8009F44C(&position, &rotation, &position);
 
     HostTraceBox box;
     box.topX = position.x;
@@ -1061,6 +1061,15 @@ float OwnerValue(Owner* owner, void* target);
 extern const float lbl_804DA624;
 extern const float lbl_804DA628;
 
+// Counts the follow time down and reports whether it has run out.
+static inline int HostCountDown(Host* host, HostBehaviour* behaviour) {
+    behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
+    if (behaviour->field14 <= 0.0f) {
+        return 1;
+    }
+    return 0;
+}
+
 // 0x8029252C: follow-line check update of the carrier's behaviour. Keeps the
 // actor's follow target in sync and runs the line-of-sight check while the
 // behaviour's 0x34 timer has not run out.
@@ -1076,25 +1085,25 @@ int HostFollowLineUpdate(void* owner)
     int type = fn_800B26B8();
     void* target;
 
-    if (type == 4) {
+    if (type != 4) {
+        if (fn_800B1EF4(host, type) == 0) {
+            fn_800B22F8(host, type);
+            fn_800B261C(host, type, &target);
+            if (target == 0 || fn_800B22F8(host, type) > 1) {
+                RangeResetPending(host->field270);
+                return 1;
+            }
+            fn_800B2418(lbl_804DA624, host, type);
+            fn_800B1F20(host, type);
+            fn_800B1AB8(lbl_804DA628, host, type, 1);
+        }
+
+        if (fn_800B2454(host, type) == 0) {
+            fn_800B2418(lbl_804DA624, host, type);
+        }
+    } else {
         RangeResetPending(host->field270);
         return 1;
-    }
-
-    if (fn_800B1EF4(host, type) == 0) {
-        fn_800B22F8(host, type);
-        fn_800B261C(host, type, &target);
-        if (target == 0 || fn_800B22F8(host, type) > 1) {
-            RangeResetPending(host->field270);
-            return 1;
-        }
-        fn_800B2418(lbl_804DA624, host, type);
-        fn_800B1F20(host, type);
-        fn_800B1AB8(lbl_804DA628, host, type, 1);
-    }
-
-    if (fn_800B2454(host, type) == 0) {
-        fn_800B2418(lbl_804DA624, host, type);
     }
 
     target = FollowGetTargetObj(host->field270);
@@ -1109,15 +1118,14 @@ int HostFollowLineUpdate(void* owner)
             return 1;
         }
     }
-    if (lbl_804DA61C < value) {
-        FollowLineCheck(host, target);
-        behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
-        return behaviour->field14 <= 0.0f;
+    if (value <= lbl_804DA61C) {
+        host->f240 = 0.0f;
+        host->f244 = 0.0f;
+        host->f248 = 0.0f;
+        return 1;
     }
-    host->f240 = 0.0f;
-    host->f244 = 0.0f;
-    host->f248 = 0.0f;
-    return 1;
+    FollowLineCheck(host, target);
+    return HostCountDown(host, behaviour);
 }
 
 // 0x80292738: leave the carrier's follow-line state. The movement callback is
@@ -1411,25 +1419,25 @@ int HostEngageTargetUpdate(void* owner)
     void* target;
 
     int type = fn_800B26B8();
-    if (type == 4) {
+    if (type != 4) {
+        if (fn_800B1EF4(host, type) == 0) {
+            fn_800B22F8(host, type);
+            fn_800B261C(host, type, &target);
+            if (target == 0 || fn_800B22F8(host, type) > 1) {
+                RangeResetPending(host->field270);
+                return 1;
+            }
+            fn_800B2418(lbl_804DA624, host, type);
+            fn_800B1F20(host, type);
+            fn_800B1AB8(lbl_804DA628, host, type, 1);
+        }
+
+        if (fn_800B2454(host, type) == 0) {
+            fn_800B2418(lbl_804DA624, host, type);
+        }
+    } else {
         RangeResetPending(host->field270);
         return 1;
-    }
-
-    if (fn_800B1EF4(host, type) == 0) {
-        fn_800B22F8(host, type);
-        fn_800B261C(host, type, &target);
-        if (target == 0 || fn_800B22F8(host, type) > 1) {
-            RangeResetPending(host->field270);
-            return 1;
-        }
-        fn_800B2418(lbl_804DA624, host, type);
-        fn_800B1F20(host, type);
-        fn_800B1AB8(lbl_804DA628, host, type, 1);
-    }
-
-    if (fn_800B2454(host, type) == 0) {
-        fn_800B2418(lbl_804DA624, host, type);
     }
 
     target = FollowGetTargetObj(host->field270);
@@ -1439,16 +1447,14 @@ int HostEngageTargetUpdate(void* owner)
 
     if (behaviour->flags & 4) {
         if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
-            if (lbl_804DA630 <= (float)rand() / lbl_804DA610 ||
-                fn_80162940((u8*)weapon + 0x894, 2) == 0 ||
-                fn_80162940((u8*)weapon + 0x894, 8) == 0) {
-                if (fn_80162940((u8*)weapon + 0x894, 1) != 0 &&
-                    fn_80162940((u8*)weapon + 0x894, 4) != 0) {
-                    fn_80162610(weapon, (u8*)weapon + 0x894, 1);
-                    behaviour->mode = 2;
-                }
-            } else {
-                fn_80162610(weapon, (u8*)weapon + 0x894, 2);
+            if ((float)rand() / lbl_804DA610 < lbl_804DA630 &&
+                fn_80162940(weapon->field894, 2) != 0 &&
+                fn_80162940(weapon->field894, 8) != 0) {
+                fn_80162610(weapon, weapon->field894, 2);
+                behaviour->mode = 2;
+            } else if (fn_80162940(weapon->field894, 1) != 0 &&
+                       fn_80162940(weapon->field894, 4) != 0) {
+                fn_80162610(weapon, weapon->field894, 1);
                 behaviour->mode = 2;
             }
         }
@@ -1482,7 +1488,7 @@ int HostEngageTargetUpdate(void* owner)
 
     if (behaviour->field20 > 0.0f && (behaviour->flags & 4) == 0) {
         if (Rand() % 1000 < 400) {
-            if (lbl_803C2B38[behaviour->state].check(host) != 0) {
+            if (lbl_803C2B38[host->behaviour->state].check(host) != 0) {
                 lbl_803C2B38[5].action(host);
             }
             return 0;
@@ -1764,25 +1770,25 @@ int HostFollowLineCarryUpdate(void* owner)
     void* target;
 
     int type = fn_800B26B8();
-    if (type == 4) {
+    if (type != 4) {
+        if (fn_800B1EF4(host, type) == 0) {
+            fn_800B22F8(host, type);
+            fn_800B261C(host, type, &target);
+            if (target == 0 || fn_800B22F8(host, type) > 1) {
+                RangeResetPending(host->field270);
+                return 1;
+            }
+            fn_800B2418(lbl_804DA624, host, type);
+            fn_800B1F20(host, type);
+            fn_800B1AB8(lbl_804DA628, host, type, 1);
+        }
+
+        if (fn_800B2454(host, type) == 0) {
+            fn_800B2418(lbl_804DA624, host, type);
+        }
+    } else {
         RangeResetPending(host->field270);
         return 1;
-    }
-
-    if (fn_800B1EF4(host, type) == 0) {
-        fn_800B22F8(host, type);
-        fn_800B261C(host, type, &target);
-        if (target == 0 || fn_800B22F8(host, type) > 1) {
-            RangeResetPending(host->field270);
-            return 1;
-        }
-        fn_800B2418(lbl_804DA624, host, type);
-        fn_800B1F20(host, type);
-        fn_800B1AB8(lbl_804DA628, host, type, 1);
-    }
-
-    if (fn_800B2454(host, type) == 0) {
-        fn_800B2418(lbl_804DA624, host, type);
     }
 
     target = FollowGetTargetObj(host->field270);
@@ -1790,26 +1796,24 @@ int HostFollowLineCarryUpdate(void* owner)
         return 1;
     }
 
-    if ((behaviour->flags & 4) == 0) {
+    if ((behaviour->flags & 4) != 0) {
+        if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
+            if ((float)rand() / lbl_804DA610 < lbl_804DA630 &&
+                fn_80162940(weapon->field894, 2) != 0 &&
+                fn_80162940(weapon->field894, 8) != 0) {
+                fn_80162610(weapon, weapon->field894, 2);
+                behaviour->mode = 2;
+            } else if (fn_80162940(weapon->field894, 1) != 0 &&
+                       fn_80162940(weapon->field894, 4) != 0) {
+                fn_80162610(weapon, weapon->field894, 1);
+                behaviour->mode = 2;
+            }
+        }
+    } else {
         behaviour->field34 = behaviour->field34 - host->field138 / host->field91c;
         if (behaviour->field34 < 0.0f &&
             FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
             return 1;
-        }
-    } else {
-        if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
-            if (lbl_804DA630 <= (float)rand() / lbl_804DA610 ||
-                fn_80162940((u8*)weapon + 0x894, 2) == 0 ||
-                fn_80162940((u8*)weapon + 0x894, 8) == 0) {
-                if (fn_80162940((u8*)weapon + 0x894, 1) != 0 &&
-                    fn_80162940((u8*)weapon + 0x894, 4) != 0) {
-                    fn_80162610(weapon, (u8*)weapon + 0x894, 1);
-                    behaviour->mode = 2;
-                }
-            } else {
-                fn_80162610(weapon, (u8*)weapon + 0x894, 2);
-                behaviour->mode = 2;
-            }
         }
     }
 
@@ -1880,7 +1884,7 @@ int HostFollowLineCarryUpdate(void* owner)
     if (behaviour->field14 <= 0.0f) {
         return 1;
     }
-    return OwnerValue((Owner*)host, target) < lbl_804DA624;
+    return OwnerValue((Owner*)host, target) > lbl_804DA624;
 }
 
 // 0x80293DB0: leave the carrier's drop state. Releases the movement helper,

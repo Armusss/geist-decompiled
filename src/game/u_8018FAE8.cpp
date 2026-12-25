@@ -331,7 +331,9 @@ extern "C" void GhostHintInput(int pad, float dt)
         lbl_804D5104 = 2;
     }
     if (lbl_804D5104 == 2) {
-        if (lbl_804D5108 <= 0.0f) {
+        if (lbl_804D5108 > 0.0f) {
+            lbl_804D5108 -= 0.6f * dt;
+        } else {
             lbl_804D50F8++;
             lbl_804D5108 = 0.0f;
             if (lbl_804D50F8 >= lbl_804D50F4) {
@@ -348,15 +350,13 @@ extern "C" void GhostHintInput(int pad, float dt)
             lbl_804D510C = 250.0f;
             lbl_804D5104 = 0;
             lbl_804D5108 = 0.0f;
-        } else {
-            lbl_804D5108 -= 0.6f * dt;
         }
     } else if (lbl_804D5104 == 0) {
-        if (lbl_804D5108 >= 255.0f) {
+        if (lbl_804D5108 < 255.0f) {
+            lbl_804D5108 += 0.6f * dt;
+        } else {
             lbl_804D5108 = 255.0f;
             lbl_804D5104 = 1;
-        } else {
-            lbl_804D5108 += 0.6f * dt;
         }
     }
     GhostHintUpdateModel(pad, dt);

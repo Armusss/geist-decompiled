@@ -566,15 +566,13 @@ int HydraOnBehaviourStateMessage(int msg, void* p)
     case 0x703C957C:
         b->mFlags |= 1;
         if (b->mState == 2) {
-            u32 value = actor->mDataC4->mValue30;
-            if (actor->mUnk904 >= (float)value * lbl_804D3558) {
-                if (actor->mUnk904 >= (float)value * lbl_804D355C)
-                    fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D354C);
-                else
-                    fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D3550);
-            } else {
+            int value = actor->mDataC4->mValue30;
+            if (actor->mUnk904 < (float)value * lbl_804D3558)
                 fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D3554);
-            }
+            else if (actor->mUnk904 < (float)value * lbl_804D355C)
+                fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D3550);
+            else
+                fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D354C);
         }
         break;
     case 0x20EE36:
@@ -1450,39 +1448,29 @@ int SkinnedActorOnHitEvent(int* event)
 {
     Actor* actor = (Actor*)event[0];
     Behaviour* beh = actor->mBehaviour;
-    u32 hash = (u32)event[5];
     int bone;
     int guarded;
     float* elapsed;
     float limit;
-    u32 value;
+    int value;
 
-    if (hash == 0xA349664Au) {
+    if ((u32)event[5] == 0xA349664Au || (u32)event[5] == 0x11A6Bu) {
         return 1;
     }
-    if (hash == 0x11A6Bu) {
-        return 1;
-    }
-    if (hash != 0x6CA5F172u) {
+
+    if ((u32)event[5] != 0x6CA5F172u) {
         guarded = 0;
         bone = ModelBoneName(actor->mSkin, event[0x11]);
         if (beh->mFlags & 2) {
-            if (bone == lbl_803BE6C8[0]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[1]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[2]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[3]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[4]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[5]) {
-                guarded = 1;
+            for (int i = 0; i < 6; i++) {
+                if (bone == lbl_803BE6C8[i]) {
+                    guarded = 1;
+                    break;
+                }
             }
         }
         if (guarded == 0) {
-            if (((u32)event[2] >> 24) == 2) {
+            if ((int)((u32)event[2] >> 24) == 2) {
                 fn_8016F120(lbl_804D352C, actor->mMsgBlock24);
             }
             event[0x16] = 1;
@@ -1499,18 +1487,15 @@ int SkinnedActorOnHitEvent(int* event)
 
     if (MemFlagIsSet(actor->mCondition, 0xa) != 0) {
         limit = actor->mUnk904 - 1.0f;
-        if (*elapsed < limit) {
-            limit = *elapsed;
-        }
-        *elapsed = limit;
+        *elapsed = *elapsed < limit ? *elapsed : limit;
     }
 
-    if (((u32)event[2] >> 24) == 2) {
+    if ((int)((u32)event[2] >> 24) == 2) {
         beh->mFlags |= 4;
         fn_8016F120(lbl_804D3524, actor->mMsgBlock24);
     }
 
-    value = actor->mDataC4->mValue30;
+    value = (int)actor->mDataC4->mValue30;
     limit = 0.5f * (float)value;
     if (actor->mUnk904 > limit && actor->mUnk904 - *elapsed <= limit) {
         ActorPlayAnim(actor->mModel, 0x24AE8385UL, event[2]);
@@ -1523,10 +1508,8 @@ int SkinnedActorOnHitEvent(int* event)
 
     actor->mUnk904 = actor->mUnk904 - *elapsed;
     actor->mUnk214 = event[0x11];
-    limit = (float)actor->mDataC4->mValue30;
-    if (actor->mUnk904 >= limit) {
-        actor->mUnk904 = limit;
-    }
+    limit = (float)(int)actor->mDataC4->mValue30;
+    actor->mUnk904 = actor->mUnk904 < limit ? actor->mUnk904 : limit;
 
     beh->mTime18 = 0.0f;
     if (actor->mUnk904 <= 0.0f && actor->mMode != 4 &&
@@ -1537,12 +1520,12 @@ int SkinnedActorOnHitEvent(int* event)
             fn_80090390(actor->mUnkD4, 0);
         }
         ConditionSetBit(actor->mCondition, 9, 1);
-        if (hash == 0x6CA5F172u) {
+        if ((u32)event[5] == 0x6CA5F172u) {
             ConditionSetBit(actor->mCondition, 0xf, 1);
         }
     }
 
-    if (hash != 0x6CA5F172u) {
+    if ((u32)event[5] != 0x6CA5F172u) {
         if (actor->mUnk904 > 0.0f &&
             HasCondition(actor->mCondition, 0x20) == 0) {
             ConditionSetBit(actor->mCondition, 4, 1);
@@ -1892,95 +1875,16 @@ ChildNodeTree* ChildNodeTreeInit(ChildNodeTree* tree, int nodeSize, int count)
 // node.  Stops and returns 1 as soon as the visitor returns non-zero; when the
 // visitor is null nothing is visited and 0 is returned.
 // Descriptive name (0x80242E58).
-u8 WalkChildNodes(ChildNode* node, ChildNodeVisitor visitor, void* arg)
+inline u8 WalkChildNodes(ChildNode* node, ChildNodeVisitor visitor, void* arg)
 {
-    u8 r;
-
-    if (!visitor)
-        return 0;
-
-    for (ChildNode* a = node->mFirst; a != 0;a = a->mNext) {
-        if (!visitor) {
-            r = 0;
-        } else {
-            for (ChildNode* b = a->mFirst; b != 0;b = b->mNext) {
-                if (!visitor) {
-                    r = 0;
-                } else {
-                    for (ChildNode* c = b->mFirst; c != 0;c = c->mNext) {
-                        if (!visitor) {
-                            r = 0;
-                        } else {
-                            for (ChildNode* d = c->mFirst; d != 0;d = d->mNext) {
-                                if (!visitor) {
-                                    r = 0;
-                                } else {
-                                    for (ChildNode* e = d->mFirst; e != 0;e = e->mNext) {
-                                        if (!visitor) {
-                                            r = 0;
-                                        } else {
-                                            for (ChildNode* g = e->mFirst; g != 0;g = g->mNext) {
-                                                if (!visitor) {
-                                                    r = 0;
-                                                } else {
-                                                    for (ChildNode* h = g->mFirst; h != 0;h = h->mNext) {
-                                                        if (!visitor) {
-                                                            r = 0;
-                                                        } else {
-                                                            for (ChildNode* i = h->mFirst; i != 0;i = i->mNext) {
-                                                                if (!visitor) {
-                                                                    r = 0;
-                                                                } else {
-                                                                    for (ChildNode* j = i->mFirst; j != 0;j = j->mNext) {
-                                                                        if (!visitor) {
-                                                                            r = 0;
-                                                                        } else {
-                                                                            r = WalkChildNodes(j, visitor, arg);
-                                                                        }
-                                                                        if (r)
-                                                                            return 1;
-                                                                    }
-                                                                    r = visitor(i, arg);
-                                                                }
-                                                                if (r)
-                                                                    return 1;
-                                                            }
-                                                            r = visitor(h, arg);
-                                                        }
-                                                        if (r)
-                                                            return 1;
-                                                    }
-                                                    r = visitor(g, arg);
-                                                }
-                                                if (r)
-                                                    return 1;
-                                            }
-                                            r = visitor(e, arg);
-                                        }
-                                        if (r)
-                                            return 1;
-                                    }
-                                    r = visitor(d, arg);
-                                }
-                                if (r)
-                                    return 1;
-                            }
-                            r = visitor(c, arg);
-                        }
-                        if (r)
-                            return 1;
-                    }
-                    r = visitor(b, arg);
-                }
-                if (r)
-                    return 1;
-            }
-            r = visitor(a, arg);
+    if (visitor) {
+        for (ChildNode* child = node->mFirst; child != 0; child = child->mNext) {
+            if (WalkChildNodes(child, visitor, arg))
+                return 1;
         }
-        if (r)
-            return 1;
+        return visitor(node, arg);
     }
-    return visitor(node, arg);
+    return 0;
 }
 
 // Depth-first search over a child-node tree.  Tests the given node, then
