@@ -5,6 +5,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include <math.h>
+#include <dolphin/gx.h>
 #include "game/types.h"
 #include "game/effect.h"
 
@@ -220,9 +221,8 @@ Mtx34 gFearMtx;
 // External functions.
 
 extern "C" {
-void* memset(void*, int, unsigned long);
 int rand(void);
-int SendMsg(void* to, int msg, void* data);
+int SendMsg(int to, int msg, void* data);
 void FxStart(void* fx, int a, int b);
 
 void fn_800E1098(void* out, void* in, float scale);
@@ -373,7 +373,6 @@ int FearRivetUpdate(FearRivet* self, Actor* actor) {
     int bad;
     int bad2;
     float speed;
-    int result;
     Vec3 vtmp;
 
     ctx[0] = &hitInfo;
@@ -391,227 +390,226 @@ int FearRivetUpdate(FearRivet* self, Actor* actor) {
         flags |= 0x80000000;
     }
 
-    if (fn_8001F928(actor, ints, flags, fn_80183DD0, ctx) == 0) {
-        return 1;
-    }
+    if (fn_8001F928(actor, ints, flags, fn_80183DD0, ctx) != 0) {
 
-    if (self->unk44 != 0 && self->unk44->cb != 0) {
-        return self->unk44->cb(self, actor, &hitInfo) == 0;
-    }
-
-    fn_8016F120(self->unk2C, hitInfo.pos);
-
-    deltaA[0] = ints[3] - ints[0];
-    deltaA[1] = ints[4] - ints[1];
-    deltaA[2] = ints[5] - ints[2];
-    fn_80184BCC(deltaA, hitInfo.vec, (int*)&vtmp);
-
-    hit = (Hit*)hitInfo.obj;
-
-    bad = 0;
-    if (hit == 0) {
-        bad = 1;
-    } else {
-        switch (hit->type >> 24) {
-        case 1: {
-            FearHitMsg401 m;
-
-            m.unk14 = 0.0f;
-            SendMsg(hit, 0x401, &m);
-            if (hit->unk88 == 0) {
-                bad = 1;
-            } else if (m.unk14 <= 0.0f && hit->unk88[0] != 0xDCC384C1 &&
-                       hit->unk88[0] != 0x3D66BA3) {
-                bad = 1;
-            }
-            break;
+        if (self->unk44 != 0 && self->unk44->cb != 0) {
+            return !self->unk44->cb(self, actor, &hitInfo);
         }
-        case 2:
-        case 0x13:
-            break;
-        default:
+
+        fn_8016F120(self->unk2C, hitInfo.pos);
+
+        deltaA[0] = ints[3] - ints[0];
+        deltaA[1] = ints[4] - ints[1];
+        deltaA[2] = ints[5] - ints[2];
+        fn_80184BCC(deltaA, hitInfo.vec, (int*)&vtmp);
+
+        hit = (Hit*)hitInfo.obj;
+
+        bad = 0;
+        if (hit == 0) {
             bad = 1;
-            break;
-        }
-    }
-
-    if (bad) {
-        bad2 = 0;
-        if (hit != 0 && (hit->type >> 24) == 1 && hit->unk84 != 0 &&
-            hit->unk84[1] == 0x201BAE) {
-            bad2 = 1;
-        }
-        if ((actor->unkCC >> 24) == 2 && fn_80049940() == 0 && !bad2) {
-            fn_80289EB4(hitInfo.pos, hitInfo.vec, hitInfo.unk0C, actor);
         } else {
-            fn_802C28EC(hitInfo.pos, hitInfo.vec, hitInfo.unk0C, actor);
-        }
-        if (lbl_804D5400 == 1) {
-            FxStart((void*)AssetFind(0x92234D44, 0x901A6EE3), 0, 0);
-        } else {
-            Vec3 dir;
-            Vec3 diff;
-            Vec3 v;
-            Vec3 v68;
-            float len;
+            switch ((int)((u32)hit->type >> 24)) {
+            case 1: {
+                FearHitMsg401 m;
 
-            fn_80184194(hitInfo.unk10, hitInfo.pos, 0x96F4ED29);
-            if ((actor->unkCC >> 24) == 2 && !bad2) {
-                fn_80184704(hitInfo.pos, hitInfo.vec, hitInfo.unk0C, actor);
+                m.unk14 = 0.0f;
+                SendMsg(hit->type, 0x401, &m);
+                if (hit->unk88 == 0 ||
+                    (m.unk14 <= 0.0f && hit->unk88[0] != 0xDCC384C1 &&
+                     hit->unk88[0] != 0x3D66BA3)) {
+                    bad = 1;
+                }
+                break;
             }
-            v.x = (float)hitInfo.vec[1];
-            v.y = (float)hitInfo.vec[0];
-            v.z = (float)hitInfo.vec[2];
-            VecNormalize(&v);
-            len = fn_800E1020(&actor->unk80);
-            dir = actor->unk80;
-            VecNormalize(&dir);
-            fn_80184A70(&actor->unk80, &v, &actor->unk80);
-            diff.x = dir.x - actor->unk80.x;
-            diff.y = dir.y - actor->unk80.y;
-            diff.z = dir.z - actor->unk80.z;
-            if (VecNonZero(&diff)) {
-                actor->unk68 = (float)hitInfo.pos[0];
-                actor->unk6C = (float)hitInfo.pos[1];
-                actor->unk70 = (float)hitInfo.pos[2];
-                actor->unk24 = hitInfo.pos[0];
-                actor->unk28 = hitInfo.pos[1];
-                actor->unk2C = hitInfo.pos[2];
-                fn_8016D440(&v68, &actor->unk80);
-                actor->unk74 = v68.x;
-                actor->unk78 = v68.y;
-                actor->unk7C = v68.z;
+            case 2:
+            case 0x13:
+                break;
+            default:
+                bad = 1;
+                break;
             }
-            fn_800E1098(&actor->unk80, &actor->unk80, len);
-            return 1;
         }
-    }
 
-    if (hit == 0 || lbl_804D5400 != 0) {
+        if (bad) {
+            bad2 = 0;
+            Hit* obj = (Hit*)hitInfo.obj;
+
+            if (obj != 0 && (int)((u32)obj->type >> 24) == 1 && obj->unk84 != 0 &&
+                obj->unk84[1] == 0x201BAE) {
+                bad2 = 1;
+            }
+            if ((int)(actor->unkCC >> 24) == 2 && fn_80049940() == 0 && !bad2) {
+                fn_80289EB4(hitInfo.pos, hitInfo.vec, hitInfo.unk0C, actor);
+            } else {
+                fn_802C28EC(hitInfo.pos, hitInfo.vec, hitInfo.unk0C, actor);
+            }
+            if (lbl_804D5400 == 1) {
+                FxStart((void*)AssetFind(0x92234D44, 0x901A6EE3), 0, 0);
+            } else {
+                Vec3 dir;
+                Vec3 diff;
+                Vec3 v;
+                Vec3 v68;
+                float len;
+
+                fn_80184194(hitInfo.unk10, hitInfo.pos, 0x96F4ED29);
+                if ((int)(actor->unkCC >> 24) == 2 && !bad2) {
+                    fn_80184704(hitInfo.pos, hitInfo.vec, hitInfo.unk0C, actor);
+                }
+                v.x = (float)hitInfo.vec[0];
+                v.y = (float)hitInfo.vec[1];
+                v.z = (float)hitInfo.vec[2];
+                VecNormalize(&v);
+                len = fn_800E1020(&actor->unk80);
+                dir = actor->unk80;
+                VecNormalize(&dir);
+                fn_80184A70(&actor->unk80, &v, &actor->unk80);
+                diff.x = dir.x - actor->unk80.x;
+                diff.y = dir.y - actor->unk80.y;
+                diff.z = dir.z - actor->unk80.z;
+                if (VecNonZero(&diff)) {
+                    actor->unk68 = (float)hitInfo.pos[0];
+                    actor->unk6C = (float)hitInfo.pos[1];
+                    actor->unk70 = (float)hitInfo.pos[2];
+                    actor->unk24 = hitInfo.pos[0];
+                    actor->unk28 = hitInfo.pos[1];
+                    actor->unk2C = hitInfo.pos[2];
+                    fn_8016D440(&v68, &actor->unk80);
+                    actor->unk74 = v68.x;
+                    actor->unk78 = v68.y;
+                    actor->unk7C = v68.z;
+                }
+                fn_800E1098(&actor->unk80, &actor->unk80, len);
+                return 1;
+            }
+        }
+
+        if (hitInfo.obj != 0 && lbl_804D5400 == 0) {
+            if (fn_80049940() != 0) {
+                speed = (float)self->unk08 * actor->unkE8;
+                if ((int)((u32)((Hit*)hitInfo.obj)->type >> 24) == 2) {
+                    speed *= self->unk10;
+                }
+            } else {
+                speed = (float)self->unk04 * actor->unkE8;
+                if ((int)((u32)((Hit*)hitInfo.obj)->type >> 24) == 2) {
+                    speed *= self->unk0C;
+                }
+            }
+
+            FearRivetHitMsg m;
+
+            m.hit = hitInfo.obj;
+            m.actor = actor;
+            m.actorCC = actor->unkCC;
+            m.speed = speed;
+            m.self1C = self->unk1C;
+            m.pos[0] = hitInfo.pos[0];
+            m.pos[1] = hitInfo.pos[1];
+            m.pos[2] = hitInfo.pos[2];
+            m.vec[0] = hitInfo.vec[0];
+            m.vec[1] = hitInfo.vec[1];
+            m.vec[2] = hitInfo.vec[2];
+            m.actorPos[0] = (int)actor->unk80.x;
+            m.actorPos[1] = (int)actor->unk80.y;
+            m.actorPos[2] = (int)actor->unk80.z;
+            m.hit10 = hitInfo.unk10;
+            m.hit18 = hitInfo.unk18;
+            m.hit14 = hitInfo.unk14;
+            m.hit0C = hitInfo.unk0C;
+            m.self18 = self->unk18;
+            m.result = 0;
+            ((Hit*)hitInfo.obj)->msg(0x407, &m);
+
+            if (m.result == 1) {
+                GXColor color;
+                Vec3 v1;
+                Vec3 v38;
+                Vec3 v44;
+                float f;
+                float d;
+                float len;
+                float angle;
+
+                if ((int)(actor->unkCC >> 24) != 2 || fn_80049940() != 0) {
+                    fn_802C28EC(hitInfo.pos, hitInfo.vec, 0x86, actor);
+                    return 0;
+                }
+                actor->unkC4 = 0.0f;
+                actor->flagsC0 |= 0x10;
+                fn_80289CEC(hitInfo.pos, hitInfo.vec);
+                color.r = 255;
+                color.g = 255;
+                color.b = 255;
+                color.a = 255;
+                fn_802C2AEC(hitInfo.pos, hitInfo.vec, &color, lbl_804D3044, 200, 50, 1, 50.0f, 96.0f,
+                            200.0f, 8.0f);
+                f = (float)rand() / 32767.0f;
+                angle = (float)(rand() % 360);
+                d = fn_800A127C(15.0f * f + 10.0f);
+                len = fn_800E1020(&actor->unk80);
+                v1.z = d * fn_800A1418(angle);
+                v1.x = d * fn_800A1394(angle);
+                v1.y = 1.0f;
+                fn_8016D440(&v38, &v1);
+                v1.x = -actor->unk80.x;
+                v1.y = -actor->unk80.y;
+                v1.z = -actor->unk80.z;
+                fn_8016D440(&v44, &v1);
+                fn_8016D648(&v44, &v44, &v38);
+                fn_8016D4EC(&actor->unk80, &v44);
+                fn_800E1098(&actor->unk80, &actor->unk80, 0.5f * len);
+                actor->unk74 = v44.x;
+                actor->unk78 = v44.y;
+                actor->unk7C = v44.z;
+                actor->unkD4 = (float)hitInfo.pos[0];
+                actor->unkD8 = (float)hitInfo.pos[1];
+                actor->unkDC = (float)hitInfo.pos[2];
+                fn_800E1098(&actor->unk68, &actor->unk80, 100.0f);
+                actor->unk68 += actor->unkD4;
+                actor->unk6C += actor->unkD8;
+                actor->unk70 += actor->unkDC;
+                return 1;
+            }
+
+            deltaB[0] = ints[3] - ints[0];
+            deltaB[1] = ints[4] - ints[1];
+            deltaB[2] = ints[5] - ints[2];
+
+            if ((int)((u32)((Hit*)hitInfo.obj)->type >> 24) != 0x13) {
+                return 0;
+            }
+
+            {
+                HitBlob copy;
+                int done;
+
+                copy = hitInfo;
+                if (((Hit*)hitInfo.obj)->unk908 == 0x8CD18EE1) {
+                    return 0;
+                }
+                done = 0;
+                switch (((Hit*)hitInfo.obj)->unkC4[0]) {
+                case 0x11BAC:
+                    fn_801ED8CC(0, &copy, 2000, 0, deltaB, 1, 1, 300.0f, 100.0f);
+                    done = 1;
+                    break;
+                case 0x2889735F:
+                case 0x27B2569E:
+                case 0x4BD66AD8:
+                    fn_801ED8CC(2, &copy, 2000, 0, deltaB, 0, 1, 150.0f, 50.0f);
+                    done = 1;
+                    break;
+                }
+                if (!done) {
+                    fn_801ED8CC(1, &copy, 2000, 1, deltaB, 0, 1, 300.0f, 100.0f);
+                }
+            }
+        }
         return 0;
     }
-
-    if (fn_80049940() != 0) {
-        speed = (float)self->unk08 * actor->unkE8;
-        if ((actor->unkCC >> 24) == 2) {
-            speed *= self->unk10;
-        }
-    } else {
-        speed = (float)self->unk04 * actor->unkE8;
-        if ((actor->unkCC >> 24) == 2) {
-            speed *= self->unk0C;
-        }
-    }
-
-    {
-        FearRivetHitMsg m;
-
-        m.hit = hit;
-        m.actor = actor;
-        m.actorCC = actor->unkCC;
-        m.speed = speed;
-        m.self1C = self->unk1C;
-        m.pos[0] = hitInfo.pos[0];
-        m.pos[1] = hitInfo.pos[1];
-        m.pos[2] = hitInfo.pos[2];
-        m.vec[0] = hitInfo.vec[0];
-        m.vec[1] = hitInfo.vec[1];
-        m.vec[2] = hitInfo.vec[2];
-        m.actorPos[0] = (int)actor->unk80.x;
-        m.actorPos[1] = (int)actor->unk80.y;
-        m.actorPos[2] = (int)actor->unk80.z;
-        m.hit10 = hitInfo.unk10;
-        m.hit18 = hitInfo.unk18;
-        m.hit14 = hitInfo.unk14;
-        m.hit0C = hitInfo.unk0C;
-        m.self18 = self->unk18;
-        m.result = 0;
-        result = hit->msg(0x407, &m);
-    }
-
-    if (result == 1) {
-        u32 color;
-        Vec3 v1;
-        Vec3 v38;
-        Vec3 neg;
-        Vec3 v44;
-        float f;
-        float d;
-        float len;
-        int angle;
-
-        if ((actor->unkCC >> 24) != 2 || fn_80049940() != 0) {
-            fn_802C28EC(hitInfo.pos, hitInfo.vec, 0x86, actor);
-            return 0;
-        }
-        actor->unkC4 = 0.0f;
-        actor->flagsC0 |= 0x10;
-        fn_80289CEC(hitInfo.pos, hitInfo.vec);
-        color = 0xFFFFFFFF;
-        fn_802C2AEC(hitInfo.pos, hitInfo.vec, &color, lbl_804D3044, 200, 50, 1, 50.0f, 96.0f,
-                    200.0f, 8.0f);
-        f = (float)rand() / 32767.0f;
-        angle = rand() % 360;
-        d = fn_800A127C(15.0f * f + 10.0f);
-        len = fn_800E1020(&actor->unk80);
-        v1.z = d * fn_800A1418((float)angle);
-        v1.x = d * fn_800A1394((float)angle);
-        v1.y = 1.0f;
-        fn_8016D440(&v38, &v1);
-        neg.x = -actor->unk80.x;
-        neg.y = -actor->unk80.y;
-        neg.z = -actor->unk80.z;
-        fn_8016D440(&v44, &neg);
-        fn_8016D648(&v44, &v44, &v38);
-        fn_8016D4EC(&actor->unk80, &v44);
-        fn_800E1098(&actor->unk80, &actor->unk80, 0.5f * len);
-        actor->unk74 = v44.x;
-        actor->unk78 = v44.y;
-        actor->unk7C = v44.z;
-        actor->unkD4 = (float)hitInfo.pos[0];
-        actor->unkD8 = (float)hitInfo.pos[1];
-        actor->unkDC = (float)hitInfo.pos[2];
-        fn_800E1098(&actor->unk68, &actor->unk80, 100.0f);
-        actor->unk68 += actor->unkD4;
-        actor->unk6C += actor->unkD8;
-        actor->unk70 += actor->unkDC;
-        return 1;
-    }
-
-    deltaB[0] = ints[3] - ints[0];
-    deltaB[1] = ints[4] - ints[1];
-    deltaB[2] = ints[5] - ints[2];
-
-    if ((hit->type >> 24) != 0x13) {
-        return 0;
-    }
-
-    {
-        HitBlob copy;
-        int done;
-
-        copy = hitInfo;
-        if (hit->unk908 == 0x8CD18EE1) {
-            return 0;
-        }
-        done = 0;
-        switch (hit->unkC4[0]) {
-        case 0x11BAC:
-            fn_801ED8CC(0, &copy, 2000, 0, deltaB, 1, 1, 300.0f, 100.0f);
-            done = 1;
-            break;
-        case 0x2889735F:
-        case 0x27B2569E:
-        case 0x4BD66AD8:
-            fn_801ED8CC(2, &copy, 2000, 0, deltaB, 0, 1, 150.0f, 50.0f);
-            done = 1;
-            break;
-        }
-        if (!done) {
-            fn_801ED8CC(1, &copy, 2000, 1, deltaB, 0, 1, 300.0f, 100.0f);
-        }
-    }
-    return 0;
+    return 1;
 }
 
 // ---------------------------------------------------------------------------------------------
