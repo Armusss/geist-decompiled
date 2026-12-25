@@ -1840,12 +1840,11 @@ void FlickerResetCount(void) {
 void fn_8007AE7C(void) {
     if (lbl_804D4590 != 0) {
         int w;
-        int n;
         int bit;
         for (w = 0; w < lbl_804D458C; w++) {
             if (lbl_804D4588[w] != 0) {
-                n = w * 32;
-                for (bit = 0; bit < 32; bit++, n++) {
+                for (bit = 0; bit < 32; bit++) {
+                    int n = w * 32 + bit;
                     if ((1 << bit) & lbl_804D4588[w]) {
                         FlickerDef* def = &lbl_804D4580[n];
                         int p1[3];
