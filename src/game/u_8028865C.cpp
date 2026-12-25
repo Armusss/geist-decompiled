@@ -119,8 +119,8 @@ struct ClockParticleDrawSlot
 // base register, so they are defined here.
 VMTexturePage    lbl_804A3288[6];
 ClockLinkState   lbl_804A3768;
-ClockTevPass     lbl_804A37C8;
-ClockTevPassB    lbl_804A39D8;
+ClockTevPass     gClockTevPass;
+ClockTevPassB    gClockTevPassB;
 ClockMaterial    lbl_804A3BD8;
 float            lbl_804A3BEC[3];
 ClockParticleDrawSlot lbl_804A3BF8[64];
@@ -201,7 +201,7 @@ extern "C" void fn_802886B4()
             GXLoadTexObj(lbl_804A3288[i].texObj, 0);
             GXLoadTexMtxImm(lbl_804A3288[i].texMtx, 0x21, 0);
             fn_8001D5DC(lbl_804A3288[i].texId, &lbl_804A3288[i],
-                        lbl_804D37A4 != 0 ? &lbl_804A39D8 : 0);
+                        lbl_804D37A4 != 0 ? &gClockTevPassB : 0);
         }
     }
     else
@@ -349,39 +349,39 @@ void ClockInitRenderState()
                         0.0f, 0.0f, 0, 0, 0);
     }
 
-    lbl_804A37C8.enabled = 1;
-    lbl_804A37C8.i10 = 0;
-    lbl_804A37C8.chan[0] = 0;
-    lbl_804A37C8.chan[1] = 0;
-    lbl_804A37C8.chan[2] = 0;
-    lbl_804A37C8.alpha = 0xFF;
-    lbl_804A37C8.i18 = 0;
-    lbl_804A37C8.i1C = 0;
-    lbl_804A37C8.i30 = 0;
-    lbl_804A37C8.i3C = 0;
-    lbl_804A37C8.color[0] = 1.0f;
-    lbl_804A37C8.color[1] = 1.0f;
-    lbl_804A37C8.color[2] = 1.0f;
-    lbl_804A37C8.color[3] = 1.0f;
-    lbl_804A37C8.i68 = -0x20;
+    gClockTevPass.enabled = 1;
+    gClockTevPass.i10 = 0;
+    gClockTevPass.chan[0] = 0;
+    gClockTevPass.chan[1] = 0;
+    gClockTevPass.chan[2] = 0;
+    gClockTevPass.alpha = 0xFF;
+    gClockTevPass.i18 = 0;
+    gClockTevPass.i1C = 0;
+    gClockTevPass.i30 = 0;
+    gClockTevPass.i3C = 0;
+    gClockTevPass.color[0] = 1.0f;
+    gClockTevPass.color[1] = 1.0f;
+    gClockTevPass.color[2] = 1.0f;
+    gClockTevPass.color[3] = 1.0f;
+    gClockTevPass.i68 = -0x20;
 
-    lbl_804A39D8.i00 = 0;
-    lbl_804A39D8.b04 = 0;
-    lbl_804A39D8.b05 = 0;
-    lbl_804A39D8.b06 = 0;
-    lbl_804A39D8.b07 = 0;
-    lbl_804A39D8.i08 = 1;
-    lbl_804A39D8.i0C = 0;
-    lbl_804A39D8.i20 = 0;
-    lbl_804A39D8.i2C = 0;
-    lbl_804A39D8.color[0] = 1.0f;
-    lbl_804A39D8.color[1] = 1.0f;
-    lbl_804A39D8.color[2] = 1.0f;
-    lbl_804A39D8.color[3] = 1.0f;
-    lbl_804A39D8.f4C = 0.0f;
-    lbl_804A39D8.f50 = 0.0f;
-    lbl_804A39D8.f54 = 1.0f;
-    lbl_804A39D8.i58 = -0x20;
+    gClockTevPassB.i00 = 0;
+    gClockTevPassB.b04 = 0;
+    gClockTevPassB.b05 = 0;
+    gClockTevPassB.b06 = 0;
+    gClockTevPassB.b07 = 0;
+    gClockTevPassB.i08 = 1;
+    gClockTevPassB.i0C = 0;
+    gClockTevPassB.i20 = 0;
+    gClockTevPassB.i2C = 0;
+    gClockTevPassB.color[0] = 1.0f;
+    gClockTevPassB.color[1] = 1.0f;
+    gClockTevPassB.color[2] = 1.0f;
+    gClockTevPassB.color[3] = 1.0f;
+    gClockTevPassB.f4C = 0.0f;
+    gClockTevPassB.f50 = 0.0f;
+    gClockTevPassB.f54 = 1.0f;
+    gClockTevPassB.i58 = -0x20;
 
     lbl_804A3BD8.enabled = 1;
     lbl_804A3BD8.chan[0] = 0xFF;
@@ -498,18 +498,18 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
     fn_800091D4(&viewMtx, &viewMtx, proj, 1);
     fn_80009848(0.0f, lbl_804A3288[lbl_804D56C8].texMtx, &viewMtx);
 
-    lbl_804A37C8.actor = source;
-    lbl_804A37C8.pos[0] = p->x;
-    lbl_804A37C8.pos[1] = p->y;
-    lbl_804A37C8.pos[2] = p->z;
+    gClockTevPass.actor = source;
+    gClockTevPass.pos[0] = p->x;
+    gClockTevPass.pos[1] = p->y;
+    gClockTevPass.pos[2] = p->z;
 
     fn_8000FF28(1);
     fn_801D8A68(1);
     kColor = lbl_804D37A8;
     GXSetTevKColor(0, &kColor);
     fn_8010CF00();
-    if (((int (*)(int, void*))source->handle)(10, &lbl_804A37C8) == 0)
-        ((int (*)(int, void*))source->handle)(0, &lbl_804A37C8);
+    if (((int (*)(int, void*))source->handle)(10, &gClockTevPass) == 0)
+        ((int (*)(int, void*))source->handle)(0, &gClockTevPass);
 
     fn_80009E10();
     fn_8000FF28(0);
