@@ -194,12 +194,12 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     calls; callback fixed to BossUpdate; .data base lbl_803C4D18 and BufferArray<Pv> double vtable store still differ).
   - u_800D32E8: PadChannelUpdate 35.2->69.0 (trigger compare is cmplw vs cmpw), EmitterCreate 38.9->75.4. CubeTev:
     CubeTevSetupRingBlend15 57.5->88.7. Script: fn_80083534 53.3->83.8 (case 0x8F09 keeps stores retail drops).
-  - u_800776FC: FlickerMsgThunk 33.1->68.5, FlickerLightMsg 45.7->81.1. u_8028DA1C: HostDriveUpdate 62.4->91.8.
-  - u_800B1834: fn_800B1AB8 69.9->86.7, fn_800B21EC 59.7->89.9, fn_800B22F8 62.7->92.4, fn_800B26B8 68.5->74.4 (owner
+  - u_800776FC: FlickerMsgThunk 33.1->68.5, FlickerLightMsg 45.7->81.1. u_8028DA1C: HostDriveUpdate 62.4->91.8. [p89: both match]
+  - u_800B1834: fn_800B1AB8 69.9->86.7, fn_800B21EC 59.7->89.9, fn_800B22F8 62.7->92.4, fn_800B26B8 68.5->74.4 (owner [newer numbers: p89]
     String in ActorQuery; OwnerFindSight/SoundTarget also rose).
   - u_80100EB0: SplineSetup 68.0->95.7, SplineSceneUnload 55.1->80.2 (each query/set send has its own String).
   - u_8002A274: fn_80035A84 85.6->99.9. Msx: fn_8016F120 24.8->65.3 (retail keeps the Vec3 in memory; ours scalarises).
-    u_8009DE94: fn_8009F63C 42.3->45.2 (same size, instruction order differs). u_8028703C: AramMapVirtualRange
+    u_8009DE94: fn_8009F63C 42.3->45.2 (same size, instruction order differs). u_8028703C: AramMapVirtualRange [p89: fn_8009F63C matches]
     59.3->93.6 (getters kept out of line). u_8025ECF8: ShellCrabEvent 70.4->89.1.
 - 2026-12-24 opus-1 p80 (first drafts and tidy-up; all units stay NonMatching; numbers are unit.py diffs):
   - Match (0): u_800C99E8 fn_800CEB84, fn_800CECCC; u_8029E714 fn_802A12BC, fn_802A1568; u_80294548 fn_80296EF4;
@@ -314,7 +314,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     register, one instruction longer), fn_80027CD8 186, fn_80028A98 154, fn_80029F4C 201. 26B50/27CD8/29F4C
     normalize with a C stand-in (asm_guard); measured with game/vecnorm.h: 26B50 3, 27CD8 120, 29F4C 185. IntSwap
     and fn_80027158 are inline (retail inlines one level of the recursion). Inlines LightColorSave/Restore.
-  - u_8006C604: fn_80073E80 69, fn_80075560 81, fn_800758E4 371, fn_800769A0 411 (by position; instruction diffs
+  - u_8006C604: fn_80073E80 69, fn_80075560 81, fn_800758E4 371, fn_800769A0 411 (by position; instruction diffs [newer: p89]
     are few: PlayerQueryName store order, String dtor test, register numbers). Scoped auto_inline off around
     PlayerResetGunTimer (retail calls it from fn_800769A0); this also improved MotionInput/Brake/Path/Sway.
     Inlines PlayerGroundVelocity (block twice in fn_800758E4) and PlayerResetTurnRamp (four stores, four uses).
@@ -416,7 +416,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - Largest undrafted units: FearActor (one file, 55/128), ModInfo (53/133), u_8009DE94 (42 shared math/AI helpers keep `fn_` names until relinked).
 - u_801E0EDC fn_801E0EDC (2 diffs, y/z store order swapped; 2026-12-06 sonnet-3): not flipped. Tried inline VecScaleTo store orders (all 6 permutations), local decl orders, direct stores, Vec3 temp + struct copy, struct return, references, `s * x`, const s, named inverse local, hand-inlined in caller. Best stays 2 (natural x,y,z stores gives 6: loads reorder).
 - u_80180868 fn_80180868 (4 diffs, 0.3f const in f2/m00 in f1 vs retail f1/f3; 2026-12-06 sonnet-3): not flipped. Tried s expression order/local/decl order, s before h or MtxSetEuler (65), Mtx33Scale/Scaled inlines, `m = m * s`, loops, pos copy forms, split AssetFind, const k. All 4 (or worse).
-- u_800448D0 MeshDeferPrim (211 -> 198 diffs, 2026-12-09 sonnet-3): vertex copy is a struct assignment (`dv[i] = verts[...]`, word `lwz/stw` for the colour; the old per-field inline gave byte copies, a u32 union only a workaround). Left: retail keeps the triangle loop as a `mtctr` loop with the destination recomputed per iteration (`mr r4,r8; mulli r0,r4,24`, only the two s16 index arrays strength-reduced) and hoists four `li 0` before the second switch; ours fully unrolls the triangle loop. Tried: for/while/do-while/!=/<=, s16 and unsigned counter, per-vertex inline taking `i`, inline run-copy helper for strip/fan/linestrip, byte-offset and `copy + 1` destination forms, local pointers (all 198 or worse; do-while 176 but not a ctr loop).
+- u_800448D0 MeshDeferPrim (211 -> 198 diffs, 2026-12-09 sonnet-3): vertex copy is a struct assignment (`dv[i] = verts[...]`, word `lwz/stw` for the colour; the old per-field inline gave byte copies, a u32 union only a workaround). Left: retail keeps the triangle loop as a `mtctr` loop with the destination recomputed per iteration (`mr r4,r8; mulli r0,r4,24`, only the two s16 index arrays strength-reduced) and hoists four `li 0` before the second switch; ours fully unrolls the triangle loop. Tried: for/while/do-while/!=/<=, s16 and unsigned counter, per-vertex inline taking `i`, inline run-copy helper for strip/fan/linestrip, byte-offset and `copy + 1` destination forms, local pointers (all 198 or worse; do-while 176 but not a ctr loop). [p89: solved, 0 diffs, see the p89 entry]
 - u_80210D80 PerturbDirectionRandom (170 -> 108 with asm helper, NOT committed: asm_guard rejects VecNormalize in a NonMatching unit, 2026-12-09 sonnet-3): retail is two VecNormalize sites (`Vec3 r; VecNormalize(&r, &r)` and the in-place one on `out`), not a C sqrtf/1/x normalize. With the helper: size is right (0x2d4 vs 0x2d0) and left diffs are float register numbers in the third rand expression/fabs block plus the `out` parameter: retail keeps `out` only in its stack slot (`stw r3,8(r1)` at entry, reloaded into r5 after the first site, one extra pointer copy at 0x18, slots ascending 8,0xc,0x10,0x14,0x18,0x1c) while ours keeps it in r30/r31 and allocates the second site's slots first. `Vec3* o = (Vec3*)out` used for the stores makes `o` memory-resident (matches the entry store) but at slot 0x1c, and the float colouring is still shifted (128). Scratch copy of the 108-diff source: ~/geist-work/ds/sonnet-3-scratch/u_80210D80.vecnorm.cpp, re-derive with `Vec3 r; r.x/y/z = RandomComponent(); VecNormalize(&r,&r); ...; VecNormalize((Vec3*)out,(Vec3*)out);` and `#include "game/vecnorm.h"`.
 - u_802690C8 HermitSpitAmmoFire (475 -> 45 diffs with the asm helper, NOT committed: asm_guard rejects it in a NonMatching unit, 2026-12-09 sonnet-3): the old local C VecNormalize (`__frsqrte/__fres`) was wrong; retail uses the shared asm VecNormalize (copy the body from include/game/vecnorm.h, this file's own Mtx34 clashes with game/types.h). Other findings: delete the unused `sActionNames` array (it shifted the type descriptor to lbl_803C0238+0xfc instead of +0xd8); `ang.z += 5.0f*(rand()/32767.0f) - 2.5f;` must come before `ang.x = yaw;`; `AmmoType* type = &sHermitSpitAmmoType; AmmoTypeHash(type);` fixes the h/s register swap in the name hash but makes the name load go through r8 instead of `216(r31)` (1 diff; the global form has the load right and h/s swapped, 10 diffs). Left (all float register numbering, same instruction stream, size 0x774 = retail): ang.z/jitter constants (retail magic double f2, 5.0 f1), the cone expression constants (7800/3800 f0/f3, sub f4), the facing-normalize 0.0f/fabs registers (f1 vs f3), and the hit-message field/constant order. Expression rewrites of these (operand order, temps, split statements) all gave the identical 45. Scratch copy: ~/geist-work/ds/sonnet-3-scratch/u_802690C8.asm45.cpp.
   2026-12-09 opus-1: committed (0501a89b, C normalize still, so main stays 475) sActionNames removal, the jitter order,
@@ -892,7 +892,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     the callers now pass the GameEvent result they already left in r3; CollectionHost's GameEvent returns int);
     both match. Not worked: ExtrasModelShow (0x140, needs the 0x214-byte draw message layout).
 - 2026-12-14 opus-1 (p23, small functions first):
-  - u_8009DE94 (GC/2.0): fn_800A3990 (3; typed 0x928 slot array still folds `mulli; addi; lwzx`), fn_800A039C (8;
+  - u_8009DE94 (GC/2.0): fn_800A3990 (3; typed 0x928 slot array still folds `mulli; addi; lwzx`), fn_800A039C (8; [p89: fn_800A3990 and fn_800A039C match]
     x/y/z locals, Vec3 temp: loads/products reorder but FPR colouring stays), NeoAgentSaveNotify (35 -> 29 only with an
     invented 16-byte msg pad + broadcast inline; retail copies `type` and `0` through registers; not committed),
     fn_800A0030 / fn_800A1394 / fn_800A1418 (paired-single hand asm) skipped; all listed in blocked.txt.
@@ -1059,7 +1059,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - u_80210D80 PerturbDirectionRandom: Vec3 r + two vecnorm.h VecNormalize sites gives 108 (as recorded); a typed
     `Vec3* v = (Vec3*)out` 107; Vec3* signature 127. Retail stores `out` to 8(r1) at entry (memory-homed param) and
     has an extra `frsp` on the third random component; not explained.
-  - u_800448D0 MeshDeferPrim 198: retail's triangle loop is a 3-iteration ctr loop (not unrolled); a per-vertex inline
+  - u_800448D0 MeshDeferPrim 198: retail's triangle loop is a 3-iteration ctr loop (not unrolled); a per-vertex inline [solved in p89]
     taking (copy, dv, verts, prim, i) and per-field copies (196, writes the index expression 6x) both still unroll.
   - u_8022A180 fn_8022A180: the asm-helper draft (19, ~/geist-work/ds/opus-full-C37-tools/u_8022A180.asm19.cpp) has two
     shapes left: FastSqrt x/y slots of the second site swapped (60/56), and FPR numbering of the `dir.z = 0.0f`
@@ -1164,7 +1164,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_8011818C fn_8011F66C 137, fn_8011FCEC 193: register order; fn_8011FCEC HUD block has an `addi r29,r28,16` pointer in retail (adding the local: 325). fn_80117FF8 returns int; ItemStateEntry.name at 0x0C.
 - u_80140A30 HuntBotScore 135: inner loop has a `li; mr` zero copy, probably an inline not reconstructed. Declarations fixed (GhostNotify takes void*).
 - Turf fn_80013FBC 13, fn_800137DC 230 (material struct as f64 gives the retail copy shape, sits 4 bytes off); TurfSetDef now matches (camera position typed Vec in TurfDef).
-- u_800B1834 fn_800B29FC matches (returns int; OwnerValue takes Vec3*), fn_800B4414 5, fn_800B4D94 5: only the radius `lfs` scheduled before the four colour byte loads.
+- u_800B1834 fn_800B29FC matches (returns int; OwnerValue takes Vec3*), fn_800B4414 5, fn_800B4D94 5: only the radius `lfs` scheduled before the four colour byte loads. [p89: 0 with DebugDrawSphere floats first]
 - u_801B47CC fn_801B6C18 13 (register names), fn_801B78C4 10 (retail reads set->a14 before the last branch), fn_801B7B88 23: the 0xC06 query sits above the name-query temporaries and the frame is 16 bytes larger, maybe an inlined helper (not invented).
 - u_80120D98 HazardTargetAimDir 182: register allocation only as far as inspected (owner/list/self/i). NEW inline HazardTargetRemove (returns s32; retail keeps the result in a register and tests it with cmpwi).
 
@@ -1173,14 +1173,14 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_80202AB8: HostActorReset and HostActorBegin match; fn_80204A6C 73 (r29/r31 and local.x store order). The 0x400 reply is 0x20 bytes. Inlines AttachHostLinks, HostHoldExpired, HostBeginExpired (the last two repeat the callback bodies).
 - AppMain: fn_80087BB0 matches; fn_80087428 4 (constant scheduling in TextSetStyle); fn_800880F8 255 (pooled "" offset; strings of the unwritten fn_80086B9C come first). SendQuery is a copy of Fuel.cpp's inline.
 - u_80068004: AimInputFromPad 404 (C stand-in for VecNormalize: retail has the asm block twice plus once in place).
-- u_8009DE94: fn_800A5558 263 (frame 16 bytes short in the handle helper's expansion), fn_800A59B0 413, fn_800A6054 19. ActorGetMatrix is kept out of line with auto_inline off (retail calls it).
+- u_8009DE94: fn_800A5558 263 (frame 16 bytes short in the handle helper's expansion), fn_800A59B0 413, fn_800A6054 19. ActorGetMatrix is kept out of line with auto_inline off (retail calls it). [p89: fn_800A5558 and fn_800A6054 match]
 - u_801C02FC: fn_801C39E0 matches; fn_801C02FC 5 (string offsets: the action table's "" is pooled before "[FASSVE]" in retail), fn_801C0C14 5 (r0/r4 for the query constants).
 - u_802C9818: fn_802CB654 matches; fn_802CAFF4 7 (load order of the 0.01 product); fn_802C9818 292 (mostly one-instruction shift and string offset).
 - Script: fn_80084CF4 2; fn_80083534 259: retail keeps the argument reads of the compiled-out native calls on the stack, our compiler removes them (int and f32 arrays both tried).
 
 ### 2026-12-22 opus-1 p40 (Phase 1, first source)
 - u_80227DD8: fn_80228688 (47 diffs: r1 slots / register of the vertex loop), fn_80228AE4 (126: retail does not hoist dy*dy out of the inner loop; FastSqrt kept as the C stand-in, the asm form only gives 117), fn_80228D0C (132: register ranking in the unrolled oldest-slot search; declaration orders tried). fn_80228AE4 is extern "C". The 0x8049F380 box is used as a separate object; retail addresses it from the spot texture's base in fn_80228AE4.
-- u_8006C604: fn_800770F8 matches (parameter typed u8*; FearActor.c declares its 4th parameter as int, it is a float*). fn_80077330 (177: contact clearing loop is not strength-reduced; loop forms tried). It clears contactHit/prevContactHit with integer stores, written as an (int*) cast: the array types need a decision.
+- u_8006C604: fn_800770F8 matches (parameter typed u8*; FearActor.c declares its 4th parameter as int, it is a float*). fn_80077330 (177: contact clearing loop is not strength-reduced; loop forms tried). It clears contactHit/prevContactHit with integer stores, written as an (int*) cast: the array types need a decision. [p89: fn_80077330 matches]
 - u_801D9A70: fn_801DB48C, fn_801DB8FC, fn_801DC1C4, fn_801DDBC0, fn_801DDEF0 match. fn_801DC498 and fn_801DD61C: what differs is mostly the "onLostTarget" string at pool offset 0 (retail 0x67 into the pool; the earlier strings belong to fn_801D9A70), plus li/addi order in DD61C. fn_801DCA38 2 (li r4 / addi r3 order), fn_801DD05C 2 (`li r4,3` vs r0).
 
 ### 2026-12-22 opus-1 p42 (Phase 1, first source; Sonnet)
@@ -1502,3 +1502,34 @@ game/Cube, 66/112 -> 67/112:
   (name/offset r24/r27), AnimApply 27 (r27-r30 order), fn_8008FBD8 247 (entry pointer held in r4 and r28; the rest is a
   shift), fn_800929C0 286 (C FastSqrt stand-in: needs the asm block).
   Message 0xC06 and 0xC02 payloads are 0x20 bytes. AnimMask is two 256-bit sets (struct AnimBoneBits).
+- 2026-12-24 p89 continued. "asm" = count with the shared VecNormalize/FastSqrt asm, which may only be committed in a Matching unit
+  (the C stand-in is committed); "typed" = count when a guessed parameter list in a mangled name is corrected (names not changed).
+- u_801F2DA4 27/28, left FearUpdate 39 (a/b r31/r30). u_801F7F48 34/39: CrouchAdvance 2, CrouchUpdate 37, CrouchDrawA 49, fn_801FB320 71.
+- fn_80090974 / fn_8008F230 / fn_8008F4F0: argument order corrected in all units (extern "C"; 11 functions match from this).
+- u_80248FC8 CordAdvance 14; u_80192AC4 fn_80193350 36 and u_802690C8 HermitSpitAmmoFire 35 (asm) unchanged; u_802DC82C HostDie 42 (invented
+  statics replaced by local initialisers); u_8022ED88 SwarmUpdate 4 asm, last of the unit; u_8022A180 fn_8022A180 19 asm, unchanged.
+- u_80221100 BeesUpdate 0 asm: all 14 exact, blocked by the position of ~BufferArray<Bee*>.
+- u_800448D0 MeshDeferPrim matches: 8/8, order right, needs data splits. u_80210D80 PerturbDirectionRandom 72.9% (15 typed Vec3* + asm).
+- u_80120D98 42/49. Left: HazardSplineProximityFx 0 asm, HazardSplineZoneCheck 2 asm, HazardZoneNodeCheck 11, HazardMsgHandler 26, HazardActorInit 56,
+  HazardTargetAimDir 0 typed, HazardTrackTarget 0 typed + asm. fn_80227DD8 (extern "C"): texture precedes the three times.
+- u_800B1834 28/37: fn_800B4414 / fn_800B4D94 0 typed (DebugDrawSphere), OwnerExpireAnimActors 0 typed, fn_800B21EC 4, fn_800B22F8 7, fn_800B1AB8 9,
+  fn_800B1F20 18, OwnerFindSoundTarget 41, OwnerFindSightTarget 186 asm. Also u_800B5028 fn_800B985C and u_800C6E8C fn_800C81DC match.
+- u_8009DE94 63/90: nine 0 with const inputs (done on main), BasisFromVecs 60, MtxInvert 4, fn_8009F7A8 60 asm, fn_800A109C 19.
+- u_8006C604 40/61: 0 typed (Player*) PlayerUpdateHeldSlots, UpdateStun, UpdateMotionBrake/Seek/Input/Path, UpdateGunSway, PlayerGunFxUpdate;
+  PlayerSlideByVar 3, fn_8006CF44 11, PlayerUpdateGunMotion ~10 typed; fn_800769A0 10; fn_800758E4 357; PlaneToPlace 9 asm; fn_80074018 13 asm.
+  fn_80075560 takes its float last (extern "C"; FearActor.c follows). u_8002A274 fn_8002F108 67.9->84.1 (9 asm).
+- u_800776FC 37/45. New: FlickerNotify, FlickerInit, FlickerStart, FlickerLightMsg, FlickerMsgThunk, LightFxSetPlace, FadeTaskTick, fn_8007AE7C.
+  0 typed: LightFxBuild and FlickerSpawnAll (ActorFn8002378C takes pointers), ParticleStep (float first), FxListUpdate (float).
+  LightFxMsg 3 (message copy r29/r28), LightFxSetFlash 2, FxListSpawnAll 29 typed, FxMsg 1167 of 1170 instructions.
+- u_800A6F18 41/64. New: FollowLineCheckPos, JitterPositionRange. FollowLineCheck 0 typed (second Actor*). 0 asm: OwnerValue (both), Distance2D,
+  Distance3D, ZoneClassifyDirection. FollowLineCheckActorDist 14 asm, FollowLineCheckSweep 42, ActorAngleToPos 58 asm, ActorAimAngleToPos 45 asm,
+  ZoneFindNearestVisit 72 asm, SegmentClosestSquaredDist 88.9%, ActorAimOffset3D 98.6% (divisor is 3.0), fn_800AB604 94.6%.
+  Not worked: FollowOffsetUpdate, ZoneCastVertical/Color 7. The string pool holds "MISSING (%d)" that no function here uses.
+- FearActor 97/128, five improved, none new: fn_8004BDB4 12->4 (flags are ints; anim value r23/r24), fn_8005F820 22->16 (`y > |x|` order; the
+  4/3 constants), fn_80060E94 14->10 (stack order m, box, v; loop registers), fn_800503A8 (Max inline; one `fmr` too many),
+  fn_800614E0. Tried without effect: fn_80060B7C/fn_80060CF0 3, fn_8004F5C0 3, fn_800603D0 6 (value registers; locals
+  at first use, declaration order), fn_8005F590 42 (memberwise copy with load before store, looks like a compiler-generated operator=;
+  explicit field copies 44). fn_8005ADAC: the second cross product stores each component twice in retail. fn_8004C710 11 not retried.
+- Tricks: a `struct p; p = *src;` assignment in an inline gives the split block copy; an inline taking `void* data` cast on its first line puts the
+  message copy inside the case; `x / 2.0f` vs `x * 0.5f` changes the constant's operand place; a named `dist` before FastSqrt fixes stack slots;
+  signed `/ 0x1000` gives srawi/addze.

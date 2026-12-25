@@ -2974,9 +2974,9 @@ extern "C" void fn_8004BDB4(Actor* p, float dt)
                 int value;
                 int single;
                 int team;
+                int noValue;
                 int found; // only set when an effect is found (no initialisation in retail)
                 int i;
-                int noValue;
                 int isOne;
                 int sameTeam;
                 QueryInt(0x4B000000, 0x6E9F5FB8, &value);
