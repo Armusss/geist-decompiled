@@ -184,7 +184,7 @@ extern float lbl_804D364C;   // 6000
 extern float lbl_804D3654;   // 500
 extern "C" void fn_800B261C(void* actor, int kind, Actor** out);
 extern "C" int fn_800BBCA8(void* actor);
-extern "C" int fn_800B26B8(void);
+extern "C" int fn_800B26B8(void* a);
 extern "C" void fn_800B1F20(void* actor, int kind);
 extern "C" void fn_800B2418(float dist, void* actor, int kind);
 extern int lbl_804D3680;     // 1
@@ -566,6 +566,11 @@ extern "C" int fn_8025A138(Rico* a, void* data) {
         return 0;
     }
 }
+
+// rand() scaled to 0..1.
+static inline float RandUnit() {
+    return (float)rand() / 32767.0f;
+}
 //@@end
 
 // Payload of the hit message (0x407).
@@ -661,7 +666,7 @@ extern "C" int fn_8025A3BC(Rico* a, void* data) {
             ConditionSetBit(a->cond, 5, 0);
             d->flags &= ~4;
             ConditionSetBit(a->cond, 0x25, 1);
-            d->unk8C = 2000.0f * ((float)rand() / 32767.0f) + 10000.0f;
+            d->unk8C = 2000.0f * RandUnit() + 10000.0f;
         }
         if (a->unk904 <= 0.0f && a->unk8F8 != 4 && a->unk8F8 != 6 && !HasCondition(a->cond, 9)
             && !HasCondition(a->cond, 0xA)) {
@@ -707,7 +712,7 @@ extern "C" int fn_8025A3BC(Rico* a, void* data) {
                 }
             }
             if (d->unk08 <= 0.0f) {
-                d->unk84 = 2000.0f * ((float)rand() / 32767.0f) + 8000.0f;
+                d->unk84 = 2000.0f * RandUnit() + 8000.0f;
                 d->flags |= 4;
                 ConditionSetBit(a->cond, 0x24, 0);
                 ConditionSetBit(a->cond, 0x25, 0);
@@ -1281,7 +1286,7 @@ extern "C" int fn_8025CCAC(Rico* a) {
         lbl_804D3694 = lbl_804D3698;
         int brokenMax = a->info->unk30;
         float brokenRate = a->unk904 > 0.7f * brokenMax ? 0.2f : 0.1f;
-        if (d->unk78 < brokenMax * brokenRate && (float)rand() / 32767.0f < 0.3333f) {
+        if (d->unk78 < brokenMax * brokenRate && RandUnit() < 0.3333f) {
             d->flags |= 0x2000;
         }
         return 1;
@@ -1358,7 +1363,7 @@ extern "C" int fn_8025CCAC(Rico* a) {
                 }
                 if (d->unk58 != 0) {
                     int amount = lbl_804D36A8;
-                    int r = (int)((float)(lbl_804D36A4 - lbl_804D36A8 + 1) * ((float)rand() / 32767.0f) +
+                    int r = (int)((float)(lbl_804D36A4 - lbl_804D36A8 + 1) * RandUnit() +
                                   (float)lbl_804D36A8);
                     if (lbl_804D36A8 <= r) {
                         amount = r;
@@ -1367,8 +1372,8 @@ extern "C" int fn_8025CCAC(Rico* a) {
                         }
                     }
                     NotifyState(a, (float)amount + (float)lbl_804D54E0, 0x665BF55F);
-                } else if ((float)rand() / 32767.0f < chance) {
-                    if ((float)rand() / 32767.0f < 0.5f) {
+                } else if (RandUnit() < chance) {
+                    if (RandUnit() < 0.5f) {
                         NotifyState(a, 2, 0x665BF55F);
                     } else {
                         NotifyState(a, 3, 0x665BF55F);
@@ -1394,7 +1399,7 @@ extern "C" int fn_8025CCAC(Rico* a) {
                 d->unk84 = lbl_804D54DC;
                 a->aimAngle = angle;
                 if (__fabsf(angle) < 2.0f) {
-                    if ((float)rand() / 32767.0f < 0.5f) {
+                    if (RandUnit() < 0.5f) {
                         d->flags &= ~8;
                     } else {
                         d->flags |= 8;
@@ -1426,10 +1431,10 @@ int RicoEnterState2(Rico* a) {
         a->unk258 = 0.0f;
     }
     if (d->unk58 == 0) {
-        if (a->unk904 < 0.5f * (float)a->info->unk30) {
-            d->unk70 = Lerp(lbl_804D36B4, lbl_804D36B8, (float)rand() / 32767.0f);
+        if (a->unk904 >= 0.5f * (float)a->info->unk30) {
+            d->unk70 = Lerp(lbl_804D36AC, lbl_804D36B0, RandUnit());
         } else {
-            d->unk70 = Lerp(lbl_804D36AC, lbl_804D36B0, (float)rand() / 32767.0f);
+            d->unk70 = Lerp(lbl_804D36B4, lbl_804D36B8, RandUnit());
         }
         if (d->state != 3) {
             d->unk74 = 0.0f;
@@ -1437,10 +1442,7 @@ int RicoEnterState2(Rico* a) {
     }
     d->state = 2;
     d->unk6C = 5000.0f;
-    lbl_804D3674 = 0.5f;
-    if (0.7f * (float)a->info->unk30 < a->unk904) {
-        lbl_804D3674 = 0.0f;
-    }
+    lbl_804D3674 = a->unk904 > 0.7f * (float)a->info->unk30 ? 0.0f : 0.5f;
     return 1;
 }
 
@@ -1598,18 +1600,17 @@ int RicoEnterState1(Rico* a) {
 }
 
 int RicoCheckBehavior(Rico* a) {
-    int r;
     if (a == 0) {
-        r = 0;
-    } else if (a->data->unk08 <= 0.0f) {
-        r = 1;
-    } else if (fn_800B26B8() != 4) {
-        r = 1;
-    } else {
-        fn_800BBCA8(a);
-        r = 0;
+        return 0;
     }
-    return r;
+    if (a->data->unk08 <= 0.0f) {
+        return 1;
+    }
+    if (fn_800B26B8(a) != 4) {
+        return 1;
+    }
+    fn_800BBCA8(a);
+    return 0;
 }
 
 int RicoClearAim(Rico* a) {
@@ -1697,7 +1698,7 @@ int RicoUpdateState4(void* p) {
             if (ang < 0.0f) {
                 step = -step;
             }
-            if (__fabs(step) > __fabs(ang)) {
+            if (__fabs(ang) < __fabs(step)) {
                 step = ang;
             }
             a->euler.z = a->euler.z + step;
@@ -1720,16 +1721,20 @@ int RicoUpdateWatch(void* p) {
     if (d->unk08 <= 0.0f) {
         result = 1;
     } else {
-        int kind = fn_800B26B8();
+        int kind = fn_800B26B8(a);
         if (kind != 4) {
             fn_800B261C(a, kind, &target);
         }
         TargetReply r;
         if (target != 0 && SendMsg(target->id, 0x400, &r) != 0 && r.unk0C != 0 && (r.flags & 2) != 0) {
-            float dy = (float)target->y - d->unkA4;
-            float dx = (float)target->x - d->unkA0;
-            float dz = (float)target->z - d->unkA8;
-            if (dy * dy + dx * dx + dz * dz < 4000000.0f) {
+            Vec3 delta;
+            delta.x = (float)target->x;
+            delta.y = (float)target->y;
+            delta.z = (float)target->z;
+            delta.x -= d->unkA0;
+            delta.y -= d->unkA4;
+            delta.z -= d->unkA8;
+            if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z < 4000000.0f) {
                 Vec3 v;
                 v.x = (float)target->x;
                 v.y = (float)target->y;
@@ -1769,48 +1774,45 @@ int RicoUpdateWander(void* p) {
     Rico* a = (Rico*)p;
     RicoData* d = a->data;
     Actor* target = 0;
-    int result;
-    if (d->unk08 > 0.0f) {
-        int kind = fn_800B26B8();
-        if (kind != 4) {
-            fn_800B261C(a, kind, &target);
-        }
-        if (HasCondition(a->cond, 0x24) == 0 && HasCondition(a->cond, 0x25) == 0) {
-            d->unk8C = d->unk8C - a->dt;
-            if (d->unk8C <= 0.0f) {
-                d->unk8C = 2000.0f * ((float)rand() / 32767.0f) + 10000.0f;
-                d->flags &= ~4;
-                if ((float)rand() / 32767.0f <= 0.5f) {
-                    ConditionSetBit(a->cond, 0x25, 1);
-                } else {
-                    ConditionSetBit(a->cond, 0x24, 1);
-                }
-            }
-        } else {
-            d->unk28 = 0;
-            d->unk34 = 0;
-            d->unk8C = d->unk8C - a->dt;
-            if (d->unk8C <= 0.0f) {
-                if (d->unk5C == 1 && d->unk60 < lbl_804D3688) {
-                    ConditionSetBit(a->cond, 0x33, 1);
-                    return 1;
-                }
-                d->unk5C = d->unk5C + 1;
-                if (d->unk60 < lbl_804D3688) {
-                    d->unk8C = 2000.0f * ((float)rand() / 32767.0f) + 10000.0f;
-                } else {
-                    d->unk8C = 2000.0f * ((float)rand() / 32767.0f) + 8000.0f;
-                    d->flags |= 4;
-                    ConditionSetBit(a->cond, 0x24, 0);
-                    ConditionSetBit(a->cond, 0x25, 0);
-                }
-            }
-        }
-        result = 0;
-    } else {
-        result = 1;
+    if (d->unk08 <= 0.0f) {
+        return 1;
     }
-    return result;
+    int kind = fn_800B26B8(a);
+    if (kind != 4) {
+        fn_800B261C(a, kind, &target);
+    }
+    if (HasCondition(a->cond, 0x24) != 0 || HasCondition(a->cond, 0x25) != 0) {
+        d->unk28 = 0;
+        d->unk34 = 0;
+        d->unk8C -= a->dt;
+        if (d->unk8C <= 0.0f) {
+            if (d->unk5C == 1 && d->unk60 < lbl_804D3688) {
+                ConditionSetBit(a->cond, 0x33, 1);
+                return 1;
+            }
+            d->unk5C++;
+            if (d->unk60 >= lbl_804D3688) {
+                d->unk8C = 2000.0f * RandUnit() + 8000.0f;
+                d->flags |= 4;
+                ConditionSetBit(a->cond, 0x24, 0);
+                ConditionSetBit(a->cond, 0x25, 0);
+            } else {
+                d->unk8C = 2000.0f * RandUnit() + 10000.0f;
+            }
+        }
+    } else {
+        d->unk8C -= a->dt;
+        if (d->unk8C <= 0.0f) {
+            d->unk8C = 2000.0f * RandUnit() + 10000.0f;
+            d->flags &= ~4;
+            if (RandUnit() > 0.5f) {
+                ConditionSetBit(a->cond, 0x24, 1);
+            } else {
+                ConditionSetBit(a->cond, 0x25, 1);
+            }
+        }
+    }
+    return 0;
 }
 
 // Check of state 3: stays while the player is close, in front and the beh is idle long enough.
@@ -1818,21 +1820,20 @@ int RicoCheckState3(void* p) {
     Rico* a = (Rico*)p;
     RicoData* d = a->data;
     Actor* pl = GetPlayer();
+    int dx = a->x - pl->x;
+    int dy = a->y - pl->y;
+    float dist2 = (float)(dx * dx + dy * dy);
     Vec3 v;
     v.x = (float)pl->x;
     v.y = (float)pl->y;
     v.z = (float)pl->z;
-    int dx = a->x - pl->x;
-    int dz = a->y - pl->y;
-    double dist2 = (float)(dx * dx + dz * dz);
     float ang = ActorAngleToPos(a, &v);
-    if (dist2 <= 16000000.0f && 0.0f < d->unk08 && __fabs(ang) <= 10.0f) {
-        if (d->unk74 < lbl_804D36C4 * (float)a->info->unk30) {
-            return 0;
-        }
+    if (dist2 > 16000000.0f || d->unk08 <= 0.0f || __fabs(ang) > 10.0f ||
+        d->unk74 >= lbl_804D36C4 * (float)a->info->unk30) {
+        ConditionSetBit(a->cond, 0x30, 0);
+        return 1;
     }
-    ConditionSetBit(a->cond, 0x30, 0);
-    return 1;
+    return 0;
 }
 
 // State selector: picks the next AI state from the flags, health and target.
@@ -1846,7 +1847,7 @@ int RicoSelectState(void* p) {
     }
     a = (Rico*)p;
     d = a->data;
-    int kind = fn_800B26B8();
+    int kind = fn_800B26B8(a);
     if (kind != 4) {
         fn_800B261C(a, kind, &target);
     }
@@ -1885,7 +1886,7 @@ int RicoSelectState(void* p) {
                 if ((d->flags & 0x800) != 0) {
                     result = 5;
                     d->flags &= ~0x800;
-                } else if ((float)rand() / 32767.0f < lbl_804D3674) {
+                } else if (RandUnit() < lbl_804D3674) {
                     result = 1;
                 } else {
                     d->unk58 = 1;
@@ -1895,7 +1896,7 @@ int RicoSelectState(void* p) {
                     d->flags |= 0x2000;
                     ConditionSetBit(a->cond, 0x3A, 1);
                     ConditionUpdateBit(a->cond, 0x25, 1);
-                    int r = (int)((float)(gRandCountMax - gRandCountMin + 1) * ((float)rand() / 32767.0f) +
+                    int r = (int)((float)(gRandCountMax - gRandCountMin + 1) * RandUnit() +
                                   (float)gRandCountMin);
                     lbl_804D3694 = gRandCountMin;
                     if (gRandCountMin <= r) {
