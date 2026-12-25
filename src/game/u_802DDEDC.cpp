@@ -214,7 +214,7 @@ static inline u32 CardCrc(u32* data, u32 len) {
 static int CardVerifyCrc(u32* data, u32 size) {
     u32 saved = *data;
     *data = 0;
-    if ((int)data[1] < 1 || (int)data[2] < 1 || size < data[1] + data[2]) {
+    if ((int)data[1] <= 0 || (int)data[2] <= 0 || data[1] + data[2] > size) {
         return 0;
     }
     {
@@ -1584,7 +1584,6 @@ struct CardRead {
     int mode;               // 0x08
     int state;              // 0x0C
     CARDFileInfo info;      // 0x10
-    int pad24;
     CARDStat stat;          // 0x24
     int fileNo;             // 0x90
     int corrupt;            // 0x94
