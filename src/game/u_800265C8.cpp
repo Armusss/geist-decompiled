@@ -368,14 +368,19 @@ int ModInfoHandlersInit() {
 }
 
 static inline bool Fits(int avail, int need) {
-    return avail > 0 && need > 0;
+    bool ok = false;
+
+    if (avail > 0 && need > 0) {
+        ok = true;
+    }
+    return ok;
 }
 
 // 0x80026944: chunk loader for file type 0xB; dispatches each chunk to its handler
 int ModInfoLoad(void* data, int size, void* ctx) {
     char* p = (char*)data;
     int left;
-    lbl_804D4278 = (ModInfoHeader*)(Fits(size, size) ? p : 0);
+    lbl_804D4278 = (ModInfoHeader*)(Fits(size, sizeof(ModInfoHeader)) ? p : 0);
     p += 0x10;
     left = size - 0x10;
     fn_80007118(&lbl_804D4278->version);
@@ -384,15 +389,13 @@ int ModInfoLoad(void* data, int size, void* ctx) {
     fn_800070C0(&lbl_804D4278->tableCount);
     if (lbl_804D4278->version == 3) {
         int bytes = lbl_804D4278->tableCount * 16;
-        int i;
         ChunkEntry* e;
-        int* tab;
         lbl_804D4278->tables = Fits(left, bytes) ? p : 0;
         p += bytes;
         left -= bytes;
         FileFlushBuffer(lbl_804D4278->tables, bytes);
-        tab = (int*)lbl_804D4278->tables;
-        for (i = 0; i != lbl_804D4278->tableCount; i++) {
+        for (int i = 0; i != lbl_804D4278->tableCount; i++) {
+            int* tab = (int*)lbl_804D4278->tables;
             int len = tab[i * 4];
             tab[i * 4] = (int)(Fits(left, len) ? p : 0);
             p += len;
@@ -404,13 +407,12 @@ int ModInfoLoad(void* data, int size, void* ctx) {
             e = (ChunkEntry*)(Fits(left, ebytes) ? p : 0);
             p += ebytes;
             FileFlushBuffer(e, ebytes);
-            for (i = 0; i < lbl_804D4278->chunkCount; i++) {
+            for (int i = 0; i < lbl_804D4278->chunkCount; i++) {
                 int t;
-                e->data = (int)(p + e->data);
-                t = e->type;
+                e[i].data = (int)(p + e[i].data);
+                t = e[i].type;
                 if (t >= 0 && t < 0x1B && sChunkFn[t] != 0)
-                    sChunkFn[t](t, (void*)e->data, e->size, sChunkCtx[t]);
-                e++;
+                    sChunkFn[t](t, (void*)e[i].data, e[i].size, sChunkCtx[t]);
             }
         }
     }
