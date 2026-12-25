@@ -179,12 +179,7 @@ inline void FireGroupLight(FireGroup* g) {
                 c.x += (float)a->place.pos.x;
             }
         }
-        if (n < 1) {
-            if (g->light != -1) {
-                fn_80027690(g->light);
-                g->light = -1;
-            }
-        } else {
+        if (n > 0) {
             int radius;
             float inv;
             int light;
@@ -203,6 +198,11 @@ inline void FireGroupLight(FireGroup* g) {
             *(int*)&m.result = 1;
             m.unk8 = 0;
             SendMsg(light, 0x41D, &m);
+        } else {
+            if (g->light != -1) {
+                fn_80027690(g->light);
+                g->light = -1;
+            }
         }
     }
 }
@@ -499,21 +499,29 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
 }
 
 // Leaves the fire's group; frees the group when it is empty.
+// Removes `id` from the group; returns whether any member is left.
+inline int FireGroupRemove(FireGroup* g, int id) {
+    int busy = 0;
+
+    for (int i = 0; i < 4; i++) {
+        if (g->members[i] == id) {
+            g->members[i] = -1;
+        }
+        if (g->members[i] != -1) {
+            busy = 1;
+        }
+    }
+    return busy;
+}
+
 // Retail calls this out of line (bl from fn_801D1054 and twice from fn_801D12D8).
 #pragma auto_inline off
 extern "C" void fn_801D1A48(Fire* f) {
-    int busy = 0;
     FireGroup* g = f->group;
 
     if (g != 0) {
-        for (int i = 0; i < 4; i++) {
-            if (g->members[i] == f->id) {
-                g->members[i] = -1;
-            }
-            if (g->members[i] != -1) {
-                busy = 1;
-            }
-        }
+        int busy = FireGroupRemove(g, f->id);
+
         FireGroupLight(f->group);
         if (!busy) {
             VFree(g);
