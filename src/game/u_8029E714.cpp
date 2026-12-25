@@ -606,13 +606,58 @@ int OwnerId(Owner* owner);
 float OwnerValue(Owner* owner, void* target);
 
 // One row per host state (the table at 0x803C3208, rows 0-9 and an empty one).
+typedef int (*HostStateFn)(HostObj*);
 struct HostStateEntry {
-    int (*enter)(HostObj*);   // 0x00
-    int (*leave)(HostObj*);   // 0x04
-    int (*update)(HostObj*);  // 0x08
+    HostStateFn enter;        // 0x00
+    HostStateFn leave;        // 0x04
+    HostStateFn update;       // 0x08
     const char* name;         // 0x0C: the empty string in every row
 };
-extern HostStateEntry lbl_803C3208[11];
+
+extern "C" int fn_802A1568(void* oArg);
+bool HostClearBits(HostObj* o);
+extern "C" int fn_802A1418(void* oArg);
+extern "C" int fn_802A12BC(void* oArg);
+bool HostReset(HostObj* o);
+extern "C" int fn_802A0D2C(void* oArg);
+int HostEnterRide(void* oArg);
+bool CondObjActivate(CondObj* o);
+extern "C" int fn_802A0378(void* oArg);
+bool HostEnterGrab(HostObj* o);
+bool HostResetFollowC(HostObj* owner);
+extern "C" int fn_8029FE54(void* oArg);
+extern "C" int fn_8029FD70(void* p);
+bool HostResetFollow(HostObj* owner);
+extern "C" int fn_8029FB70(HostObj* self);
+bool HostEnterB(HostObj* o);
+bool CondObjClearFlag2A(CondObj* o);
+bool HostRideDone(HostObj* o);
+extern "C" int fn_8029F8F8(HostObj* self);
+bool HostResetFollowD(HostObj* owner);
+extern "C" int fn_8029F4B8(void* oArg);
+bool HostEnterCarry(HostObj* o);
+bool HostResetFollowB(HostObj* owner);
+extern "C" int fn_8029F220(HostObj* self);
+extern "C" u32 fn_802A0BF4(HostObj* owner);
+bool HostResetFloatB(HostObj* o);
+extern "C" u32 fn_802A0870(HostObj* owner);
+extern "C" int fn_802A0700(HostObj* owner);
+bool HostResetFloat(HostObj* o);
+bool CondObjNotBusy(CondObj* o);
+
+HostStateEntry lbl_803C3208[11] = {
+    { (HostStateFn)fn_802A1568, (HostStateFn)HostClearBits, (HostStateFn)fn_802A1418, "" },
+    { (HostStateFn)fn_802A12BC, (HostStateFn)HostReset, (HostStateFn)fn_802A0D2C, "" },
+    { (HostStateFn)HostEnterRide, (HostStateFn)CondObjActivate, (HostStateFn)fn_802A0378, "" },
+    { (HostStateFn)HostEnterGrab, (HostStateFn)HostResetFollowC, (HostStateFn)fn_8029FE54, "" },
+    { (HostStateFn)fn_8029FD70, (HostStateFn)HostResetFollow, fn_8029FB70, "" },
+    { (HostStateFn)HostEnterB, (HostStateFn)CondObjClearFlag2A, (HostStateFn)HostRideDone, "" },
+    { fn_8029F8F8, (HostStateFn)HostResetFollowD, (HostStateFn)fn_8029F4B8, "" },
+    { (HostStateFn)HostEnterCarry, (HostStateFn)HostResetFollowB, fn_8029F220, "" },
+    { (HostStateFn)fn_802A0BF4, (HostStateFn)HostResetFloatB, (HostStateFn)fn_802A0870, "" },
+    { fn_802A0700, (HostStateFn)HostResetFloat, (HostStateFn)CondObjNotBusy, "" },
+    { 0, 0, 0, "" },
+};
 extern int lbl_804D3850;
 
 extern unsigned char __upper_map[256];
@@ -3707,6 +3752,10 @@ void HostSetAnimsB(HostObj* o) {
 extern "C" void fn_8008E824(int a, int b);
 extern "C" int fn_802A73D4(HostObj* a, float dt);
 
+static inline float FMax(float a, float b) {
+    return a > b ? a : b;
+}
+
 // Per-frame update of the player state: held-slot reactions first, then dashing and movement.
 extern "C" void fn_802A5C5C(HostObj* o, float dt) {
     int first;
@@ -3721,9 +3770,7 @@ extern "C" void fn_802A5C5C(HostObj* o, float dt) {
     PlayerSelectCollisionUpdate(o, dt);
     o->i7D0 = 1;
 
-    float side = __fabsf(o->f394);
-    float forward = __fabsf(o->f38C);
-    float push = forward > side ? forward : side;
+    float push = FMax(__fabsf(o->f38C), __fabsf(o->f394));
     if (0.0f != push) {
         fn_8008E824(o->i7C, 0);
     }
