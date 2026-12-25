@@ -167,17 +167,116 @@ extern "C" void fn_80050EB0(Actor* a);
 extern "C" int fn_800F7994(int a, u32 b);
 extern "C" int FxStart(void* fx, int a, int b);
 
-// Animation lookup table: one row per animation kind, one slot per character variant (data of another unit).
+// Animation lookup table: one row per animation kind, one slot per character variant (slot 14 is 0 in every row).
+typedef void (*RowFn)(Actor*);
+typedef void (*RowUpdateFn)(Actor*, int);
 struct AnimRow {
-    void (*cb00)(Actor*);  // 0x00
-    void (*cb04)(Actor*, int);  // 0x04
-    void (*msg)(Actor*);   // 0x08
-    int byVariant[15];     // 0x0C
+    RowFn cb00;            // 0x00
+    RowUpdateFn cb04;      // 0x04
+    RowFn msg;             // 0x08
+    u32 byVariant[15];     // 0x0C
 };
-extern AnimRow lbl_803AAE98[];
-extern AnimRow lbl_803A00D0[];
+struct LargeActor;
+void AiState801B47CC(Actor* a, float dt);
+void AiState801B4868(Actor* a);
+void AiState801B4894(Actor* a);
+void AiState801B4914(Actor* a);
+void AiState801B4A10(Actor* a, float dt);
+void AiState801B4AC0(Actor* a);
+void AiState801B4C30(Actor* a);
+void AiState801B4C8C(Actor* a);
+void AiState801B4DEC(Actor* a);
+void AiState801B4E18(Actor* a);
+void AiState801B4E74(Actor* a);
+void AiState801B4FD0(Actor* a);
+void AiState801B4FE0(Actor* a, float dt);
+void AiState801B5264(Actor* a);
+void AiState801B5458(Actor* a);
+void AiState801B5468(Actor* a, float dt);
+void AiState801B56EC(Actor* a);
+void AiState801B58E0(Actor* a);
+void AiState801B58F0(Actor* a, float dt);
+void AiState801B5948(Actor* a);
+void AiState801B5AA0(Actor* a, float dt);
+void AiState801B5B3C(Actor* a);
+void AiState801B5D34(Actor* a, float dt);
+void AiState801B5DD0(Actor* a);
+void AiState801B5FC8(Actor* a, float dt);
+void AiState801B6064(Actor* a);
+void AiState801B61E4(Actor* a, float dt);
+void AiState801B640C(Actor* a);
+void AiState801B6508(Actor* a, float dt);
+void AiState801B6790(Actor* a);
+void AiState801B6890(Actor* a, float dt);
+void AiState801B6B24(Actor* a);
+extern "C" void fn_801B6C18(Actor* a, float dt);
+void AiState801B6F50(Actor* a);
+void AiState801B7100(Actor* a, float dt);
+void AiState801B719C(Actor* a);
+void AiState801B731C(Actor* a, float dt);
+void AiState801B7560(Actor* a);
+void AiState801B765C(Actor* a);
+void AiState801B767C(Actor* a);
+extern "C" void fn_801B78C4(Actor* a);
+void LargeActorResetFlags(LargeActor* a);
+void PlayerDashCheck(Actor* a);
+void PlayerDashStart(Actor* a);
+
+// The states of the action in the sub-state record (0x803AAE98); the last two rows are empty in retail.
+AnimRow lbl_803AAE98[25] = {
+    {fn_801B78C4, (RowUpdateFn)AiState801B767C, AiState801B765C,
+     {0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4}},
+    {AiState801B7560, (RowUpdateFn)AiState801B731C, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {AiState801B719C, (RowUpdateFn)AiState801B7100, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {AiState801B6F50, (RowUpdateFn)fn_801B6C18, 0,
+     {0x02A1A099, 0xC5D70D57, 0x3BE1446C, 0x5514778E, 0xD9DF8711, 0xC1BBEDAF, 0xE424C17A, 0x2FEB2D44, 0x3BDD7485, 0xDC50BD66, 0x1C29E8A3, 0x5BC381B6, 0x1A596FC1, 0x0A32E1DF}},
+    {0, 0, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {AiState801B6B24, (RowUpdateFn)AiState801B6890, 0,
+     {0xCE83F460, 0x50AEF7E2, 0xF9A70A2D, 0x5D8FEACB, 0xCD335EE8, 0x1F00AC8A, 0x0F98B35F, 0x2AD0A655, 0x7DC7F2F4, 0xCD4789F3, 0x2A2D8316, 0x4D42FBA3, 0xB681A038, 0xCEC2725A}},
+    {0, 0, 0,
+     {0x48C2836E, 0xEEDBF5F0, 0x5D9BEABB, 0xEAC74C59, 0x352969F6, 0x1E731698, 0x6351AAED, 0x6ACB32E3, 0xA1FD1802, 0x69CB1781, 0x82F9C724, 0xB6563131, 0x5FD68346, 0xE93D7468}},
+    {AiState801B6790, (RowUpdateFn)AiState801B6508, 0,
+     {0x21820DA8, 0xA708E7AA, 0x659ED5B5, 0x557847D3, 0x8FC97230, 0x4D5A7E52, 0xD4E55167, 0xE41CB3DD, 0x1669CD3C, 0x22B5E8FB, 0xAAF73BDE, 0x78E156AB, 0xC3957780, 0x8F04A822}},
+    {AiState801B640C, (RowUpdateFn)AiState801B61E4, 0,
+     {0x48C24DC9, 0xEEDBC04B, 0x5D9BB516, 0xEAC716B4, 0x35293451, 0x1E72E0F3, 0x63517548, 0x6ACAFD3E, 0xA1FCE25D, 0x69CAE1DC, 0x82F9917F, 0xB655FB8C, 0x5FD64DA1, 0xE93D3EC3}},
+    {AiState801B6064, (RowUpdateFn)AiState801B5FC8, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {AiState801B5DD0, (RowUpdateFn)AiState801B5D34, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {AiState801B5B3C, (RowUpdateFn)AiState801B5AA0, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {PlayerDashStart, (RowUpdateFn)PlayerDashCheck, (RowFn)LargeActorResetFlags,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {AiState801B5948, (RowUpdateFn)AiState801B58F0, AiState801B58E0,
+     {0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D, 0x03E7CF0D}},
+    {0, 0, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {0, 0, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {AiState801B56EC, (RowUpdateFn)AiState801B5468, AiState801B5458,
+     {0x3FE4C227, 0x5CF99FE5, 0xC638447A, 0xDE79169C, 0xE05AAC9F, 0x2046943D, 0x773A8A88, 0x5EF20152, 0x0DFCC013, 0x3FEEB074, 0x4C95F531, 0x84C6CCC4, 0x0B50BD4F, 0xAEC7F06D}},
+    {AiState801B5264, (RowUpdateFn)AiState801B4FE0, AiState801B4FD0,
+     {0x38243A5E, 0xDB9C6560, 0x26D910EB, 0x340C4209, 0x48A322E6, 0x5C539008, 0x8705359D, 0xB40C4313, 0x2662E3F2, 0x9458B731, 0x4FA4F394, 0x033E7CE1, 0x17665036, 0x22BB21D8}},
+    {AiState801B4E74, (RowUpdateFn)AiState801B4E18, AiState801B4DEC,
+     {0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C}},
+    {AiState801B4C8C, (RowUpdateFn)AiState801B4C30, 0,
+     {0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466}},
+    {AiState801B4AC0, (RowUpdateFn)AiState801B4A10, 0,
+     {0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83, 0xC4E50E83}},
+    {AiState801B4914, (RowUpdateFn)AiState801B4894, 0,
+     {0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89}},
+    {AiState801B4868, (RowUpdateFn)AiState801B47CC, 0,
+     {0x02A1A099, 0xC5D70D57, 0x3BE1446C, 0x5514778E, 0xD9DF8711, 0xC1BBEDAF, 0xE424C17A, 0x2FEB2D44, 0x3BDD7485, 0xDC50BD66, 0x1C29E8A3, 0x5BC381B6, 0x1A596FC1, 0x0A32E1DF}},
+    {0, 0, 0,
+     {0}},
+    {0, 0, 0,
+     {0}},
+};
 int PlayerGunAction(int action, void* p);
-extern int lbl_80496C98[16];
+int lbl_80496C98[16];  // bone ids, looked up by the last function of the file
 u32 AssetFind(u32 table, u32 key);
 extern "C" int fn_801B7B88(int action, void* p);
 
@@ -216,8 +315,8 @@ inline float Lerp(float lo, float hi, float t) {
     float d = hi - lo;
     return lo + d * t;
 }
-extern int lbl_804D31C4;
-extern int lbl_804D31C0;
+int lbl_804D31C0 = -1;
+int lbl_804D31C4 = -1;
 extern "C" int fn_800F7994(int a, u32 b);
 extern "C" int FxStart(void* fx, int a, int b);
 extern "C" int rand();

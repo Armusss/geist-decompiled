@@ -932,6 +932,10 @@ game/u_801AE50C.cpp:
 
 game/u_801B47CC.cpp:
 	.text       start:0x801B47CC end:0x801B829C
+	.data       start:0x803AAE98 end:0x803AB5A0
+	.bss        start:0x80496C98 end:0x80496CD8
+	.sdata      start:0x804D31C0 end:0x804D31C8
+	.sdata2     start:0x804D8938 end:0x804D8958
 
 game/u_801B829C.cpp:
 	.text       start:0x801B829C end:0x801B8FC0

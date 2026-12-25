@@ -796,7 +796,7 @@ config.libs = [
             Object(NonMatching, "game/u_801A6094.cpp"),  # pinned
             Object(Matching, "game/u_801AADA8.cpp"),  # pinned
             Object(NonMatching, "game/u_801AE50C.cpp"),  # enemy character (split 2026-11-22)
-            Object(NonMatching, "game/u_801B47CC.cpp"),  # AI state callbacks (split from u_801AE50C)
+            Object(Matching, "game/u_801B47CC.cpp"),  # AI state callbacks (split from u_801AE50C)
             Object(NonMatching, "game/u_801B829C.cpp"),  # Overlay actor (split from u_801AE50C)
             Object(NonMatching, "game/u_801B8FC0.cpp"),  # [FASSVE] actor (split from u_801AE50C)
             Object(Matching, "game/u_801BD5A4.cpp"),  # behaviour type registry (split from u_801AE50C)
