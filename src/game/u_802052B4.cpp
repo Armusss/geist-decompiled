@@ -1349,6 +1349,16 @@ static inline void TurretSendC14(s32 target, u32 id, u32 hash)
     }
 }
 
+// Inline: retail tests the actor again here, although the caller has just done so.
+static inline void TurretSetFlag44(Actor* self)
+{
+    TurretBeh* beh = self->beh;
+
+    if (self != 0 && beh != 0) {
+        beh->unk44 = 1;
+    }
+}
+
 static inline int TurretSetOwner(Actor* self, s32 owner)
 {
     if (self != 0) {
@@ -1367,9 +1377,7 @@ static inline int TurretSetOwner(Actor* self, s32 owner)
                 beh->ownerId = 0;
                 ModelNodeSetup(self->model, fn_800398A8("Light_On"), 1, 1);
                 ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 0, 1);
-                if (self != 0 && self->beh != 0) {
-                    self->beh->unk44 = 1;
-                }
+                TurretSetFlag44(self);
             }
             return 1;
         }
