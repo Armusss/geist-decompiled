@@ -6,11 +6,13 @@
 // The next file starts at fn_800E7E20, the first reader of the second string pool (via 0x8039C498).
 // Names are descriptive guesses; unmatched against retail unless noted.
 
+// Before the SDK headers: libc/stdio.h declares sprintf without C linkage.
+extern "C" int sprintf(char* out, const char* format, ...);
 #include <dolphin/types.h>
 #include "game/actor.h"
 
 // The first strings of the file's literal pool; nothing in the DOL references this table (its user was dead-stripped).
-static const char* const sGhostActionNames[] = {
+static const char* sGhostActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
 };
 
@@ -48,7 +50,7 @@ struct Bone {
 };
 void ActorSetPlacement(Actor* a, PlaceF* place);
 void ReflectActorNotify(Actor* a, int value);
-void fn_8009F190(IVec3* out, void* place);
+extern "C" void fn_8009F190(IVec3* out, void* place);
 void VecSwapXY2(IVec3* out, IVec3* in);
 void VecSwapXY(IVec3* out, IVec3* in);
 void ActorGetMatrix(Mtx34* m, const Actor* a);
@@ -72,7 +74,7 @@ void BoneWorldMatrix(Mtx34* out, const Bone* bone, const float* pos);
 void ShotFire(Actor* a, int model, int node, float f, float g, Vec3* pos, Mtx34* m, Vec3* hit, Vec3* vel);
 void LinkInfoInit(void* p);
 void PlacementToMatrix(Mtx34* m, const PlaceF* place);
-void SoundSetMove(void* sound, Vec3* pos, float dt);
+extern "C" void SoundSetMove(void* sound, Vec3* pos, float dt);
 int AnimTrackAnimate(int actor, int model, int count, void* out);
 extern "C" {
 int fn_8008E964(int anim);
@@ -265,7 +267,7 @@ struct ActorDebug {
     int handle;                 // 0x18: only this object, -1 for all
 };
 extern ActorDebug lbl_8039B780;
-extern ModelLights lbl_80455810;     // the lights fn_800E77BC draws with
+ModelLights lbl_80455810;            // the lights fn_800E77BC draws with
 
 // The messages ActorDefaultMsg answers; every payload starts with the actor. Most layouts are the ones of the
 // character's handler in u_800A6F18.
@@ -426,7 +428,6 @@ int fn_8021284C(int handle);
 void SoundSetPlay(void* set, int slot, int id, Vec3* pos);
 void SoundSetStop(void* set, int slot);
 void SoundSetVolume(void* set, int slot, int volume);
-int sprintf(char* out, const char* format, ...);
 unsigned int strlen(const char* s);
 }
 int ModelBoneHitNearest(int start, int end, int model, int places, int* bone, Vec3* pos, Vec3* normal,
@@ -1328,6 +1329,10 @@ int ActorInitBase(Actor* a) {
     }
     return 1;
 }
+
+// Unreferenced in the DOL (the code that printed it was dead-stripped); it holds the last slot of the file's string
+// pool, after "Steel".
+static const char* sMissingFormat = "MISSING (%d)";
 
 // 0x800E69C0 swaps the actor's model: releases the old one, loads `model`, and copies the new model's two
 // bounding boxes into the actor (zero when the model has none).

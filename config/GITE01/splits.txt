@@ -332,6 +332,10 @@ game/u_800E3EC4.cpp:
 
 game/u_800E48A0.cpp:
 	.text       start:0x800E48A0 end:0x800E7E20
+	.rodata     start:0x80344F48 end:0x80345068
+	.data       start:0x8039C458 end:0x8039C498
+	.bss        start:0x80455810 end:0x80455A10
+	.sdata2     start:0x804D71F0 end:0x804D7230
 
 game/u_800E7E20.cpp:
 	.text       start:0x800E7E20 end:0x800E9418
