@@ -852,31 +852,29 @@ int CordUpdateRecover(Actor* a) {
     CordBeh* b = a->beh;
     int next;
     CordAdvance(a);
-    if (MemFlagIsSet(a->flags, 5) == 0) {
-        if (HasCondition(a->flags, 4) != 0 && b->state == 0x1B) {
-            ConditionSetBit(a->flags, 4, 0);
-            next = 0x1F;
-        } else if (HasCondition(a->flags, 5) == 0 && b->state != 0x1E) {
-            next = 0x1E;
-        } else {
-            next = b->state;
-            if (next != 0x1E && next != 0x1A) {
-                if (a->speed > 1.1920929e-07f) {
-                    next = 0x1C;
-                } else if (a->speed < -1.1920929e-07f) {
-                    next = 0x1D;
-                }
-            }
-        }
-    } else {
+    if (MemFlagIsSet(a->flags, 5) != 0) {
         if (a->handle != -1) {
             EventMsg e;
+            e.target = a->handle;
             e.key = 0xE18980E3;
             e.value = 0;
-            e.target = a->handle;
             SendMsg(a->handle, 0xC14, &e);
         }
         next = 3;
+    } else if (HasCondition(a->flags, 4) != 0 && b->state == 0x1B) {
+        ConditionSetBit(a->flags, 4, 0);
+        next = 0x1F;
+    } else if (HasCondition(a->flags, 5) == 0 && b->state != 0x1E) {
+        next = 0x1E;
+    } else {
+        next = b->state;
+        if (next != 0x1E && next != 0x1A) {
+            if (a->speed > 1.1920929e-07f) {
+                next = 0x1C;
+            } else if (a->speed < -1.1920929e-07f) {
+                next = 0x1D;
+            }
+        }
     }
     return next;
 }
