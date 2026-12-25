@@ -655,167 +655,6 @@ struct Msg400Info {
     unsigned char pad_1c[0x04];
 };
 
-// Visit one zone of the walk: ask both the query owner and the candidate for
-// their message 0x400 payload, then test the segment between the query's two
-// points against the candidate's reach.  The first hit inside the reach
-// updates the running best triple (distance, object, radius).  Returns the
-// walker's stop flag: 1 means the walk is over.
-int ZoneFindNearestVisit(void* self, void* node, void* ctx)
-{
-    ZoneQuery* q;
-    unsigned char* object;
-    Msg400Info queryInfo;
-    Msg400Info nodeInfo;
-    Vec3 pos;
-    Vec3 delta;
-    Vec3 segment;
-    Vec3 point;
-    Vec3 toEnd;
-    float reach;
-    float radius;
-    float length;
-    float along;
-    float gap;
-    float root;
-    float dist;
-    float t;
-    unsigned int type;
-    int count;
-
-    (void)self;
-    q = (ZoneQuery*)ctx;
-    object = (unsigned char*)node;
-
-    SendMsg(*(int*)((char*)q->self + 0x38), 0x400, &queryInfo);
-    if (SendMsg(*(int*)((char*)object + 0x38), 0x400, &nodeInfo) == 0) {
-        return 1;
-    }
-    if (nodeInfo.present == 0) {
-        return 1;
-    }
-    if ((nodeInfo.mask & queryInfo.mask) == 0) {
-        return 1;
-    }
-    if (ActorIsActive((Actor*)object) == 0) {
-        return 1;
-    }
-    if (*(int*)((char*)object + 0x38) == q->arg) {
-        return 1;
-    }
-
-    // The high byte of the object id selects how the position and reach are
-    // stored.
-    type = *(unsigned int*)((char*)object + 0x38) >> 24;
-    if (type == 2) {
-        pos.x = (float)*(unsigned int*)((char*)object + 0x24);
-        pos.y = (float)*(unsigned int*)((char*)object + 0x28);
-        pos.z = (float)*(unsigned int*)((char*)object + 0x2c);
-        reach = *(float*)(*(int*)((char*)object + 0x738) + 0x6c);
-    } else if (type < 2) {
-        if (type != 1) {
-            return 1;
-        }
-        if (*(int*)((char*)object + 0x88) == 0 ||
-            *(int*)*(int*)((char*)object + 0x88) != 0x4956805b ||
-            (*(unsigned int*)((char*)object + 0xac) & 0x20000000) != 0) {
-            return 1;
-        }
-        pos.x = (float)*(unsigned int*)((char*)object + 0x24);
-        pos.y = (float)*(unsigned int*)((char*)object + 0x28);
-        pos.z = (float)*(unsigned int*)((char*)object + 0x2c);
-        reach = 1200.0f;
-    } else {
-        if (type != 0x13) {
-            return 1;
-        }
-        if (HasCondition((char*)object + 0x270, 0x0b) != 0 ||
-            HasCondition((char*)object + 0x270, 0x01) != 0 ||
-            HasCondition((char*)object + 0x270, 0x03) != 0) {
-            return 1;
-        }
-        if (fn_802A1D04() == 3) {
-            return 1;
-        }
-        pos.x = *(float*)((char*)object + 0x84);
-        pos.y = *(float*)((char*)object + 0x88);
-        pos.z = *(float*)((char*)object + 0x8c);
-        reach = *(float*)((char*)object + 0x900);
-    }
-
-    count = (fabsf(pos.x) > 1.1920929e-07f) + (fabsf(pos.y) > 1.1920929e-07f) +
-            (fabsf(pos.z) > 1.1920929e-07f);
-    if (count == 0) {
-        return 0;
-    }
-    if (!(reach > 0.0f)) {
-        return 0;
-    }
-
-    delta.x = pos.x - q->a.x;
-    delta.y = pos.y - q->a.y;
-    delta.z = pos.z - q->a.z;
-    segment.x = q->b.x - q->a.x;
-    segment.y = q->b.y - q->a.y;
-    segment.z = q->b.z - q->a.z;
-    radius = (reach + q->limit) * (reach + q->limit);
-
-    length = fn_800E1020(&segment);
-    if (length < 1.1920929e-07f) {
-        // Degenerate segment: only the start point can be hit.
-        if (delta.y * delta.y + delta.x * delta.x + delta.z * delta.z <= radius) {
-            q->best = 0.0f;
-            q->flag = (int)node;
-            q->value = reach;
-        }
-        return 1;
-    }
-
-    along = (segment.y * delta.y + segment.x * delta.x + segment.z * delta.z) / length;
-    if (along > length) {
-        // The closest approach is past the end of the segment.
-        toEnd.x = pos.x - q->b.x;
-        toEnd.y = pos.y - q->b.y;
-        toEnd.z = pos.z - q->b.z;
-        if (toEnd.y * toEnd.y + toEnd.x * toEnd.x + toEnd.z * toEnd.z > radius) {
-            return 1;
-        }
-    }
-    if (along < 0.0f) {
-        if (delta.y * delta.y + delta.x * delta.x + delta.z * delta.z > radius) {
-            return 1;
-        }
-    }
-
-    fn_800E1098(&point, &segment, along);
-    point.x += q->a.x;
-    point.y += q->a.y;
-    point.z += q->a.z;
-    {
-        float dx = point.x - pos.x;
-        float dy = point.y - pos.y;
-        float dz = point.z - pos.z;
-        dist = dy * dy + dx * dx + dz * dz;
-    }
-    if (dist >= radius) {
-        return 1;
-    }
-
-    // Back the entry point off the sphere surface along the segment.
-    gap = radius - dist;
-    root = 0.0f;
-    if (gap > 0.0f) {
-        root = sqrtf(gap);
-    }
-    t = (along - root) / length;
-    if (t < q->best) {
-        q->best = t;
-        q->flag = (int)node;
-        q->value = reach;
-        return 1;
-    }
-    return 0;
-}
-
 // True when every component of a vector is inside the zero tolerance.
 static inline int Vec3IsZero(const Vec3* v)
 {
@@ -824,25 +663,6 @@ static inline int Vec3IsZero(const Vec3* v)
     float x = fabsf(v->x);
 
     return (x > 1.1920929e-07f) + (y > 1.1920929e-07f) + (z > 1.1920929e-07f) == 0;
-}
-
-// Scale a vector to unit length; a near-zero vector stays zero.  Returns the
-// length that was removed (callers below ignore it).
-static inline float Vec3Normalize(Vec3* out, const Vec3* v)
-{
-    float len;
-
-    if (Vec3IsZero(v)) {
-        out->x = 0.0f;
-        out->y = 0.0f;
-        out->z = 0.0f;
-        return 0.0f;
-    }
-    len = sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
-    out->x = v->x / len;
-    out->y = v->y / len;
-    out->z = v->z / len;
-    return len;
 }
 
 static inline float Vec3Dot(const Vec3* a, const Vec3* b)
@@ -883,131 +703,17 @@ static inline void Vec3Scale(Vec3* out, const Vec3* v, float scale)
     out->z = z;
 }
 
-// Classify a direction against the actor's facing frame: 0 when it points
-// forward, 3 when it points backward and 1/2 for the two sides.
-int ZoneClassifyDirection(void* self, Vec3* dir)
-{
-    Mtx34 mtx;
-    Vec3 normal;
-    Vec3 forward = { 0.0f, 1.0f, 0.0f };
-    Vec3 right = { 1.0f, 0.0f, 0.0f };
-    float dot;
-    float amount;
-
-    ActorGetMatrix(&mtx, (Actor*)self);
-    fn_800A0168(&mtx, &mtx);
-    fn_800A0030(&forward, &mtx, &forward);
-    if (Vec3IsZero(dir)) {
-        return 0;
-    }
-    Vec3Normalize(&normal, dir);
-    dot = Vec3Dot(&forward, &normal);
-    amount = fabsf(dot);
-    if (amount < 0.807f) {
-        // Nearly perpendicular: fall back to the sideways axis.
-        fn_800A0030(&right, &mtx, &right);
-        if (Vec3Dot(&right, &normal) > 0.0f) {
-            return 2;
-        }
-        return 1;
-    }
-    if (dot < 0.0f) {
-        return 3;
-    }
-    return 0;
-}
-
-// Bone helpers from another unit: the running animation's frame, the pose of
-// that frame and the routine that folds a pose into a bounding box, plus the
-// update of the secondary attach matrix.
-extern "C" void* fn_8003A1F0(int model, int anim, int frame);
-extern "C" void fn_80039958(int model, Mtx34* mtx, void* pose, void* boxA,
-                            void* boxB);
-extern "C" void fn_801D52E0(void* obj, Mtx34* mtx);
-
-// Refresh the bone bounding box of an actor: while the animation is running
-// (+0xf0) the box is derived from the pose matrix of the current frame,
-// otherwise it collapses to the default -32..32 box held twice in a row.
-// The attach object at +0x5f4, when present, gets the actor matrix as well.
-void ActorUpdateBoneBounds(void* self)
-{
-    Mtx34 poseMtx;
-    Mtx34 attachMtx;
-
-    if (!(*(float*)((char*)self + 0x13c) > 100.0f) &&
-        *(int*)((char*)self + 0xec) != 10) {
-        if (*(unsigned int*)((char*)self + 0xf0) != 0) {
-            void* pose = fn_8003A1F0(*(int*)((char*)self + 0xcc),
-                                     *(unsigned int*)((char*)self + 0xf0),
-                                     ModelAnimate(*(int*)((char*)self + 0xcc), 0, 0));
-
-            ActorGetMatrix(&poseMtx, (Actor*)self);
-            fn_80039958(*(int*)((char*)self + 0xcc), &poseMtx, pose,
-                        (char*)self + 0x90, (char*)self + 0xa8);
-        } else {
-            *(int*)((char*)self + 0x90) = -0x20;
-            *(int*)((char*)self + 0x94) = -0x20;
-            *(int*)((char*)self + 0x98) = -0x20;
-            *(int*)((char*)self + 0x9c) = 0x20;
-            *(int*)((char*)self + 0xa0) = 0x20;
-            *(int*)((char*)self + 0xa4) = 0x20;
-            *(int*)((char*)self + 0xa8) = -0x20;
-            *(int*)((char*)self + 0xac) = -0x20;
-            *(int*)((char*)self + 0xb0) = -0x20;
-            *(int*)((char*)self + 0xb4) = 0x20;
-            *(int*)((char*)self + 0xb8) = 0x20;
-            *(int*)((char*)self + 0xbc) = 0x20;
-        }
-        if (*(void**)((char*)self + 0x5f4) != 0) {
-            ActorGetMatrix(&attachMtx, (Actor*)self);
-            fn_801D52E0(*(void**)((char*)self + 0x5f4), &attachMtx);
-        }
-    }
-}
-
-// Two points move along p1->p2 and p3->p4 in the same time: returns the square of the shortest distance between them,
-// and in `outT` when that is (0 to 1).
-float SegmentClosestSquaredDist(float* p1, float* p2, float* p3, float* p4, float* outT)
-{
-    Vec3 dir1;
-    Vec3 dir2;
-    Vec3 start;
-    Vec3 speed;
-    Vec3 at1;
-    Vec3 at2;
-    Vec3 between;
-
-    Vec3Sub(&dir1, (Vec3*)p2, (Vec3*)p1);
-    Vec3Sub(&start, (Vec3*)p1, (Vec3*)p3);
-    Vec3Sub(&dir2, (Vec3*)p4, (Vec3*)p3);
-    Vec3Sub(&speed, &dir1, &dir2);
-    if (!Vec3IsZero(&speed)) {
-        *outT = -Vec3Dot(&start, &speed);
-        *outT /= Vec3Dot(&speed, &speed);
+// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res, u_800E0CB8.cpp), which may only be used once the
+// whole unit matches.
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
     } else {
-        *outT = 0.0f;
+        r = __fres(__frsqrte(x));
     }
-    if (*outT > 1.0f) {
-        *outT = 1.0f;
-    } else if (*outT < 0.0f) {
-        *outT = 0.0f;
-    }
-
-    Vec3Scale(&dir1, &dir1, *outT);
-    Vec3Scale(&dir2, &dir2, *outT);
-    Vec3Add(&at1, (Vec3*)p1, &dir1);
-    Vec3Add(&at2, (Vec3*)p3, &dir2);
-    Vec3Sub(&between, &at2, &at1);
-    return Vec3Dot(&between, &between);
+    return r;
 }
-
-// Engine hooks used by the line-of-sight probes below.
-extern "C" int fn_800BA7FC(int type);
-extern "C" int fn_8001F928(void* self, void* from, int mask, void* callback, void* out);
-extern "C" void fn_80009170(void* from, void* to, int a, int b, int c);
-extern "C" void fn_800090BC(void* a, void* b, int x, int y, int z);
-int ZoneProbeHitFilter(int self, float* out);
-int SlotOwnerMatches(void** slot, void* owner);
 
 // The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
 // already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
@@ -1138,6 +844,273 @@ struct Actor {
     unsigned long tint;       // 0x914: red, green, blue and strength (percent), one byte each; 0 for none
     float unk918;             // 0x918: set to -999999 when the character is moved by a message
 };
+
+// Visit one actor of the walk: when the segment of the query passes within the two radii of it, keep the hit if it is
+// the first along the segment.  Returns 1 to go on, or once a hit was kept.
+int ZoneFindNearestVisit(void* self, void* node, void* ctx)
+{
+    Actor* actor = (Actor*)node;
+    ZoneQuery* q = (ZoneQuery*)ctx;
+    Msg400Info nodeInfo;
+    Msg400Info queryInfo;
+    Vec3 segment;
+    Vec3 point;
+    Vec3 pos;
+    Vec3 delta;
+    float reach;
+    float radius;
+    float length;
+    float along;
+
+    SendMsg(((Actor*)q->self)->id, 0x400, &queryInfo);
+    if (SendMsg(actor->id, 0x400, &nodeInfo) == 0 || nodeInfo.present == 0 || (nodeInfo.mask & queryInfo.mask) == 0) {
+        return 1;
+    }
+    if (ActorIsActive(actor) == 0) {
+        return 1;
+    }
+    if (actor->id == q->arg) {
+        return 1;
+    }
+
+    // The high byte of the id says what kind of actor it is.
+    switch ((unsigned int)actor->id >> 24) {
+    case 0x13:
+        if (HasCondition(actor->conditions, 0x0b) != 0 || HasCondition(actor->conditions, 0x01) != 0 ||
+            HasCondition(actor->conditions, 0x03) != 0) {
+            return 1;
+        }
+        if (fn_802A1D04() == 3) {
+            return 1;
+        }
+        pos = actor->fpos;
+        reach = actor->unk900;
+        break;
+    case 2:
+        pos.x = (float)actor->pos.x;
+        pos.y = (float)actor->pos.y;
+        pos.z = (float)actor->pos.z;
+        reach = *(float*)(*(char**)((char*)actor + 0x738) + 0x6c);
+        break;
+    case 1:
+        if (*(unsigned int**)((char*)actor + 0x88) != 0 &&
+            **(unsigned int**)((char*)actor + 0x88) == 0x4956805b &&
+            (*(unsigned int*)((char*)actor + 0xac) & 0x20000000) == 0) {
+            pos.x = (float)actor->pos.x;
+            pos.y = (float)actor->pos.y;
+            pos.z = (float)actor->pos.z;
+            reach = 1200.0f;
+        } else {
+            return 1;
+        }
+        break;
+    default:
+        return 1;
+    }
+
+    if (!Vec3IsZero(&pos) && reach > 0.0f) {
+        radius = (reach + q->limit) * (reach + q->limit);
+        delta.x = pos.x - q->a.x;
+        delta.y = pos.y - q->a.y;
+        delta.z = pos.z - q->a.z;
+        segment.x = q->b.x - q->a.x;
+        segment.y = q->b.y - q->a.y;
+        segment.z = q->b.z - q->a.z;
+        length = fn_800E1020(&segment);
+        if (length < 1.1920929e-07f) {
+            // The segment is a point.
+            if (Vec3Dot(&delta, &delta) <= radius) {
+                q->best = 0.0f;
+                q->flag = (int)node;
+                q->value = reach;
+            }
+            return 1;
+        }
+
+        along = Vec3Dot(&segment, &delta) / length;
+        if (along > length) {
+            Vec3 past;
+
+            past.x = pos.x - q->b.x;
+            past.y = pos.y - q->b.y;
+            past.z = pos.z - q->b.z;
+            if (Vec3Dot(&past, &past) > radius) {
+                return 1;
+            }
+        }
+        if (along < 0.0f && Vec3Dot(&delta, &delta) > radius) {
+            return 1;
+        }
+
+        fn_800E1098(&point, &segment, along);
+        point.x += q->a.x;
+        point.y += q->a.y;
+        point.z += q->a.z;
+        Vec3 off;
+        off.x = point.x - pos.x;
+        off.y = point.y - pos.y;
+        off.z = point.z - pos.z;
+        float distSq = Vec3Dot(&off, &off);
+        if (distSq >= radius) {
+            return 1;
+        }
+
+        // Back from the nearest point to where the segment enters the sphere.
+        float t = (along - FastSqrt(radius - distSq)) / length;
+        if (t < q->best) {
+            q->best = t;
+            q->flag = (int)node;
+            q->value = reach;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Scale a vector to unit length; a near-zero vector stays zero.  Returns the
+// length that was removed (callers below ignore it).
+static inline float Vec3Normalize(Vec3* out, const Vec3* v)
+{
+    float len;
+
+    if (Vec3IsZero(v)) {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+        return 0.0f;
+    }
+    len = sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
+    out->x = v->x / len;
+    out->y = v->y / len;
+    out->z = v->z / len;
+    return len;
+}
+
+// Classify a direction against the actor's facing frame: 0 when it points
+// forward, 3 when it points backward and 1/2 for the two sides.
+int ZoneClassifyDirection(void* self, Vec3* dir)
+{
+    Mtx34 mtx;
+    Vec3 normal;
+    Vec3 forward = { 0.0f, 1.0f, 0.0f };
+    Vec3 right = { 1.0f, 0.0f, 0.0f };
+    float dot;
+    float amount;
+
+    ActorGetMatrix(&mtx, (Actor*)self);
+    fn_800A0168(&mtx, &mtx);
+    fn_800A0030(&forward, &mtx, &forward);
+    if (Vec3IsZero(dir)) {
+        return 0;
+    }
+    Vec3Normalize(&normal, dir);
+    dot = Vec3Dot(&forward, &normal);
+    amount = fabsf(dot);
+    if (amount < 0.807f) {
+        // Nearly perpendicular: fall back to the sideways axis.
+        fn_800A0030(&right, &mtx, &right);
+        if (Vec3Dot(&right, &normal) > 0.0f) {
+            return 2;
+        }
+        return 1;
+    }
+    if (dot < 0.0f) {
+        return 3;
+    }
+    return 0;
+}
+
+// Bone helpers from another unit: the running animation's frame, the pose of
+// that frame and the routine that folds a pose into a bounding box, plus the
+// update of the secondary attach matrix.
+extern "C" void* fn_8003A1F0(int model, int anim, int frame);
+extern "C" void fn_80039958(int model, Mtx34* mtx, void* pose, void* boxA,
+                            void* boxB);
+extern "C" void fn_801D52E0(void* obj, Mtx34* mtx);
+
+// Refresh the bone bounding box of an actor: while the animation is running
+// (+0xf0) the box is derived from the pose matrix of the current frame,
+// otherwise it collapses to the default -32..32 box held twice in a row.
+// The attach object at +0x5f4, when present, gets the actor matrix as well.
+void ActorUpdateBoneBounds(void* self)
+{
+    Mtx34 poseMtx;
+    Mtx34 attachMtx;
+
+    if (!(*(float*)((char*)self + 0x13c) > 100.0f) &&
+        *(int*)((char*)self + 0xec) != 10) {
+        if (*(unsigned int*)((char*)self + 0xf0) != 0) {
+            void* pose = fn_8003A1F0(*(int*)((char*)self + 0xcc),
+                                     *(unsigned int*)((char*)self + 0xf0),
+                                     ModelAnimate(*(int*)((char*)self + 0xcc), 0, 0));
+
+            ActorGetMatrix(&poseMtx, (Actor*)self);
+            fn_80039958(*(int*)((char*)self + 0xcc), &poseMtx, pose,
+                        (char*)self + 0x90, (char*)self + 0xa8);
+        } else {
+            *(int*)((char*)self + 0x90) = -0x20;
+            *(int*)((char*)self + 0x94) = -0x20;
+            *(int*)((char*)self + 0x98) = -0x20;
+            *(int*)((char*)self + 0x9c) = 0x20;
+            *(int*)((char*)self + 0xa0) = 0x20;
+            *(int*)((char*)self + 0xa4) = 0x20;
+            *(int*)((char*)self + 0xa8) = -0x20;
+            *(int*)((char*)self + 0xac) = -0x20;
+            *(int*)((char*)self + 0xb0) = -0x20;
+            *(int*)((char*)self + 0xb4) = 0x20;
+            *(int*)((char*)self + 0xb8) = 0x20;
+            *(int*)((char*)self + 0xbc) = 0x20;
+        }
+        if (*(void**)((char*)self + 0x5f4) != 0) {
+            ActorGetMatrix(&attachMtx, (Actor*)self);
+            fn_801D52E0(*(void**)((char*)self + 0x5f4), &attachMtx);
+        }
+    }
+}
+
+// Two points move along p1->p2 and p3->p4 in the same time: returns the square of the shortest distance between them,
+// and in `outT` when that is (0 to 1).
+float SegmentClosestSquaredDist(float* p1, float* p2, float* p3, float* p4, float* outT)
+{
+    Vec3 dir1;
+    Vec3 dir2;
+    Vec3 start;
+    Vec3 speed;
+    Vec3 at1;
+    Vec3 at2;
+    Vec3 between;
+
+    Vec3Sub(&dir1, (Vec3*)p2, (Vec3*)p1);
+    Vec3Sub(&start, (Vec3*)p1, (Vec3*)p3);
+    Vec3Sub(&dir2, (Vec3*)p4, (Vec3*)p3);
+    Vec3Sub(&speed, &dir1, &dir2);
+    if (!Vec3IsZero(&speed)) {
+        *outT = -Vec3Dot(&start, &speed);
+        *outT /= Vec3Dot(&speed, &speed);
+    } else {
+        *outT = 0.0f;
+    }
+    if (*outT > 1.0f) {
+        *outT = 1.0f;
+    } else if (*outT < 0.0f) {
+        *outT = 0.0f;
+    }
+
+    Vec3Scale(&dir1, &dir1, *outT);
+    Vec3Scale(&dir2, &dir2, *outT);
+    Vec3Add(&at1, (Vec3*)p1, &dir1);
+    Vec3Add(&at2, (Vec3*)p3, &dir2);
+    Vec3Sub(&between, &at2, &at1);
+    return Vec3Dot(&between, &between);
+}
+
+// Engine hooks used by the line-of-sight probes below.
+extern "C" int fn_800BA7FC(int type);
+extern "C" int fn_8001F928(void* self, void* from, int mask, void* callback, void* out);
+extern "C" void fn_80009170(void* from, void* to, int a, int b, int c);
+extern "C" void fn_800090BC(void* a, void* b, int x, int y, int z);
+int ZoneProbeHitFilter(int self, float* out);
+int SlotOwnerMatches(void** slot, void* owner);
 
 typedef int (*ProbeFn)(void** slot, void* owner);
 
@@ -1484,18 +1457,6 @@ struct Owner {
     int y;      // 0x28
     int z;      // 0x2C
 };
-
-// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res, u_800E0CB8.cpp), which may only be used once the
-// whole unit matches.
-inline float FastSqrt(float x) {
-    float r;
-    if (x <= 0.0f) {
-        r = 0.0f;
-    } else {
-        r = __fres(__frsqrte(x));
-    }
-    return r;
-}
 
 // Distance between an owner's integer position and a float point; 0 when either is missing.
 static inline float OwnerValueDistance(Owner* owner, Vec3* vec)
