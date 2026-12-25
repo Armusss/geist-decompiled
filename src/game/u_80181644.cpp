@@ -53,8 +53,8 @@ struct SweepCtx {
 struct BehDesc {
     u32 hash;                                                    // 0x00
     int (*start)(BehKind* kind, Projectile* p);                  // 0x04
-    int (*update)(BehKind* kind, Projectile* p, float dt);       // 0x08
-    int (*blocked)(BehKind* kind, Projectile* p, SweepHit* hit); // 0x0C
+    int (*update)(const BehKind* kind, Projectile* p, float dt);       // 0x08
+    int (*blocked)(const BehKind* kind, Projectile* p, SweepHit* hit); // 0x0C
     int (*filter)(SweepHit* hit, SweepCtx* ctx);                 // 0x10
     void (*stop)(BehKind* kind, Projectile* p);                  // 0x14
     void (*notify)(BehKind* kind, Projectile* p);                // 0x18
@@ -80,7 +80,7 @@ struct BehKind {
     float unk38;          // 0x38
     float unk3C;          // 0x3C
     float unk40;          // 0x40
-    BehDesc* desc;        // 0x44
+    const BehDesc* desc;  // 0x44
 };
 
 struct ProjSpawn {
@@ -228,8 +228,8 @@ inline int QueryName(int* out, int target, unsigned long hash) {
     return r;
 }
 
-bool fn_80181644(void* behp, void* hostp) {
-    BehKind* kind = (BehKind*)behp;
+bool fn_80181644(const void* behp, void* hostp) {
+    const BehKind* kind = (const BehKind*)behp;
     Projectile* p = (Projectile*)hostp;
     SweepCtx ctx;
     IVec3 d;
@@ -377,8 +377,8 @@ static inline void VecSet(Vec3& v, float x, float y, float z) {
     v.z = z;
 }
 
-int fn_80181DDC(void* behp, Projectile* p, float dt) {
-    BehKind* kind = (BehKind*)behp;
+int fn_80181DDC(const void* behp, Projectile* p, float dt) {
+    const BehKind* kind = (const BehKind*)behp;
     SweepCtx ctx;
     SweepHit hit;
 
@@ -603,8 +603,8 @@ int fn_80181DDC(void* behp, Projectile* p, float dt) {
 }
 
 // Sweep-only update (the projectile is moved elsewhere): the second half of fn_80181DDC.
-int fn_80182BB0(void* behp, void* hostp) {
-    BehKind* kind = (BehKind*)behp;
+int fn_80182BB0(const void* behp, void* hostp) {
+    const BehKind* kind = (const BehKind*)behp;
     Projectile* p = (Projectile*)hostp;
     SweepCtx ctx;
     IVec3 d;
