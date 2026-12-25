@@ -645,7 +645,7 @@ config.libs = [
             Object(NonMatching, "game/ModInfo.cpp"),  # its __FILE__ string "ModInfo.cpp" is at 0x80342490
             Object(NonMatching, "game/u_8003B98C.cpp"),  # guess
             Object(NonMatching, "game/u_8003CC90.cpp"),  # guess
-            Object(NonMatching, "game/u_800448D0.cpp"),  # meshes, split from Store.c
+            Object(Matching, "game/u_800448D0.cpp"),  # meshes, split from Store.c
             Object(Matching, "game/Store.c"),
             Object(NonMatching, "game/FearActor.c"),  # guess
             Object(NonMatching, "game/u_80064FD4.cpp"),  # guess
