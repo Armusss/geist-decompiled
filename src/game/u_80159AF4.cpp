@@ -483,12 +483,13 @@ void fn_80159D48(f32* p) {
             Draw3DBeginLine(-4, p, 3.0f);
             for (i = 0, e = p; i < 0x40; i++, e += 5) {
                 if (*(int*)(e + 0x1c) != 0) {
-                    Vec3 col;
                     Vec3 pos;
-                    f32 x = e[0x1d] * p[0xf];
-                    f32 y = e[0x1e] * p[0xf];
-                    f32 z = e[0x1f] * p[0xf];
-                    f32 k = e[0x20] * p[0xf];
+                    Vec3 col;
+                    f32 s = p[0xf];
+                    f32 x = e[0x1d] * s;
+                    f32 y = e[0x1e] * s;
+                    f32 z = e[0x1f] * s;
+                    f32 k = e[0x20] * s;
 
                     col.x = 0.0f;
                     col.y = 0.0f;
@@ -511,7 +512,8 @@ void fn_80159D48(f32* p) {
             int i;
 
             t = p[0x16] / (1.0f / p[0x10]);
-            t = p[0xf] * (t < 1.0f ? t : 1.0f);
+            t = t < 1.0f ? t : 1.0f;
+            t = p[0xf] * t;
             for (i = 0; i < 9; i++) {
                 (&m.m[0][0])[i] *= t;
             }
