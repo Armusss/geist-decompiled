@@ -192,37 +192,51 @@ int StrGetIndex(int asset, unsigned long* out);
 extern "C" void FxStart(void* name, int arg1, int arg2);
 extern "C" void fn_8016F120(void* name, void* data);
 
+// Asks the owner for the effect's sound name; returns the message result.
+static inline int FxQuerySound(int target, unsigned long hash, int* name)
+{
+    FxNameMsg msg;
+    int result;
+
+    msg.hash = hash;
+    *(int*)&msg.name = 0;
+    msg.unused = 0;
+    result = SendMsg(target, 0x41E, &msg);
+    *name = *(int*)&msg.name;
+    return result;
+}
+
+// Starts the owner's effect sound, attached to the owner's position when it has one.
+static inline void FxPlayOwnerSound(FxActor* actor)
+{
+    void* out;
+    int name;
+
+    if (FxQuerySound(actor->cfg.unk08, 0x17F428F8, &name) != 0 && name != -1) {
+        if (SendMsg(actor->cfg.unk08, 0x400, &out) != 0 && out != 0) {
+            fn_8016F120((void*)name, (char*)out + 0x24);
+        } else {
+            FxStart((void*)name, 0, 0);
+        }
+    }
+}
+
 // Looks up the effect asset for the given id and starts it on the actor.
 void FxEmitterSetAsset(FxActor* actor, unsigned long id)
 {
-    FxNameMsg msg;
-    void* name;
-    int started;
-    int out;
-
     actor->cfg.unk2A = 0;
     if (id == 0xBFD420DA) {
         return;
     }
-    if (id == 0) {
-        actor->cfg.handle = 0;
-    } else {
+    if (id != 0) {
         actor->cfg.handle = StrGetIndex((int)AssetFind(0xBAA22E62, id), &actor->cfg.nameIdx);
+    } else {
+        actor->cfg.handle = 0;
     }
-    if (actor->cfg.handle == 0) {
+    if ((const char*)actor->cfg.handle == 0) {
         actor->cfg.handle = StrGetIndex((int)AssetFind(0xBAA22E62, 0x1A347905), &actor->cfg.nameIdx);
     }
-    msg.hash = 0x17F428F8;
-    msg.unused = 0;
-    started = SendMsg(actor->cfg.unk08, 0x41E, &msg);
-    name = *(void**)&msg.name;
-    if (started != 0 && name != (void*)-1) {
-        if (SendMsg(actor->cfg.unk08, 0x400, &out) == 0 || out == 0) {
-            FxStart(name, 0, 0);
-        } else {
-            fn_8016F120(name, (char*)out + 0x24);
-        }
-    }
+    FxPlayOwnerSound(actor);
     actor->cfg.flags |= 2;
 }
 
@@ -667,29 +681,11 @@ int FxEmitterStateUpdate(FxActor* actor)
         }
         actor->cfg.unk2A = 0;
         actor->cfg.handle = 0;
-        if (actor->cfg.handle == 0) {
+        if ((const char*)actor->cfg.handle == 0) {
             actor->cfg.handle =
                 StrGetIndex((int)AssetFind(0xBAA22E62, 0x1A347905), &actor->cfg.nameIdx);
         }
-        {
-            FxNameMsg nmsg;
-            void* name;
-            int started;
-
-            nmsg.hash = 0x17F428F8;
-            nmsg.unused = 0;
-            started = SendMsg(actor->cfg.unk08, 0x41E, &nmsg);
-            name = *(void**)&nmsg.name;
-            if (started != 0 && name != (void*)-1) {
-                int out;
-
-                if (SendMsg(actor->cfg.unk08, 0x400, &out) == 0 || out == 0) {
-                    FxStart(name, 0, 0);
-                } else {
-                    fn_8016F120(name, (char*)out + 0x24);
-                }
-            }
-        }
+        FxPlayOwnerSound(actor);
         actor->cfg.flags |= 2;
         return 1;
     }
