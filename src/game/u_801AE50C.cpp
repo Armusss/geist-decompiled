@@ -2694,8 +2694,7 @@ extern "C" int fn_801B3DE8(void* oArg) {
             o->pos.y = o->y;
             o->pos.z = o->z;
             MtxGetEuler((Vec3*)&o->pitch, &body->mtx);
-            o->rot = body->rot;
-            o->pos = body->pos;
+            *(Placement*)o = *(Placement*)body;
         }
     } else if (d->fC == -1 && o->link->fBC != -1) {
         EnemyObj* msg[8];
@@ -2710,15 +2709,13 @@ extern "C" int fn_801B3DE8(void* oArg) {
             o->pos.y = o->y;
             o->pos.z = o->z;
             MtxGetEuler((Vec3*)&o->pitch, &body->mtx);
-            o->rot = body->rot;
-            o->pos = body->pos;
+            *(Placement*)o = *(Placement*)body;
         } else if (type == 0x13) {
             EnemyObj* other = msg[0];
             o->x = other->x;
             o->y = other->y;
             o->z = other->z;
-            o->rot = other->rot;
-            o->pos = other->pos;
+            *(Placement*)o = *(Placement*)other;
             fn_8016D68C(&o->pitch, &other->pitch);
         }
     }
