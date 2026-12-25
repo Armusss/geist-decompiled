@@ -1318,6 +1318,10 @@ int fn_80085150(u8* data, int size) {
     return 1;
 }
 
+// The source file name, unreferenced in the DOL (probably left over from a compiled-out assert); it holds its
+// slot in the string pool, between "[SCRIPT]" and "InitPostLoad".
+static const char* sScriptFileName = "Script.c";
+
 // 0x80085490: after loading: run "InitPostLoad" and look up the per-frame and key handlers
 void fn_80085490(void) {
     ScriptRunNamed("InitPostLoad");
