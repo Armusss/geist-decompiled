@@ -1991,18 +1991,14 @@ void fn_80297CDC(void* p) {
                 float pitch = ((CarrierInput*)o->conditions)->pitch;
 
                 if (yaw > 1.1920929e-7f) {
-                    float step = ((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f;
-                    o->rot.z += step < yaw ? step : yaw;
+                    o->rot.z += Min(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f, yaw);
                 } else if (yaw < -1.1920929e-7f) {
-                    float step = -(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f);
-                    o->rot.z += step > yaw ? step : yaw;
+                    o->rot.z += Max(-(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f), yaw);
                 }
                 if (pitch > 1.1920929e-7f) {
-                    float step = ((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f;
-                    o->rot.x += step < pitch ? step : pitch;
+                    o->rot.x += Min(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f, pitch);
                 } else if (pitch < -1.1920929e-7f) {
-                    float step = -(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f);
-                    o->rot.x += step > pitch ? step : pitch;
+                    o->rot.x += Max(-(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f), pitch);
                 }
             }
             EulerNormalize(&o->rot, &o->rot);
@@ -2523,7 +2519,7 @@ extern "C" int fn_80299588(Owner* o, ExtraMsg* hit) {
     switch (hit->type) {
     case 0xB9FC42F5:
     case 0x75715902:
-        damage = hit->value * 0.25f;
+        damage = hit->value / 4.0f;
         break;
     default:
         damage = 0.0f;
