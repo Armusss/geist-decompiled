@@ -2289,7 +2289,7 @@ extern "C" void fn_80146B50()
 }
 
 // Position of a value in a list of choices (0 when it is not one of them).
-static inline int MenuValueIndex(const int* values, int count, int value)
+static inline int MenuValueIndex(const int* values, int count, const int& value)
 {
     int i;
 
