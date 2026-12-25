@@ -327,6 +327,18 @@ static inline void VecSet(Vec3& v, float x, float y, float z) {
     v.z = z;
 }
 
+static inline void VecSet(IVec3& v, int n) {
+    v.x = n;
+    v.y = n;
+    v.z = n;
+}
+
+static inline void VecAdd(Vec3& v, const Vec3& a) {
+    v.x += a.x;
+    v.y += a.y;
+    v.z += a.z;
+}
+
 static inline void UvSet(Vec2f& t, float u, float v) {
     t.x = u;
     t.y = v;
@@ -368,108 +380,106 @@ extern "C" void fn_80227DD8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 
             fadeOut = 2000.0f;
         }
     }
-    if (lbl_804D5418 == NULL || pos == NULL || normal == NULL) {
-        return;
-    }
-    float reach = 0.5f * size;
-    if (reach > lbl_8049F380.max.x) {
-        IVec3 extent = { 0, 0, 0 };
-        extent.x = extent.y = extent.z = (int)reach;
-        fn_8016E13C(&lbl_8049F380, &extent, 1);
-        extent.x = -extent.x;
-        extent.y = -extent.y;
-        extent.z = -extent.z;
-        fn_8016E13C(&lbl_8049F380, &extent, 1);
-    }
-
-    PlaceF place;
-    LinkInfoInit(&place);
-    fn_800E1098(lift, &place.pos, normal);
-    place.pos.x += pos->x;
-    place.pos.y += pos->y;
-    place.pos.z += pos->z;
-
-    Actor* actor;
-    if (size < 48.0f) {
-        actor = fn_80228D0C(6, &place);
-        if (actor == NULL) {
-            return;
+    if (lbl_804D5418 != NULL && pos != NULL && normal != NULL) {
+        float reach = size / 2.0f;
+        if (reach > lbl_8049F380.max.x) {
+            IVec3 extent = { 0, 0, 0 };
+            VecSet(extent, (int)reach);
+            fn_8016E13C(&lbl_8049F380, &extent, 1);
+            extent.x = -extent.x;
+            extent.y = -extent.y;
+            extent.z = -extent.z;
+            fn_8016E13C(&lbl_8049F380, &extent, 1);
         }
-        float half = FastSqrt(2.0f * (size * size));
 
-        Vec3 n;
-        VecNormalize(&n, normal);
-        PlaceF basis;
-        BasisFromVecs(&basis.rot.m[0][0], NULL, NULL, &n);
-        fn_800A0168(&basis, &basis);
-        basis.pos.x = place.pos.x;
-        basis.pos.y = place.pos.y;
-        basis.pos.z = place.pos.z;
+        PlaceF place;
+        LinkInfoInit(&place);
+        fn_800E1098(lift, &place.pos, normal);
+        VecAdd(place.pos, *pos);
 
-        Vec3 angles;
-        Vec3Set(&angles, 360.0f * (rand() / 32767.0f), 0.0f, 0.0f);
-        fn_8016D4EC(&n, &angles);
-        Vec3 c0;
-        fn_800A0030(&c0, &basis, &n);
-        fn_800E1098(half, &c0, &c0);
-        angles.z += 90.0f;
-        fn_8016D4EC(&n, &angles);
-        Vec3 c1;
-        fn_800A0030(&c1, &basis, &n);
-        fn_800E1098(half, &c1, &c1);
-        angles.z += 90.0f;
-        fn_8016D4EC(&n, &angles);
-        Vec3 c2;
-        fn_800A0030(&c2, &basis, &n);
-        fn_800E1098(half, &c2, &c2);
-        angles.z += 90.0f;
-        fn_8016D4EC(&n, &angles);
-        Vec3 c3;
-        fn_800A0030(&c3, &basis, &n);
-        fn_800E1098(half, &c3, &c3);
+        Actor* actor;
+        if (size < 48.0f) {
+            actor = fn_80228D0C(6, &place);
+            if (actor == NULL) {
+                return;
+            }
+            float half = FastSqrt(size * size + size * size);
 
-        SetVertex(actor, 0, c0, 0.0f, 0.0f, r, g, b);
-        SetVertex(actor, 1, c1, 0.0f, 1.0f, r, g, b);
-        SetVertex(actor, 2, c2, 1.0f, 1.0f, r, g, b);
-        SetVertex(actor, 3, c0, 0.0f, 0.0f, r, g, b);
-        SetVertex(actor, 4, c2, 1.0f, 1.0f, r, g, b);
-        SetVertex(actor, 5, c3, 1.0f, 0.0f, r, g, b);
-    } else {
-        Vec3 at;
-        VecSet(at, pos->x, pos->y, pos->z);
-        Vec3 facing;
-        VecSet(facing, normal->x, normal->y, normal->z);
-        PlaceF basis;
-        BasisFromVecs(&basis.rot.m[0][0], NULL, NULL, normal);
-        Vec3 right;
-        right.x = basis.rot.m[0][0];
-        right.y = basis.rot.m[0][1];
-        right.z = basis.rot.m[1][2];   // sic: not the third element of the same row or column
-        Decal decal(at, facing, right, size, size, size);
+            Vec3 angles;
+            Vec3 n;
+            VecNormalize(&n, normal);
+            PlaceF basis;
+            BasisFromVecs(&basis.rot.m[0][0], NULL, NULL, &n);
+            fn_800A0168(&basis, &basis);
+            basis.pos.x = place.pos.x;
+            basis.pos.y = place.pos.y;
+            basis.pos.z = place.pos.z;
 
-        actor = fn_80228D0C(decal.numTris * 3, &place);
-        if (actor == NULL) {
-            return;
-        }
-        for (int i = 0; i != decal.numTris; i++) {
-            for (int k = 0; k < 3; k++) {
-                int n = i * 3 + k;
-                const DecalPoint& p = decal.pos[decal.tris[i].v[k]];
-                VecSet(actor->pos[n], p.x, p.y, p.z);
-                Vec3& d = actor->pos[n];
-                d.x -= pos->x;
-                d.y -= pos->y;
-                d.z -= pos->z;
-                ColorSet(actor->color[n], r, g, b, 255.0f * decal.color[decal.tris[i].v[k]].w);
-                const DecalTexCoord& t = decal.uv[decal.tris[i].v[k]];
-                UvSet(actor->uv[n], t.x, t.y);
+            Vec3Set(&angles, 360.0f * (rand() / 32767.0f), 0.0f, 0.0f);
+            fn_8016D4EC(&n, &angles);
+            Vec3 c0;
+            fn_800A0030(&c0, &basis, &n);
+            fn_800E1098(half, &c0, &c0);
+            angles.z += 90.0f;
+            fn_8016D4EC(&n, &angles);
+            Vec3 c1;
+            fn_800A0030(&c1, &basis, &n);
+            fn_800E1098(half, &c1, &c1);
+            angles.z += 90.0f;
+            fn_8016D4EC(&n, &angles);
+            Vec3 c2;
+            fn_800A0030(&c2, &basis, &n);
+            fn_800E1098(half, &c2, &c2);
+            angles.z += 90.0f;
+            fn_8016D4EC(&n, &angles);
+            Vec3 c3;
+            fn_800A0030(&c3, &basis, &n);
+            fn_800E1098(half, &c3, &c3);
+
+            SetVertex(actor, 0, c0, 0.0f, 0.0f, r, g, b);
+            SetVertex(actor, 1, c1, 0.0f, 1.0f, r, g, b);
+            SetVertex(actor, 2, c2, 1.0f, 1.0f, r, g, b);
+            SetVertex(actor, 3, c0, 0.0f, 0.0f, r, g, b);
+            SetVertex(actor, 4, c2, 1.0f, 1.0f, r, g, b);
+            SetVertex(actor, 5, c3, 1.0f, 0.0f, r, g, b);
+        } else {
+            Vec3 at;
+            VecSet(at, pos->x, pos->y, pos->z);
+            Vec3 facing;
+            VecSet(facing, normal->x, normal->y, normal->z);
+            PlaceF basis;
+            BasisFromVecs(&basis.rot.m[0][0], NULL, NULL, normal);
+            Vec3 right;
+            right.x = basis.rot.m[0][0];
+            right.y = basis.rot.m[0][1];
+            right.z = basis.rot.m[1][2];   // sic: not the third element of the same row or column
+            Decal decal(at, facing, right, size, size, size);
+
+            actor = fn_80228D0C(decal.numTris * 3, &place);
+            if (actor == NULL) {
+                return;
+            }
+            for (int i = 0; i != decal.numTris; i++) {
+                const u16* v = decal.tris[i].v;
+                for (int k = 0; k < 3; k++) {
+                    int n = i * 3 + k;
+                    const DecalPoint& p = decal.pos[v[k]];
+                    VecSet(actor->pos[n], p.x, p.y, p.z);
+                    Vec3& d = actor->pos[n];
+                    d.x -= pos->x;
+                    d.y -= pos->y;
+                    d.z -= pos->z;
+                    ColorSet(actor->color[n], r, g, b, 255.0f * decal.color[v[k]].w);
+                    const DecalTexCoord& t = decal.uv[v[k]];
+                    UvSet(actor->uv[n], t.x, t.y);
+                }
             }
         }
+        actor->texture = texture;
+        actor->fadeIn = fadeIn;
+        actor->fadeOut = fadeOut;
+        actor->life = life;
     }
-    actor->texture = texture;
-    actor->fadeIn = fadeIn;
-    actor->fadeOut = fadeOut;
-    actor->life = life;
 }
 
 extern "C" void fn_802285D8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 b);
