@@ -1445,7 +1445,7 @@ extern "C" s32 fn_80162940(void*, s32);
 extern "C" void fn_80162610(void*, void*, s32);
 extern "C" s32 rand();
 
-f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out);
+f32 HazardTargetAimDir(void* actor, Vec3* out);
 
 // Reply of the 0x400 message: word 0 is the object the target belongs to.
 struct HazardTargetProbe {
@@ -1564,12 +1564,13 @@ static inline void SegmentPoint(Vec3* out, const Vec3* from, const Vec3* to, f32
 
 // Sums a steering direction away from the tracked targets ahead of the hazard and returns the accumulated
 // weight. Writes the direction into out (0 when none).
-f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out) {
+f32 HazardTargetAimDir(void* actor, Vec3* out) {
     s32 i;
+    HazardTrackActor* self = (HazardTrackActor*)actor;
     HazardTrackOwner* owner = self->owner;
     HazardTargetList* list = owner->list;
 
-    if (self == 0) {
+    if (actor == 0) {
         return 0.0f;
     }
     if (list == 0) {
