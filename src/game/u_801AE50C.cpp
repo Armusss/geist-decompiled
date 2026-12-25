@@ -16,6 +16,11 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -342,15 +347,60 @@ struct EnemyObj {
 
 // One row of the unit's mode table (.data 0x803AAE18).
 struct EnemyModeRow {
-    void (*enter)(EnemyObj*);
-    int (*leave)(EnemyObj*);
-    int (*update)(EnemyObj*);
+    int (*enter)(void* o);
+    int (*leave)(EnemyObj* o);
+    int (*update)(EnemyObj* o);
     const char* name; // 0x0C
 };
-extern EnemyModeRow lbl_803AAE18[];
+
+extern "C" {
+int fn_801B135C(void* oArg);
+int fn_801B0F14(void* oArg);
+int fn_801B0D5C(void* oArg);
+int fn_801B0BA4(void* oArg);
+int fn_801B0858(void* oArg);
+int fn_801AFF7C(void* oArg);
+int fn_801AF7EC(void* oArg);
+int fn_801AF71C(EnemyObj* o);
+int fn_801AF674(EnemyObj* o);
+int fn_801AF5AC(EnemyObj* o);
+bool fn_801AF4D0(EnemyObj* o);
+bool fn_801AF410(EnemyObj* o);
+int fn_801AEEF0(void* oArg);
+}
+int EnemyEnterWander(void* oArg);
+int EnemyEnterMode6(void* oArg);
+int EnemyEnterMode7(void* oArg);
+int EnemyMsg801B027C(EnemyObj* o);
+int AiReturnTrue_801B0290();
+int AiReturnTrue_801B0298();
+int AiReturnTrue_801B02A0();
+int EnemyMsg801B02A8(EnemyObj* o);
+int EnemyMsg801B02BC(EnemyObj* o);
+int EnemyMsg801B02D0(EnemyObj* o);
+int EnemyMsg801B02E4(EnemyObj* o);
+
+typedef int (*EnemyModeFn)(EnemyObj* o);
+
+EnemyModeRow lbl_803AAE18[8] = {
+    { fn_801B135C, EnemyMsg801B02E4, (EnemyModeFn)fn_801AFF7C, "" },
+    { fn_801B0F14, EnemyMsg801B02D0, (EnemyModeFn)fn_801AF7EC, "" },
+    { fn_801B0D5C, EnemyMsg801B02BC, fn_801AF71C, "" },
+    { fn_801B0BA4, EnemyMsg801B02A8, fn_801AF674, "" },
+    { EnemyEnterWander, (EnemyModeFn)AiReturnTrue_801B02A0, fn_801AF5AC, "" },
+    { fn_801B0858, (EnemyModeFn)AiReturnTrue_801B0298, (EnemyModeFn)fn_801AF4D0, "" },
+    { EnemyEnterMode6, (EnemyModeFn)AiReturnTrue_801B0290, (EnemyModeFn)fn_801AF410, "" },
+    { EnemyEnterMode7, EnemyMsg801B027C, (EnemyModeFn)fn_801AEEF0, "" },
+};
 void* ActorGet(int index);
 int ActorCount();
 extern float lbl_804D5170;
+
+extern "C" int rand();
+// Random value in 0..1 (the same inline as in the sibling units).
+static inline float RandUnit() {
+    return (float)rand() / 32767.0f;
+}
 
 inline float Lerp(float lo, float hi, float t) {
     float d = hi - lo;
@@ -376,7 +426,7 @@ extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d);
 inline int EnemyPickGoal(EnemyObj* o) {
     int list[16];
     int goal;
-    if (0.5f * (o->f5B8 * (float)o->i5D0) > (float)rand() / 32767.0f) {
+    if (0.5f * (o->f5B8 * (float)o->i5D0) > RandUnit()) {
         goal = fn_801B1F18(o);
     } else {
         int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
@@ -862,8 +912,8 @@ extern "C" int fn_801AEEF0(void* oArg) {
         box[2] = o->pos.z;
         fn_8001F928(o, box, 0x20000000, (void*)EnemyHitFilter, &best);
         if (best < Rand() % 1500 + 1500 && fn_80162940(o->sm894, 2) != 0) {
-            float theirs = (float)rand() / 32767.0f;
-            float ours = (float)rand() / 32767.0f;
+            float theirs = RandUnit();
+            float ours = RandUnit();
             if (o->f5B8 * ours > other->f5B8 * theirs) {
                 fn_80162610(o, o->sm894, 2);
             }
@@ -1074,7 +1124,7 @@ extern "C" int fn_801AF7EC(void* oArg) {
         return 1;
     }
     if ((d->f18 -= o->f138) <= 0.0f) {
-        d->f18 = 7000.0f * ((float)rand() / 32767.0f) + 1500.0f;
+        d->f18 = 7000.0f * RandUnit() + 1500.0f;
         d->f8 = EnemyNearestSpot(o);
     }
     if ((d->f1C -= o->f138) <= 0.0f && o->health > 0.0f) {
@@ -1101,7 +1151,7 @@ extern "C" int fn_801AF7EC(void* oArg) {
     int best = -1;
     int bestIndex = -1;
     ConditionUpdateBit(&o->follow, 4, 1);
-    d->f48 += o->f138 * ((float)rand() / 32767.0f);
+    d->f48 += o->f138 * RandUnit();
 
     Placement frame;
     IVec3 eye;
@@ -1220,7 +1270,7 @@ extern "C" int fn_801AFF7C(void* oArg) {
             o->f91C -= 0.39f * (o->f138 / lbl_804D31A4);
             if (o->f91C < d->f20) {
                 o->f91C = d->f20;
-                d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+                d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, RandUnit());
             }
         }
         if (-1.0f == d->f50) {
@@ -1302,7 +1352,7 @@ int EnemyMsg801B02E4(EnemyObj* o) {
         fn_8016EEF4((int)d->f50);
         d->f50 = -1.0f;
     }
-    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, RandUnit());
     return 1;
 }
 
@@ -1514,7 +1564,7 @@ extern "C" int fn_801B0F14(void* oArg) {
     }
     d->f8 = found;
     d->f1C = 200.0f;
-    d->f18 = 7000.0f * ((float)rand() / 32767.0f) + 1500.0f;
+    d->f18 = 7000.0f * RandUnit() + 1500.0f;
     if (d->f8 == -1) {
         fn_801B0BA4(oArg);
         return 1;
@@ -1570,7 +1620,7 @@ struct EnemyPreyPlayer {
 // Picks a team mate to go for: usually one that can be taken (a creature with a body, or a player with
 // +0x2794 set), and by chance (rising with +0x5D0) the one with the lowest OwnerValue.
 extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d) {
-    if (0.5f * (o->f5B8 * (float)o->i5D0) > (float)rand() / 32767.0f) {
+    if (0.5f * (o->f5B8 * (float)o->i5D0) > RandUnit()) {
         int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
         float best = -1.0f;
         int found = -1;
@@ -1792,7 +1842,7 @@ extern "C" int fn_801B2168(EnemyObj* o) {
         if (d->f10 != -1) {
             return 7;
         }
-        if (fn_801B1594(o, d) != -1 && o->f5B8 * ((float)rand() / 32767.0f) > 0.5f) {
+        if (fn_801B1594(o, d) != -1 && o->f5B8 * RandUnit() > 0.5f) {
             return 6;
         }
         return 4;
@@ -2743,7 +2793,7 @@ extern "C" void fn_801B455C(void* oArg) {
     d->f2C = 0.0f;
     d->f30 = 1;
     d->f20 = 1.0f;
-    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, RandUnit());
     d->f50 = -1.0f;
     if (lbl_804D31BC == -1) {
         lbl_804D31BC = (int)FxFind("Ghost_Speed_01_L");
