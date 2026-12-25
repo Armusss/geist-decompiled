@@ -1186,6 +1186,24 @@ int AnimTrackFileTracks(void* data, int size) {
     return 1;
 }
 
+// Looks a resource name up in the intern table.
+static inline ResNameEntry* FindResName(const char* name)
+{
+    ResNameEntry* entry;
+    int i;
+
+    if (lbl_804D4674 == 0) {
+        return 0;
+    }
+    entry = lbl_804D4674->entries;
+    for (i = 0; i < lbl_804D4674->count; i++, entry++) {
+        if (strcmp(entry->name, name) == 0) {
+            return entry;
+        }
+    }
+    return 0;
+}
+
 // Bind the resource described by the reader at reader+4 into the three
 // resource type buckets and return its name-table entry.
 void* AnimTrackBindResource(void* reader) {
@@ -1194,7 +1212,6 @@ void* AnimTrackBindResource(void* reader) {
     char* name;
     int value = 0;
     ResNameEntry* entry = 0;
-    int i;
 
     if (((u32)header & 3) == 0) {
         id = *(u32*)header;
@@ -1206,22 +1223,7 @@ void* AnimTrackBindResource(void* reader) {
         value = *(int*)(header + 8);
     }
     if ((int)id != -1) {
-        if (lbl_804D4674 == 0) {
-            entry = 0;
-        } else {
-            entry = lbl_804D4674->entries;
-            i = 0;
-            while (i < lbl_804D4674->count) {
-                if (strcmp(entry->name, name) == 0) {
-                    break;
-                }
-                entry++;
-                i++;
-            }
-            if (i == lbl_804D4674->count) {
-                entry = 0;
-            }
-        }
+        entry = FindResName(name);
     }
     if (entry != 0) {
         if ((int)id >= 0) {
@@ -1293,7 +1295,6 @@ void* AnimTrackBindResourceId(void* reader) {
     int type;
     char* name;
     ResNameEntry* entry = 0;
-    int i;
 
     if (((u32)header & 3) == 0) {
         id = *(u32*)header;
@@ -1305,22 +1306,7 @@ void* AnimTrackBindResourceId(void* reader) {
         name = *(char**)(header + 8);
     }
     if ((int)id != -1) {
-        if (lbl_804D4674 == 0) {
-            entry = 0;
-        } else {
-            entry = lbl_804D4674->entries;
-            i = 0;
-            while (i < lbl_804D4674->count) {
-                if (strcmp(entry->name, name) == 0) {
-                    break;
-                }
-                entry++;
-                i++;
-            }
-            if (i == lbl_804D4674->count) {
-                entry = 0;
-            }
-        }
+        entry = FindResName(name);
     }
     if (entry != 0 && (int)id >= 0) {
         ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
@@ -1352,7 +1338,6 @@ void* AnimTrackBindResourceSub(void* reader) {
     int type;
     char* name;
     ResNameEntry* entry;
-    int i;
 
     if (((u32)header & 3) == 0) {
         id = *(u32*)header;
@@ -1363,22 +1348,7 @@ void* AnimTrackBindResourceSub(void* reader) {
     if ((((u32)header + 8) & 3) == 0) {
         name = *(char**)(header + 8);
     }
-    if (lbl_804D4674 == 0) {
-        entry = 0;
-    } else {
-        entry = lbl_804D4674->entries;
-        i = 0;
-        while (i < lbl_804D4674->count) {
-            if (strcmp(entry->name, name) == 0) {
-                break;
-            }
-            entry++;
-            i++;
-        }
-        if (i == lbl_804D4674->count) {
-            entry = 0;
-        }
-    }
+    entry = FindResName(name);
     if (entry != 0) {
         ResNode* node = lbl_8043EBA0[id];
 
