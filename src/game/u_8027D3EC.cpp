@@ -560,93 +560,133 @@ int PossessedEffectCreate(Actor* actor) {
 // Message handler for the possession effect actor. Opcodes 0x407, 0x41d,
 // 0x41e, 0xc07 and 0xc14 are handled here; everything else falls through to
 // the shared possessable handler.
+// Message 0x407: the possessed object takes damage.
+static inline int PossessedDamage(PossessDamageMsg* m) {
+    Actor* a = m->actor;
+    EffTarget* self = a->target;
+    int kind = (s32)(m->kind >> 24);
+
+    if (kind != 2 && kind != 1) {
+        return 1;
+    }
+    switch ((s32)m->id) {
+    case -0x4603bd0b:
+        self->f10 = 0.0f;
+        break;
+    case 0x403548d0:
+        self->flags |= 2;
+        break;
+    case -0x59fd581a:
+    case 0x75715902:
+        self->f10 -= m->amount;
+        break;
+    case 0x6ca5f172:
+        if (fn_80049940() != 0) {
+            self->f10 -= m->amount;
+        }
+        break;
+    }
+    if ((self->flags & 0x80000000) == 0 && self->f10 <= 0.0f) {
+        PossessionEffectWhiteOut(a, m->kind);
+    }
+    return 1;
+}
+
+// Moves the actor by whole units.
+static inline void PossessedShift(Actor* a, s32 x, s32 y, s32 z) {
+    a->x24 -= x;
+    a->x28 -= y;
+    a->x2c -= z;
+}
+
+// Starts the possession, keeping the first possessor.
+static inline void PossessedTake(EffTarget* self, s32 owner) {
+    if ((self->flags & 0x40000000) == 0) {
+        self->flags |= 0x40000000;
+        self->a34 = owner;
+    }
+}
+
+// Message 0xC14: animation events on the possessed object.
+static inline int PossessedEvent(PossessRenderMsg* m) {
+    Actor* a = m->actor;
+    EffTarget* self = a->target;
+    Mtx34 mtx;
+    Vec3 delta;
+
+    switch (m->hash) {
+    case -0x30fe9b1e:
+        PossessedTake(self, m->a08);
+        return 1;
+    case 0x672f35c2:
+        delta.x = self->f5c - self->f68;
+        delta.y = self->f60 - self->f6c;
+        delta.z = self->f64 - self->f70;
+        fn_800E1098(&delta, &delta, (f32)a->x60);
+        self->f68 -= delta.x;
+        self->f6c -= delta.y;
+        self->f70 -= delta.z;
+        self->f5c -= delta.x;
+        self->f60 -= delta.y;
+        self->f64 -= delta.z;
+        PossessedShift(a, delta.x, delta.y, delta.z);
+        ActorGetMatrix(&mtx, a);
+        ActorSetPlacement(a, (PlaceF*)&mtx);
+        break;
+    }
+    return 0;
+}
+
+// Message 0x41E: queries answered by the possessed object.
+static inline int PossessedQuery(PossessQueryMsg* m) {
+    EffTarget* self = m->actor->target;
+
+    switch (m->hash) {
+    case 0x6ab33cb:
+        m->out = self->flags & 0x40000000;
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+// Message 0x41D: values set on the possessed object.
+static inline int PossessedSet(PossessFlagMsg* m) {
+    Actor* a = m->actor;
+    EffTarget* self = a->target;
+
+    switch (m->hash) {
+    case -0x233c7b3f:
+        PossessionEffectWhiteOut(a, self->a0c);
+        return 1;
+    case -0x203a3a46:
+        if (m->value != 0) {
+            self->flags |= 0x10000000;
+        } else {
+            self->flags &= 0xefffffff;
+        }
+        return 1;
+    case 0x60b3a4ab:
+        self->f58 = (f32)m->value;
+        return 1;
+    case 0x6ab33cb:
+        if (m->value != 0) {
+            self->flags |= 0x40000000;
+        } else {
+            self->flags &= 0xbfffffff;
+        }
+        break;
+    }
+    return 0;
+}
+
 int PossessedEffectMsg(Actor* actor, int msg, void* data, int arg) {
     Actor* a;
     EffTarget* self;
-    Mtx34 mtx;
-    Vec3 delta;
     int result;
-    s32 id;
-    u32 kind;
 
     result = 0;
     switch (msg) {
-    case 0x407: {
-        PossessDamageMsg* m = (PossessDamageMsg*)data;
-        a = m->actor;
-        self = a->target;
-        kind = m->kind >> 24;
-        if (kind == 2 || kind == 1) {
-            id = m->id;
-            switch (id) {
-            case 0x403548d0:
-                self->flags |= 2;
-                break;
-            case -0x4603bd0b:
-                self->f10 = 0.0f;
-                break;
-            case -0x59fd581a:
-            case 0x75715902:
-                self->f10 -= m->amount;
-                break;
-            case 0x6ca5f172:
-                if (fn_80049940() != 0) {
-                    self->f10 -= m->amount;
-                }
-                break;
-            }
-            if ((self->flags & 0x80000000) == 0 &&
-                self->f10 <= 0.0f) {
-                PossessionEffectWhiteOut(a, m->kind);
-            }
-        }
-        result = 1;
-        break;
-    }
-    case 0x41d: {
-        PossessFlagMsg* m = (PossessFlagMsg*)data;
-        a = m->actor;
-        self = a->target;
-        switch (m->hash) {
-        case -0x233c7b3f:
-            PossessionEffectWhiteOut(a, self->a0c);
-            result = 1;
-            break;
-        case -0x203a3a46:
-            if (m->value != 0) {
-                self->flags |= 0x10000000;
-            } else {
-                self->flags &= 0xefffffff;
-            }
-            result = 1;
-            break;
-        case 0x60b3a4ab:
-            self->f58 = (f32)m->value;
-            result = 1;
-            break;
-        case 0x6ab33cb:
-            if (m->value != 0) {
-                self->flags |= 0x40000000;
-            } else {
-                self->flags &= 0xbfffffff;
-            }
-            result = 0;
-            break;
-        }
-        break;
-    }
-    case 0x41e: {
-        PossessQueryMsg* m = (PossessQueryMsg*)data;
-        a = m->actor;
-        self = a->target;
-        if (m->hash == 0x6ab33cb) {
-            m->out = self->flags & 0x40000000;
-            result = 1;
-        } else {
-            result = 0;
-        }
-        break;
-    }
     case 0xc07: {
         PossessTeleportMsg* m = (PossessTeleportMsg*)data;
         a = m->actor;
@@ -662,39 +702,18 @@ int PossessedEffectMsg(Actor* actor, int msg, void* data, int arg) {
         result = 0;
         break;
     }
-    case 0xc14: {
-        PossessRenderMsg* m = (PossessRenderMsg*)data;
-        a = m->actor;
-        self = a->target;
-        switch (m->hash) {
-        case 0x672f35c2:
-            delta.x = self->f5c - self->f68;
-            delta.y = self->f60 - self->f6c;
-            delta.z = self->f64 - self->f70;
-            fn_800E1098(&delta, &delta, (f32)a->x60);
-            self->f68 -= delta.x;
-            self->f6c -= delta.y;
-            self->f70 -= delta.z;
-            self->f5c -= delta.x;
-            self->f60 -= delta.y;
-            self->f64 -= delta.z;
-            a->x24 -= (s32)delta.x;
-            a->x28 -= (s32)delta.y;
-            a->x2c -= (s32)delta.z;
-            ActorGetMatrix(&mtx, a);
-            ActorSetPlacement(a, (PlaceF*)&mtx);
-            result = 0;
-            break;
-        case -0x30fe9b1e:
-            if ((self->flags & 0x40000000) == 0) {
-                self->flags |= 0x40000000;
-                self->a34 = m->a08;
-            }
-            result = 1;
-            break;
-        }
+    case 0x407:
+        result = PossessedDamage((PossessDamageMsg*)data);
         break;
-    }
+    case 0xc14:
+        result = PossessedEvent((PossessRenderMsg*)data);
+        break;
+    case 0x41e:
+        result = PossessedQuery((PossessQueryMsg*)data);
+        break;
+    case 0x41d:
+        result = PossessedSet((PossessFlagMsg*)data);
+        break;
     }
 
     if (result == -999999) {
