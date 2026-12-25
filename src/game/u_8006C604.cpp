@@ -310,9 +310,8 @@ extern "C" void fn_80090974(int slots, int index, int a, float value, int b, Slo
 
 // Refreshes the two groups of three player slots from their pending values
 // (name is a guess; the offsets are transcribed from the retail code).
-void PlayerUpdateHeldSlots(void* owner)
+void PlayerUpdateHeldSlots(Player* p)
 {
-    Player* p = (Player*)owner;
     int i;
 
     for (i = 0; i < 3; i++)
@@ -416,7 +415,7 @@ void PlayerResetHeldSlots(void* owner)
     if (*(void (**)(void*))((u8*)owner + 0x80C) != 0)
         (*(void (**)(void*))((u8*)owner + 0x80C))(owner);
 
-    PlayerUpdateHeldSlots(owner);
+    PlayerUpdateHeldSlots((Player*)owner);
 
     fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
@@ -439,7 +438,7 @@ void PlayerEnterIdle(void* owner)
     if (*(void (**)(void*))(p + 0x80C) != 0)
         (*(void (**)(void*))(p + 0x80C))(p);
 
-    PlayerUpdateHeldSlots(p);
+    PlayerUpdateHeldSlots((Player*)p);
 
     fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -474,7 +473,7 @@ void PlayerApplyHeldSlotState(void* owner)
         if (*(void (**)(void*))(p + 0x80C) != 0)
             (*(void (**)(void*))(p + 0x80C))(p);
 
-        PlayerUpdateHeldSlots(p);
+        PlayerUpdateHeldSlots((Player*)p);
 
         fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
         fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -493,7 +492,7 @@ void PlayerApplyHeldSlotState(void* owner)
         if (*(void (**)(void*))(p + 0x80C) != 0)
             (*(void (**)(void*))(p + 0x80C))(p);
 
-        PlayerUpdateHeldSlots(p);
+        PlayerUpdateHeldSlots((Player*)p);
 
         fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
         fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -628,7 +627,7 @@ void fn_8006D038(void* owner)
     if (*(void (**)(void*))(p + 0x80C) != 0)
         (*(void (**)(void*))(p + 0x80C))(p);
 
-    PlayerUpdateHeldSlots(p);
+    PlayerUpdateHeldSlots((Player*)p);
 
     fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -649,7 +648,7 @@ void PlayerExitHeldSlotState0C(void* owner)
     if (*(void (**)(void*))(p + 0x80C) != 0)
         (*(void (**)(void*))(p + 0x80C))(p);
 
-    PlayerUpdateHeldSlots(p);
+    PlayerUpdateHeldSlots((Player*)p);
 
     fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
@@ -701,7 +700,7 @@ void PlayerSetHeldSlotMode(void* owner, int mode)
     if (*(void (**)(void*))((u8*)owner + 0x80C) != 0)
         (*(void (**)(void*))((u8*)owner + 0x80C))(owner);
 
-    PlayerUpdateHeldSlots(owner);
+    PlayerUpdateHeldSlots((Player*)owner);
 
     fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
@@ -723,7 +722,7 @@ void PlayerSetActionMode(void* owner, int mode)
     if (*(void (**)(void*))((u8*)owner + 0x80C) != 0)
         (*(void (**)(void*))((u8*)owner + 0x80C))(owner);
 
-    PlayerUpdateHeldSlots(owner);
+    PlayerUpdateHeldSlots((Player*)owner);
 
     fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
     fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
