@@ -158,7 +158,9 @@ static inline void ActorLinksUpdate(Actor* a, char* anim, PlaceF* mtx) {
 
         for (i = 0; i != a->linkCount; i++) {
             if (a->links[i].effect != 0 && fn_801D54DC(a->links[i].effect) != 0) {
-                PlaceF bone = mtx[(unsigned char)anim[a->links[i].bone]];
+                PlaceF bone;
+
+                bone = mtx[(unsigned char)anim[a->links[i].bone]];
 
                 fn_800A0168((Mtx34*)&bone, (Mtx34*)&bone);
                 fn_801D52E0(a->links[i].effect, &bone);
