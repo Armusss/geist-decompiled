@@ -107,7 +107,12 @@ void StatRank(int a, int b, int* out, int c, int d);
 extern "C" int fn_800FD334(int a);
 int FxFind(const char* s);
 extern "C" void FxStart(int a, int b, int c);
-extern "C" void fn_8013E998(u32 hash, void* out);
+// HUD element layout record (same layout as in u_8013CA38.cpp).
+struct HudLayout {
+    int x, y, w, h;
+    unsigned char r, g, b, a;
+};
+extern "C" void fn_8013E998(u32 key, HudLayout* out);
 extern "C" void fn_800B949C(u32 hash, void* out, int a, int b);
 extern "C" int fn_800A3990(u32 id);
 int GameEvent(int a, int b);
@@ -1034,47 +1039,51 @@ void SplineSceneUnload(SplineGroup* g) {
 void SplineEntryUpdate(SplineGroup* g, int index) {
     int team;
     int score;
-    int text[4];
+    HudLayout layout;
     float* color;
+    SplineFlagBlock* flags = &lbl_8039EA78;
 
-    if (lbl_8039EB70[index] != 0) {
-        lbl_8039EB70[index] = 0;
+    if (flags->unkF8[index] != 0) {
+        flags->unkF8[index] = 0;
     }
     team = PlayerTeam(index);
     color = fn_800FD424(team);
     score = (int)StatGet(0xe2d6a9c0, 1, team);
-    if (index == 2) {
-        fn_8013E998(0x1d65ccec, text);
-    } else if (index < 2) {
-        if (index == 0) {
-            fn_8013E998(0x4da3732e, text);
-        } else if (index >= 0) {
-            fn_8013E998(0xb584a00d, text);
-        }
-    } else if (index < 4) {
-        fn_8013E998(0x8546f9cb, text);
+    switch (index) {
+    case 0:
+        fn_8013E998(0x4da3732e, &layout);
+        break;
+    case 1:
+        fn_8013E998(0xb584a00d, &layout);
+        break;
+    case 2:
+        fn_8013E998(0x1d65ccec, &layout);
+        break;
+    case 3:
+        fn_8013E998(0x8546f9cb, &layout);
+        break;
     }
-    if (lbl_8039EB70[0x10 + index] == 0) {
-        lbl_8039EB70[0x10 + index] = 1;
+    if (flags->unk138[index] == 0) {
+        flags->unk138[index] = 1;
         lbl_8045E7BC[index] = score;
     }
     TextBegin();
     TextSetColor((int)(255.0f * color[0]) & 0xff, (int)(255.0f * color[1]) & 0xff,
                (int)(255.0f * color[2]) & 0xff, 0xff);
-    TextSizeScaled(text[3]);
-    DebugTextPos(text[0], text[1], 2);
+    TextSizeScaled(layout.h);
+    DebugTextPos(layout.x, layout.y, 2);
     DebugText(" %02d", score);
     if (score != lbl_8045E7BC[index]) {
         lbl_8045E7BC[index] = score;
     }
-    if (lbl_8039EB70[0x08 + index] == 0) {
-        lbl_8039EB70[0x08 + index] = 1;
+    if (flags->unk118[index] == 0) {
+        flags->unk118[index] = 1;
     }
     if (lbl_8039F6B0[4] != 0) {
         int s = (int)StatGet(0x7bfb940d, 0, index);
         if (s > 0) {
-            if (lbl_8039EB70[0x18 + index] == 0) {
-                lbl_8039EB70[0x18 + index] = 1;
+            if (flags->unk158[index] == 0) {
+                flags->unk158[index] = 1;
                 lbl_8045E7DC[index] = s;
             }
             if (s != lbl_8045E7DC[index]) {
