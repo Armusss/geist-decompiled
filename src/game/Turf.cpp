@@ -105,16 +105,13 @@ int TurfFileHandler(void* data, int size, void* unused); // 0x800142CC
 
 // Turns a zone's item offsets back into relative values and clears the item list.
 static inline void TurfZoneRelease(TurfZone* zone) {
-    int i = 0;
-    int off = 0;
     if (zone->items != 0) {
-        for (; i < zone->itemCount; i++) {
-            TurfItem* item = (TurfItem*)((u8*)zone->items + off);
-            off += 0x44;
+        for (int i = 0; i < zone->itemCount; i++) {
+            TurfItem* item = &zone->items[i];
             item->offA -= zone->baseA;
             item->offB = (item->offB - zone->baseB) / 12;
-            item->offC = (item->offC - zone->baseC) / 4;
-            item->offD = (item->offD - zone->baseD) / 4;
+            item->offC = (item->offC - zone->baseD) / 4;
+            item->offD = (item->offD - zone->baseE) / 4;
         }
     }
     zone->items = 0;
@@ -201,26 +198,25 @@ void TurfReleaseFinished(void) {
 // 0x800130CC stream callback for a zone: cmd > 0 means data arrived, cmd < 0 an error/cancel.
 void TurfZoneCallback(int cmd, void* arg, void* zonePtr) {
     TurfZone* zone = (TurfZone*)zonePtr;
-    int r;
-    if (cmd < 1) {
-        if (cmd < 0) {
-            r = GunBlockClear8017BD20(&zone->state);
-            if (r == 2 || r == 1) {
-                if (zone->items == 0) {
-                    StreamRead(0x2A, (StreamEntry*)&zone->state, TurfZoneCallback, zone);
-                }
-                zone->state = 1;
-            } else {
-                TurfZoneRelease(zone);
-            }
+    if (cmd > 0) {
+        if (arg != 0) {
+            TurfZoneStart(zone, (int)arg);
         } else {
-            GunBlockClear8017BCD0(&zone->state);
             TurfZoneRelease(zone);
         }
-    } else if (arg == 0) {
-        TurfZoneRelease(zone);
+    } else if (cmd < 0) {
+        int r = GunBlockClear8017BD20(&zone->state);
+        if (r == 2 || r == 1) {
+            if (zone->items == 0) {
+                StreamRead(0x2A, (StreamEntry*)&zone->state, TurfZoneCallback, zone);
+            }
+            zone->state = 1;
+        } else {
+            TurfZoneRelease(zone);
+        }
     } else {
-        TurfZoneStart(zone, (int)arg);
+        GunBlockClear8017BCD0(&zone->state);
+        TurfZoneRelease(zone);
     }
 }
 
