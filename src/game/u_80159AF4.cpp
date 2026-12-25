@@ -722,15 +722,15 @@ int fn_8015A570(f32 a, f32 b, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8, u8 p9, u
         *(int*)((u8*)obj + 0x6c) = kind;
         *(f32*)((u8*)obj + 0x58) = 0.0f;
         if (kind == 0) {
+            GrenadeSpark* sparks = ((GrenadeFx*)obj)->sparks;
+
             for (int i = 0; i < 0x40; i++) {
-                ((GrenadeFx*)obj)->sparks[i].active = 0;
+                sparks[i].active = 0;
             }
             *(int*)((u8*)obj + 0x50) = -1;
         } else if (kind == 1) {
-            int h = fn_800391DC(arg);
-
-            *(int*)((u8*)obj + 0x50) = h;
-            if (h == arg || h == -1) {
+            *(int*)((u8*)obj + 0x50) = fn_800391DC(arg);
+            if (*(int*)((u8*)obj + 0x50) == arg || *(int*)((u8*)obj + 0x50) == -1) {
                 fn_8028B2D4(lbl_804D4EA8);
                 VFree(obj);
                 obj = 0;
@@ -768,8 +768,10 @@ int fn_8015A78C(u8 p1, u8 p2, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8) {
         *(f32*)((u8*)obj + 0x5c) = 235.0f;
         *(int*)((u8*)obj + 0x6c) = 0;
         *(f32*)((u8*)obj + 0x58) = 0.0f;
+        GrenadeSpark* sparks = ((GrenadeFx*)obj)->sparks;
+
         for (i = 0; i < 0x40; i++) {
-            ((GrenadeFx*)obj)->sparks[i].active = 0;
+            sparks[i].active = 0;
         }
         *(int*)((u8*)obj + 0x50) = -1;
     }
