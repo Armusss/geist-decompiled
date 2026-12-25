@@ -276,7 +276,7 @@ void fn_800B5028(void);
 void fn_800CC984(void);
 int fn_80117D80(Actor* a);
 void fn_800B20B8(Actor* a, int handle);
-void fn_800C99E8(float f, Actor* a, int b, int c, int d, int e);
+void fn_800C99E8(Actor* a, u8 frameA, u8 frameB, int lo, int hi, float span);
 void fn_80162658(Actor* a, void* p);
 void fn_8009FB94(void* a, void* b);
 void VFree(void* p);
@@ -1101,6 +1101,10 @@ struct AllyDrawMsg {
     Skin tint;              // 0x10
 };
 
+static inline float Min(float a, float b) {
+    return a < b ? a : b;
+}
+
 static inline float Clamp01(float v) {
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
@@ -1421,16 +1425,45 @@ int AllyMsg(int msg, int* m) {
     return 0;
 }
 
-// Per-frame update of the companion.
-int AllyUpdate(Actor* a) {
-    AllyBeh* b;
-    int canGo;
+// Drains a player close to the free companion (the same inline as EnemySendDrain in u_801AE50C).
+static inline void AllyDrain(int to, int from, float amount) {
+    if (to != -1) {
+        AllyEventMsg ev;
 
+        ev.target = from;
+        ev.event = 0x23D64AF0;
+        ev.on = (int)amount;
+        SendMsg(to, 0xC14, &ev);
+    }
+}
+
+// Drains every player in a host that is close to the free companion.
+static inline void AllyDrainPlayers(Actor* a) {
+    for (int i = 0; i < ActorCount(); i++) {
+        Actor* o = (Actor*)ActorGet(i);
+        if (PlayerInHost(o) != 0) {
+            float dx = a->fpos[0] - (float)o->pos[0];
+            float dy = a->fpos[1] - (float)o->pos[1];
+            float dz = a->fpos[2] - (float)o->pos[2];
+            float dist = dx * dx + dy * dy + dz * dz;
+            if (dist < lbl_804D26F4) {
+                float drain = (lbl_804D26F0 - FastSqrt(dist)) / lbl_804D26F0;
+                drain *= 20.0f;
+                AllyDrain(o->handle, a->handle, drain);
+            }
+        }
+    }
+}
+
+// Per-frame update of the companion.
+int AllyUpdate(void* owner) {
+    Actor* a = (Actor*)owner;
     if (a == NULL) {
         return 0;
     }
-    b = a->beh;
-    fn_800C99E8(25.0f, a, 0x4B, 0x96, 2, 2);
+    AllyBeh* b = a->beh;
+    int canGo;
+    fn_800C99E8(a, 0x4B, 0x96, 2, 2, 25.0f);
     if ((a->beh->flags & 1) == 0 && 1.0f == a->beh->unk24 && HasCondition(a->conds, 9) == 0 &&
         HasCondition(a->conds, 10) == 0) {
         canGo = 1;
@@ -1446,9 +1479,13 @@ int AllyUpdate(Actor* a) {
     if (b->unk38f >= 0.0f) {
         b->unk38f -= a->dt;
     }
-    if (a->owner->controller == -1 && b->holder == -1) {
-        float k = a->dt / a->timeScale / fn_802A2080();
+    if (a->owner->controller != -1 || b->holder != -1) {
+        b->unk24 = 0.0f;
+        a->timeScale = 1.0f;
+    } else {
+        float k = a->dt / a->timeScale;
         float norm;
+        k /= fn_802A2080();
         if (fn_802A2080() < 1.0f) {
             norm = (a->timeScale - 1.0f) / (lbl_804D38A0 - 1.0f);
         } else {
@@ -1457,27 +1494,22 @@ int AllyUpdate(Actor* a) {
         if ((b->flags & 1) != 0) {
             if (norm < 1.0f) {
                 norm += k / (float)lbl_804D38AC;
-                if (norm >= 1.0f) {
-                    norm = 1.0f;
-                }
+                norm = Min(norm, 1.0f);
             }
         } else {
             if (b->unk24 < 1.0f) {
                 b->unk24 += a->dt / (float)lbl_804D38A8;
-                b->unk24 = (b->unk24 < 1.0f) ? b->unk24 : 1.0f;
+                b->unk24 = Min(b->unk24, 1.0f);
             }
             a->dt *= fn_802A2080();
             norm = 0.0f;
         }
-        norm = (norm < 0.0f) ? 0.0f : ((norm > 1.0f) ? 1.0f : norm);
+        norm = Clamp01(norm);
         if (fn_802A2080() < 1.0f) {
             a->timeScale = norm * (lbl_804D38A0 - 1.0f) + 1.0f;
         } else {
             a->timeScale = norm * (lbl_804D38A4 - 1.0f) + 1.0f;
         }
-    } else {
-        b->unk24 = 0.0f;
-        a->timeScale = 1.0f;
     }
     if (HasCondition(a->conds, 10) != 0 || HasCondition(a->conds, 9) != 0) {
         fn_80162658(a, (int*)a + 0x225);
@@ -1488,7 +1520,7 @@ int AllyUpdate(Actor* a) {
         gAllyStates[b->state].enter(a);
     }
     if (a->owner->controller != -1) {
-        if ((u32)a->owner->controller >> 24 == 2) {
+        if ((int)((u32)a->owner->controller >> 24) == 2) {
             ActorInfoMsg info;
             AllySource* src;
             SendMsg(a->owner->controller, 0x400, &info);
@@ -1506,7 +1538,7 @@ int AllyUpdate(Actor* a) {
     } else if (b->holder != -1) {
         ActorInfoMsg info;
         SendMsg(b->holder, 0x400, &info);
-        if ((u32)b->holder >> 24 == 2) {
+        if ((int)((u32)b->holder >> 24) == 2) {
             AllySource* src = (AllySource*)info.actor;
             a->fpos[0] = src->pos.x;
             a->fpos[1] = src->pos.y;
@@ -1540,32 +1572,7 @@ int AllyUpdate(Actor* a) {
         }
     }
     if (a->owner->controller == -1) {
-        int i;
-        for (i = 0; i < ActorCount(); i++) {
-            Actor* o = (Actor*)ActorGet(i);
-            if (PlayerInHost(o) != 0) {
-                float dx = a->fpos[0] - (float)o->pos[0];
-                float dy = a->fpos[1] - (float)o->pos[1];
-                float dz = a->fpos[2] - (float)o->pos[2];
-                float d2 = dz * dz + (dx * dx + dy * dy);
-                if (d2 < lbl_804D26F4) {
-                    float amount =
-                        (lbl_804D26F0 - FastSqrt(d2)) / lbl_804D26F0 * 20.0f;
-                    if (o->handle != -1) {
-                        struct {
-                            int unk00;
-                            int amount;
-                            int src;
-                            u32 type;
-                        } hit;
-                        hit.src = a->handle;
-                        hit.amount = (int)amount;
-                        hit.type = 0x23D64AF0;
-                        SendMsg(o->handle, 0xC14, &hit);
-                    }
-                }
-            }
-        }
+        AllyDrainPlayers(a);
     }
     return 1;
 }
@@ -1579,7 +1586,8 @@ void AllyDestroy(Actor* a) {
     a->beh = NULL;
 }
 
-void AllyCreate(Actor* a) {
+void AllyCreate(void* owner) {
+    Actor* a = (Actor*)owner;
     AllyBeh* b = (AllyBeh*)VAlloc(0x40);
     if (b == NULL) {
         a->beh = NULL;
@@ -1596,7 +1604,7 @@ void AllyCreate(Actor* a) {
     b->flags = 0;
     b->unk24 = 1.0f;
     b->unk10 = 0;
-    b->targetId = -1;
+    b->holder = -1;
     *(float*)((int*)b + 0xE) = -1.0f;
     lbl_804D38EC = AssetFind(0xD9044CBB, 0xE9042AED);
     if (fn_80117D80(a) == 0) {
@@ -1610,6 +1618,10 @@ void AllyCreate(Actor* a) {
     fn_800B6CAC(a, (void*)fn_800B5028);
     fn_800C9C68(a);
     *(void**)((char*)a + 0x104) = (void*)AllyUpdate;
+}
+
+static inline float Sq(float v) {
+    return v * v;
 }
 
 // Object-search callback: picks which of two candidate targets (ids) the companion keeps.  A nearby
@@ -1635,7 +1647,7 @@ int AllyTargetFilter(int first, int second, Actor* a) {
         dirNew.x -= a->fpos[0];
         dirNew.y -= a->fpos[1];
         dirNew.z -= a->fpos[2];
-        distNew = dirNew.z * dirNew.z + (dirNew.x * dirNew.x + dirNew.y * dirNew.y);
+        distNew = Sq(dirNew.x) + Sq(dirNew.y) + Sq(dirNew.z);
     } else {
         return second;
     }
@@ -1649,7 +1661,7 @@ int AllyTargetFilter(int first, int second, Actor* a) {
         dirOld.x -= a->fpos[0];
         dirOld.y -= a->fpos[1];
         dirOld.z -= a->fpos[2];
-        distOld = dirOld.z * dirOld.z + (dirOld.x * dirOld.x + dirOld.y * dirOld.y);
+        distOld = Sq(dirOld.x) + Sq(dirOld.y) + Sq(dirOld.z);
     } else {
         return first;
     }
@@ -1662,7 +1674,7 @@ int AllyTargetFilter(int first, int second, Actor* a) {
         dirCur.x -= a->fpos[0];
         dirCur.y -= a->fpos[1];
         dirCur.z -= a->fpos[2];
-        if (dirCur.z * dirCur.z + (dirCur.x * dirCur.x + dirCur.y * dirCur.y) < 250000.0f) {
+        if (Sq(dirCur.x) + Sq(dirCur.y) + Sq(dirCur.z) < 250000.0f) {
             ActorAim(aim, info.actor, 1);
             dirCur.x = aim[0] * (1.0f / 4096.0f);
             dirCur.y = aim[1] * (1.0f / 4096.0f);
