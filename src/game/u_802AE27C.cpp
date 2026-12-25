@@ -672,36 +672,36 @@ int BehParamsGhostChaseState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 6;
-        }
-        if (a->unk26c == 0) {
-            return 1;
-        }
-        if (fn_8016325C(a->unk894) == 0) {
-            return 4;
-        }
-        dir = ZoneClassifyDirection(a, (Vec3*)&a->unk240);
-        if (beh->unk18 != dir) {
-            beh->unk18 = dir;
-            return 5;
-        }
-        turn = a->turn.z;
-        if (turn < 0.0f) {
-            turn = -turn;
-        }
-        if (turn <= 35.0f) {
-            return beh->state;
-        }
+    if (HasCondition(a->cond, 9) && !HasCondition(a->cond, 10) &&
+        !HasCondition(a->cond, 0xb)) {
+        return 0xb;
+    }
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 6;
+    }
+    if (a->unk26c == 0) {
+        return 1;
+    }
+    if (fn_8016325C(a->unk894) == 0) {
+        return 4;
+    }
+    dir = ZoneClassifyDirection(a, (Vec3*)&a->unk240);
+    if (beh->unk18 != dir) {
+        beh->unk18 = dir;
+        return 5;
+    }
+    turn = a->turn.z;
+    if (turn < 0.0f) {
+        turn = -turn;
+    }
+    if (turn > 35.0f) {
         return 7;
     }
-    return 0xb;
+    return beh->state;
 }
 
 // Picks the ghost's next state while its spawn payload is armed: 0xb when all
@@ -721,36 +721,36 @@ int BehParamsGhostSpawnState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 6;
-        }
-        if (a->unk288 == 0) {
-            return 10;
-        }
-        if (fn_8016325C(a->unk894) == 4 || fn_8016325C(a->unk894) == 5) {
-            return 5;
-        }
-        dir = ZoneClassifyDirection(a, (Vec3*)&a->unk240);
-        if (beh->unk18 != dir) {
-            beh->unk18 = dir;
-            return 4;
-        }
-        turn = a->turn.z;
-        if (turn < 0.0f) {
-            turn = -turn;
-        }
-        if (turn <= 35.0f) {
-            return beh->state;
-        }
+    if (HasCondition(a->cond, 9) && !HasCondition(a->cond, 10) &&
+        !HasCondition(a->cond, 0xb)) {
+        return 0xb;
+    }
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 6;
+    }
+    if (a->unk288 == 0) {
+        return 10;
+    }
+    if (fn_8016325C(a->unk894) == 4 || fn_8016325C(a->unk894) == 5) {
+        return 5;
+    }
+    dir = ZoneClassifyDirection(a, (Vec3*)&a->unk240);
+    if (beh->unk18 != dir) {
+        beh->unk18 = dir;
+        return 4;
+    }
+    turn = a->turn.z;
+    if (turn < 0.0f) {
+        turn = -turn;
+    }
+    if (turn > 35.0f) {
         return 7;
     }
-    return 0xb;
+    return beh->state;
 }
 
 // Picks the ghost's next state while it waits on the player: 0xb when all the
@@ -803,31 +803,31 @@ int BehParamsGhostFollowState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 2;
-        }
-        if (a->unk26c != 0) {
-            return 5;
-        }
-        if (fn_8016325C(a->unk894) == 0) {
-            return 0;
-        }
-        turn = a->turn.z;
-        if (turn < 0.0f) {
-            turn = -turn;
-        }
-        if (turn <= 35.0f) {
-            return beh->state;
-        }
+    if (HasCondition(a->cond, 9) && !HasCondition(a->cond, 10) &&
+        !HasCondition(a->cond, 0xb)) {
+        return 0xb;
+    }
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 2;
+    }
+    if (a->unk26c != 0) {
+        return 5;
+    }
+    if (fn_8016325C(a->unk894) == 0) {
+        return 0;
+    }
+    turn = a->turn.z;
+    if (turn < 0.0f) {
+        turn = -turn;
+    }
+    if (turn > 35.0f) {
         return 3;
     }
-    return 0xb;
+    return beh->state;
 }
 
 // Picks the ghost's next state while it waits on the player after the serialised
