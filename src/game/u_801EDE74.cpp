@@ -176,6 +176,7 @@ struct PlayerSlotEntry {
 extern "C" PlayerSlotEntry lbl_803B9378[];
 extern "C" void fn_8008E824(void*, int);
 extern "C" float fabsf(float);
+float __fabsf(float x);
 extern "C" int fn_801F0994(void*, float);
 int PlayerHeldItemSlotCheck(void*, float);
 extern "C" int rand(void);
@@ -867,19 +868,11 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
     float maxAbs;
+    int nameA;
+    int nameB;
 
-    {
-        QueryMsg msg;
-        msg.hash = 0x2da8293c;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-    }
-    {
-        QueryMsg msg;
-        msg.hash = 0xdff3097a;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-    }
+    PlayerWeaponQueryName(&nameA, p->field38, 0x2da8293c);
+    PlayerWeaponQueryName(&nameB, p->field38, 0xdff3097a);
 
     p->field638 = 1;
     p->field7b4 &= ~1u;
@@ -887,9 +880,7 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
     PlayerSelectCollisionUpdate(p, f);
     p->field7d0 = 1;
 
-    maxAbs = fabsf(p->field394);
-    if (maxAbs < fabsf(p->field38c))
-        maxAbs = fabsf(p->field38c);
+    maxAbs = __fabsf(p->field38c) > __fabsf(p->field394) ? __fabsf(p->field38c) : __fabsf(p->field394);
     if (0.0f != maxAbs)
         fn_8008E824(p->field7c, 0);
 
