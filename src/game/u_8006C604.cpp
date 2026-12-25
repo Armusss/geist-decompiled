@@ -2723,7 +2723,7 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
 
 int PlayerUpdateGunSway(void*, int, float dt);
 int PlayerUpdateMotionBrake(Player*, int, float dt);
-int PlayerUpdateMotionPath(void*, float);
+int PlayerUpdateMotionPath(Player*, float);
 extern "C" void fn_80074018(u8* p, int mode, float dt);
 
 // Picks the post-collision update path from the movement flags at +0x7B4. A
@@ -2750,7 +2750,7 @@ void PlayerSelectCollisionUpdate(void* owner, float dt)
     }
     else if (flags & 0x8000000)
     {
-        PlayerUpdateMotionPath(p, dt);
+        PlayerUpdateMotionPath((Player*)p, dt);
     }
     else
     {
@@ -2783,7 +2783,7 @@ void PlayerDispatchMotionUpdate(void* owner, int mode, float dt)
     }
     else if (flags & 0x8000000)
     {
-        PlayerUpdateMotionPath(p, dt);
+        PlayerUpdateMotionPath((Player*)p, dt);
     }
     else
     {
@@ -3229,10 +3229,8 @@ int PlayerUpdateMotionBrake(Player* p, int mode, float dt)
 // the move flags are cleared and 1 returned. Name and field meanings are
 // guesses; offsets, flag bits and constants are transcribed from retail
 // (0x80072F60).
-int PlayerUpdateMotionPath(void* owner, float dt)
+int PlayerUpdateMotionPath(Player* p, float dt)
 {
-    Player* p = (Player*)owner;
-
     switch (p->jumpState)
     {
     case 0:
