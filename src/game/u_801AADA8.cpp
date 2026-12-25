@@ -1123,6 +1123,16 @@ int FSHSVEResetRangeState(Actor* actor)
     return 1;
 }
 
+// The follow range used when picking a state: the type's limit, at most 8000.
+static inline int FshPickBound(Actor* actor) {
+    int bound = 0x1f40;
+    int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
+    if (limit < bound) {
+        bound = limit;
+    }
+    return bound;
+}
+
 // Name is a descriptive guess: re-validates the follow target of the "[FSHSVE]"
 // follow state and picks the next follow sub-state.
 int FSHSVEFollowTargetUpdate(Actor* actor)
@@ -1134,34 +1144,34 @@ int FSHSVEFollowTargetUpdate(Actor* actor)
     FSHSVE* st = actor->unk130;
     int kind = fn_800B26B8(actor);
 
-    if (kind == 4) {
+    if (kind != 4) {
+        if (fn_800B1EF4(actor, kind) == 0 || fn_800B2454(actor, kind) == 0) {
+            if (fn_800B1ED4(actor, kind) & 0x200) {
+                st->unk2C = 1.0f;
+            }
+
+            if (RangeIsIdle(actor->unk270) != 0) {
+                fn_800B1F20(actor, kind);
+                Vec3 pos;
+                OwnerSlotGetPosition((int)actor, kind, (float*)&pos);
+                FollowSetTargetVec(actor->unk270, &pos);
+                fn_800BC5A8(actor, &pos);
+            } else {
+                if (fn_800B1EF4(actor, kind) == 0) {
+                    RangeResetPending(actor->unk270);
+                    actor->unk268 = fn_800B22F8(actor, kind);
+                    return 1;
+                }
+                int count = fn_800B22F8(actor, kind);
+                if (count < 2) {
+                    actor->unk268 = count;
+                    return 1;
+                }
+            }
+        }
+    } else {
         actor->unk268 = 4;
         return 1;
-    }
-
-    if (fn_800B1EF4(actor, kind) == 0 || fn_800B2454(actor, kind) == 0) {
-        if (fn_800B1ED4(actor, kind) & 0x200) {
-            st->unk2C = 1.0f;
-        }
-
-        if (RangeIsIdle(actor->unk270) != 0) {
-            fn_800B1F20(actor, kind);
-            Vec3 pos;
-            OwnerSlotGetPosition((int)actor, kind, (float*)&pos);
-            FollowSetTargetVec(actor->unk270, &pos);
-            fn_800BC5A8(actor, &pos);
-        } else {
-            if (fn_800B1EF4(actor, kind) == 0) {
-                RangeResetPending(actor->unk270);
-                actor->unk268 = fn_800B22F8(actor, kind);
-                return 1;
-            }
-            int count = fn_800B22F8(actor, kind);
-            if (count < 2) {
-                actor->unk268 = count;
-                return 1;
-            }
-        }
     }
 
     if (fn_800BAF40(actor) == -1) {
@@ -1173,19 +1183,14 @@ int FSHSVEFollowTargetUpdate(Actor* actor)
             actor->unk288 = 3;
         }
 
-        if (FollowLineCheckSweep(actor, (float*)&actor->unk2B4) != 0) {
-            int maxDist = 0x1f40;
-            int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
-            if (limit < maxDist) {
-                maxDist = limit;
-            }
-            if (OwnerValue(actor, &actor->unk2B4) <= (float)maxDist) {
-                actor->unk268 = 4;
-                fn_800B2418(1.0f, actor, kind);
-                return 1;
-            }
+        if (FollowLineCheckSweep(actor, (float*)&actor->unk2B4) == 0 ||
+            OwnerValue(actor, &actor->unk2B4) > (float)FshPickBound(actor)) {
+            fn_800B2418(15000.0f, actor, kind);
+        } else {
+            actor->unk268 = 4;
+            fn_800B2418(1.0f, actor, kind);
+            return 1;
         }
-        fn_800B2418(15000.0f, actor, kind);
     }
     return 0;
 }
@@ -1340,16 +1345,6 @@ int FSHSVEClearStateAndAbort(Actor* actor)
     actor->unk288 = 0;
     fn_800BBCA8(actor);
     return 1;
-}
-
-// The follow range used when picking a state: the type's limit, at most 8000.
-static inline int FshPickBound(Actor* actor) {
-    int bound = 0x1f40;
-    int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
-    if (limit < bound) {
-        bound = limit;
-    }
-    return bound;
 }
 
 // Name is a descriptive guess: picks the next state index of the "[FSHSVE]"
