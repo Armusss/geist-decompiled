@@ -1696,7 +1696,7 @@ void ModelSetMatrix(int model, Mtx34* mtx, char* node);
 extern "C" void ActorGetMatrix(Mtx34* mtx, const void* actor);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);  // MtxTransformVec3 (u_8009DE94)
-extern "C" void fn_800A025C(Mtx34* out, Mtx34* in, int flag);
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int column);    // one column of the rotation
 extern "C" void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);
 extern "C" float fn_800E1020(Vec3* v);
 extern "C" void fn_8016D4EC(Vec3* out, Vec3* in);
@@ -1707,19 +1707,19 @@ extern "C" float fn_800A1418(float x);
 
 // Builds the actor's placement matrix for the current euler angles (the roll
 // stored in angles.z) and pushes it to the model node.
-static inline void GhostPlaceMatrix(BehActor* a, Mtx34* mtx, Vec3* tmp)
+static inline void GhostPlaceMatrix(BehActor* a, Mtx34* mtx)
 {
+    Vec3 rot;
     float* trans;
 
-    Vec3Set(tmp, a->angles.z, 0.0f, 0.0f);
-    EulerNormalize(tmp, tmp);
-    MtxSetEuler(mtx, tmp);
+    Vec3Set(&rot, a->angles.z, 0.0f, 0.0f);
+    EulerNormalize(&rot, &rot);
+    MtxSetEuler(mtx, &rot);
     trans = (float*)((unsigned char*)mtx + 0x24);
     trans[0] = (float)a->unk24;
     trans[1] = (float)a->unk28;
     trans[2] = (float)a->unk2c;
     PlacementToMatrix((Place*)a, mtx);
-    ModelSetMatrix(a->model, mtx, (char*)a->unk0f0);
 }
 
 // Per-frame ghost update: advances the behaviour timers, integrates the
@@ -1729,190 +1729,167 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
 {
     BehActor* a = (BehActor*)actorPtr;
     BehParams* beh = a->beh;
-    Vec3 rot;                           // scratch vector
-    Vec3 tmp;
-    Vec3 axis;
+    Vec3 move;                          // movement of this animation step
     Mtx34 mtx;
-    Mtx34 mtxRot;
-    Mtx34 mtxPlace;
     float limit;
     float f;
-    float spd;
     int anim;
 
     if (fn_8008E964(a->unk0d4) == 0 && HasCondition(a->cond, 0xc) != 0) {
         return;
     }
-    limit = a->unk138 / a->unk91c;
+    f = a->unk138 / a->unk91c;
     if (*(int*)a->msgCtx == (int)0xFE14BFB5 && HasCondition(a->cond, 9) != 0) {
-        fn_800913EC(a->unk0d4, limit, &rot);
+        fn_800913EC(a->unk0d4, f, &move);
     } else {
-        fn_800913EC(a->unk0d4, a->unk138, &rot);
+        fn_800913EC(a->unk0d4, a->unk138, &move);
     }
     anim = ModelAnimate(a->model, (char*)a->unk0f0, 1);
     AnimApply((int)a->unk0d4, (char*)a->unk0f0, anim, a->unk0d0);
 
-    if (HasCondition(a->cond, 0xd) != 0 || HasCondition(a->cond, 0xc) != 0) {
+    if (HasCondition(a->cond, 0xd) == 0 && HasCondition(a->cond, 0xc) == 0) {
+        float yawRate;
+        float rate;
+        float spd;
+        float accel;
+        Vec3 axis;
+        Vec3 dir;
+        Mtx34 mtxRot;
+
+        limit = *(float*)((unsigned char*)a->msgCtx + 8);
+        a->angles.x = a->angles.x < -limit ? -limit : (a->angles.x > limit ? limit : a->angles.x);
+        beh->unk54 = beh->unk54 + a->unk138;
+        f = fn_800A1394(0.05f * beh->unk54);
+        a->unk8c = a->unk8c + (a->unk138 * (1e+02f * f)) / 1e+03f;
         f = fn_800CC308(a, beh->unk64, 1, 0, &beh->unk14);
-        if (HasCondition(a->cond, 0xc) != 0) {
-            if (fn_8008EA9C(a->unk0d4, 0) != 0) {
-                if (HasCondition(a->cond, 0xc) != 0) {
-                    BoneGetMatrix(&mtxPlace, a->unk0f0);
-                    MtxGetEuler(&a->angles, &mtxPlace);
-                    PlacementToMatrix((Place*)a, &mtxPlace);
-                    a->unk84 = *(float*)((unsigned char*)a->unk0f0 + 0x10);
-                    a->unk88 = *(float*)((unsigned char*)a->unk0f0 + 0x14);
-                    a->unk8c = *(float*)((unsigned char*)a->unk0f0 + 0x18);
-                    a->unk24 = (int)*(float*)((unsigned char*)a->unk0f0 + 0x10);
-                    a->unk28 = (int)*(float*)((unsigned char*)a->unk0f0 + 0x14);
-                    a->unk2c = (int)*(float*)((unsigned char*)a->unk0f0 + 0x18);
-                } else {
-                    GhostPlaceMatrix(a, &mtxPlace, &tmp);
-                }
+        if (f != -999999.0f) {
+            float d = a->unk8c - f;
+
+            if (d < 3e+02f) {
+                a->unk8c = 3e+02f + f;
+            } else if (d > 7e+02f) {
+                a->unk8c = 7e+02f + f;
             }
-            ModelSetMatrix(a->model, 0, (char*)a->unk0f0);
-        } else {
-            if (f != -999999.0f) {
-                a->unk8c = a->unk8c + *(float*)((unsigned char*)a->unk0f0 + 0x18);
-                *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
-            }
-            a->unk2c = (int)a->unk8c;
-            *(float*)((unsigned char*)a->unk0f0 + 0x10) = 0.0f;
-            *(float*)((unsigned char*)a->unk0f0 + 0x14) = 0.0f;
-            *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
-            ActorGetMatrix(&mtx, a);
-            fn_800A0168(&mtx, &mtx);
-            fn_800A0030(&rot, &mtx, &rot);
-            a->unk240 = rot.x;
-            a->unk244 = rot.y;
-            a->unk248 = rot.z;
+        }
+        a->unk2c = (int)a->unk8c;
+        *(float*)((unsigned char*)a->unk0f0 + 0x10) = 0.0f;
+        *(float*)((unsigned char*)a->unk0f0 + 0x14) = 0.0f;
+        *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
+        if (HasCondition(a->cond, 0) != 0) {
+            Mtx34 inv;
+
+            ActorGetMatrix(&inv, a);
+            fn_800A0168(&inv, &inv);
+            fn_800A0030(&move, &inv, &move);
+            a->unk240 = move.x;
+            a->unk244 = move.y;
+            a->unk248 = move.z;
             a->unk248 = 0.0f;
             f = 1e+03f / a->unk138;
             a->unk240 = a->unk240 * f;
             a->unk244 = a->unk244 * f;
             a->unk248 = a->unk248 * f;
-            GhostPlaceMatrix(a, &mtxPlace, &tmp);
+        } else {
+            rate = a->turn.z;
+            yawRate = a->turn.x;
+            lbl_804D5778 = lbl_804D5778 + a->unk138;
+            beh->unk5c = 0.0f;
+            if (rate > 1.1920929e-07f) {
+                accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
+                a->angles.z = a->angles.z + (accel < rate ? accel : rate);
+                spd = 5.0f * rate < 3e+01f ? 5.0f * rate : 3e+01f;
+            } else if (rate < -1.1920929e-07f) {
+                accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
+                a->angles.z = a->angles.z + (-accel > rate ? -accel : rate);
+                spd = 5.0f * rate > -3e+01f ? 5.0f * rate : -3e+01f;
+            } else {
+                spd = 0.0f;
+            }
+            if (yawRate > 1.1920929e-07f) {
+                accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
+                a->angles.x = a->angles.x + (accel < yawRate ? accel : yawRate);
+            } else if (yawRate < -1.1920929e-07f) {
+                accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
+                a->angles.x = a->angles.x + (-accel > yawRate ? -accel : yawRate);
+            }
+            if (a->unk26c != 0) {
+                beh->unk5c = 57.29578f
+                           * ((a->unk138
+                               * (lbl_804D38F4
+                                  * fn_800A1394(lbl_804D5778 * lbl_804D38F0)))
+                              / 1e+03f);
+                beh->unk60 = 57.29578f
+                           * ((a->unk138
+                               * (lbl_804D38F4
+                                  * fn_800A1418(lbl_804D5778 * lbl_804D38F0)))
+                              / 1e+03f);
+                if (beh->unk58 < spd) {
+                    accel = 0.001f * (45.0f * a->unk138);
+                    beh->unk58 = beh->unk58 + (accel < spd - beh->unk58 ? accel : spd - beh->unk58);
+                } else if (beh->unk58 > spd) {
+                    accel = 0.001f * (45.0f * a->unk138);
+                    beh->unk58 = beh->unk58 + (-accel > spd - beh->unk58 ? -accel : spd - beh->unk58);
+                }
+            }
         }
-        return;
-    }
-
-    limit = *(float*)((unsigned char*)a->msgCtx + 8);
-    if (a->angles.x < -limit) {
-        a->angles.x = -limit;
-    } else if (a->angles.x > limit) {
-        a->angles.x = limit;
-    }
-    f = 0.05f;
-    beh->unk54 = beh->unk54 + a->unk138;
-    f = fn_800A1394(f * beh->unk54);
-    a->unk8c = a->unk8c
-             + (a->unk138 * (1e+02f * f)) / 1e+03f;
-    f = fn_800CC308(a, beh->unk64, 1, 0, &beh->unk14);
-    if (f != -999999.0f) {
-        float d = a->unk8c - f;
-
-        if (d < 3e+02f) {
-            a->unk8c = 3e+02f + f;
-        } else if (d > 7e+02f) {
-            a->unk8c = 7e+02f + f;
+        MtxSetEuler(&mtxRot, &a->angles);
+        fn_800A025C(&dir, &mtxRot, 1);
+        fn_8016D648(&axis, &a->angles, &a->turn);
+        MtxSetEuler(&mtxRot, &axis);
+        fn_800A025C(&dir, &mtxRot, 1);
+        EulerNormalize(&a->angles, &a->angles);
+        if (beh->unk18 == 0 && HasCondition(a->cond, 0) == 0 &&
+            MemFlagIsSet(a->cond, 4) == 0) {
+            f = fn_800E1020((Vec3*)&a->unk240);
+            fn_8016D4EC((Vec3*)&a->unk240, &a->angles);
+            fn_800E1098((Vec3*)&a->unk240, (Vec3*)&a->unk240, f);
         }
-    }
-    a->unk2c = (int)a->unk8c;
-    *(float*)((unsigned char*)a->unk0f0 + 0x10) = 0.0f;
-    *(float*)((unsigned char*)a->unk0f0 + 0x14) = 0.0f;
-    *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
-    if (HasCondition(a->cond, 0) != 0) {
-        ActorGetMatrix(&mtx, a);
-        fn_800A0168(&mtx, &mtx);
-        fn_800A0030(&rot, &mtx, &rot);
-        a->unk240 = rot.x;
-        a->unk244 = rot.y;
-        a->unk248 = rot.z;
+        GhostPlaceMatrix(a, &mtx);
+        ModelSetMatrix(a->model, &mtx, (char*)a->unk0f0);
+    } else if (HasCondition(a->cond, 0xc) != 0) {
+        fn_800CC308(a, beh->unk64, 1, 0, &beh->unk14);
+        if (fn_8008EA9C(a->unk0d4, 0) != 0) {
+            if (HasCondition(a->cond, 0xc) != 0) {
+                BoneGetMatrix(&mtx, a->unk0f0);
+                MtxGetEuler(&a->angles, &mtx);
+                PlacementToMatrix((Place*)a, &mtx);
+                a->unk84 = *(float*)((unsigned char*)a->unk0f0 + 0x10);
+                a->unk88 = *(float*)((unsigned char*)a->unk0f0 + 0x14);
+                a->unk8c = *(float*)((unsigned char*)a->unk0f0 + 0x18);
+                a->unk24 = (int)*(float*)((unsigned char*)a->unk0f0 + 0x10);
+                a->unk28 = (int)*(float*)((unsigned char*)a->unk0f0 + 0x14);
+                a->unk2c = (int)*(float*)((unsigned char*)a->unk0f0 + 0x18);
+            } else {
+                GhostPlaceMatrix(a, &mtx);
+            }
+        }
+        ModelSetMatrix(a->model, 0, (char*)a->unk0f0);
+    } else {
+        Mtx34 inv;
+
+        f = fn_800CC308(a, beh->unk64, 1, 0, &beh->unk14);
+        if (f != -999999.0f) {
+            a->unk8c = f + *(float*)((unsigned char*)a->unk0f0 + 0x18);
+            *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
+        }
+        a->unk2c = (int)a->unk8c;
+        *(float*)((unsigned char*)a->unk0f0 + 0x10) = 0.0f;
+        *(float*)((unsigned char*)a->unk0f0 + 0x14) = 0.0f;
+        *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
+        ActorGetMatrix(&inv, a);
+        fn_800A0168(&inv, &inv);
+        fn_800A0030(&move, &inv, &move);
+        a->unk240 = move.x;
+        a->unk244 = move.y;
+        a->unk248 = move.z;
         a->unk248 = 0.0f;
         f = 1e+03f / a->unk138;
         a->unk240 = a->unk240 * f;
         a->unk244 = a->unk244 * f;
         a->unk248 = a->unk248 * f;
-    } else {
-        float rate = a->turn.z;
-        float yawRate = a->turn.x;
-        float accel;
-        float v;
-
-        lbl_804D5778 = lbl_804D5778 + a->unk138;
-        beh->unk5c = 0.0f;
-        accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
-        if (rate > 1.1920929e-07f) {
-            v = accel;
-            if (v > rate) {
-                v = rate;
-            }
-            a->angles.z = a->angles.z + v;
-            v = 5.0f * rate;
-            spd = (v < 3e+01f) ? v : 3e+01f;
-        } else if (rate < -1.1920929e-07f) {
-            v = -accel;
-            if (v < rate) {
-                v = rate;
-            }
-            a->angles.z = a->angles.z + v;
-            v = 5.0f * rate;
-            spd = (v > -3e+01f) ? v : -3e+01f;
-        } else {
-            spd = 0.0f;
-        }
-        if (yawRate <= 1.1920929e-07f) {
-            if (yawRate < -1.1920929e-07f) {
-                v = -accel;
-                if (yawRate < v) {
-                    yawRate = v;
-                }
-                a->angles.x = a->angles.x + yawRate;
-            }
-        } else {
-            v = accel;
-            if (v < yawRate) {
-                yawRate = v;
-            }
-            a->angles.x = a->angles.x + yawRate;
-        }
-        if (a->unk26c != 0) {
-            beh->unk5c = 57.29578f
-                       * ((a->unk138
-                           * (lbl_804D38F4
-                              * fn_800A1394(lbl_804D5778 * lbl_804D38F0)))
-                          / 1e+03f);
-            beh->unk60 = 57.29578f
-                       * ((a->unk138
-                           * (lbl_804D38F4
-                              * fn_800A1418(lbl_804D5778 * lbl_804D38F0)))
-                          / 1e+03f);
-            v = 0.001f * (45.0f * a->unk138);
-            if (beh->unk58 < spd) {
-                float diff = spd - beh->unk58;
-
-                beh->unk58 = beh->unk58 + ((v < diff) ? v : diff);
-            } else if (beh->unk58 > spd) {
-                float diff = spd - beh->unk58;
-
-                v = -v;
-                beh->unk58 = beh->unk58 + ((v > diff) ? v : diff);
-            }
-        }
+        GhostPlaceMatrix(a, &mtx);
+        ModelSetMatrix(a->model, &mtx, (char*)a->unk0f0);
     }
-    MtxSetEuler(&mtxRot, &a->angles);
-    fn_800A025C(&mtx, &mtxRot, 1);
-    fn_8016D648(&axis, &a->angles, &a->turn);
-    MtxSetEuler(&mtxRot, &axis);
-    fn_800A025C(&mtx, &mtxRot, 1);
-    EulerNormalize(&a->angles, &a->angles);
-    if (beh->unk18 == 0 && HasCondition(a->cond, 0) == 0 &&
-        MemFlagIsSet(a->cond, 4) == 0) {
-        f = fn_800E1020((Vec3*)&a->unk240);
-        fn_8016D4EC((Vec3*)&a->unk240, &a->angles);
-        fn_800E1098((Vec3*)&a->unk240, (Vec3*)&a->unk240, f);
-    }
-    GhostPlaceMatrix(a, &mtxPlace, &tmp);
 }
 
 // ---- ghost model/effect stream update ---------------------------------------
