@@ -1808,36 +1808,46 @@ extern "C" int fn_801B18CC(EnemyObj* o, EnemyData* d) {
 // The nearest goal (by OwnerValue, at least 3000 off) lying away from the current follow target; a random
 // one when there is none.
 extern "C" int fn_801B1F18(EnemyObj* o) {
+    int i;
     float best = 3.4028235e38f;
     int found = -1;
     int list[16];
     int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
     EnemyObj* target = (EnemyObj*)FollowGetTargetObj(&o->follow);
     if (target == 0) {
-        fn_800B261C(o, fn_800B26B8(o), &target);
+        int kind = fn_800B26B8(o);
+        fn_800B261C(o, kind, &target);
     }
     if (n == 0) {
         return -1;
     }
-    for (int i = 0; i < n; i++) {
+    for (i = 0; i < n; i++) {
         EnemyObj* msg[8];
         SendMsg(list[i], 0x400, msg);
         float value = OwnerValue((Owner*)o, msg[0]);
         Vec3 to;
-        to.x = (float)msg[0]->pos.x - o->x;
-        to.y = (float)msg[0]->pos.y - o->y;
-        to.z = (float)msg[0]->pos.z - o->z;
+        to.x = (float)msg[0]->pos.x;
+        to.y = (float)msg[0]->pos.y;
+        to.z = (float)msg[0]->pos.z;
+        to.x -= o->x;
+        to.y -= o->y;
+        to.z -= o->z;
         Vec3 away;
         if (target != 0) {
-            away.x = (float)target->pos.x - o->x;
-            away.y = (float)target->pos.y - o->y;
-            away.z = (float)target->pos.z - o->z;
+            away.x = (float)target->pos.x;
+            away.y = (float)target->pos.y;
+            away.z = (float)target->pos.z;
+            away.x -= o->x;
+            away.y -= o->y;
+            away.z -= o->z;
         } else {
-            away.x = to.x * -1.0f;
-            away.y = to.y * -1.0f;
-            away.z = to.z * -1.0f;
+            away.x = to.x;
+            away.y = to.y;
+            away.z = to.z;
+            Vec3Scale(&away, -1.0f);
         }
-        if (value < best && value > 3000.0f && away.x * to.x + away.y * to.y + away.z * to.z < 0.0f) {
+        float dot = away.x * to.x + away.y * to.y + away.z * to.z;
+        if (value < best && value > 3000.0f && dot < 0.0f) {
             best = value;
             found = list[i];
         }
