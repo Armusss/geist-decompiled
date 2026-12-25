@@ -108,6 +108,13 @@ struct ClockMaterial
     float unk10;      // 0x10
 };
 
+// One of the 64 particle draw transforms (stride 0x24).
+struct ClockParticleDrawSlot
+{
+    float mtx[8];   // 0x00
+    int   sample;   // 0x20
+};
+
 // This file's zero-initialised globals (0x804A3288-0x804A44F8). Retail addresses them all from one
 // base register, so they are defined here.
 VMTexturePage    lbl_804A3288[6];
@@ -116,6 +123,7 @@ ClockTevPass     lbl_804A37C8;
 ClockTevPassB    lbl_804A39D8;
 ClockMaterial    lbl_804A3BD8;
 float            lbl_804A3BEC[3];
+ClockParticleDrawSlot lbl_804A3BF8[64];
 
 extern "C" void VMDeallocPages(void* addr, u32 size);
 extern "C" void GXSetZMode(int compare, int func, int updateEnable);
@@ -794,13 +802,6 @@ struct ClockParticleTable
     ClockParticleGroup groups[2];   // 0x08
 };
 
-// One of the 64 particle draw transforms (stride 0x24).
-struct ClockParticleDrawSlot
-{
-    float mtx[8];   // 0x00
-    int   sample;   // 0x20
-};
-
 // Per-side particle sample id (stride 8).
 struct ClockSideSample
 {
@@ -811,7 +812,6 @@ struct ClockSideSample
 
 extern ClockParticleTable    lbl_803C0D90[];
 extern ClockSideSample       lbl_803C0D78[];
-extern ClockParticleDrawSlot lbl_804A3BF8[];
 extern int                   lbl_804D37B0;
 extern int                   lbl_804D56F4;
 extern float                 lbl_804D56F8;
@@ -1241,8 +1241,8 @@ extern "C" void fn_8028A4BC()
 }
 
 
-extern "C" void fn_802113F0(float dt, float* slots, int stride, int count,
-                            void* range);
+extern "C" void fn_802113F0(float* slots, int stride, int count, float dt,
+                            Vec3* range);
 void ParticleStepPlain(float dt, float* slots, int stride, int count);
 
 // Age the live particle pages: a page whose timer ran out is destroyed and
@@ -1278,7 +1278,7 @@ extern "C" void fn_8028A554(float dt)
     }
 
     Vec3 range = {0.0f, 0.0f, -0.002f}; // 0x8034B4A0
-    fn_802113F0(dt, (float*)lbl_804A3BF8, 0x24, ClockMin(lbl_804D56F4, 0x40), &range);
+    fn_802113F0((float*)lbl_804A3BF8, 0x24, ClockMin(lbl_804D56F4, 0x40), dt, &range);
     ParticleStepPlain(dt, (float*)lbl_804A3BF8, 0x24, ClockMin(lbl_804D56F4, 0x40));
 }
 
