@@ -1891,20 +1891,20 @@ extern "C" int fn_800B8A7C(u32 kind, u32 dataId, int needUnused,
 {
     int result = -1;
     for (int i = 0; i < lbl_804D4838; i++) {
-        GroupEntry* entry = (GroupEntry*)((u8*)lbl_804D4830 + i * 0x78);
-        if (kind != 0 && kind != entry->data->field0C) {
+        if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
             continue;
         }
-        if (dataId != 0 && dataId != entry->data->id) {
+        if (dataId != 0 && dataId != ((GroupEntry*)lbl_804D4830)[i].data->id) {
             continue;
         }
+        GroupEntry* entry = &((GroupEntry*)lbl_804D4830)[i];
         if (!(entry->flags & 4)) {
             continue;
         }
         if (entry->flags & 3) {
             continue;
         }
-        if (needUnused != 0 && entry->asset != 0xffffffff) {
+        if (needUnused != 0 && (s32)entry->asset != -1) {
             continue;
         }
         result = callback(entry->field38, result, arg);
