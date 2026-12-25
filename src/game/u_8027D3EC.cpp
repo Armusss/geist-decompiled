@@ -21,19 +21,6 @@ struct Actor;
 void PossessableDestroy(Actor* actor);
 
 extern f32 lbl_804D3780;
-extern const f32 lbl_804DA3C0;
-extern f32 lbl_804DA3C4;
-extern f32 lbl_804DA3C8;
-extern f32 lbl_804DA3CC;
-extern f32 lbl_804DA3D0;
-extern f32 lbl_804DA3D4;
-extern f32 lbl_804DA3D8;
-extern f32 lbl_804DA3DC;
-extern f32 lbl_804DA3E0;
-extern f32 lbl_804DA3E4;
-extern f32 lbl_804DA3E8;
-extern f32 lbl_804DA3EC;
-extern f32 lbl_804DA3F0;
 extern f64 lbl_804DA3F8;
 
 // Spawn descriptor filled in before the lookup (0x38 bytes).
@@ -145,28 +132,28 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     ent->a34 = ownerHandle;
     ent->a38 = ownerHandle;
     ent->f58 = lbl_804D3780;
-    ent->f30 = lbl_804DA3C0;
+    ent->f30 = 0.0f;
 
     memset(&fx, 0, sizeof(fx));
     fx.owner = 0xffffffff;
     fx.mode = 0;
     fx.life = 0x96;
-    fx.f14 = lbl_804DA3C4;
-    fx.f18 = lbl_804DA3C0;
+    fx.f14 = -400.0f;
+    fx.f18 = 0.0f;
     fx.n1c = 0x60;
-    fx.f20 = lbl_804DA3C8;
-    fx.f24 = lbl_804DA3C0;
-    fx.f28 = lbl_804DA3C0;
-    fx.f2c = lbl_804DA3C0;
+    fx.f20 = 0.3f;
+    fx.f24 = 0.0f;
+    fx.f28 = 0.0f;
+    fx.f2c = 0.0f;
     fx.asset = AssetFind(0xf2e2beb8, 0x259fba81);
     fx.r = 0xff;
     fx.g = 0xff;
     fx.b = 0xff;
     fx.owner = owner->a38;
-    fx.f10 = lbl_804DA3CC;
+    fx.f10 = 100.0f;
     fx.mode = 0xffffffff;
     ent->a48 = fn_801DE990(&fx);
-    fx.f20 = lbl_804DA3D0;
+    fx.f20 = 0.12f;
     ent->a4c = fn_801DE990(&fx);
     fn_800265D4(ent->a48, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
@@ -180,19 +167,19 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     fx.owner = 0xffffffff;
     fx.mode = 0;
     fx.life = 1000;
-    fx.f14 = lbl_804DA3C0;
-    fx.f18 = lbl_804DA3D4;
+    fx.f14 = 0.0f;
+    fx.f18 = 10.0f;
     fx.n1c = 0x60;
-    fx.f20 = lbl_804DA3C8;
-    fx.f24 = lbl_804DA3D8;
-    fx.f28 = lbl_804DA3C0;
-    fx.f2c = lbl_804DA3C0;
+    fx.f20 = 0.3f;
+    fx.f24 = -50.0f;
+    fx.f28 = 0.0f;
+    fx.f2c = 0.0f;
     fx.asset = AssetFind(0xf2e2beb8, 0xf9ecbd80);
     fx.r = 0xff;
     fx.g = 0xff;
     fx.b = 0xff;
     fx.owner = owner->a38;
-    fx.f10 = lbl_804DA3D4;
+    fx.f10 = 10.0f;
     fx.mode = 0xffffffff;
     ent->a3c = fn_801DE990(&fx);
     fn_800265D4(ent->a3c, 0x400, (void**)&outs[0]);
@@ -200,20 +187,20 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
         outs[0]->flags &= 0xfffdffff;
     }
 
-    fx.f24 = lbl_804DA3DC;
-    fx.f14 = lbl_804DA3E0;
-    fx.f18 = lbl_804DA3D4;
-    fx.f20 = lbl_804DA3E4;
+    fx.f24 = -40.0f;
+    fx.f14 = 2.0f;
+    fx.f18 = 10.0f;
+    fx.f20 = 0.2f;
     ent->a40 = fn_801DE990(&fx);
     fn_800265D4(ent->a40, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
 
-    fx.f24 = lbl_804DA3E8;
-    fx.f14 = lbl_804DA3EC;
-    fx.f18 = lbl_804DA3D4;
-    fx.f20 = lbl_804DA3F0;
+    fx.f24 = -30.0f;
+    fx.f14 = 3.5f;
+    fx.f18 = 10.0f;
+    fx.f20 = 0.1f;
     ent->a44 = fn_801DE990(&fx);
     fn_800265D4(ent->a44, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
@@ -333,8 +320,6 @@ struct QueryCtx {
 typedef void (*QueryFn)(s32, QueryOut*);
 
 extern f32 lbl_804D3784;
-extern f32 lbl_804DA400;
-extern f32 lbl_804DA404;
 struct S32Vec { s32 x, y, z; };
 extern S32Vec lbl_804A3208;
 extern s32 lbl_804D5548;
@@ -372,7 +357,7 @@ static inline void StartPossessionFade(EffTarget* self) {
     TrailDestroy(self->a44);
     TrailDestroy(self->a48);
     TrailDestroy(self->a4c);
-    self->f74 = lbl_804DA404;
+    self->f74 = 5000.0f;
     self->flags |= 0x04000000;
 }
 
@@ -382,12 +367,12 @@ static inline void ReleasePossessionEffect(EffTarget* self, Actor* actor, f32 dt
         StartPossessionFade(self);
     } else if (self->flags & 0x20000000) {
         StartPossessionFade(self);
-    } else if (self->f74 == lbl_804DA3C0) {
+    } else if (self->f74 == 0.0f) {
         fn_800C7B78(actor);
     } else if (self->flags & 0x10000000) {
         self->f74 -= dt;
-        if (self->f74 < lbl_804DA3C0) {
-            self->f74 = lbl_804DA3C0;
+        if (self->f74 < 0.0f) {
+            self->f74 = 0.0f;
         }
     }
 }
@@ -409,14 +394,14 @@ void PossessedEffectUpdate(Actor* actor, f32 dt) {
     f32 startZ;
     int found;
 
-    move.x = lbl_804DA3C0;
+    move.x = 0.0f;
     move.y = lbl_804D3780 * dt;
-    move.z = lbl_804DA3C0;
+    move.z = 0.0f;
     self->f30 += dt;
 
     if (self->flags & 0x04000000) {
         self->f74 -= dt;
-        if (self->f74 < lbl_804DA3C0) {
+        if (self->f74 < 0.0f) {
             if (WhiteOutEffectActive() == 0) {
                 ActorRender(actor);
             }
@@ -464,7 +449,7 @@ void PossessedEffectUpdate(Actor* actor, f32 dt) {
         expand.x = self->f5c - startX;
         expand.y = self->f60 - startY;
         expand.z = self->f64 - startZ;
-        fn_800E1098(&expand, &expand, lbl_804DA400);
+        fn_800E1098(&expand, &expand, 30.0f);
 
         bounds.minX -= expand.x;
         bounds.maxX += expand.x;
@@ -598,7 +583,7 @@ int PossessedEffectMsg(Actor* actor, int msg, void* data, int arg) {
                 self->flags |= 2;
                 break;
             case -0x4603bd0b:
-                self->f10 = lbl_804DA3C0;
+                self->f10 = 0.0f;
                 break;
             case -0x59fd581a:
             case 0x75715902:
@@ -611,7 +596,7 @@ int PossessedEffectMsg(Actor* actor, int msg, void* data, int arg) {
                 break;
             }
             if ((self->flags & 0x80000000) == 0 &&
-                self->f10 <= lbl_804DA3C0) {
+                self->f10 <= 0.0f) {
                 PossessionEffectWhiteOut(a, m->kind);
             }
         }
@@ -735,9 +720,6 @@ struct WhiteOutPlayer {
     u8  ghost[0x10];             // 0x26e0
 };
 
-extern f32 lbl_804DA408;
-extern f32 lbl_804DA40C;
-extern f32 lbl_804DA410;
 
 void FontRelease(int font);
 int fn_8007EF48(int a, int b, const char* name, int c, int d, int e, int f,
@@ -772,9 +754,9 @@ void PossessionEffectWhiteOut(Actor* actor, u32 id) {
         }
         player->font = fn_8007EF48(player->a248, 1, "White Out", 0, 0, 0x3c, 0x3c,
                                    0x3c, 0, player);
-        player->f264c = lbl_804DA408;
+        player->f264c = 60.0f;
         GhostNotify(player->ghost, 0, 1);
-        self->f10 = lbl_804DA3C0;
+        self->f10 = 0.0f;
     }
 
     self->flags |= 0x10;
@@ -796,13 +778,13 @@ void PossessionEffectWhiteOut(Actor* actor, u32 id) {
         u32 h2 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0xcf962098);
         u32 h3 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0xa7355386);
 
-        fn_80122108(h0, h1, lbl_804DA40C, lbl_804DA40C, h2, h3, lbl_804DA3CC,
+        fn_80122108(h0, h1, 15000.0f, 15000.0f, h2, h3, 100.0f,
                     0, obj->a38, &pos, 0xb9fc42f5, actor->a38);
     }
 
     actor->ac |= 0x20000000;
     if ((self->flags & 0x20000000) == 0) {
-        self->f74 = lbl_804DA410;
+        self->f74 = 30000.0f;
     } else {
         s32 v = 0;
         SendMsg(actor->a38, 0xc00, &v);
@@ -1212,8 +1194,8 @@ void WhiteOutShutdown(void) {
     u32 reply1[4];
     u32 reply2[4];
     u32 reply3[4];
-    s32 obj;
     int i;
+    s32 obj;
 
     lbl_804D5554 = 0;
     fn_801ED838(1);
