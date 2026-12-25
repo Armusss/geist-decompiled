@@ -867,8 +867,6 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
     float maxAbs;
-    int prevMode;
-    bool handled;
 
     {
         QueryMsg msg;
@@ -897,49 +895,19 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
 
     if (0.0f == p->field7d8) {
         PlayerSetHeldSlotMode(p, 0);
-        goto done;
+        return;
     }
     if (p->field678 & 0x80) {
         p->field678 &= ~0x80u;
         PlayerSetActionMode(p, 3);
-        goto done;
+        return;
     }
     PlayerSetValue4(&p->field7a4, 3);
     if (fn_801F0994(p, f) != 0)
-        goto done;
+        return;
 
-    prevMode = p->field7e0;
-    handled = false;
-    if ((p->field328 == 1 || p->field328 == 3) &&
-        p->field314 != 2 && p->field314 != 1) {
-        if (p->field7a4 == 1) {
-            PlayerSetHeldSlotMode(p, 2);
-            handled = true;
-        } else {
-            PlayerResetGunTimer(p);
-            if (p->field7e0 == 0)
-                p->field7e0 = 3;
-            else
-                p->field7e0 = 0;
-        }
-    }
-    if (!handled) {
-        if (p->field7e0 == 3) {
-            CameraSetFov(p->field184, 26.0f);
-        } else if (p->field7e0 == 0) {
-            ZoomSource* z = (ZoomSource*)p->field26c8;
-            CameraSetFov(p->field184, (float)z->field104);
-        }
-        if (p->field7e0 != prevMode) {
-            if (prevMode < p->field7e0)
-                FxStart(FxFind("zoom_out"), 0, 0);
-            else
-                FxStart(FxFind("zoom_level1"), 0, 0);
-        }
+    if (!PlayerZoomInput(p))
         PlayerHeldItemSlotCheck(p, f);
-    }
-done:
-    ;
 }
 
 int Fn800F7DEC(int, int, int, int, void*);
