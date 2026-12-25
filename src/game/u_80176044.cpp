@@ -3830,16 +3830,15 @@ struct GunStateTimer8017BAD0 {
 void GunStateTimerTick8017BAD0(void* p) {
     GunStateTimer8017BAD0* t = (GunStateTimer8017BAD0*)p;
 
-    if (t->timer == -9999998) {
-        return;
-    }
-    if (t->timer == -9999999) {
+    if (t->timer == -9999998 || t->timer == -9999999) {
         return;
     }
     if (t->timer < 0) {
         t->timer = 0;
     }
     switch (t->state) {
+    case 0:
+        break;
     case 1:
         t->timer--;
         if (t->timer <= 0) {
@@ -3853,6 +3852,8 @@ void GunStateTimerTick8017BAD0(void* p) {
             t->state = 0;
             t->timer = 0;
         }
+        break;
+    case 3:
         break;
     }
 }
@@ -3903,27 +3904,28 @@ struct GunStateStepBlk8017BBBC {
 void GunStateStep8017BBBC(void* p) {
     GunStateStepBlk8017BBBC* b = (GunStateStepBlk8017BBBC*)p;
 
-    if (b->id == (int)0xff676982) {
-        return;
-    }
-    if (b->id == (int)0xff676981) {
+    if (b->id == -9999998 || b->id == -9999999) {
         return;
     }
     if (b->id < 0) {
         b->id = 0;
     }
     switch (b->state) {
+    case 1:
+        b->id++;
+        break;
     case 0:
         b->state = 2;
         b->id = 1;
         break;
-    case 1:
     case 2:
         b->id++;
         break;
     case 3:
         b->state = 1;
         b->id = 1;
+        break;
+    case 4:
         break;
     }
 }
@@ -3933,16 +3935,15 @@ void GunStateStep8017BBBC(void* p) {
 void GunStateFinish8017BC5C(void* p) {
     GunStateStepBlk8017BBBC* b = (GunStateStepBlk8017BBBC*)p;
 
-    if (b->id == (int)0xff676981) {
-        return;
-    }
-    if (b->id == (int)0xff676982) {
+    if (b->id == -9999998 || b->id == -9999999) {
         return;
     }
     if (b->id < 0) {
         b->id = 0;
     }
     switch (b->state) {
+    case 0:
+        break;
     case 1:
         b->state = 3;
         b->id = 0;
@@ -3950,6 +3951,8 @@ void GunStateFinish8017BC5C(void* p) {
     case 2:
         b->state = 0;
         b->id = 0;
+        break;
+    case 3:
         break;
     }
 }
