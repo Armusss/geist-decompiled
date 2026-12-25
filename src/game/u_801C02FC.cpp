@@ -317,6 +317,338 @@ int fn_801C0C14(HostHitMsg* m);
 }
 void ActorGetMatrix(Mtx34* m, const Actor* a);                       // 0x8009ED70
 
+// The action table is defined here, ahead of the handler: its "" names open this part of the string pool.
+extern "C" {
+int fn_801C15A8(int msg, void* p);
+int fn_801C16D8(int msg, Actor* a);
+int fn_801C18C4(Actor* a, int next);
+int fn_801C19C0(Actor* a, int next);
+int fn_801C1ABC(Actor* a, int next);
+int fn_801C1BBC(Actor* a, int next);
+int fn_801C1C04(Actor* a, int next);
+int fn_801C1CCC(Actor* a, int next);
+int fn_801C1D70(Actor* a, int next);
+int fn_801C1E30(Actor* a, int next);
+int fn_801C1EBC(Actor* a);
+int fn_801C1F60(Actor* a);
+int fn_801C1FBC(Actor* a);
+int fn_801C2024(Actor* a);
+int fn_801C2170(Actor* a);
+int fn_801C21CC(Actor* a);
+int fn_801C2280(Actor* a);
+int fn_801C2458(Actor* a);
+int fn_801C251C(Actor* a);
+int fn_801C2578(Actor* a);
+int fn_801C27D8(Actor* a);
+int fn_801C29BC(Actor* a);
+int fn_801C2BA8(Actor* a);
+int fn_801C2D68(Actor* a);
+int fn_801C2F94(Actor* a);
+int fn_801C31D0(Actor* a);
+int fn_801C33EC(Actor* a);
+int fn_801C3608(Actor* a);
+int fn_801C38E8(Actor* a);
+int fn_801C39BC(Actor* a);
+int fn_801C39C4(Actor* a);
+int fn_801C39E0(Actor* a);
+int fn_801C3E34(Actor* a);
+int fn_801C3F84(Actor* a);
+int fn_801C40BC(Actor* a);
+int fn_801C4180(Actor* a);
+int fn_801C4244(Actor* a);
+int fn_801C42C0(Actor* a);
+int fn_801C433C(Actor* a);
+int fn_801C43B8(Actor* a);
+int fn_801C4434(Actor* a);
+int fn_801C44B0(Actor* a);
+int fn_801C452C(Actor* a);
+int fn_801C45A8(Actor* a);
+int fn_801C4620(Actor* a);
+int fn_801C4698(Actor* a);
+int fn_801C4710(Actor* a);
+int fn_801C478C(Actor* a);
+int fn_801C4808(Actor* a);
+int fn_801C4860(Actor* a);
+int fn_801C48DC(Actor* a);
+int fn_801C4934(Actor* a);
+int fn_801C49B0(Actor* a);
+int fn_801C4A30(Actor* a);
+int fn_801C4AB0(Actor* a);
+int fn_801C4B30(Actor* a);
+int fn_801C4BAC(Actor* a);
+int fn_801C4C2C(Actor* a);
+int fn_801C4CAC(Actor* a);
+int fn_801C4D2C(Actor* a);
+int fn_801C4DA8(Actor* a);
+int fn_801C4E04(Actor* a);
+int fn_801C4E64(Actor* a);
+int fn_801C4EC4(Actor* a);
+int fn_801C4F24(Actor* a);
+int fn_801C4F80(Actor* a);
+int fn_801C4FE0(Actor* a);
+int fn_801C5040(Actor* a);
+int fn_801C50A0(Actor* a);
+int fn_801C50FC(Actor* a);
+int fn_801C515C(Actor* a);
+int fn_801C51C0(Actor* a);
+int fn_801C5224(Actor* a);
+int fn_801C5280(Actor* a);
+int fn_801C52E0(Actor* a);
+int fn_801C5340(Actor* a);
+int fn_801C539C(Actor* a);
+int fn_801C53FC(Actor* a);
+int fn_801C545C(Actor* a);
+int fn_801C54BC(Actor* a);
+int fn_801C5520(Actor* a);
+int fn_801C5584(Actor* a);
+int fn_801C55E8(Actor* a);
+int fn_801C5648(Actor* a);
+int fn_801C56AC(Actor* a);
+int fn_801C570C(Actor* a);
+int fn_801C5768(Actor* a);
+int fn_801C57C8(Actor* a);
+int fn_801C5828(Actor* a);
+int fn_801C5884(Actor* a);
+int fn_801C58E4(Actor* a);
+int fn_801C5948(Actor* a);
+int fn_801C59A8(Actor* a);
+int fn_801C5A0C(Actor* a);
+int fn_801C5A70(Actor* a);
+int fn_801C5AD4(Actor* a);
+int fn_801C5B34(Actor* a);
+int fn_801C5B94(Actor* a);
+int fn_801C5BF4(Actor* a);
+int fn_801C5C50(Actor* a);
+int fn_801C5CB0(Actor* a);
+int fn_801C5D10(Actor* a);
+int fn_801C5D6C(Actor* a);
+int fn_801C5DD0(Actor* a);
+int fn_801C5E34(Actor* a);
+int fn_801C5E94(Actor* a);
+int fn_801C5EF0(Actor* a);
+int fn_801C5F50(Actor* a);
+int fn_801C5FB0(Actor* a);
+int fn_801C6010(Actor* a);
+int fn_801C606C(Actor* a);
+int fn_801C60CC(Actor* a);
+int fn_801C612C(Actor* a);
+int fn_801C618C(Actor* a);
+int fn_801C61E8(Actor* a);
+int fn_801C6264(Actor* a);
+int fn_801C62DC(Actor* a);
+int fn_801C6358(Actor* a);
+int fn_801C63D0(Actor* a);
+int fn_801C645C(Actor* a);
+int fn_801C64D8(Actor* a);
+int fn_801C6548(Actor* a);
+int fn_801C65A4(Actor* a);
+int fn_801C65F8(Actor* a);
+int fn_801C664C(Actor* a);
+int fn_801C6684(Actor* a);
+int fn_801C67AC(Actor* a);
+int fn_801C67DC(Actor* a);
+int fn_801C68CC(Actor* a);
+int fn_801C698C(Actor* a);
+int fn_801C6A98(Actor* a);
+int fn_801C6B68(Actor* a);
+int fn_801C6C34(Actor* a);
+int fn_801C6D1C(Actor* a);
+int fn_801C6E04(Actor* a);
+int fn_801C6E64(Actor* a);
+int fn_801C6EC4(Actor* a);
+int fn_801C6F24(Actor* a);
+int fn_801C6F84(Actor* a);
+int fn_801C6FE4(Actor* a);
+int fn_801C7044(Actor* a);
+int fn_801C70A8(Actor* a);
+int fn_801C7108(Actor* a);
+int fn_801C7168(Actor* a);
+int fn_801C71CC(Actor* a);
+int fn_801C7230(Actor* a);
+int fn_801C7290(Actor* a);
+int fn_801C72F0(Actor* a);
+int fn_801C7354(Actor* a);
+int fn_801C73B8(Actor* a);
+int fn_801C7418(Actor* a);
+int fn_801C7478(Actor* a);
+int fn_801C74DC(Actor* a);
+int fn_801C7554(Actor* a);
+int fn_801C75CC(Actor* a);
+int fn_801C76E0(Actor* a);
+int fn_801C7760(Actor* a);
+int fn_801C77E0(Actor* a);
+int fn_801C7860(Actor* a);
+int fn_801C78E8(Actor* a);
+int fn_801C7A30(Actor* a);
+int fn_801C7B78(Actor* a);
+int fn_801C7BF4(Actor* a);
+int fn_801C7CF4(Actor* a);
+}
+
+HostAction gHostActions[161] = {
+    { 0x2237d4, (ActEnter)fn_801C7BF4, (ActLeave)fn_801C1E30, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0x20c95ff, (ActEnter)fn_801C645C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0x1b854c37, (ActEnter)fn_801C63D0, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
+    { 0xe1a94a8, (ActEnter)fn_801C6358, (ActLeave)fn_801C1BBC, (ActNext)fn_801C29BC, (ActEvent)fn_801C15A8, "" },
+    { 0x5722a417, (ActEnter)fn_801C62DC, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
+    { 0x1d31e6e, (ActEnter)fn_801C6264, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0x8d31f67c, (ActEnter)fn_801C61E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
+    { 0x4fef6e4c, (ActEnter)fn_801C6684, (ActLeave)fn_801C19C0, (ActNext)fn_801C2024, (ActEvent)fn_801C15A8, "" },
+    { 0x6a5089fd, (ActEnter)fn_801C664C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1FBC, (ActEvent)fn_801C15A8, "" },
+    { 0x169f2494, (ActEnter)fn_801C65F8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C251C, (ActEvent)fn_801C15A8, "" },
+    { 0x91cda13d, (ActEnter)fn_801C65A4, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
+    { 0x6dbf368f, (ActEnter)fn_801C6548, (ActLeave)fn_801C1CCC, (ActNext)fn_801C1FBC, (ActEvent)fn_801C15A8, "" },
+    { 0x7ce29345, (ActEnter)fn_801C64D8, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
+    { 0x8fe6701, (ActEnter)fn_801C48DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0x3123fbea, (ActEnter)fn_801C4860, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
+    { 0x239306c5, (ActEnter)fn_801C4808, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0x1b854c37, (ActEnter)fn_801C6A98, (ActLeave)fn_801C19C0, (ActNext)fn_801C251C, (ActEvent)fn_801C15A8, "" },
+    { 0x672f359c, (ActEnter)fn_801C698C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
+    { 0, (ActEnter)fn_801C68CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39BC, (ActEvent)fn_801C15A8, "" },
+    { 0x1a91d9ec, (ActEnter)fn_801C67DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C38E8, (ActEvent)fn_801C15A8, "" },
+    { 0x6cbf93c, (ActEnter)fn_801C478C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C40BC, (ActEvent)fn_801C15A8, "" },
+    { 0x70758230, (ActEnter)fn_801C4710, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x83b1348d, (ActEnter)fn_801C4620, (ActLeave)fn_801C19C0, (ActNext)fn_801C3F84, (ActEvent)fn_801C16D8, "" },
+    { 0x27c9af76, (ActEnter)fn_801C4698, (ActLeave)fn_801C19C0, (ActNext)fn_801C3F84, (ActEvent)fn_801C16D8, "" },
+    { 0xf31c660c, (ActEnter)fn_801C45A8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3E34, (ActEvent)fn_801C15A8, "" },
+    { 0xd2b345f7, (ActEnter)fn_801C452C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C40BC, (ActEvent)fn_801C15A8, "" },
+    { 0xab3cb99b, (ActEnter)fn_801C44B0, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
+    { 0xab3cb99b, (ActEnter)fn_801C4434, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
+    { 0xcd412c28, (ActEnter)fn_801C43B8, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
+    { 0xcd412c28, (ActEnter)fn_801C433C, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
+    { 0x37125b24, (ActEnter)fn_801C42C0, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
+    { 0x37125b24, (ActEnter)fn_801C4244, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
+    { 0x165ac6aa, (ActEnter)fn_801C67AC, (ActLeave)fn_801C1C04, (ActNext)fn_801C1EBC, (ActEvent)fn_801C15A8, "" },
+    { 0xa8be217b, (ActEnter)fn_801C7CF4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0xa8be217b, (ActEnter)fn_801C7CF4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0xa8be217b, (ActEnter)fn_801C7CF4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0xa8be217b, (ActEnter)fn_801C7CF4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
+    { 0x34cd59aa, (ActEnter)fn_801C7554, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x34cd59aa, (ActEnter)fn_801C7554, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x34cd59aa, (ActEnter)fn_801C7554, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x34cd59aa, (ActEnter)fn_801C7554, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x2a1a099, (ActEnter)fn_801C7B78, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3608, (ActEvent)fn_801C15A8, "" },
+    { 0x2a1a099, (ActEnter)fn_801C7B78, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3608, (ActEvent)fn_801C15A8, "" },
+    { 0x2a1a099, (ActEnter)fn_801C7B78, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3608, (ActEvent)fn_801C15A8, "" },
+    { 0x2a1a099, (ActEnter)fn_801C7B78, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3608, (ActEvent)fn_801C15A8, "" },
+    { 0xce83f460, (ActEnter)fn_801C7A30, (ActLeave)fn_801C1ABC, (ActNext)fn_801C33EC, (ActEvent)fn_801C16D8, "" },
+    { 0xce83f460, (ActEnter)fn_801C7A30, (ActLeave)fn_801C1ABC, (ActNext)fn_801C33EC, (ActEvent)fn_801C16D8, "" },
+    { 0xce83f460, (ActEnter)fn_801C7A30, (ActLeave)fn_801C1ABC, (ActNext)fn_801C33EC, (ActEvent)fn_801C16D8, "" },
+    { 0xce83f460, (ActEnter)fn_801C7A30, (ActLeave)fn_801C1ABC, (ActNext)fn_801C33EC, (ActEvent)fn_801C16D8, "" },
+    { 0x48c24dc9, (ActEnter)fn_801C78E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C31D0, (ActEvent)fn_801C16D8, "" },
+    { 0x48c24dc9, (ActEnter)fn_801C78E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C31D0, (ActEvent)fn_801C16D8, "" },
+    { 0x48c24dc9, (ActEnter)fn_801C78E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C31D0, (ActEvent)fn_801C16D8, "" },
+    { 0x48c24dc9, (ActEnter)fn_801C78E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C31D0, (ActEvent)fn_801C16D8, "" },
+    { 0x64ddf349, (ActEnter)fn_801C74DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x64ddf349, (ActEnter)fn_801C74DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x64ddf349, (ActEnter)fn_801C74DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x64ddf349, (ActEnter)fn_801C74DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x51979943, (ActEnter)fn_801C7860, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x51979943, (ActEnter)fn_801C7860, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x51979943, (ActEnter)fn_801C7860, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x51979943, (ActEnter)fn_801C7860, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x967b1e50, (ActEnter)fn_801C75CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2BA8, (ActEvent)fn_801C15A8, "" },
+    { 0x1f6fa409, (ActEnter)fn_801C6D1C, (ActLeave)fn_801C1C04, (ActNext)fn_801C2170, (ActEvent)fn_801C15A8, "" },
+    { 0x1f6f94f6, (ActEnter)fn_801C6C34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1F60, (ActEvent)fn_801C15A8, "" },
+    { 0x967b1e50, (ActEnter)fn_801C6B68, (ActLeave)fn_801C1CCC, (ActNext)fn_801C39C4, 0, "" },
+    { 0x744b56b9, (ActEnter)fn_801C6FE4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0xa798111, (ActEnter)fn_801C618C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x35fc8e1c, (ActEnter)fn_801C612C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x40ec2f58, (ActEnter)fn_801C60CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0xd84584ac, (ActEnter)fn_801C7478, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x58fcaf54, (ActEnter)fn_801C5E34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x83ae54e9, (ActEnter)fn_801C5DD0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0xffe79c2d, (ActEnter)fn_801C5D6C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0xc5d70d57, (ActEnter)fn_801C6EC4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0xc1bbedaf, (ActEnter)fn_801C50A0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0xe424c17a, (ActEnter)fn_801C5040, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0x5bc381b6, (ActEnter)fn_801C4FE0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0x50aef7e2, (ActEnter)fn_801C7418, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0x1f00ac8a, (ActEnter)fn_801C5D10, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0xf98b35f, (ActEnter)fn_801C5CB0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0x4d42fba3, (ActEnter)fn_801C5C50, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0xeedbc04b, (ActEnter)fn_801C73B8, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0x1e72e0f3, (ActEnter)fn_801C5BF4, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0x63517548, (ActEnter)fn_801C5B94, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0xb655fb8c, (ActEnter)fn_801C5B34, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0x306b2887, (ActEnter)fn_801C7354, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0xc69952df, (ActEnter)fn_801C5AD4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0xf21c5fea, (ActEnter)fn_801C5A70, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0xfd0c0126, (ActEnter)fn_801C5A0C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0xf50fc445, (ActEnter)fn_801C77E0, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x75c6eeed, (ActEnter)fn_801C4D2C, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0xa0789482, (ActEnter)fn_801C4CAC, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x1cb1dbc6, (ActEnter)fn_801C4C2C, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x967b1e50, (ActEnter)fn_801C75CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x1f6fa409, (ActEnter)fn_801C6D1C, (ActLeave)fn_801C1C04, (ActNext)fn_801C2170, (ActEvent)fn_801C15A8, "" },
+    { 0x1f6f94f6, (ActEnter)fn_801C6C34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1F60, (ActEvent)fn_801C15A8, "" },
+    { 0x967b1e50, (ActEnter)fn_801C6B68, (ActLeave)fn_801C1CCC, (ActNext)fn_801C39C4, 0, "" },
+    { 0x90a41c8e, (ActEnter)fn_801C6F84, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0xa9d72f66, (ActEnter)fn_801C606C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x8254aa67, (ActEnter)fn_801C6010, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0xb1bec6a3, (ActEnter)fn_801C5FB0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x23823037, (ActEnter)fn_801C72F0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0xb0b5625f, (ActEnter)fn_801C59A8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x230c033e, (ActEnter)fn_801C5948, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x140f6f82, (ActEnter)fn_801C58E4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x3be1446c, (ActEnter)fn_801C6E64, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0x2feb2d44, (ActEnter)fn_801C4F80, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0x3bdd7485, (ActEnter)fn_801C4F24, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0x1a596fc1, (ActEnter)fn_801C4EC4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0xf9a70a2d, (ActEnter)fn_801C7290, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0x2ad0a655, (ActEnter)fn_801C5884, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0x7dc7f2f4, (ActEnter)fn_801C5828, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0xb681a038, (ActEnter)fn_801C57C8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0x5d9bb516, (ActEnter)fn_801C7230, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0x6acafd3e, (ActEnter)fn_801C5768, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0xa1fce25d, (ActEnter)fn_801C570C, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0x5fd64da1, (ActEnter)fn_801C56AC, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0x4cc3ee5c, (ActEnter)fn_801C71CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x65f70134, (ActEnter)fn_801C5648, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x3e747c35, (ActEnter)fn_801C55E8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x6dde9871, (ActEnter)fn_801C5584, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x404c6fd0, (ActEnter)fn_801C7760, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0xcd7fa1f8, (ActEnter)fn_801C4BAC, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x3fd642d7, (ActEnter)fn_801C4B30, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x30d9af1b, (ActEnter)fn_801C4AB0, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x967b1e50, (ActEnter)fn_801C75CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x1f6fa409, (ActEnter)fn_801C6D1C, (ActLeave)fn_801C1C04, (ActNext)fn_801C2170, (ActEvent)fn_801C15A8, "" },
+    { 0x1f6f94f6, (ActEnter)fn_801C6C34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1F60, (ActEvent)fn_801C15A8, "" },
+    { 0x967b1e50, (ActEnter)fn_801C6B68, (ActLeave)fn_801C1CCC, (ActNext)fn_801C39C4, 0, "" },
+    { 0x29d70f30, (ActEnter)fn_801C6F24, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0xd3193f08, (ActEnter)fn_801C5F50, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x81548f05, (ActEnter)fn_801C5EF0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x11042941, (ActEnter)fn_801C5E94, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x30b56155, (ActEnter)fn_801C7168, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x9101d67d, (ActEnter)fn_801C5520, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x4c4e12e0, (ActEnter)fn_801C54BC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x1f644124, (ActEnter)fn_801C545C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x5514778e, (ActEnter)fn_801C6E04, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0xdc50bd66, (ActEnter)fn_801C4E64, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0x1c29e8a3, (ActEnter)fn_801C4E04, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0xa32e1df, (ActEnter)fn_801C4DA8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
+    { 0x5d8feacb, (ActEnter)fn_801C7108, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0xcd4789f3, (ActEnter)fn_801C53FC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0x2a2d8316, (ActEnter)fn_801C539C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0xcec2725a, (ActEnter)fn_801C5340, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
+    { 0xeac716b4, (ActEnter)fn_801C70A8, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0x69cae1dc, (ActEnter)fn_801C52E0, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0x82f9917f, (ActEnter)fn_801C5280, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0xe93d3ec3, (ActEnter)fn_801C5224, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
+    { 0xe5f6e0fe, (ActEnter)fn_801C7044, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x8f3910d6, (ActEnter)fn_801C51C0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x3d7460d3, (ActEnter)fn_801C515C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0xcd23fb0f, (ActEnter)fn_801C50FC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
+    { 0x4d7fa0ee, (ActEnter)fn_801C76E0, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0xadcc1616, (ActEnter)fn_801C4A30, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x69185279, (ActEnter)fn_801C49B0, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x3c2e80bd, (ActEnter)fn_801C4934, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
+    { 0x967b1e50, (ActEnter)fn_801C75CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
+    { 0x1f6fa409, (ActEnter)fn_801C6D1C, (ActLeave)fn_801C1C04, (ActNext)fn_801C2170, (ActEvent)fn_801C15A8, "" },
+    { 0x1f6f94f6, (ActEnter)fn_801C6C34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1F60, (ActEvent)fn_801C15A8, "" },
+    { 0x967b1e50, (ActEnter)fn_801C6B68, (ActLeave)fn_801C1CCC, (ActNext)fn_801C39C4, 0, "" },
+};
+
 // The state-name reply of message 0x41E. An inline so the String locals get ascending stack slots, as in
 // retail (docs/matching-tricks.md, state-name String blocks).
 static inline void HostStateName(Buffer* out, const char* s) {
@@ -511,11 +843,10 @@ int fn_801C0950(Msg41D* m) {
 // lowest stack slot and repeats the destructor's null check.
 static inline int HostHeldQuery(int source, u32* held) {
     QueryMsg q;
-    int ok;
-    *(int*)&q.result = 0;
     q.hash = 0x273A5D;
+    *(int*)&q.result = 0;
     q.unk8 = 0;
-    ok = SendMsg(source, 0x41E, &q);
+    int ok = SendMsg(source, 0x41E, &q);
     *held = *(u32*)&q.result;
     return ok;
 }
@@ -705,26 +1036,24 @@ void fn_801C11F0(int owner, void* p) {
 
 // 0x801C15A8: event handler of most actions.
 int fn_801C15A8(int msg, void* p) {
-    HostBeh* b;
-    Actor* a;
     if (p == 0) {
         return 0;
     }
-    a = (Actor*)p;
-    b = a->beh;
+    Actor* a = (Actor*)p;
+    HostBeh* b = a->beh;
     switch (msg) {
     case 0x1B83833F:
         b->prev = b->cur;
-        gHostActions[b->cur].leave(a, b->next);
-        gHostActions[b->next].enter(a);
+        gHostActions[b->cur].leave((Actor*)p, b->next);
+        gHostActions[b->next].enter((Actor*)p);
         break;
     case (int)0xEAC45581:
-        fn_80162610((Actor*)p, ((Actor*)p)->beh894, 0x20EE36);
+        fn_80162610(a, a->beh894, 0x20EE36);
         break;
     case 0x04A5C9FC:
     case 0x00239807:
     case 0x46341C3A:
-        fn_800CB8BC((Actor*)p, ((Actor*)p)->data, b->f1C, ((Actor*)p)->unk26C);
+        fn_800CB8BC(a, a->data, b->f1C, a->unk26C);
         break;
     }
     return 1;
@@ -3955,168 +4284,5 @@ void fn_801C8934(Actor* a, int variant) {
 
 
 // The action table at 0x803ABBC0 (161 entries).
-HostAction gHostActions[161] = {
-    { 0x2237d4, (ActEnter)fn_801C7BF4, (ActLeave)fn_801C1E30, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0x20c95ff, (ActEnter)fn_801C645C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0x1b854c37, (ActEnter)fn_801C63D0, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
-    { 0xe1a94a8, (ActEnter)fn_801C6358, (ActLeave)fn_801C1BBC, (ActNext)fn_801C29BC, (ActEvent)fn_801C15A8, "" },
-    { 0x5722a417, (ActEnter)fn_801C62DC, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
-    { 0x1d31e6e, (ActEnter)fn_801C6264, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0x8d31f67c, (ActEnter)fn_801C61E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
-    { 0x4fef6e4c, (ActEnter)fn_801C6684, (ActLeave)fn_801C19C0, (ActNext)fn_801C2024, (ActEvent)fn_801C15A8, "" },
-    { 0x6a5089fd, (ActEnter)fn_801C664C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1FBC, (ActEvent)fn_801C15A8, "" },
-    { 0x169f2494, (ActEnter)fn_801C65F8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C251C, (ActEvent)fn_801C15A8, "" },
-    { 0x91cda13d, (ActEnter)fn_801C65A4, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
-    { 0x6dbf368f, (ActEnter)fn_801C6548, (ActLeave)fn_801C1CCC, (ActNext)fn_801C1FBC, (ActEvent)fn_801C15A8, "" },
-    { 0x7ce29345, (ActEnter)fn_801C64D8, (ActLeave)fn_801C19C0, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
-    { 0x8fe6701, (ActEnter)fn_801C48DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0x3123fbea, (ActEnter)fn_801C4860, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
-    { 0x239306c5, (ActEnter)fn_801C4808, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0x1b854c37, (ActEnter)fn_801C6A98, (ActLeave)fn_801C19C0, (ActNext)fn_801C251C, (ActEvent)fn_801C15A8, "" },
-    { 0x672f359c, (ActEnter)fn_801C698C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2458, (ActEvent)fn_801C15A8, "" },
-    { 0, (ActEnter)fn_801C68CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39BC, (ActEvent)fn_801C15A8, "" },
-    { 0x1a91d9ec, (ActEnter)fn_801C67DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C38E8, (ActEvent)fn_801C15A8, "" },
-    { 0x6cbf93c, (ActEnter)fn_801C478C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C40BC, (ActEvent)fn_801C15A8, "" },
-    { 0x70758230, (ActEnter)fn_801C4710, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x83b1348d, (ActEnter)fn_801C4620, (ActLeave)fn_801C19C0, (ActNext)fn_801C3F84, (ActEvent)fn_801C16D8, "" },
-    { 0x27c9af76, (ActEnter)fn_801C4698, (ActLeave)fn_801C19C0, (ActNext)fn_801C3F84, (ActEvent)fn_801C16D8, "" },
-    { 0xf31c660c, (ActEnter)fn_801C45A8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3E34, (ActEvent)fn_801C15A8, "" },
-    { 0xd2b345f7, (ActEnter)fn_801C452C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C40BC, (ActEvent)fn_801C15A8, "" },
-    { 0xab3cb99b, (ActEnter)fn_801C44B0, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
-    { 0xab3cb99b, (ActEnter)fn_801C4434, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
-    { 0xcd412c28, (ActEnter)fn_801C43B8, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
-    { 0xcd412c28, (ActEnter)fn_801C433C, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
-    { 0x37125b24, (ActEnter)fn_801C42C0, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
-    { 0x37125b24, (ActEnter)fn_801C4244, (ActLeave)fn_801C18C4, (ActNext)fn_801C4180, (ActEvent)fn_801C15A8, "" },
-    { 0x165ac6aa, (ActEnter)fn_801C67AC, (ActLeave)fn_801C1C04, (ActNext)fn_801C1EBC, (ActEvent)fn_801C15A8, "" },
-    { 0xa8be217b, (ActEnter)fn_801C7CF4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0xa8be217b, (ActEnter)fn_801C7CF4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0xa8be217b, (ActEnter)fn_801C7CF4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0xa8be217b, (ActEnter)fn_801C7CF4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C39E0, (ActEvent)fn_801C15A8, "" },
-    { 0x34cd59aa, (ActEnter)fn_801C7554, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x34cd59aa, (ActEnter)fn_801C7554, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x34cd59aa, (ActEnter)fn_801C7554, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x34cd59aa, (ActEnter)fn_801C7554, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x2a1a099, (ActEnter)fn_801C7B78, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3608, (ActEvent)fn_801C15A8, "" },
-    { 0x2a1a099, (ActEnter)fn_801C7B78, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3608, (ActEvent)fn_801C15A8, "" },
-    { 0x2a1a099, (ActEnter)fn_801C7B78, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3608, (ActEvent)fn_801C15A8, "" },
-    { 0x2a1a099, (ActEnter)fn_801C7B78, (ActLeave)fn_801C1ABC, (ActNext)fn_801C3608, (ActEvent)fn_801C15A8, "" },
-    { 0xce83f460, (ActEnter)fn_801C7A30, (ActLeave)fn_801C1ABC, (ActNext)fn_801C33EC, (ActEvent)fn_801C16D8, "" },
-    { 0xce83f460, (ActEnter)fn_801C7A30, (ActLeave)fn_801C1ABC, (ActNext)fn_801C33EC, (ActEvent)fn_801C16D8, "" },
-    { 0xce83f460, (ActEnter)fn_801C7A30, (ActLeave)fn_801C1ABC, (ActNext)fn_801C33EC, (ActEvent)fn_801C16D8, "" },
-    { 0xce83f460, (ActEnter)fn_801C7A30, (ActLeave)fn_801C1ABC, (ActNext)fn_801C33EC, (ActEvent)fn_801C16D8, "" },
-    { 0x48c24dc9, (ActEnter)fn_801C78E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C31D0, (ActEvent)fn_801C16D8, "" },
-    { 0x48c24dc9, (ActEnter)fn_801C78E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C31D0, (ActEvent)fn_801C16D8, "" },
-    { 0x48c24dc9, (ActEnter)fn_801C78E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C31D0, (ActEvent)fn_801C16D8, "" },
-    { 0x48c24dc9, (ActEnter)fn_801C78E8, (ActLeave)fn_801C19C0, (ActNext)fn_801C31D0, (ActEvent)fn_801C16D8, "" },
-    { 0x64ddf349, (ActEnter)fn_801C74DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x64ddf349, (ActEnter)fn_801C74DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x64ddf349, (ActEnter)fn_801C74DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x64ddf349, (ActEnter)fn_801C74DC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x51979943, (ActEnter)fn_801C7860, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x51979943, (ActEnter)fn_801C7860, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x51979943, (ActEnter)fn_801C7860, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x51979943, (ActEnter)fn_801C7860, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x967b1e50, (ActEnter)fn_801C75CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2BA8, (ActEvent)fn_801C15A8, "" },
-    { 0x1f6fa409, (ActEnter)fn_801C6D1C, (ActLeave)fn_801C1C04, (ActNext)fn_801C2170, (ActEvent)fn_801C15A8, "" },
-    { 0x1f6f94f6, (ActEnter)fn_801C6C34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1F60, (ActEvent)fn_801C15A8, "" },
-    { 0x967b1e50, (ActEnter)fn_801C6B68, (ActLeave)fn_801C1CCC, (ActNext)fn_801C39C4, 0, "" },
-    { 0x744b56b9, (ActEnter)fn_801C6FE4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0xa798111, (ActEnter)fn_801C618C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x35fc8e1c, (ActEnter)fn_801C612C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x40ec2f58, (ActEnter)fn_801C60CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0xd84584ac, (ActEnter)fn_801C7478, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x58fcaf54, (ActEnter)fn_801C5E34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x83ae54e9, (ActEnter)fn_801C5DD0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0xffe79c2d, (ActEnter)fn_801C5D6C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0xc5d70d57, (ActEnter)fn_801C6EC4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0xc1bbedaf, (ActEnter)fn_801C50A0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0xe424c17a, (ActEnter)fn_801C5040, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0x5bc381b6, (ActEnter)fn_801C4FE0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0x50aef7e2, (ActEnter)fn_801C7418, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0x1f00ac8a, (ActEnter)fn_801C5D10, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0xf98b35f, (ActEnter)fn_801C5CB0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0x4d42fba3, (ActEnter)fn_801C5C50, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0xeedbc04b, (ActEnter)fn_801C73B8, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0x1e72e0f3, (ActEnter)fn_801C5BF4, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0x63517548, (ActEnter)fn_801C5B94, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0xb655fb8c, (ActEnter)fn_801C5B34, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0x306b2887, (ActEnter)fn_801C7354, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0xc69952df, (ActEnter)fn_801C5AD4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0xf21c5fea, (ActEnter)fn_801C5A70, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0xfd0c0126, (ActEnter)fn_801C5A0C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0xf50fc445, (ActEnter)fn_801C77E0, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x75c6eeed, (ActEnter)fn_801C4D2C, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0xa0789482, (ActEnter)fn_801C4CAC, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x1cb1dbc6, (ActEnter)fn_801C4C2C, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x967b1e50, (ActEnter)fn_801C75CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x1f6fa409, (ActEnter)fn_801C6D1C, (ActLeave)fn_801C1C04, (ActNext)fn_801C2170, (ActEvent)fn_801C15A8, "" },
-    { 0x1f6f94f6, (ActEnter)fn_801C6C34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1F60, (ActEvent)fn_801C15A8, "" },
-    { 0x967b1e50, (ActEnter)fn_801C6B68, (ActLeave)fn_801C1CCC, (ActNext)fn_801C39C4, 0, "" },
-    { 0x90a41c8e, (ActEnter)fn_801C6F84, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0xa9d72f66, (ActEnter)fn_801C606C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x8254aa67, (ActEnter)fn_801C6010, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0xb1bec6a3, (ActEnter)fn_801C5FB0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x23823037, (ActEnter)fn_801C72F0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0xb0b5625f, (ActEnter)fn_801C59A8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x230c033e, (ActEnter)fn_801C5948, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x140f6f82, (ActEnter)fn_801C58E4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x3be1446c, (ActEnter)fn_801C6E64, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0x2feb2d44, (ActEnter)fn_801C4F80, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0x3bdd7485, (ActEnter)fn_801C4F24, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0x1a596fc1, (ActEnter)fn_801C4EC4, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0xf9a70a2d, (ActEnter)fn_801C7290, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0x2ad0a655, (ActEnter)fn_801C5884, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0x7dc7f2f4, (ActEnter)fn_801C5828, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0xb681a038, (ActEnter)fn_801C57C8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0x5d9bb516, (ActEnter)fn_801C7230, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0x6acafd3e, (ActEnter)fn_801C5768, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0xa1fce25d, (ActEnter)fn_801C570C, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0x5fd64da1, (ActEnter)fn_801C56AC, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0x4cc3ee5c, (ActEnter)fn_801C71CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x65f70134, (ActEnter)fn_801C5648, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x3e747c35, (ActEnter)fn_801C55E8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x6dde9871, (ActEnter)fn_801C5584, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x404c6fd0, (ActEnter)fn_801C7760, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0xcd7fa1f8, (ActEnter)fn_801C4BAC, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x3fd642d7, (ActEnter)fn_801C4B30, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x30d9af1b, (ActEnter)fn_801C4AB0, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x967b1e50, (ActEnter)fn_801C75CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x1f6fa409, (ActEnter)fn_801C6D1C, (ActLeave)fn_801C1C04, (ActNext)fn_801C2170, (ActEvent)fn_801C15A8, "" },
-    { 0x1f6f94f6, (ActEnter)fn_801C6C34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1F60, (ActEvent)fn_801C15A8, "" },
-    { 0x967b1e50, (ActEnter)fn_801C6B68, (ActLeave)fn_801C1CCC, (ActNext)fn_801C39C4, 0, "" },
-    { 0x29d70f30, (ActEnter)fn_801C6F24, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0xd3193f08, (ActEnter)fn_801C5F50, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x81548f05, (ActEnter)fn_801C5EF0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x11042941, (ActEnter)fn_801C5E94, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x30b56155, (ActEnter)fn_801C7168, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x9101d67d, (ActEnter)fn_801C5520, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x4c4e12e0, (ActEnter)fn_801C54BC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x1f644124, (ActEnter)fn_801C545C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x5514778e, (ActEnter)fn_801C6E04, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0xdc50bd66, (ActEnter)fn_801C4E64, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0x1c29e8a3, (ActEnter)fn_801C4E04, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0xa32e1df, (ActEnter)fn_801C4DA8, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2578, (ActEvent)fn_801C15A8, "" },
-    { 0x5d8feacb, (ActEnter)fn_801C7108, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0xcd4789f3, (ActEnter)fn_801C53FC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0x2a2d8316, (ActEnter)fn_801C539C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0xcec2725a, (ActEnter)fn_801C5340, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2F94, (ActEvent)fn_801C16D8, "" },
-    { 0xeac716b4, (ActEnter)fn_801C70A8, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0x69cae1dc, (ActEnter)fn_801C52E0, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0x82f9917f, (ActEnter)fn_801C5280, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0xe93d3ec3, (ActEnter)fn_801C5224, (ActLeave)fn_801C19C0, (ActNext)fn_801C2D68, (ActEvent)fn_801C16D8, "" },
-    { 0xe5f6e0fe, (ActEnter)fn_801C7044, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x8f3910d6, (ActEnter)fn_801C51C0, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x3d7460d3, (ActEnter)fn_801C515C, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0xcd23fb0f, (ActEnter)fn_801C50FC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C2280, (ActEvent)fn_801C15A8, "" },
-    { 0x4d7fa0ee, (ActEnter)fn_801C76E0, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0xadcc1616, (ActEnter)fn_801C4A30, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x69185279, (ActEnter)fn_801C49B0, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x3c2e80bd, (ActEnter)fn_801C4934, (ActLeave)fn_801C1D70, (ActNext)fn_801C21CC, (ActEvent)fn_801C16D8, "" },
-    { 0x967b1e50, (ActEnter)fn_801C75CC, (ActLeave)fn_801C1ABC, (ActNext)fn_801C27D8, (ActEvent)fn_801C15A8, "" },
-    { 0x1f6fa409, (ActEnter)fn_801C6D1C, (ActLeave)fn_801C1C04, (ActNext)fn_801C2170, (ActEvent)fn_801C15A8, "" },
-    { 0x1f6f94f6, (ActEnter)fn_801C6C34, (ActLeave)fn_801C1ABC, (ActNext)fn_801C1F60, (ActEvent)fn_801C15A8, "" },
-    { 0x967b1e50, (ActEnter)fn_801C6B68, (ActLeave)fn_801C1CCC, (ActNext)fn_801C39C4, 0, "" },
-};
 
 }  // extern "C"

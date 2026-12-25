@@ -1424,6 +1424,24 @@ All were undrafted before. Nothing flipped; no function got worse (report.json).
 - Left: FshSve/FSHSVE twins differ mostly by register order; fn_8003FF6C and ModelRestRotation callers need the
   paired-single asm forms; vecnorm.h functions only in units that can fully match.
 
+### 2026-12-25 opus-1 p101 (Phase 2 near-miss sweep; no unit flipped)
+
+Full match: u_801B47CC (36 -> 47/47, ready to flip). u_801AE50C +1, u_801EDE74 36 -> 40/41, u_800E48A0 14 -> 16/18,
+u_801C02FC 168 -> 171/172, u_801DE7A0 fn_801DECA8, u_8020D47C PossessSelectSlotAnimUpdate (__FPv -> __FPvi), Cube
+fn_800097B4/80009848/8000B604, u_80176044 GunAimStateCheck801778F0, u_80290C58 HostInitBehaviour, u_802A9824
+AllyNearCallback. Partial: u_800FA004 TeamBaseUpdate 21 -> 11, u_80150300 HostTypeUpdateK 22 -> 10.
+
+What worked: repeated blocks as static inlines; `x / 2.0f` where `x * 0.5f` gives swapped constant operands; store the
+query hash before the result; an argument missing from a call or prototype (a higher register than ours, or a reload
+into r3, shows it).
+
+Tried, no gain (reverted): u_800B1834 limit ternary; u_80150300 HostTypeEnter0B (decl order); u_801BE008 subtraction
+order; u_801F7F48 CrouchUpdate late decl; u_80259AB0 RicoUpdateState4 fabsf; u_8012C5A0 MineExplode typed param;
+u_800EBBB8 no size local; u_801DE7A0 fn_801E00C0 decl orders; u_8003B98C fn_8003C008; u_802DDEDC AimBehScan; u_800C5028
+ActorAnimState, SlotAppend; u_800886C8 FxDispatchScrollSource; u_800D32E8 PadButtonState button struct; u_8024E5D0
+HostStateMsgHandler store order; u_80290C58 HostFleeEnterState RandUnit; u_800FDDE4 HudTimerReset/HudNotifyCheck;
+u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

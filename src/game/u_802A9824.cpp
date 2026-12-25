@@ -152,8 +152,8 @@ extern "C" int SendMsg(int to, int msg, void* data);
 inline int QueryVar(int target, u32 hash, int* out) {
     QueryMsg m;
     int r;
-    *(int*)&m.result = 0;
     m.hash = hash;
+    *(int*)&m.result = 0;
     m.unk8 = 0;
     r = SendMsg(target, 0x41E, &m);
     *out = *(int*)&m.result;

@@ -187,8 +187,8 @@ extern "C" PlayerSlotEntry lbl_803B9378[];
 extern "C" void fn_8008E824(void*, int);
 extern "C" float fabsf(float);
 float __fabsf(float x);
-extern "C" int fn_801F0994(void*, float);
 int PlayerHeldItemSlotCheck(void*, float);
+int PlayerGunAimStateUpdate(PlayerObj* p, float f);
 extern "C" int rand(void);
 extern "C" float fn_800699B8(void*);
 extern "C" void fn_800699A8(void*);
@@ -680,10 +680,8 @@ static inline int PlayerZoomInput(PlayerObj* p) {
 // 0x801EEED4: per-frame gun/zoom mode update whose held-slot flag ends at 1.
 // Starts from the same unarmed/aiming test as 0x801EE718, but on the early exit
 // it also drops the zoom back to the base FOV and clears the zoom-active bit.
-void PlayerGunZoomAnimUpdate(void* pv, float f)
+void PlayerGunZoomAnimUpdate(PlayerObj* p, float f)
 {
-    PlayerObj* p = (PlayerObj*)pv;
-
     p->field638 = 1;
     p->field7b4 &= ~1u;
     fn_800769A0(p, f);
@@ -904,7 +902,7 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
         return;
     }
     PlayerSetValue4(&p->field7a4, 3);
-    if (fn_801F0994(p, f) != 0)
+    if (PlayerGunAimStateUpdate(p, f) != 0)
         return;
 
     if (!PlayerZoomInput(p))
@@ -1046,9 +1044,8 @@ void PlayerBeginZoomHeldItemState(void* pv)
 // 0x801EFF0C: per-frame zoom tick that also services the held-item callback:
 // refresh the gun/zoom flags, let the held-item state update run, then pick
 // the zoom FOV and the matching cue.
-void PlayerZoomStateTick(void* pv, float f)
+void PlayerZoomStateTick(PlayerObj* p, float f)
 {
-    PlayerObj* p = (PlayerObj*)pv;
     int skip;
 
     p->field638 = 1;
@@ -1062,7 +1059,7 @@ void PlayerZoomStateTick(void* pv, float f)
     }
     PlayerSetValue4(&p->field7a4, 1);
     p->field7d0 = 0;
-    if (fn_801F0994(p, f) != 0)
+    if (PlayerGunAimStateUpdate(p, f) != 0)
         return;
 
     skip = PlayerZoomInput(p);
@@ -1105,9 +1102,8 @@ void PlayerGunTimerResetState(void* pv)
 // 0x801F01F4: per-frame zoom/action update that first forces the held-slot
 // mode to 3, then runs the shared zoom state machine (mode toggle, FOV, zoom
 // sound) and finally the aim/follow helpers and the action-mode check.
-void PlayerGunZoomActionUpdate(void* pv, float f)
+void PlayerGunZoomActionUpdate(PlayerObj* p, float f)
 {
-    PlayerObj* p = (PlayerObj*)pv;
 
     p->field638 = 1;
     p->field7b4 &= ~1u;
@@ -1115,7 +1111,7 @@ void PlayerGunZoomActionUpdate(void* pv, float f)
     PlayerSetValue4(&p->field7a4, 3);
 
     PlayerZoomInput(p);
-    if (fn_801F0994(p, f) == 0)
+    if (PlayerGunAimStateUpdate(p, f) == 0)
         PlayerHeldItemSlotCheck(p, f);
     if (0.0f != p->field394 || 0.0f != p->field38c ||
         0.0f != p->field390 || 0.0f != p->field398 ||
@@ -1239,9 +1235,8 @@ int PlayerHeldItemSlotCheck(void* pv, float dt) {
 // hashes, accumulates the aim timer while the player is charging, then picks
 // the held-slot mode from the item the query returns. Returns non-zero when
 // the frame was handled.
-int PlayerGunAimStateUpdate(void* pv, float f)
+int PlayerGunAimStateUpdate(PlayerObj* p, float f)
 {
-    PlayerObj* p = (PlayerObj*)pv;
     int nameA;
     int nameB;
     int handled;
