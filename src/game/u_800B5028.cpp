@@ -2130,12 +2130,11 @@ extern "C" int fn_800B949C(u32 id, u32* out, int max, int includeUnused)
 {
     int i = 0;
     int count = 0;
-    for (; i < *(int volatile*)&lbl_804D4838 && count < max; i++) {
-        if (includeUnused == 0 &&
-            ((s32)((GroupEntry*)((u8*)*(u32* volatile*)&lbl_804D4830 + i * 0x78))->asset) != -1) {
+    for (; i < lbl_804D4838 && count < max; i++) {
+        if (includeUnused == 0 && (s32)((GroupEntry*)lbl_804D4830)[i].asset != -1) {
             continue;
         }
-        if (id == ((GroupEntry*)((u8*)*(u32* volatile*)&lbl_804D4830 + i * 0x78))->data->id) {
+        if (id == ((GroupEntry*)lbl_804D4830)[i].data->id) {
             *out++ = (i & 0xffffff) | 0x03000000;
             count++;
         }
