@@ -2445,7 +2445,7 @@ int FlickerEntryRun(float dt, FlickerEntry* e) {
 }
 
 struct Particle;
-int ParticleStep(double dt, Particle* p, u32 mask);
+int ParticleStep(float dt, Particle* p, u32 mask);
 
 struct Particle {
     Vec3 pos;               // 0x00
@@ -2461,7 +2461,7 @@ int fn_8007C5C8(float dt, Particle* p, u32 mask) {
 }
 
 // Integrates a particle for dt; mask bit 1 keeps rotation, 2 keeps velocity, 4 keeps position.
-int ParticleStep(double dt, Particle* p, u32 mask) {
+int ParticleStep(float dt, Particle* p, u32 mask) {
     Vec3 vel;
     Vec3 pos;
     Vec3 rot;
