@@ -8,6 +8,34 @@
 #include "game/string.h"
 #include <stdio.h>
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+struct SplineNameEntry {
+    char* name;
+    unsigned long group;
+    unsigned long hash;
+    int asset;
+};
+
+// HUD textures by file name.
+SplineNameEntry lbl_803A4050[12] = {
+    { "p:\\fear\\data\\hud\\CLOCK01.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\HOSTFLOAT01.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\HOSTLEAD01.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\HOSTKEY01.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\HOSTS01.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\GC_LOGO.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\effects\\blooddust\\ANI_BLOODDUST.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\Bonus3.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\Bonus6.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\Bonus9.tga", 0xF2E2BEB8 },
+    { "P:\\Fear\\Data\\HUD\\radarexclaim.tga", 0xF2E2BEB8 },
+    { "p:\\fear\\data\\hud\\HUDKEY.tga", 0xF2E2BEB8 },
+};
+
 extern "C" {
 void* fn_800EB21C(int id);
 int fn_800F80DC(int a);
@@ -1424,19 +1452,12 @@ extern "C" void fn_8013F6C8(HuntActor* actor) {
     }
 }
 
-struct SplineNameEntry {
-    char* name;
-    u32 group;
-    u32 hash;
-    int asset;
-};
 int SplineAssetResolve(SplineNameEntry* entries, int count, int index);
 void SplineClearNameHashes(SplineNameEntry* entries, int count);
 int AssetFind(u32 table, u32 key);
 extern "C" void fn_8000F874(int tex);  // texture acquire
 extern "C" void fn_8000F60C(int tex);  // texture release
 
-extern SplineNameEntry lbl_803A4050[12];  // HUD textures by file name ("CLOCK01.tga", ...)
 
 // Resolves and acquires one of the HUD textures.  Retail has this body inline twice in fn_8013F8E8 and
 // once on its own as fn_801409EC.
