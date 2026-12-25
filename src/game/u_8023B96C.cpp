@@ -43,8 +43,6 @@ struct RulesState {
     float fade;         // 0x08
     int count;          // 0x0C
     int list[16];       // 0x10
-    int shownScore[8];  // 0x50 (0x804A28F0, own label: RulesDraw addresses it directly)
-    int scoreB[8];      // 0x70
 };
 
 // Game object being set up: handles of the players and a few settings.
@@ -130,7 +128,9 @@ int GameEvent(int a, int b);
 extern RulesVars lbl_803BE310;
 extern RulesVars lbl_803BE354;
 extern u32 lbl_803BE398[4];
-extern RulesState lbl_804A28A0;
+RulesState lbl_804A28A0;
+int gRulesShownScore[8];
+int gRulesScoreB[8];
 extern int lbl_804D34D8;
 extern int lbl_804D5478;
 extern int lbl_804D5480;
@@ -622,11 +622,11 @@ void RulesDraw(Game* g, int sel) {
                     break;
                 }
                 if (gRulesSlotC[i] == 0) {
-                    lbl_804A28A0.shownScore[i] = score;
+                    gRulesShownScore[i] = score;
                     gRulesSlotC[i] = 1;
                 }
-                if (score != lbl_804A28A0.shownScore[i]) {
-                    lbl_804A28A0.shownScore[i] = score;
+                if (score != gRulesShownScore[i]) {
+                    gRulesShownScore[i] = score;
                 }
                 if (gRulesSlotB[i] == 0) {
                     gRulesSlotB[i] = 1;
@@ -890,8 +890,8 @@ void RulesEnd(Game* g) {
         if (gRulesSlotD[i] == 1) {
             gRulesSlotD[i] = 0;
         }
-        lbl_804A28A0.shownScore[i] = 0;
-        lbl_804A28A0.scoreB[i] = 0;
+        gRulesShownScore[i] = 0;
+        gRulesScoreB[i] = 0;
     }
     if (lbl_804D5488 == 1) {
         lbl_804D5488 = 0;
