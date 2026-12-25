@@ -521,49 +521,47 @@ float RivetPlayerBusy(void* player) {
 static inline int RivetReset(RivetActor* a) {
     RivetData* d = a->data;
     int i;
-    if (d == NULL) {
-        return 0;
-    }
-    memset(d, 0, 0xF8);
-    d->count = 0;
-    d->mode = 4;
-    d->unk80 = 0;
-    d->state = 0;
-    d->unk88 = 0;
-    d->result = 0;
-    d->duration = 0.0f;
-    d->elapsed = 0.0f;
-    for (i = 0; i < 9; i++) {
-        int node = AssetFind(0xD9044CBB, i + 0x732D446F);
-        if (node >= 0) {
-            ModelNodeSetup(a->model, node, 0, 0);
-        }
-        node = AssetFind(0xD9044CBB, i - 0x14D8F371);
-        if (node >= 0) {
-            ModelNodeSetup(a->model, node, 0, 0);
-        }
-    }
-    d = a->data;
     if (d != NULL) {
-        int* have = d->have;
+        memset(d, 0, 0xF8);
+        d->count = 0;
+        d->cursor = 0;
+        d->result = 0;
+        d->mode = 4;
+        d->state = 0;
+        d->unk80 = 0;
+        d->unk88 = 0;
+        d->duration = 0.0f;
+        d->elapsed = 0.0f;
         for (i = 0; i < 9; i++) {
-            int bone = ModelFindBone(a->model, AssetFind(0xF1754BF2, i + 0x144E4B52));
-            if (bone == -1) {
-                *have = 0;
-            } else {
-                *have = 1;
+            int node = AssetFind(0xD9044CBB, i + 0x732D446F);
+            if (node >= 0) {
+                ModelNodeSetup(a->model, node, 0, 0);
             }
-            have++;
+            node = AssetFind(0xD9044CBB, i - 0x14D8F371);
+            if (node >= 0) {
+                ModelNodeSetup(a->model, node, 0, 0);
+            }
         }
+        d = a->data;
+        if (d != NULL) {
+            for (i = 0; i < 9; i++) {
+                int bone = ModelFindBone(a->model, AssetFind(0xF1754BF2, i + 0x144E4B52));
+                if (bone == -1) {
+                    d->have[i] = 0;
+                } else {
+                    d->have[i] = 1;
+                }
+            }
+        }
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
-// Records rivet id `id` as placed (once).
 static inline void RivetAdd(RivetData* d, int id) {
-    int found = 0;
     int n = d->count;
     int* p = d->placed;
+    int found = 0;
     for (; n > 0; n--, p++) {
         if (id == *p) {
             found = 1;
@@ -829,7 +827,6 @@ extern "C" void fn_80038474(int model, int node, int a, int b);
 // the base node.
 int RivetCreate(RivetActor* a) {
     RivetData* d;
-    int node;
     if (fn_800E6444(a) == 0) {
         a->unk88 = 0;
         return 0;
@@ -854,8 +851,7 @@ int RivetCreate(RivetActor* a) {
             a->data->result = 1000;
         }
     }
-    node = AssetFind(0xF1754BF2, 0x429A14B6);
-    fn_80038474(a->model, node, 0, 0);
+    fn_80038474(a->model, AssetFind(0xF1754BF2, 0x429A14B6), 0, 0);
     return 1;
 }
 
