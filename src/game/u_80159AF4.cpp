@@ -44,6 +44,9 @@ int fn_8007EE6C(int, int, int, int, int, int);
 int fn_8007EF48(int, int, const char*, int, int, int, int, int, int, int);
 void fn_8007F064(int, int);
 Actor* GetPlayer();
+void Draw3DBeginLine(int, void*, f32);
+void DrawLine(f32*, f32*, u8, u8, u8, u8, u8, u8, u8, u8);
+void DrawDisableTexOffsets();
 void GhostShotDrawAll();
 void GhostShotUpdateAll(f32);
 void GrenadeInit();
@@ -475,50 +478,45 @@ void fn_80159D48(f32* p) {
     if (p != 0) {
         if (*(int*)(p + 0x1b) == 0) {
             f32* e;
-            f32 col[3];
-            f32 pos[3];
             int i;
 
-            fn_8013B6F8(3.0f, -4, p);
+            Draw3DBeginLine(-4, p, 3.0f);
             for (i = 0, e = p; i < 0x40; i++, e += 5) {
                 if (*(int*)(e + 0x1c) != 0) {
-                    f32 s = p[0xf];
-                    f32 k = e[0x20] * s;
+                    Vec3 col;
+                    Vec3 pos;
+                    f32 x = e[0x1d] * p[0xf];
+                    f32 y = e[0x1e] * p[0xf];
+                    f32 z = e[0x1f] * p[0xf];
+                    f32 k = e[0x20] * p[0xf];
 
-                    col[0] = 0.0f;
-                    col[1] = 0.0f;
-                    col[2] = 0.0f;
-                    pos[0] = e[0x1d] * s * k;
-                    pos[1] = e[0x1e] * s * k;
-                    pos[2] = e[0x1f] * s * k;
-                    pos[0] += e[0x1d] * s;
-                    pos[1] += e[0x1e] * s;
-                    pos[2] += e[0x1f] * s;
-                    fn_8013B608(col, pos, *(u8*)(p + 0xd), *(u8*)((u8*)p + 0x35),
-                                *(u8*)((u8*)p + 0x36), *(u8*)((u8*)p + 0x37),
-                                *(u8*)(p + 0xe), *(u8*)((u8*)p + 0x39),
-                                *(u8*)((u8*)p + 0x3a), *(u8*)((u8*)p + 0x3b));
+                    col.x = 0.0f;
+                    col.y = 0.0f;
+                    col.z = 0.0f;
+                    pos.x = x * k;
+                    pos.y = y * k;
+                    pos.z = z * k;
+                    pos.x += x;
+                    pos.y += y;
+                    pos.z += z;
+                    DrawLine(&col.x, &pos.x, *(u8*)(p + 0xd), *(u8*)((u8*)p + 0x35), *(u8*)((u8*)p + 0x36),
+                             *(u8*)((u8*)p + 0x37), *(u8*)(p + 0xe), *(u8*)((u8*)p + 0x39),
+                             *(u8*)((u8*)p + 0x3a), *(u8*)((u8*)p + 0x3b));
                 }
             }
-            fn_8013B5D4();
+            DrawDisableTexOffsets();
         } else if (*(int*)(p + 0x1b) == 1) {
-            f32 m[9];
+            Mtx34 m = *(Mtx34*)p;
             f32 t;
             int i;
 
-            for (i = 0; i < 9; i++) {
-                m[i] = p[i];
-            }
             t = p[0x16] / (1.0f / p[0x10]);
-            if (t > 1.0f) {
-                t = 1.0f;
-            }
-            t = p[0xf] * t;
+            t = p[0xf] * (t < 1.0f ? t : 1.0f);
             for (i = 0; i < 9; i++) {
-                m[i] *= t;
+                (&m.m[0][0])[i] *= t;
             }
-            fn_800A0100(m);
-            fn_8003F15C(1.0f, *(int*)(p + 0x14), m, 1, 0, 0);
+            fn_800A0100(&m);
+            fn_8003F15C(1.0f, *(int*)(p + 0x14), &m, 1, 0, 0);
         }
     }
 }
