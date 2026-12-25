@@ -2343,10 +2343,10 @@ static inline void BehSelectRange(Actor* a, Beh* beh, int hasInfo) {
                     beh->flags |= 8;
                 }
                 if (beh->flags == 0) {
-                    if (dist >= (float)beh->nearMin) {
-                        beh->flags = 0x80;
+                    if (dist < (float)beh->nearMin) {
+                        beh->flags |= 0x40;
                     } else {
-                        beh->flags = 0x40;
+                        beh->flags |= 0x80;
                     }
                 }
             }
@@ -2536,11 +2536,10 @@ int fn_802E29F8(Actor* a, Beh* beh, int msg) {
 
 // AimBehTick (called by other units under its placeholder name)
 int fn_802E2C30(Actor* a, Beh* beh) {
-    BehData* d;
     if (beh == NULL) {
         return 0;
     }
-    d = beh->data;
+    BehData* d = beh->data;
     if (HasCondition(a->conds, 9) || HasCondition(a->conds, 10) || HasCondition(a->conds, 0xB)) {
         BehReset(beh);
         BehDone(beh);
