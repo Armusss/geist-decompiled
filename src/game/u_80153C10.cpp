@@ -142,6 +142,12 @@ static inline int QueryValue(int target, unsigned long hash) {
     return *(int*)&m.result;
 }
 
+// The id the host-side query answers for `id`.
+static inline int HostValue(unsigned long id) {
+    fn_800A3990(id);
+    return fn_800A384C();
+}
+
 // Possesses now: the slot's own hook, then the common tick. (The same two
 // calls, with the slot copied to a second register, appear twice in retail.)
 static inline void GhostRunPossess(GhostSlot* slot) {
@@ -604,23 +610,27 @@ struct Msg401 {
     int unkC;      // 0x0C
     float f10;     // 0x10
     float f14;     // 0x14
+    int unk18[2];  // 0x18
 };
 
 // Payload of message 0x402: a single 16-bit mode.
 struct Msg402 {
     int unk0;              // 0x00
     unsigned short unk4;   // 0x04
+    int unk8[2];           // 0x08
 };
 
 // Payload of message 0x410: the actor itself.
 struct Msg410 {
     void* owner;   // 0x00
+    int unk4[3];   // 0x04
 };
 
 // Payload of message 0x419: the actor and its returned value.
 struct Msg419 {
     void* owner;   // 0x00
     int value;     // 0x04
+    int unk8[2];   // 0x08
 };
 
 // Payload of message 0x409: the actor plus a name hash.
@@ -629,6 +639,7 @@ struct Msg409 {
     int unk4;              // 0x04
     int unk8;              // 0x08
     unsigned long hash;    // 0x0C
+    int unk10[4];          // 0x10
 };
 
 // Output buffer filled by ActorAim; the vector used by the 0xC07 message
@@ -664,7 +675,12 @@ int GhostPossessTick(GhostSlot* self) {
         return 0;
     }
     self->unk08 = 0;
+    AimBuffer aim;
+    Msg402 m402;
+    IVec3 swapped;
+    MsgC07 flash;
     Msg401 aimMsg;
+    Msg409 m409;
     aimMsg.owner = actor;
     actor->handler(0x401, &aimMsg);
     self->unk54 = aimMsg.f14;
@@ -672,11 +688,10 @@ int GhostPossessTick(GhostSlot* self) {
     self->unk50 = aimMsg.f10;
 
     if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
-        if ((self->unk00->id >> 24) == 2) {
+        if ((int)(self->unk00->id >> 24) == 2) {
             QueryMsg m;
             *(int*)&m.result = (int)self->unk00->id;
             m.hash = 0x0E4043D9;
-            m.unk8 = 0;
             HudMsgDispatch(0, 0x41E, &m, 0);
             float scale = lbl_804D7CA4 +
                 lbl_804D7CA8 * (float)(*(int*)&m.result - 2);
@@ -688,7 +703,6 @@ int GhostPossessTick(GhostSlot* self) {
         }
     }
 
-    Msg402 m402;
     m402.unk4 = 0xFFFF;
     SendMsg(actor->id, 0x402, &m402);
 
@@ -698,14 +712,13 @@ int GhostPossessTick(GhostSlot* self) {
 
     GhostSlot* target = self->unk04;
     int result;
-    unsigned long kind = target->id >> 24;
+    int kind = target->id >> 24;
     if (kind == 0x13) {
         if (OwnerIsFollowing(target) != 0) {
-            fn_800A3990(*(unsigned long*)((char*)target->unk5EC + 0xBC));
+            result = HostValue(*(unsigned long*)((char*)target->unk5EC + 0xBC));
         } else {
-            fn_800A3990(target->id);
+            result = HostValue(target->id);
         }
-        result = fn_800A384C();
     } else if (kind == 2) {
         Msg419 m419;
         m419.owner = target;
@@ -717,53 +730,42 @@ int GhostPossessTick(GhostSlot* self) {
     self->unk0C = result;
 
     if (self->unk7C == 1) {
-        if ((int)self->unk04->id != -1) {
-            MsgC14 msg;
-            msg.arg = self;
-            msg.value = self->unk00->id;
-            msg.hash = 0x672F35C2;
-            SendMsg(self->unk04->id, 0xC14, &msg);
-        }
+        GhostSendC14(self->unk04->id, self->unk00->id, self, 0x672F35C2);
     }
     if (self->unk94 != 0) {
         self->unk94(self);
     }
 
-    AimBuffer aim;
-    IVec3 pos;
     IVec3 angles;
-    IVec3 swapped;
+    IVec3 pos;
     ActorAim((int*)&pos, (Actor*)&aim, 1);
     pos.z = 0;
     VecToAngles(&angles, &pos);
     VecSwapXY2(&swapped, &angles);
 
-    MsgC07 flash;
     flash.unk4 = 3;
     flash.x = aim.vec.x;
     flash.y = aim.vec.y;
     flash.z = aim.vec.z;
     SendMsg(self->unk00->id, 0xC07, &flash);
 
-    if ((self->unk00->id >> 24) == 2 && (self->unk04->id >> 24) != 1) {
+    if ((int)(self->unk00->id >> 24) == 2 && (int)(self->unk04->id >> 24) != 1) {
         fn_80049940();
     }
 
-    Msg409 m409;
     m409.owner = actor;
     m409.hash = 0x1379C466;
     actor->handler(0x409, &m409);
 
-    int found;
-    Query(&found, 0x4B000000, 0x41E, 0x001512C7);
-    if (found != 0) {
+    if (QueryValue(0x4B000000, 0x001512C7) != 0) {
         int actorType = 3;
         int actorIdx = 0;
-        unsigned long actorKind = self->unk04->id >> 24;
-        if (actorKind == 2) {
+        switch ((int)(self->unk04->id >> 24)) {
+        case 2:
             actorType = 0;
             actorIdx = HandleToPlayer(self->unk04->id);
-        } else if (actorKind == 0x13) {
+            break;
+        case 0x13:
             if (OwnerIsFollowing(self->unk04) != 0) {
                 actorType = 0;
                 actorIdx = HandleToPlayer(self->unk04->id);
@@ -771,14 +773,18 @@ int GhostPossessTick(GhostSlot* self) {
                 actorType = 3;
                 actorIdx = self->unk04->id & 0xFFFFFF;
             }
+            break;
+        case 1:
+            break;
         }
         int ghostType = 3;
         int ghostIdx = 0;
-        unsigned long ghostKind = self->unk00->id >> 24;
-        if (ghostKind == 2) {
+        switch ((int)(self->unk00->id >> 24)) {
+        case 2:
             ghostType = 0;
             ghostIdx = HandleToPlayer(self->unk00->id);
-        } else if (ghostKind == 0x13) {
+            break;
+        case 0x13:
             if (OwnerIsFollowing(self->unk04) != 0) {
                 ghostType = 0;
                 ghostIdx = HandleToPlayer(self->unk00->id);
@@ -786,35 +792,16 @@ int GhostPossessTick(GhostSlot* self) {
                 ghostType = 3;
                 ghostIdx = self->unk00->id & 0xFFFFFF;
             }
+            break;
+        case 1:
+            break;
         }
         float value = StatGet(0x7BFB940D, actorType, actorIdx);
         StatSet(0x7BFB940D, ghostType, ghostIdx, value);
         StatSet(0x7BFB940D, actorType, actorIdx, lbl_804D7CA0);
     }
 
-    if (lbl_804D7CA0 < self->unk50) {
-        if ((int)self->unk04->id != -1) {
-            MsgC14 msg;
-            msg.arg = self;
-            msg.value = self->unk00->id;
-            msg.hash = 0x7BF91F20;
-            SendMsg(self->unk04->id, 0xC14, &msg);
-        }
-        ActorPlayAnim(self->unk04->id, 0x24AFB4E1, self->unk00->id);
-        ActorPlayAnim(0x4E000000, 0x3C9C44F6, self->unk00->id);
-        ActorPlayAnim(0x38000000, 0x3C9C44F6, self->unk00->id);
-        if (self->unk80 != -1) {
-            MsgC00 m;
-            m.value = 1;
-            SendMsg(self->unk80, 0xC00, &m);
-            QueryMsg q;
-            *(int*)&q.result = (int)self->unk00->id;
-            q.hash = 0x5CE116F5;
-            q.unk8 = 0;
-            SendMsg(self->unk80, 0x41D, &q);
-            self->unk80 = -1;
-        }
-    } else {
+    if (self->unk50 <= lbl_804D7CA0) {
         self->unk58 = 0;
         if (fn_800886C8() == (void*)GhostFrameUpdate) {
             fn_800886F0();
@@ -840,6 +827,18 @@ int GhostPossessTick(GhostSlot* self) {
             self->unk74 = fn_8007EFA4(self->unk64, 1, "Focus", 0, 0, 0, 0);
         }
         return 0;
+    }
+
+    GhostSendC14(self->unk04->id, self->unk00->id, self, 0x7BF91F20);
+    ActorPlayAnim(self->unk04->id, 0x24AFB4E1, self->unk00->id);
+    ActorPlayAnim(0x4E000000, 0x3C9C44F6, self->unk00->id);
+    ActorPlayAnim(0x38000000, 0x3C9C44F6, self->unk00->id);
+    if (self->unk80 != -1) {
+        MsgC00 m;
+        m.value = 1;
+        SendMsg(self->unk80, 0xC00, &m);
+        QueryTell(self->unk80, 0x5CE116F5, (int)self->unk00->id);
+        self->unk80 = -1;
     }
     self->unk58 = 0;
     self->unk7C = 0;
