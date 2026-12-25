@@ -415,18 +415,21 @@ int BossMsgHandler(int msg, BossMsg* m) {
         BossState* s = m->boss->state;
         switch ((int)m->arg1) {
         case 0x42E653B:
-            if (m->dmg == -1) {
+        {
+            int node = m->dmg;
+            if (node == -1) {
                 memset(s->slots, -1, 0x10);
             } else {
                 int i;
                 for (i = 0; i < 4; i++) {
                     if (s->slots[i] == -1) {
-                        s->slots[i] = m->dmg;
+                        s->slots[i] = node;
                         s->phaseAngle = 0;
                         break;
                     }
                 }
             }
+        }
             return 1;
         default:
             return 0;
@@ -490,7 +493,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
         if (b->phase == 6) {
             float total = (float)fn_800BA84C(9);
             float t = (total - b->phaseTimer) / total;
-            v = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+            v = Clamp01(t);
             if (v == 0.0f)
                 return 1;
         }
@@ -506,7 +509,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
             return 0;
         }
     case 0xC00:
-        if (m->arg1 != 0)
+        if ((int)m->arg1 != 0)
             BossPartInit(m->boss);
         return 0;
     case 6: {
@@ -515,7 +518,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
         ids[0] = AssetFind(0xF2E2BEB8, 0x415E24EA);
         ids[1] = AssetFind(0xF2E2BEB8, 0x929869B8);
         one[0] = (s16)lbl_804D3AC0;
-        if (m->arg1 != 0) {
+        if ((int)m->arg1 != 0) {
             TextureLoad(ids, 2);
             ModelLoadIds(one, 1);
         } else {
