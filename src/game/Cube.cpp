@@ -831,8 +831,9 @@ extern "C" void fn_800097F0(void) {
 
 // LoadModelMatrix: concatenates a matrix with the view matrix and loads it into GX slot `slot`.
 extern "C" void fn_80009324(Mtx m, int slot) {
-    Mtx n;
-    Mtx c;
+    // 4x4 buffers: retail's frame puts the two matrices 0x40 apart.
+    Mtx44 c;
+    Mtx44 n;
 
     PSMTXConcat((float(*)[4])lbl_803CFFE4, m, c);
     GXLoadPosMtxImm(c, slot);
