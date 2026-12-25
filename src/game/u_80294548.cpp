@@ -316,6 +316,10 @@ static inline float RandUnit() {
     return (float)rand() / 32767.0f;
 }
 
+static inline float Min(float a, float b) {
+    return a < b ? a : b;
+}
+
 static inline float Max(float a, float b) {
     return a > b ? a : b;
 }
@@ -2294,15 +2298,23 @@ extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
     Owner* source = hit->source;
     Owner* actor = hit->actor;
 
-    CarrierSetVec(&v, actor->place.pos.x - source->place.pos.x, actor->place.pos.y - source->place.pos.y,
-                  actor->place.pos.z - source->place.pos.z);
+    int dx = actor->place.pos.x - source->place.pos.x;
+    int dy = actor->place.pos.y - source->place.pos.y;
+    int dz = actor->place.pos.z - source->place.pos.z;
+    v.x = dx;
+    v.y = dy;
+    v.z = dz;
     fn_8009F7A8((Mtx34*)&place, &v);
-    CarrierSetVec(&v, hit->pos.x, hit->pos.y, hit->pos.z);
+    v.x = hit->pos.x;
+    v.y = hit->pos.y;
+    v.z = hit->pos.z;
     place.pos = v;
 
     Vec3 ang;
     Mtx34 rot;
-    CarrierSetVec(&ang, -90.0f, 0.0f, 0.0f);
+    ang.z = 0.0f;
+    ang.x = -90.0f;
+    ang.y = 0.0f;
     MtxSetEuler(&rot, &ang);
     fn_8009FC6C((Mtx34*)&place, &rot, (Mtx34*)&place);
 
@@ -2475,7 +2487,7 @@ extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
     }
     o->health -= damage;
     o->unk214 = hit->bone;
-    o->health = o->health < ((CarrierInfo*)o->info)->maxHealth ? o->health : ((CarrierInfo*)o->info)->maxHealth;
+    o->health = Min(o->health, ((CarrierInfo*)o->info)->maxHealth);
     if (o->health <= 0.0f) {
         if (HasCondition(o->conditions, 0xC)) {
             ConditionSetBit(o->conditions, 0xC, 0);
