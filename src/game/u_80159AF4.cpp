@@ -733,7 +733,7 @@ int fn_8015A570(f32 a, f32 b, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8, u8 p9, u
             if (*(int*)((u8*)obj + 0x50) == arg || *(int*)((u8*)obj + 0x50) == -1) {
                 fn_8028B2D4(lbl_804D4EA8);
                 VFree(obj);
-                obj = 0;
+                return 0;
             }
         }
     }
