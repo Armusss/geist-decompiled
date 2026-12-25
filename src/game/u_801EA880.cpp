@@ -1357,18 +1357,20 @@ void TextSetPosition(u16 x, u16 y)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 5 < 0x4000) {
         u8* p = gTextCmdCursor;
-        u8* q;
-        u8* r;
+        u8* px;
+        u8* py;
+        u8* end;
 
-        *p++ = 4;                   // command id
-        gTextCmdCursor = p;
-        q = p + 2;
-        r = q + 2;
-        *(u16*)p = x;               // x offset
-        gTextCmdCursor = q;
-        *(u16*)(p + 2) = y;         // y offset
-        gTextCmdCursor = r;
-        p[4] = 0;                   // terminator
+        *p = 4;                     // command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = x;              // x offset
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = y;              // y offset
+        end = py + 2;
+        gTextCmdCursor = end;
+        *end = 0;                   // terminator
     }
 }
 
