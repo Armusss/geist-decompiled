@@ -1916,7 +1916,7 @@ void PlayerItemBegin(void* self)
             flag = 1;
     }
     PlayerInHost((Actor*)self);
-    slot = &lbl_803B9378[21].anims[p->field73c];
+    slot = lbl_803B9378[21].anims + p->field73c;
     p->field98 = fn_800A1BC8(anim->field14, anim->field18, slot[0], flag, 0);
     p->handler = PlayerItemMessageHandler;
     p->fielda4 = 0x19;
