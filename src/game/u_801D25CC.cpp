@@ -70,7 +70,8 @@ void Mtx34StoreTranslation(Mtx34* m, const Vec3* t);              // 0x800A0280
 extern "C" {
 void* memcpy(void* dst, const void* src, u32 n);
 void fn_800090BC(Vec3* a, Vec3* b, int r, int g, int bl);   // 0x800090BC: debug line
-int fn_8002FE64(Vec3* start, Vec3* dir, Vec3* v0, Vec3* e1, Vec3* e2, float* s, float* u, float* v);
+extern "C" float fn_8002FE64(const Vec3* start, const Vec3* dir, const Vec3* v0, const Vec3* e1, const Vec3* e2,
+                             float* s, float* u, float* v);
 int fn_80034E30(int room, float* box, int a);               // 0x80034E30: gather the triangles in a box
 int fn_80035330(int i, Tri* tri, float* surface);           // 0x80035330: one gathered triangle
 float fn_800E1020(void* v);                                 // 0x800E1020: vector length
@@ -142,7 +143,6 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
     float r2;
     Mtx34 m;
     int count;
-    int off;
     int i;
     int ntris;
 
@@ -177,7 +177,6 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
         return 0;
     }
     count = 0;
-    off = 0;
     start.x = cx - m.m[0][2] * length;
     start.y = cy - m.m[1][2] * length;
     start.z = cz - m.m[2][2] * length;
@@ -209,10 +208,9 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
         n.d /= len;
         d2 = fn_8002FE64(&start, &dir, &tri.v[0], &e1, &e2, &s, &u, &v);
         if (d2 <= r2) {
-            ContactGeom* c = (ContactGeom*)((u8*)contacts + off);
+            ContactGeom* c = (ContactGeom*)((u8*)contacts + count * skip);
             float d;
             int j;
-            int k;
 
             c->pos[0] = 0.0023818625f * (tri.v[0].x + e2.x * v + e1.x * u);
             c->pos[1] = 0.0023818625f * (tri.v[0].y + e2.y * v + e1.y * u);
@@ -227,26 +225,19 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
                 d = 1.0f / __frsqrte(d2);
             }
             c->depth = radius - d;
-            if (c->depth < -10.0f) {
-                c->depth = -10.0f;
-            } else if (c->depth > 10.0f) {
-                c->depth = 10.0f;
-            }
+            c->depth = c->depth < -10.0f ? -10.0f : c->depth > 10.0f ? 10.0f : c->depth;
             c->depth *= 0.0023818625f;
             c->count = 1;
             c->tri = i;
-            k = 0;
             for (j = 0; j < count; j++) {
-                ContactGeom* o = (ContactGeom*)((u8*)contacts + k);
+                ContactGeom* o = (ContactGeom*)((u8*)contacts + j * skip);
 
                 if (o->normal[0] * c->normal[0] + o->normal[1] * c->normal[1] + o->normal[2] * c->normal[2] >
                     0.9999f) {
                     break;
                 }
-                k += skip;
             }
             if (j == count) {
-                off += skip;
                 count++;
             } else {
                 ContactGeom* o = (ContactGeom*)((u8*)contacts + j * skip);
