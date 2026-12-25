@@ -169,13 +169,15 @@ struct Actor {
     int unk26C;             // 0x26C
     char conds[0x288 - 0x270]; // 0x270
     int anim;               // 0x288
-    u8 pad28C[0x5EC - 0x28C];
+    u8 pad28C[0x2C4 - 0x28C];
+    int unk2C4;             // 0x2C4
+    u8 pad2C8[0x5EC - 0x2C8];
     OwnerRec* owner;        // 0x5EC
     u8 pad5F0[0x5F8 - 0x5F0];
     struct AllySkin* skin;  // 0x5F8
     u8 pad5FC[0x8FC - 0x5FC];
     float unk8FC;           // 0x8FC
-    u8 pad900[4];
+    float unk900;           // 0x900
     float unk904;           // 0x904
     u8 pad908[0x91C - 0x908];
     float timeScale;        // 0x91C
@@ -323,7 +325,7 @@ float ActorAimAngleToPos(Actor* a, Vec3* v);
 void fn_800C51AC(const char* msg);
 void fn_800E1020(Vec3* v);
 void fn_800E1098(float f, Vec3* out, Vec3* in);
-int fn_800BB218(float f, Actor* a, int b, float* from, Vec3* to, Actor* c, int* x, int* y, int* z);
+int fn_800BB218(Actor* a, int b, float* from, Vec3* to, Actor* c, int* x, int* y, int* z, float radius);
 void fn_800BC5A8(Actor* a, Vec3* v);
 int fn_800BF2D0(Vec3* v);
 }
@@ -332,7 +334,13 @@ extern int lbl_804D38B0;         // gAllyReact0
 extern int lbl_804D38B4;         // gAllyReact1
 extern float lbl_804D38D4;         // gAllyTime
 extern float lbl_804D38DC;         // gAllyNear
-extern float lbl_804D38CC;         // gAllyPosZ
+extern float lbl_804D38B8;
+extern float lbl_804D38BC;
+extern float lbl_804D38C0;
+extern float lbl_804D38C4;
+extern float lbl_804D38C8;
+extern float lbl_804D38CC;
+extern float lbl_804D38D0;
 
 float __fabsf(float x);
 extern "C" double __frsqrte(double);
@@ -1624,6 +1632,25 @@ static inline float Sq(float v) {
     return v * v;
 }
 
+static inline void VecSub(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+static inline float VecLenSq(const Vec3* v) {
+    return Sq(v->x) + Sq(v->y) + Sq(v->z);
+}
+
+// Direction from the actor to another one; returns the squared distance.
+static inline float ActorDirTo(Vec3* dir, const Actor* target, const Actor* a) {
+    dir->x = target->pos[0];
+    dir->y = target->pos[1];
+    dir->z = target->pos[2];
+    VecSub(dir, dir, (const Vec3*)a->fpos);
+    return VecLenSq(dir);
+}
+
 // Object-search callback: picks which of two candidate targets (ids) the companion keeps.  A nearby
 // second one wins outright.  Otherwise the two directions are compared with the direction of the
 // current target (or of its aim point when it is close).
@@ -1636,45 +1663,27 @@ int AllyTargetFilter(int first, int second, Actor* a) {
     Vec3 dirCur;
     int aim[3];
     float distNew;
-    float distOld;
     float dotNew;
     float dotOld;
 
     if (first != -1 && SendMsg(first, 0x400, &info) != 0 && info.actor != NULL) {
-        dirNew.x = info.actor->pos[0];
-        dirNew.y = info.actor->pos[1];
-        dirNew.z = info.actor->pos[2];
-        dirNew.x -= a->fpos[0];
-        dirNew.y -= a->fpos[1];
-        dirNew.z -= a->fpos[2];
-        distNew = Sq(dirNew.x) + Sq(dirNew.y) + Sq(dirNew.z);
+        distNew = ActorDirTo(&dirNew, info.actor, a);
     } else {
         return second;
     }
     if (distNew < 250000.0f) {
         return second;
     }
+    float distOld;
     if (second != -1 && SendMsg(second, 0x400, &info) != 0 && info.actor != NULL) {
-        dirOld.x = info.actor->pos[0];
-        dirOld.y = info.actor->pos[1];
-        dirOld.z = info.actor->pos[2];
-        dirOld.x -= a->fpos[0];
-        dirOld.y -= a->fpos[1];
-        dirOld.z -= a->fpos[2];
-        distOld = Sq(dirOld.x) + Sq(dirOld.y) + Sq(dirOld.z);
+        distOld = ActorDirTo(&dirOld, info.actor, a);
     } else {
         return first;
     }
     VecNormalize(&dirNew, &dirNew);
     VecNormalize(&dirOld, &dirOld);
     if (SendMsg(b->targetId, 0x400, &info) != 0 && info.actor != NULL) {
-        dirCur.x = info.actor->pos[0];
-        dirCur.y = info.actor->pos[1];
-        dirCur.z = info.actor->pos[2];
-        dirCur.x -= a->fpos[0];
-        dirCur.y -= a->fpos[1];
-        dirCur.z -= a->fpos[2];
-        if (Sq(dirCur.x) + Sq(dirCur.y) + Sq(dirCur.z) < 250000.0f) {
+        if (ActorDirTo(&dirCur, info.actor, a) < 250000.0f) {
             ActorAim(aim, info.actor, 1);
             dirCur.x = aim[0] * (1.0f / 4096.0f);
             dirCur.y = aim[1] * (1.0f / 4096.0f);
@@ -1835,136 +1844,139 @@ int AllyNearCallback(void* aArg, Actor* b) {
     return 1;
 }
 
+// Random value in 0..1 (the same inlines as in the sibling units).
+static inline float RandUnit() {
+    return (float)rand() / 32767.0f;
+}
+
+static inline float Lerp(float lo, float hi, float t) {
+    float d = hi - lo;
+    return lo + d * t;
+}
+
 // Starts the companion walking toward `target`: for a player-type target it probes a few
 // jittered points around the last known position ("Found Player" / "Can't Find Player"),
 // otherwise it simply heads for the target.
 int AllyStartMove(Actor* a, Actor* target) {
     AllyBeh* b = a->beh;
     b->unk0C = 0.0f;
-    if ((u32)target->handle >> 24 == 2) {
-        Vec3 from;
+    if ((int)((u32)target->handle >> 24) != 2) {
+        fn_800BC56C(a, target);
+    } else {
+        PlaceF m;
+        char buf[32];
+        Vec3 pos;
         float angle;
-        fn_800BB8B8(a, &from);
-        angle = ActorAimAngleToPos(target, &from);
+        fn_800BB8B8(a, &pos);
+        angle = ActorAimAngleToPos(target, &pos);
         if (fn_800BAF40(a) == -1) {
-            if ((angle < 0.0f ? -angle : angle) <= 40.0f) {
-                float dist = OwnerValue((Owner*)a, target);
-                if (dist >= 1500.0f) {
-                    char buf[32];
-                    Vec3 dir;
-                    Vec3 pt;
-                    int dummy0, dummy1, dummy2;
-                    int side;
-                    if (b->unk34 * 0.01f <= (float)rand() / 32767.0f) {
-                        sprintf(buf, "Can't Find Player (%d%%)", (int)b->unk34);
-                        fn_800C51AC(buf);
-                        b->unk34 = b->unk34 + 30.0f;
-                    } else {
-                        sprintf(buf, "Found Player (%d%%)", (int)b->unk34);
-                        fn_800C51AC(buf);
-                        b->pos[0] = (float)target->pos[0];
-                        b->pos[1] = (float)target->pos[1];
-                        b->pos[2] = (float)target->pos[2];
-                        b->unk34 = lbl_804D38CC;
+            if (__fabsf(angle) > 40.0f) {
+                // Out of the target's view: step to its side, 45 degrees at a time.
+                Vec3 yaw;
+                Vec3 turn = { 0.0f, 0.0f, 0.0f };
+                float step;
+                turn.z = angle;
+                ActorGetMatrix((Mtx34*)&m, target);
+                fn_800A025C(&pos, (Mtx34*)&m, 1);
+                fn_8016D440(&yaw, &pos);
+                EulerNormalize(&turn, &turn);
+                step = 45.0f;
+                if (b->unk10 == 0) {
+                    if (turn.z > 0.0f) {
+                        step *= -1.0f;
                     }
-                    dir.x = b->pos[0] - a->fpos[0];
-                    dir.y = b->pos[1] - a->fpos[1];
-                    dir.z = b->pos[2] - a->fpos[2];
-                    fn_800E1020(&dir);
-                    side = ((float)rand() / 32767.0f >= 0.5f) ? -1 : 1;
-                    {
-                        float jitter = 500.0f + (2000.0f - 500.0f) * ((float)rand() / 32767.0f);
-                        Vec3 yaw;
-                        fn_8016D440(&yaw, &dir);
-                        yaw.y = (float)side * (50.0f - 10.0f) * ((float)rand() / 32767.0f) + yaw.y;
-                        fn_8016D4EC(&pt, &yaw);
-                        fn_800E1098(jitter, &pt, &pt);
-                        pt.x += a->fpos[0];
-                        pt.y += a->fpos[1];
-                        pt.z += a->fpos[2];
-                        if (fn_800BB218(*(float*)((char*)a + 0x900), a, *(int*)((char*)a + 0x2C4),
-                                        a->fpos, &pt, a, &dummy0, &dummy1, &dummy2) != 0) {
-                            fn_8016D440(&yaw, &dir);
-                            yaw.y = -1.0f * (float)side * (50.0f - 10.0f) *
-                                         ((float)rand() / 32767.0f) + yaw.y;
-                            fn_8016D4EC(&pt, &yaw);
-                            fn_800E1098(jitter, &pt, &pt);
-                            pt.x += a->fpos[0];
-                            pt.y += a->fpos[1];
-                            pt.z += a->fpos[2];
-                            if (fn_800BB218(*(float*)((char*)a + 0x900), a,
-                                            *(int*)((char*)a + 0x2C4), a->fpos, &pt, a, &dummy0,
-                                            &dummy1, &dummy2) != 0) {
-                                fn_800E1098(jitter, &pt, &dir);
-                                pt.x += a->fpos[0];
-                                pt.y += a->fpos[1];
-                                pt.z += a->fpos[2];
-                                if (fn_800BB218(*(float*)((char*)a + 0x900), a,
-                                                *(int*)((char*)a + 0x2C4), a->fpos, &pt, a,
-                                                &dummy0, &dummy1, &dummy2) != 0) {
-                                    pt.x = (float)target->pos[0];
-                                    pt.y = (float)target->pos[1];
-                                    pt.z = (float)target->pos[2];
-                                }
-                            }
+                } else {
+                    step *= (float)b->unk10;
+                }
+                yaw.z += step + turn.z;
+                fn_8016D4EC(&pos, &yaw);
+                fn_800E1098(1024.0f, &pos, &pos);
+                pos.x += m.pos.x;
+                pos.y += m.pos.y;
+                pos.z += m.pos.z;
+                if (fn_800BF2D0(&pos) == -1) {
+                    if (b->unk10 == 0) {
+                        step *= -2.0f;
+                        yaw.z += step;
+                        fn_8016D4EC(&pos, &yaw);
+                        fn_800E1098(1024.0f, &pos, &pos);
+                        pos.x += m.pos.x;
+                        pos.y += m.pos.y;
+                        pos.z += m.pos.z;
+                        if (fn_800BF2D0(&pos) == -1) {
+                            fn_800BC56C(a, target);
+                            return 1;
+                        }
+                    } else {
+                        fn_800BC56C(a, target);
+                        return 1;
+                    }
+                }
+                if (step < 0.0f) {
+                    b->unk10 = -1;
+                } else {
+                    b->unk10 = 1;
+                }
+                fn_800BC5A8(a, &pos);
+            } else if (OwnerValue((Owner*)a, target) < lbl_804D38C8) {
+                fn_800BC56C(a, target);
+                a->anim = 3;
+            } else {
+                Vec3 dir;
+                Vec3 to;
+                Vec3 yaw;
+                int hitA, hitB, hitC;
+                int side;
+                float dist;
+                if (RandUnit() < 0.01f * b->unk34) {
+                    sprintf(buf, "Found Player (%d%%)", (int)b->unk34);
+                    fn_800C51AC(buf);
+                    b->pos[0] = (float)target->pos[0];
+                    b->pos[1] = (float)target->pos[1];
+                    b->pos[2] = (float)target->pos[2];
+                    b->unk34 = lbl_804D38CC;
+                } else {
+                    sprintf(buf, "Can't Find Player (%d%%)", (int)b->unk34);
+                    fn_800C51AC(buf);
+                    b->unk34 += lbl_804D38D0;
+                }
+                dir.x = b->pos[0] - a->fpos[0];
+                dir.y = b->pos[1] - a->fpos[1];
+                dir.z = b->pos[2] - a->fpos[2];
+                fn_800E1020(&dir);
+                side = RandUnit() < 0.5f ? 1 : -1;
+                dist = Lerp(lbl_804D38C0, lbl_804D38C4, RandUnit());
+                fn_8016D440(&yaw, &dir);
+                yaw.z += side * Lerp(lbl_804D38B8, lbl_804D38BC, RandUnit());
+                fn_8016D4EC(&to, &yaw);
+                fn_800E1098(dist, &to, &to);
+                to.x += a->fpos[0];
+                to.y += a->fpos[1];
+                to.z += a->fpos[2];
+                if (fn_800BB218(a, a->unk2C4, a->fpos, &to, a, &hitA, &hitB, &hitC, a->unk900) != 0) {
+                    fn_8016D440(&yaw, &dir);
+                    yaw.z += -1.0f * (side * Lerp(lbl_804D38B8, lbl_804D38BC, RandUnit()));
+                    fn_8016D4EC(&to, &yaw);
+                    fn_800E1098(dist, &to, &to);
+                    to.x += a->fpos[0];
+                    to.y += a->fpos[1];
+                    to.z += a->fpos[2];
+                    if (fn_800BB218(a, a->unk2C4, a->fpos, &to, a, &hitA, &hitB, &hitC, a->unk900) != 0) {
+                        fn_800E1098(dist, &to, &dir);
+                        to.x += a->fpos[0];
+                        to.y += a->fpos[1];
+                        to.z += a->fpos[2];
+                        if (fn_800BB218(a, a->unk2C4, a->fpos, &to, a, &hitA, &hitB, &hitC, a->unk900) != 0) {
+                            to.x = (float)target->pos[0];
+                            to.y = (float)target->pos[1];
+                            to.z = (float)target->pos[2];
                         }
                     }
-                    fn_800BC5A8(a, &pt);
-                    a->anim = 3;
-                } else {
-                    fn_800BC56C(a, target);
-                    a->anim = 3;
                 }
-            } else {
-                Vec3 side;
-                Mtx34 m;
-                Vec3 up;
-                float k = 45.0f;
-                Vec3 yaw;
-                ActorGetMatrix(&m, target);
-                fn_800A025C(&up, &m, 1);
-                fn_8016D440(&yaw, &up);
-                EulerNormalize(&yaw, &yaw);
-                if (b->unk10 == 0) {
-                    if (0.0f < angle) {
-                        k = k * -1.0f;
-                    }
-                } else {
-                    k = k * (float)b->unk10;
-                }
-                yaw.z = yaw.z + (k + angle);
-                fn_8016D4EC(&side, &yaw);
-                fn_800E1098(1024.0f, &side, &side);
-                side.x += m.m[0][3];
-                side.y += m.m[1][3];
-                side.z += m.m[2][3];
-                if (fn_800BF2D0(&side) == -1) {
-                    if (b->unk10 != 0) {
-                        fn_800BC56C(a, target);
-                        return 1;
-                    }
-                    k = k * -2.0f;
-                    yaw.z = yaw.z + k;
-                    fn_8016D4EC(&side, &yaw);
-                    fn_800E1098(1024.0f, &side, &side);
-                    side.x += m.m[0][3];
-                    side.y += m.m[1][3];
-                    side.z += m.m[2][3];
-                    if (fn_800BF2D0(&side) == -1) {
-                        fn_800BC56C(a, target);
-                        return 1;
-                    }
-                }
-                if (0.0f <= k) {
-                    b->unk10 = 1;
-                } else {
-                    b->unk10 = -1;
-                }
-                fn_800BC5A8(a, &side);
+                fn_800BC5A8(a, &to);
+                a->anim = 3;
             }
         }
-    } else {
-        fn_800BC56C(a, NULL);
     }
     return 1;
 }
