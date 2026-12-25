@@ -262,19 +262,109 @@ struct SpawnedObj {
     int unkA8;       // 0xA8
 };
 
+typedef int (*RicoStateFn)(Rico* a);
+
 struct StateEntry {
-    int (*enter)(Rico* a);
-    int (*exit)(Rico* a);
-    int (*update)(Rico* a);
+    RicoStateFn enter;
+    RicoStateFn exit;
+    RicoStateFn update;
     const char* name;    // shown by the debug highlight query (message 0x41E)
 };
 
-// Retail .data/.rodata of this unit (not split yet): asset key tables and the state table. Retail reaches
-// them from the unit data base lbl_803BF800 (+0xD8, +0x120, +0x218); symbols.txt lists each object.
-extern u32 lbl_803BF8D8[18];
-extern u32 lbl_803BF920[18];
-extern StateEntry lbl_803BF968[];
-extern u8 lbl_803BFA18[];
+// The type of the hidden object the Rico spawns to receive hits on its shell.
+struct SpawnedType {
+    u32 hash;
+    const char* name;
+    int (*msg)(SpawnedObj* obj, int msg, void* data, int arg);
+    int unk0C[17];
+};
+
+bool RicoResetState(Rico* a);
+int RicoClearAim(Rico* a);
+int RicoCheckBehavior(Rico* a);
+int RicoEnterState1(Rico* a);
+int RicoExitState1(Rico* a);
+int RicoEnterState2(Rico* a);
+int RicoEnterIdle(Rico* a);
+int RicoEnterState3(Rico* a);
+int RicoExitState3(Rico* a);
+int RicoCheckState3(void* p);
+int RicoEnterState4(void* p);
+int RicoExitState4(Rico* a);
+int RicoUpdateState4(void* p);
+int RicoEnterState5(void* p);
+int RicoExitCond37(Rico* a);
+bool RicoNotCond37(Rico* a);
+int RicoEnterState6(Rico* a);
+int RicoExitState5(Rico* a);
+int RicoUpdateState6(Rico* a);
+int RicoEnterState7(Rico* a);
+int RicoClearRecover(Rico* a);
+int RicoCheckRecover(Rico* a);
+int RicoEnterState8(Rico* a);
+int RicoClearMoveConds(Rico* a);
+int RicoUpdateWander(void* p);
+int RicoEnterState9(Rico* a);
+int RicoExitState9(Rico* a);
+int RicoUpdateWatch(void* p);
+int RicoEnterStateA(Rico* a);
+int RicoExitAttack(Rico* a);
+int RicoCheckStun(Rico* a);
+extern "C" int fn_8025CCAC(Rico* a);
+extern "C" int fn_8025D9E8(Rico* a);
+extern "C" int fn_8025E7F4(SpawnedObj* obj, int msg, void* data, int arg);
+
+struct HuntEntry {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
+};
+
+// From a shared header; nothing in this file uses the table (0x803BF800).
+static HuntEntry sEntries[9] = {
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
+};
+
+// Bone keys (0x803BF8D8, 0x803BF920), looked up by RicoInit.
+u32 lbl_803BF8D8[18] = {
+    0xE29E8350, 0xE29E8351, 0xE29E8352, 0xE29E8353, 0xE29E8354, 0xE29E8355,
+    0xE29E8356, 0xE29E8357, 0xE29E8358, 0x7131E6E0, 0x7131E6E1, 0x7131E6E2,
+    0x7131E6E3, 0x7131E6E4, 0x7131E6E5, 0x7131E6E6, 0x72534D7E, 0x72534D7F,
+};
+u32 lbl_803BF920[18] = {
+    0x751D9841, 0x751D9842, 0x751D9843, 0x751D98E1, 0x751D98E2, 0x751D98E3,
+    0x751D9847, 0x751D9848, 0x751D9849, 0x751D989F, 0x751D98A0, 0x751D98A1,
+    0x751D9861, 0x751D9862, 0x751D9863, 0x751D98A5, 0x751D98A6, 0x751D98BC,
+};
+
+// The states (0x803BF968).
+StateEntry lbl_803BF968[11] = {
+    { (RicoStateFn)RicoResetState, RicoClearAim, RicoCheckBehavior, "" }, // 0x0
+    { RicoEnterState1, RicoExitState1, fn_8025D9E8, "" }, // 0x1
+    { RicoEnterState2, RicoEnterIdle, fn_8025CCAC, "" }, // 0x2
+    { RicoEnterState3, RicoExitState3, (RicoStateFn)RicoCheckState3, "" }, // 0x3
+    { (RicoStateFn)RicoEnterState4, RicoExitState4, (RicoStateFn)RicoUpdateState4, "" }, // 0x4
+    { (RicoStateFn)RicoEnterState5, RicoExitCond37, (RicoStateFn)RicoNotCond37, "" }, // 0x5
+    { RicoEnterState6, RicoExitState5, RicoUpdateState6, "" }, // 0x6
+    { RicoEnterState7, RicoClearRecover, RicoCheckRecover, "" }, // 0x7
+    { RicoEnterState8, RicoClearMoveConds, (RicoStateFn)RicoUpdateWander, "" }, // 0x8
+    { RicoEnterState9, RicoExitState9, (RicoStateFn)RicoUpdateWatch, "" }, // 0x9
+    { RicoEnterStateA, RicoExitAttack, RicoCheckStun, "" }, // 0xA
+};
+
+SpawnedType lbl_803BFA18 = { 0x59C606D3, "Hermit Shell", fn_8025E7F4 };
+
 extern int lbl_804A2970[6][3];
 extern int lbl_804A29B8[18];
 extern int lbl_804D3634;
@@ -342,7 +432,6 @@ static inline void DescribeState(Buffer* out, RicoData* d) {
     AppendText(out, s);
 }
 
-//@@80259AB0
 // The character's message handler (data starts with the actor).
 extern "C" int fn_80259AB0(int msg, void* data) {
     Rico* a = *(Rico**)data;
@@ -492,9 +581,7 @@ extern "C" int fn_80259AB0(int msg, void* data) {
         return 0;
     }
 }
-//@@end
 
-//@@8025A138
 // Script events (message 0xC14): the possession meter and the state's one-shot flags.
 extern "C" int fn_8025A138(Rico* a, void* data) {
     RicoData* d = a->data;
@@ -571,7 +658,6 @@ extern "C" int fn_8025A138(Rico* a, void* data) {
 static inline float RandUnit() {
     return (float)rand() / 32767.0f;
 }
-//@@end
 
 // Payload of the hit message (0x407).
 struct RicoHitMsg {
@@ -765,7 +851,6 @@ extern "C" int fn_8025A3BC(Rico* a, void* data) {
     return 1;
 }
 
-//@@8025AD90
 // Per-frame update: fades the three tint values, runs the current state and switches states.
 extern "C" int fn_8025AD90(void* p) {
     Rico* a = (Rico*)p;
@@ -838,7 +923,6 @@ extern "C" int fn_8025AD90(void* p) {
     }
     return 1;
 }
-//@@end
 
 // Init: allocates the AI data block, resets every field, caches asset ids and spawns the helper object.
 void RicoInit(Rico* a) {
@@ -916,7 +1000,7 @@ void RicoInit(Rico* a) {
     info.unk30 = 0;
     SpawnedObj* obj = (SpawnedObj*)fn_800C7E80(&info);
     if (obj != 0) {
-        obj->unk88 = lbl_803BFA18;
+        obj->unk88 = &lbl_803BFA18;
         obj->unkA8 = a->id;
     }
     for (int i = 0; i < 18; i++) {
@@ -1943,7 +2027,6 @@ static inline void SendAttachCommand(int to) {
     SendMsg(to, 0x41D, &q);
 }
 
-//@@8025E7F4
 // Message handler of the helper object spawned by RicoInit: forwards hits and animation events to its owner.
 extern "C" int fn_8025E7F4(SpawnedObj* obj, int msg, void* data, int arg) {
     SpawnedObj* self = *(SpawnedObj**)data;
@@ -2002,7 +2085,6 @@ extern "C" int fn_8025E7F4(SpawnedObj* obj, int msg, void* data, int arg) {
         return ActorDefaultMsg((Actor*)obj, msg, data, arg);
     }
 }
-//@@end
 
 // The follow part of the condition block (actor + 0x270).
 struct Follow {
@@ -2016,7 +2098,6 @@ struct Follow {
     float yaw;                 // 0x40
 };
 
-//@@8025EAAC
 // Refreshes the follow block: direction and turn angles to the target, and the current turn limits.
 extern "C" int fn_8025EAAC(Rico* a) {
     if (a == 0) {
@@ -2066,4 +2147,3 @@ extern "C" int fn_8025EAAC(Rico* a) {
     f->unk1C = a->info->unkE4[a->unk288];
     return 1;
 }
-//@@end
