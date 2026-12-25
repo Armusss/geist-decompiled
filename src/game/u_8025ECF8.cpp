@@ -502,6 +502,7 @@ extern int lbl_804D3738;
 extern int lbl_804D375C;
 extern float lbl_804D36D8;
 extern float lbl_804D36DC;
+extern float lbl_804D36EC;
 extern float lbl_804D36F4;
 extern float lbl_804D36F8;
 extern float lbl_804D36FC;
@@ -1215,6 +1216,12 @@ static inline void ShellAppendStateName(int* data, ShellBeh* b) {
     fn_8028C188((Buffer*)&data[3], joined.mData, joined.mLength);
 }
 
+// The argument of ShellCrabAnimCb: the crab and the animation layer it started.
+struct ShellAnimArg {
+    Actor* actor; // 0x0
+    int layer;    // 0x4
+};
+
 // Actor message handler.
 int ShellCrabMsg(int msg, int* data) {
     switch (msg) {
@@ -1227,13 +1234,15 @@ int ShellCrabMsg(int msg, int* data) {
         }
         return 0;
     }
-    case 0x41D:
+    case 0x41D: {
+        ShellBeh* b = ((Actor*)data[0])->beh;
         switch (data[1]) {
         case -0x6DEECEFA:
-            ((Actor*)data[0])->beh->i40 = 1;
+            b->i40 = 1;
             return 1;
         }
         return 0;
+    }
     case 0xC14: {
         int key = data[3];
         Actor* a = (Actor*)data[0];
@@ -1243,30 +1252,27 @@ int ShellCrabMsg(int msg, int* data) {
             b->flags |= 2;
             return 1;
         case 0x4C96D432: {
-            int* blk = (int*)VAlloc(8);
+            ShellAnimArg* arg = (ShellAnimArg*)VAlloc(sizeof(ShellAnimArg));
             int h = fn_800A1BC8(a->data->i14, a->data->i1C, 0xA55895E6, data[1], 0);
-            blk[0] = (int)a;
-            blk[1] = data[1] + 3;
+            arg->actor = a;
+            arg->layer = data[1] + 3;
             fn_8008F4F0(a->anim, data[1] + 3, 1.0f);
-            fn_80090974(a->anim, data[1] + 3, h, 1.0f, 0x10, (void*)ShellCrabAnimCb, blk);
+            fn_80090974(a->anim, data[1] + 3, h, 1.0f, 0x10, (void*)ShellCrabAnimCb, arg);
             return 1;
         }
         case -0x5B03CCA3:
-            return 1;
-        case 0x7BDA2B92:
-            if (b->i7C == -1) {
-                float rx = (float)rand() / 32767.0f;
-                float ry = (float)rand() / 32767.0f;
-                int y = (int)(20.0f * ry + 0.5f * 20.0f);
-                int x = (int)(20.0f * rx + 0.5f * 20.0f);
-                b->i7C = fn_8007EF48(-1, 0, "Blur", y, x, 0, 0, 0, 0, 0);
-            }
-            b->f80 = 20.0f;
             return 1;
         case 0x665BF55F:
             if (data[1] != 0) {
                 lbl_804D375C = data[1];
             }
+            return 1;
+        case 0x7BDA2B92:
+            if (b->i7C == -1) {
+                b->i7C = fn_8007EF48(-1, 0, "Blur", (int)(lbl_804D36EC * RandUnit() + 0.5f * lbl_804D36EC),
+                                     (int)(lbl_804D36EC * RandUnit() + 0.5f * lbl_804D36EC), 0, 0, 0, 0, 0);
+            }
+            b->f80 = lbl_804D36EC;
             return 1;
         }
         return 0;
@@ -2037,11 +2043,9 @@ int ShellUpdateTurn(Actor* a) {
             b->flags |= 8;
             fn_80265ACC(a, 0x418);
         } else if (d > 1.1920929e-07f) {
-            float lim = 0.001f * (a->data->turnRate * a->dt);
-            a->euler.z += lim < d ? lim : d;
+            a->euler.z += FMin(0.001f * (a->data->turnRate * a->dt), d);
         } else if (d < -1.1920929e-07f) {
-            float lim = -(0.001f * (a->data->turnRate * a->dt));
-            a->euler.z += lim > d ? lim : d;
+            a->euler.z += FMax(-(0.001f * (a->data->turnRate * a->dt)), d);
         }
         fn_80264D5C(a);
     }
@@ -3308,10 +3312,10 @@ int ShellCrabHitCb(u32 unused, Actor* other, Actor* self) {
 
         memset(&hit, 0, 0x5C);
         hit.source = self->handle;
+        hit.force = 800.0f * (0.001f * self->dt);
         hit.key = 0x53D456BE;
         hit.f4C = 10.0f;
         hit.f50 = 1.5f;
-        hit.force = 800.0f * (0.001f * self->dt);
         hit.pos[0] = self->i24;
         hit.pos[1] = self->i28;
         hit.pos[2] = self->i2C;
