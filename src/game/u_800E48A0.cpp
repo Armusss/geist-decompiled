@@ -171,8 +171,8 @@ static inline void ActorLinksUpdate(Actor* a, char* anim, PlaceF* mtx) {
 
 // 0x800E48A0: animates the actor's model and moves what is attached to it.
 void ActorUpdate(Actor* a, float dt) {
-    char* anim = 0;
     PlaceF* mtx = 0;
+    char* anim = 0;
 
     if (ActorIsActive(a) != 0 && a->model != -1) {
         if (a->effect != 0 && fn_801D54DC(a->effect) != 0) {
