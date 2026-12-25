@@ -703,8 +703,43 @@ float fn_80295094(void) {
 }
 //@@end
 // Message handler of the carrier's state 11 effect actor.
-extern "C" int fn_8029509C(int msg, void* data) {
-    CarrierMsg* m = (CarrierMsg*)data;
+// Case 0 of fn_8029509C: draws the carrier in its attack form. Inline: with it retail's registers come out (the link
+// goes straight to its register, the owner ranks last).
+static inline int CarrierDrawAttack(CarrierMsg* m) {
+    Owner* o = m->owner;
+    int link;
+    Mtx34* bones;
+
+    if (!CarrierInState11(o)) {
+        return 0;
+    }
+    link = fn_800AFD20(o);
+    bones = fn_8003A1F0(link, o->nodeF0, ModelAnimate(o->model, 0, 0));
+    fn_8003F15C(link, bones, o->anim, m->mtx, 0, 1.0f);
+    o->unk13C = 0.0f;
+    if (fn_80162940(&o->beh, 0x100000)) {
+        int bone;
+        Vec3 v;
+        Mtx34 mtx;
+
+        if (o->nodeE4 != -1) {
+            ModelNodeSetup(o->model, o->nodeE4, 1, 1);
+        }
+        bone = ModelFindBone(o->model, o->unkE0);
+        v.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+        v.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+        v.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+        Mtx34SetTranslation(&mtx, &v);
+        if (bone != -1) {
+            fn_8009FC6C(&bones[bone], &bones[bone], &mtx);
+        }
+    } else if (o->nodeE4 != -1) {
+        ModelNodeSetup(o->model, o->nodeE4, 0, 1);
+    }
+    return 1;
+}
+
+extern "C" int fn_8029509C(int msg, CarrierMsg* m) {
     Owner* o = m->owner;
 
     switch (msg) {
@@ -715,40 +750,10 @@ extern "C" int fn_8029509C(int msg, void* data) {
             return 1;
         }
         return 0;
-    case 0: {
-        int link;
-        Mtx34* bones;
-
-        if (!CarrierInState11(o)) {
-            return 0;
-        }
-        link = fn_800AFD20(o);
-        bones = fn_8003A1F0(link, o->nodeF0, ModelAnimate(o->model, 0, 0));
-        fn_8003F15C(link, bones, o->anim, m->mtx, 0, 1.0f);
-        o->unk13C = 0.0f;
-        if (fn_80162940(&o->beh, 0x100000)) {
-            int bone;
-            Vec3 v;
-            Mtx34 mtx;
-
-            if (o->nodeE4 != -1) {
-                ModelNodeSetup(o->model, o->nodeE4, 1, 1);
-            }
-            bone = ModelFindBone(o->model, o->unkE0);
-            v.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
-            v.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
-            v.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
-            Mtx34SetTranslation(&mtx, &v);
-            if (bone != -1) {
-                fn_8009FC6C(&bones[bone], &bones[bone], &mtx);
-            }
-        } else if (o->nodeE4 != -1) {
-            ModelNodeSetup(o->model, o->nodeE4, 0, 1);
-        }
-        return 1;
-    }
+    case 0:
+        return CarrierDrawAttack(m);
     case 0x407:
-        return fn_80299588(o, (ExtraMsg*)data);
+        return fn_80299588(o, (ExtraMsg*)m);
     }
     return 0;
 }
