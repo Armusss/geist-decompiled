@@ -1189,8 +1189,8 @@ static inline int ProbeLine(Actor* self, IVec3* seg, void* target)
 // target's.  A set "already handled" flag at +0x2f short-circuits to true.  The condition bit 0x1a keeps the result.
 int FollowLineCheck(void* self, void* target)
 {
-    Actor* actor = (Actor*)self;
     Actor* other = (Actor*)target;
+    Actor* actor = (Actor*)self;
     AssetActorMsg msg;
     IVec3 seg[2];
 
@@ -1253,55 +1253,31 @@ int FollowLineCheckPos(void* self, float* pos)
     return 0;
 }
 
-// Cross product of two Q12 vectors, rounded (as in u_8009DE94).
+// Cross product of two Q12 vectors, rounded.
 static inline void Q12Cross(int* out, const int* a, const int* b)
 {
-    int ax = a[0];
-    int ay = a[1];
-    int az = a[2];
-    int bx = b[0];
-    int by = b[1];
-    int bz = b[2];
-
-    out[0] = (ay * bz + 0x800 - az * by) / 4096;
-    out[1] = (az * bx + 0x800 - ax * bz) / 4096;
-    out[2] = (ax * by + 0x800 - ay * bx) / 4096;
+    out[0] = (a[1] * b[2] + 0x800 - a[2] * b[1]) / 0x1000;
+    out[1] = (a[2] * b[0] + 0x800 - a[0] * b[2]) / 0x1000;
+    out[2] = (a[0] * b[1] + 0x800 - a[1] * b[0]) / 0x1000;
 }
 
 // Makes `m` the current Q12 matrix of fn_8009F50C.
 static inline void SetCurrentMatrix(const int* m)
 {
-    lbl_80449038[0] = m[0];
-    lbl_80449038[1] = m[1];
-    lbl_80449038[2] = m[2];
-    lbl_80449038[3] = m[3];
-    lbl_80449038[4] = m[4];
-    lbl_80449038[5] = m[5];
-    lbl_80449038[6] = m[6];
-    lbl_80449038[7] = m[7];
-    lbl_80449038[8] = m[8];
-    lbl_80449038[9] = m[9];
-    lbl_80449038[10] = m[10];
-    lbl_80449038[11] = m[11];
-}
+    int* d = lbl_80449038;
 
-// The Q12 matrix whose x axis points to the side of the line `seg`.
-static inline void ProbeSideMatrix(int* mat, Actor* self, IVec3* seg)
-{
-    int side[3];
-    int dir[3];
-    int up[3];
-
-    dir[0] = seg[1].x - seg[0].x;
-    dir[1] = seg[1].y - seg[0].y;
-    dir[2] = seg[1].z - seg[0].z;
-    fn_800E0CB8(dir, dir);
-    ActorAim(up, self, 2);
-    Q12Cross(side, dir, up);
-    Q12Cross(up, side, dir);
-    fn_8009F724(mat, side, 0);
-    fn_8009F724(mat, dir, 1);
-    fn_8009F724(mat, up, 2);
+    d[0] = m[0];
+    d[1] = m[1];
+    d[2] = m[2];
+    d[3] = m[3];
+    d[4] = m[4];
+    d[5] = m[5];
+    d[6] = m[6];
+    d[7] = m[7];
+    d[8] = m[8];
+    d[9] = m[9];
+    d[10] = m[10];
+    d[11] = m[11];
 }
 
 // Whether the owner has a clear shot at `target`: from the bone it aims with, from its own position, and from both
@@ -1309,12 +1285,14 @@ static inline void ProbeSideMatrix(int* mat, Actor* self, IVec3* seg)
 int FollowLineCheckActorDist(void* self, void* target, float budget)
 {
     Actor* actor = (Actor*)self;
-    Actor* other = (Actor*)target;
     AssetActorMsg msg;
     IVec3 seg[2];
     int mat[12];
     int aim[3];
     Vec3 to;
+    int side[3];
+    int dir[3];
+    int up[3];
     int offset[3];
     int z;
 
@@ -1334,17 +1312,17 @@ int FollowLineCheckActorDist(void* self, void* target, float budget)
     }
 
     msg.asset = AssetFind(0xf1754bf2, 0x922bf04e);
-    if (SendMsg(other->id, 0x411, &msg) != 0) {
+    if (SendMsg(((Actor*)target)->id, 0x411, &msg) != 0) {
         seg[1].x = msg.pos[0];
         seg[1].y = msg.pos[1];
         seg[1].z = msg.pos[2];
     } else {
-        seg[1].x = other->pos.x;
-        seg[1].y = other->pos.y;
-        seg[1].z = other->pos.z;
+        seg[1].x = ((Actor*)target)->pos.x;
+        seg[1].y = ((Actor*)target)->pos.y;
+        seg[1].z = ((Actor*)target)->pos.z;
     }
 
-    if (ProbeLine(actor, seg, other) == 0) {
+    if (ProbeLine(actor, seg, target) == 0) {
         if (MemFlagIsSet(actor->conditions, 0x1a) != 0) {
             return 1;
         }
@@ -1354,17 +1332,17 @@ int FollowLineCheckActorDist(void* self, void* target, float budget)
         }
 
         ActorAim(aim, actor, 1);
+        float ax = 0.00024414062f * (float)aim[0];
+        float ay = 0.00024414062f * (float)aim[1];
+        float az = 0.00024414062f * (float)aim[2];
         to.x = (float)seg[1].x;
         to.y = (float)seg[1].y;
         to.z = (float)seg[1].z;
         to.x -= actor->fpos.x;
         to.y -= actor->fpos.y;
         to.z -= actor->fpos.z;
-        float ax = 0.00024414062f * (float)aim[0];
-        float ay = 0.00024414062f * (float)aim[1];
-        float az = 0.00024414062f * (float)aim[2];
         Vec3Normalize(&to, &to);
-        if (to.y * ay + to.x * ax + to.z * az > 0.9962) {
+        if (to.x * ax + to.y * ay + to.z * az > 0.9962) {
             ConditionUpdateBit(actor->conditions, 0x1a, 1);
             return 1;
         }
@@ -1374,8 +1352,17 @@ int FollowLineCheckActorDist(void* self, void* target, float budget)
         seg[0].y = actor->pos.y;
         seg[0].z = actor->pos.z;
         seg[0].z = z;
-        if (ProbeLine(actor, seg, other) == 0) {
-            ProbeSideMatrix(mat, actor, seg);
+        if (ProbeLine(actor, seg, target) == 0) {
+            dir[0] = seg[1].x - seg[0].x;
+            dir[1] = seg[1].y - seg[0].y;
+            dir[2] = seg[1].z - seg[0].z;
+            fn_800E0CB8(dir, dir);
+            ActorAim(up, actor, 2);
+            Q12Cross(side, dir, up);
+            Q12Cross(up, side, dir);
+            fn_8009F724(mat, side, 0);
+            fn_8009F724(mat, dir, 1);
+            fn_8009F724(mat, up, 2);
             offset[0] = (int)(actor->unk900 * budget);
             offset[1] = 0;
             offset[2] = 0;
@@ -1385,12 +1372,12 @@ int FollowLineCheckActorDist(void* self, void* target, float budget)
             seg[0].y = actor->pos.y + offset[1];
             seg[0].z = actor->pos.z + offset[2];
             seg[0].z = z;
-            if (ProbeLine(actor, seg, other) == 0) {
+            if (ProbeLine(actor, seg, target) == 0) {
                 seg[0].x = actor->pos.x - offset[0];
                 seg[0].y = actor->pos.y - offset[1];
                 seg[0].z = actor->pos.z - offset[2];
                 seg[0].z = z;
-                if (ProbeLine(actor, seg, other) == 0) {
+                if (ProbeLine(actor, seg, target) == 0) {
                     ConditionUpdateBit(actor->conditions, 0x1a, 1);
                     return 1;
                 }
@@ -1407,8 +1394,11 @@ int FollowLineCheckActorDist(void* self, void* target, float budget)
 int FollowLineCheckSweep(void* self, float* pos)
 {
     Actor* actor = (Actor*)self;
-    IVec3 seg[2];
     int mat[12];
+    IVec3 seg[2];
+    int side[3];
+    int dir[3];
+    int up[3];
     int offset[3];
 
     seg[0].x = actor->pos.x;
@@ -1423,7 +1413,16 @@ int FollowLineCheckSweep(void* self, float* pos)
     }
 
     if (ProbeLine(actor, seg, 0) == 0) {
-        ProbeSideMatrix(mat, actor, seg);
+        dir[0] = seg[1].x - seg[0].x;
+        dir[1] = seg[1].y - seg[0].y;
+        dir[2] = seg[1].z - seg[0].z;
+        fn_800E0CB8(dir, dir);
+        ActorAim(up, actor, 2);
+        Q12Cross(side, dir, up);
+        Q12Cross(up, side, dir);
+        fn_8009F724(mat, side, 0);
+        fn_8009F724(mat, dir, 1);
+        fn_8009F724(mat, up, 2);
         offset[0] = (int)(0.9f * (actor->unk900 * 0.5f));
         offset[1] = 0;
         offset[2] = 0;
