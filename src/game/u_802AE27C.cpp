@@ -1295,65 +1295,65 @@ int BehParamsGhostRoamState(void* actorPtr)
     beh = a->beh;
     beh->state = 8;
     beh->state2 = 0;
-    beh->unk50 = 3e+03f * ((float)(unsigned int)rand() / 32767.0f) + 3e+03f;
+    beh->unk50 = 3e+03f * ((float)rand() / 32767.0f) + 3e+03f;
     beh->unk18 = 0;
     beh->unk10 = beh->unk0c;
     ctx = (MsgBuf*)a->msgCtx;
     setCount = AnimBankGetSetCount((int)ctx->unk14, (int)ctx->unk1c,
                                    lbl_803C4138[beh->state].unk00);
-    if (setCount < 1) {
+    if (setCount > 0) {
+        set = rand() % setCount;
         if (a != 0) {
             beh = a->beh;
-            beh->state = 0;
-            beh->state2 = 0;
-            beh->unk18 = 0;
-            beh->unk10 = beh->unk0c;
-            if (a != 0) {
-                beh = a->beh;
-                if (HasCondition(a->cond, 0xc)) {
-                    ConditionSetBit(a->cond, 0xc, 0);
-                    ConditionSetBit(a->cond, 0xe, 1);
-                    fn_8008F4E8(a->unk0d4, 0);
-                    fn_8008F378(a->unk0d4);
-                    fn_8008F4EC(a->unk0d4, 0);
-                }
-                ctx = (MsgBuf*)a->msgCtx;
-                beh->unk0c = fn_800A1BC8(ctx->unk14, ctx->unk1c,
-                                          lbl_803C4138[beh->state].unk00, 0, 0);
-                fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
-                if (HasCondition(a->cond, 0xe)) {
-                    fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-                    ConditionSetBit(a->cond, 0xe, 0);
-                } else if (beh->unk10 == beh->unk0c) {
-                    fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-                } else {
-                    fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
-                }
+            if (HasCondition(a->cond, 0xc)) {
+                ConditionSetBit(a->cond, 0xc, 0);
+                ConditionSetBit(a->cond, 0xe, 1);
+                fn_8008F4E8(a->unk0d4, 0);
+                fn_8008F378(a->unk0d4);
+                fn_8008F4EC(a->unk0d4, 0);
+            }
+            ctx = (MsgBuf*)a->msgCtx;
+            beh->unk0c = fn_800A1BC8(ctx->unk14, ctx->unk1c,
+                                      lbl_803C4138[beh->state].unk00, set, 0);
+            fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
+            if (HasCondition(a->cond, 0xe)) {
+                fn_8008F230(a->unk0d4, 0, 0, 0.0f);
+                ConditionSetBit(a->cond, 0xe, 0);
+            } else if (beh->unk10 == beh->unk0c) {
+                fn_8008F230(a->unk0d4, 0, 0, 0.0f);
+            } else {
+                fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
             }
         }
         return 1;
     }
-    set = rand() % setCount;
     if (a != 0) {
         beh = a->beh;
-        if (HasCondition(a->cond, 0xc)) {
-            ConditionSetBit(a->cond, 0xc, 0);
-            ConditionSetBit(a->cond, 0xe, 1);
-            fn_8008F4E8(a->unk0d4, 0);
-            fn_8008F378(a->unk0d4);
-            fn_8008F4EC(a->unk0d4, 0);
-        }
-        ctx = (MsgBuf*)a->msgCtx;
-        beh->unk0c = fn_800A1BC8(ctx->unk14, ctx->unk1c,
-                                  lbl_803C4138[beh->state].unk00, set, 0);
-        fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
-        if (HasCondition(a->cond, 0xe)) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-            ConditionSetBit(a->cond, 0xe, 0);
-        } else if (beh->unk10 == beh->unk0c) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-        } else {
-            fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
+        beh->state = 0;
+        beh->state2 = 0;
+        beh->unk18 = 0;
+        beh->unk10 = beh->unk0c;
+        if (a != 0) {
+            beh = a->beh;
+            if (HasCondition(a->cond, 0xc)) {
+                ConditionSetBit(a->cond, 0xc, 0);
+                ConditionSetBit(a->cond, 0xe, 1);
+                fn_8008F4E8(a->unk0d4, 0);
+                fn_8008F378(a->unk0d4);
+                fn_8008F4EC(a->unk0d4, 0);
+            }
+            ctx = (MsgBuf*)a->msgCtx;
+            beh->unk0c = fn_800A1BC8(ctx->unk14, ctx->unk1c,
+                                      lbl_803C4138[beh->state].unk00, 0, 0);
+            fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
+            if (HasCondition(a->cond, 0xe)) {
+                fn_8008F230(a->unk0d4, 0, 0, 0.0f);
+                ConditionSetBit(a->cond, 0xe, 0);
+            } else if (beh->unk10 == beh->unk0c) {
+                fn_8008F230(a->unk0d4, 0, 0, 0.0f);
+            } else {
+                fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
+            }
         }
     }
     return 1;
