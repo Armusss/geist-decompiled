@@ -285,7 +285,6 @@ int fn_801E623C(int msg, Beam** pp) {
     return 0;
 }
 
-// Deferred draw: a camera-facing quad in the beam's colour, fading out over the last quarter of its life.
 // One corner of the beam quad. Inline: retail repeats this block four times; taking the colour by pointer gives its registers.
 inline void BeamVertex(const u8* color, int alpha, float x, float z, float u, float v) {
     GXPosition3f32(x, 0.0f, z);
@@ -294,6 +293,7 @@ inline void BeamVertex(const u8* color, int alpha, float x, float z, float u, fl
     GXTexCoord2f32(0.0f, 0.0f);
 }
 
+// Deferred draw: a camera-facing quad in the beam's colour, fading out over the last quarter of its life.
 void fn_801E62BC(Beam* p) {
     int alpha;
     PlaceF place;
