@@ -4236,7 +4236,7 @@ extern "C" void fn_80074D68(u8* p, float dt)
     float speedY;
     float speedX;
     float accel;
-    float alongAccel = lbl_804D2950;
+    float baseAccel = lbl_804D2950;
     float same;
     float strength;
     float rate;
@@ -4261,12 +4261,12 @@ extern "C" void fn_80074D68(u8* p, float dt)
 
     if (*(float*)(p + 0x394) > 0.0f)
     {
-        target.y = __fabsf(*(float*)(p + 0x394)) * speedY;
+        target.y = StickSpeed(__fabsf(*(float*)(p + 0x394)), speedY);
         PlayerResetGunTimer(p);
     }
     else if (*(float*)(p + 0x394) < 0.0f)
     {
-        target.y = -__fabsf(*(float*)(p + 0x394)) * speedY;
+        target.y = StickSpeed(-__fabsf(*(float*)(p + 0x394)), speedY);
         PlayerResetGunTimer(p);
     }
     else
@@ -4275,12 +4275,12 @@ extern "C" void fn_80074D68(u8* p, float dt)
     }
     if (*(float*)(p + 0x38C) < 0.0f)
     {
-        target.x = -__fabsf(*(float*)(p + 0x38C)) * speedX;
+        target.x = StickSpeed(-__fabsf(*(float*)(p + 0x38C)), speedX);
         PlayerResetGunTimer(p);
     }
     else if (*(float*)(p + 0x38C) > 0.0f)
     {
-        target.x = __fabsf(*(float*)(p + 0x38C)) * speedX;
+        target.x = StickSpeed(__fabsf(*(float*)(p + 0x38C)), speedX);
         PlayerResetGunTimer(p);
     }
     else
@@ -4307,14 +4307,14 @@ extern "C" void fn_80074D68(u8* p, float dt)
         // the more the wanted velocity points against the current one, the closer to lbl_804D2954
         if (VecIsZero((Vec3*)(p + 0x788)) || VecIsZero(&target))
         {
-            accel = alongAccel;
+            accel = baseAccel;
         }
         else
         {
             VecNormalizeC(&from, (Vec3*)(p + 0x788));
             VecNormalizeC(&to, &target);
             same = 0.5f * (1.0f + (from.x * to.x + from.y * to.y + from.z * to.z));
-            accel = (1.0f - same) * lbl_804D2954 + same * alongAccel;
+            accel = (1.0f - same) * lbl_804D2954 + same * baseAccel;
         }
         VecSet(&stick, *(float*)(p + 0x394), *(float*)(p + 0x38C), 0.0f);
         strength = fn_800E1020(&stick.x);
@@ -4431,9 +4431,7 @@ extern "C" void fn_80074D68(u8* p, float dt)
     msg.place = &place;
     *(float*)(p + 0x690) += *(float*)(p + 0x788) * dt / 30.0f;
     MtxSetEuler((Mtx34*)msg.place, (Vec3*)(p + 0x688));
-    msg.place->pos.x = x;
-    msg.place->pos.y = y;
-    msg.place->pos.z = z;
+    VecSet(&msg.place->pos, x, y, z);
     SendMsg(*(int*)(p + 0x38), 0x423, &msg);
 }
 
