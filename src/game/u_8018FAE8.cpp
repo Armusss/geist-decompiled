@@ -158,6 +158,8 @@ static inline void GhostHintPlaceModel()
 void GhostHintUpdate(float dt)
 {
     switch (lbl_804D5124) {
+    case 0:
+        break;
     case 1:
         lbl_804D3060 -= 25.0f * dt;
         if (lbl_804D3060 <= 250.0f) {
@@ -188,7 +190,7 @@ void GhostHintUpdate(float dt)
         break;
     }
 
-    lbl_80495B40.y += 0.07f * dt;
+    lbl_80495B40.z += 0.07f * dt;
     EulerNormalize(&lbl_80495B40, &lbl_80495B40);
 
     GhostHintPlaceModel();
