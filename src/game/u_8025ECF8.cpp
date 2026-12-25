@@ -511,8 +511,14 @@ extern float lbl_804D3730;
 extern float lbl_804D373C;
 extern float lbl_804D54F8;
 
+// rand() scaled to 0..1.
+static inline float RandUnit() {
+    return (float)rand() / 32767.0f;
+}
+
 // 0x802600AC: animation events of the crab's spit attack (with the landing effects).
-extern "C" int fn_802600AC(int msg_, Actor* a) {
+extern "C" int fn_802600AC(int msg_, void* aArg) {
+    Actor* a = (Actor*)aArg;
     ShellBeh* b = a->beh;
 
     switch (msg_) {
@@ -570,6 +576,7 @@ extern "C" int fn_802600AC(int msg_, Actor* a) {
                 Vec3 lead;
                 Actor* target = (Actor*)FollowGetTargetObj(a->conditions);
 
+                int i;
                 if (target == 0) {
                     return 1;
                 }
@@ -594,7 +601,7 @@ extern "C" int fn_802600AC(int msg_, Actor* a) {
                     fy = (float)at.y;
                     fz = (float)at.z;
                 }
-                if ((float)rand() / 32767.0f < lbl_804D373C && (int)((u32)target->handle >> 24) == 2) {
+                if (RandUnit() < lbl_804D373C && (int)((u32)target->handle >> 24) == 2) {
                     fn_800E1098(((ShellTarget*)target)->speed * lbl_804D36DC, &lead, &((ShellTarget*)target)->dir);
                     fx += lead.x;
                     fy += lead.y;
@@ -619,7 +626,7 @@ extern "C" int fn_802600AC(int msg_, Actor* a) {
                 at.x += start.x;
                 at.y += start.y;
                 at.z += start.z;
-                for (int i = 0; i < lbl_804D375C && i < 10; i++) {
+                for (i = 0; i < lbl_804D375C && i < 10; i++) {
                     IVec3 off;
 
                     off.x = (int)side.x;
@@ -647,7 +654,9 @@ extern "C" int fn_802600AC(int msg_, Actor* a) {
 }
 
 // 0x80260788: animation events of the crab's spit attack.
-extern "C" int fn_80260788(int msg_, Actor* a) {
+extern "C" int fn_80260788(int msg_, void* aArg) {
+    Actor* a = (Actor*)aArg;
+
     switch (msg_) {
     case 0x1B83833F:
         if (fn_8016325C(a->animState) != 0) {
@@ -679,6 +688,7 @@ extern "C" int fn_80260788(int msg_, Actor* a) {
                 Vec3 lead;
                 Actor* target = (Actor*)FollowGetTargetObj(a->conditions);
 
+                int i;
                 if (target == 0) {
                     return 1;
                 }
@@ -703,7 +713,7 @@ extern "C" int fn_80260788(int msg_, Actor* a) {
                     fy = (float)at.y;
                     fz = (float)at.z;
                 }
-                if ((float)rand() / 32767.0f < lbl_804D373C && (int)((u32)target->handle >> 24) == 2) {
+                if (RandUnit() < lbl_804D373C && (int)((u32)target->handle >> 24) == 2) {
                     fn_800E1098(((ShellTarget*)target)->speed * lbl_804D36DC, &lead, &((ShellTarget*)target)->dir);
                     fx += lead.x;
                     fy += lead.y;
@@ -728,7 +738,7 @@ extern "C" int fn_80260788(int msg_, Actor* a) {
                 at.x += start.x;
                 at.y += start.y;
                 at.z += start.z;
-                for (int i = 0; i < lbl_804D375C && i < 10; i++) {
+                for (i = 0; i < lbl_804D375C && i < 10; i++) {
                     IVec3 off;
 
                     off.x = (int)side.x;
@@ -853,23 +863,23 @@ ShellState lbl_803BFB70[0x31] = {  // 0x803BFB70
     { 0x53713D4A, ShellEnter01, (ShellLeaveFn)ShellLeaveE, fn_8026328C, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x01
     { 0x806E6EB5, ShellEnter02, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x02
     { 0xBE52F5F5, ShellEnter03, (ShellLeaveFn)ShellLeaveE, ShellUpdateH, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x03
-    { 0x9B614950, ShellEnter04, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, fn_802600AC, "" },  // 0x04
+    { 0x9B614950, ShellEnter04, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, (ShellEventFn)fn_802600AC, "" },  // 0x04
     { 0x0C0BE05E, ShellEnter05, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x05
-    { 0x4EEC3630, ShellEnter06, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, fn_802600AC, "" },  // 0x06
-    { 0x2F6FDB0E, ShellEnter07, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, fn_802600AC, "" },  // 0x07
-    { 0xED089D27, ShellEnter08, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, fn_802600AC, "" },  // 0x08
+    { 0x4EEC3630, ShellEnter06, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, (ShellEventFn)fn_802600AC, "" },  // 0x06
+    { 0x2F6FDB0E, ShellEnter07, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, (ShellEventFn)fn_802600AC, "" },  // 0x07
+    { 0xED089D27, ShellEnter08, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, (ShellEventFn)fn_802600AC, "" },  // 0x08
     { 0xF3BEC2F2, ShellEnter09, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x09
-    { 0xF4922E38, ShellEnter0A, ShellLeaveF, ShellUpdateM, fn_802600AC, "" },  // 0x0A
-    { 0xFF1868C3, ShellEnter0B, (ShellLeaveFn)ShellLeaveE, ShellUpdateC, fn_802600AC, "" },  // 0x0B
+    { 0xF4922E38, ShellEnter0A, ShellLeaveF, ShellUpdateM, (ShellEventFn)fn_802600AC, "" },  // 0x0A
+    { 0xFF1868C3, ShellEnter0B, (ShellLeaveFn)ShellLeaveE, ShellUpdateC, (ShellEventFn)fn_802600AC, "" },  // 0x0B
     { 0x8419B301, ShellEnter0C, (ShellLeaveFn)ShellLeaveB, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0C
     { 0x9A9C6CED, ShellEnter0D, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0D
     { 0xF3BEC2F2, ShellEnter0E, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0E
-    { 0xFF1868C3, ShellEnter0F, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, fn_802600AC, "" },  // 0x0F
+    { 0xFF1868C3, ShellEnter0F, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, (ShellEventFn)fn_802600AC, "" },  // 0x0F
     { 0xFF1868C3, ShellEnter10, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x10
-    { 0x53713D4A, ShellEnter11, ShellLeaveF, ShellUpdateK, fn_802600AC, "" },  // 0x11
+    { 0x53713D4A, ShellEnter11, ShellLeaveF, ShellUpdateK, (ShellEventFn)fn_802600AC, "" },  // 0x11
     { 0x8419B301, ShellEnter12, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x12
     { 0xF3BEC2F2, ShellEnter13, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x13
-    { 0xF4922E38, ShellEnter14, ShellLeaveF, ShellUpdateL, fn_802600AC, "" },  // 0x14
+    { 0xF4922E38, ShellEnter14, ShellLeaveF, ShellUpdateL, (ShellEventFn)fn_802600AC, "" },  // 0x14
     { 0x8419B301, ShellEnter15, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x15
     { 0x087E4586, ShellEnter16, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x16
     { 0x0C1758EF, ShellEnter17, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x17
@@ -878,7 +888,7 @@ ShellState lbl_803BFB70[0x31] = {  // 0x803BFB70
     { 0x78047B98, ShellEnter1A, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1A
     { 0xE0490B9B, ShellEnter1B, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1B
     { 0x53713D4A, ShellEnter1C, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1C
-    { 0x045D9554, ShellEnter1D, (ShellLeaveFn)ShellLeaveC, ShellUpdateG, fn_802600AC, "" },  // 0x1D
+    { 0x045D9554, ShellEnter1D, (ShellLeaveFn)ShellLeaveC, ShellUpdateG, (ShellEventFn)fn_802600AC, "" },  // 0x1D
     { 0xC63A8A62, ShellEnter1E, (ShellLeaveFn)ShellLeaveC, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1E
     { 0x0026772E, ShellEnter1F, (ShellLeaveFn)ShellLeaveA, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1F
     { 0xD271BEC6, ShellEnter20, ShellLeaveF, ShellUpdateE, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x20
