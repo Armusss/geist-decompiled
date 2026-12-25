@@ -1250,7 +1250,7 @@ extern "C" void fn_8028A4BC()
 
 extern "C" void fn_802113F0(float* slots, int stride, int count, float dt,
                             Vec3* range);
-void ParticleStepPlain(float dt, float* slots, int stride, int count);
+void ParticleStepPlain(float* slots, int stride, int count, float dt);
 
 // Age the live particle pages: a page whose timer ran out is destroyed and
 // removed from the store, the rest are stepped one frame.
@@ -1286,7 +1286,7 @@ extern "C" void fn_8028A554(float dt)
 
     Vec3 range = {0.0f, 0.0f, -0.002f}; // 0x8034B4A0
     fn_802113F0((float*)lbl_804A3BF8, 0x24, ClockMin(lbl_804D56F4, 0x40), dt, &range);
-    ParticleStepPlain(dt, (float*)lbl_804A3BF8, 0x24, ClockMin(lbl_804D56F4, 0x40));
+    ParticleStepPlain((float*)lbl_804A3BF8, 0x24, ClockMin(lbl_804D56F4, 0x40), dt);
 }
 
 unsigned long AssetFind(unsigned long type, unsigned long id);
