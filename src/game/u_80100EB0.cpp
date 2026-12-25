@@ -419,28 +419,29 @@ void SplineClearNameHashes(SplineNameEntry* entries, int count) {
     }
 }
 
+static inline u32 SplineNameHash(const char* name) {
+    u32 h;
+
+    if (name == 0) {
+        return 0;
+    }
+    h = 0;
+    for (; *name != 0; name++) {
+        h = h * 31 + (unsigned char)toupper(*name);
+    }
+    h = h % 0xFFFFFFFF;
+    return h;
+}
+
 // Resolves entry `index` of the name table: hashes its name (31x rolling hash over upper-cased
 // characters, modulo 0xffffffff) and looks the hash up in the entry's asset group. The hash and
 // the resolved asset id are cached in the entry. Returns -1 when the index is out of range.
 int SplineAssetResolve(SplineNameEntry* entries, int count, int index) {
-    char* p;
-    u32 h;
-
     if (index < 0 || index >= count) {
         return -1;
     }
     if (entries[index].hash == 0) {
-        p = entries[index].name;
-        if (p == 0) {
-            h = 0;
-        } else {
-            h = 0;
-            for (; *p != 0; p++) {
-                h = h * 31 + (unsigned char)toupper(*p);
-            }
-            h = h % 0xFFFFFFFF;
-        }
-        entries[index].hash = h;
+        entries[index].hash = SplineNameHash(entries[index].name);
         entries[index].asset = AssetFind(entries[index].group, entries[index].hash);
     }
     return entries[index].asset;
