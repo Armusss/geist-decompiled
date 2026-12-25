@@ -1450,6 +1450,15 @@ void OwnerSlotGetPosition(s32 self, s32 mode, f32* out);
 int  FollowLineCheckSweep(void* obj, f32* out);
 f32  OwnerValue(Owner* owner, Vec3* target);
 
+// The follow range: the type's limit, at most 8000.
+static inline s32 FshSveFollowBound(Actor* self)
+{
+    s32 range = 8000;
+    if (self->unkC4->unkC8 < range)
+        range = self->unkC4->unkC8;
+    return range;
+}
+
 // Per-frame follow update of the possessed actor. Keeps the possession handshake
 // in sync, steers the follow range towards the owner slot position, and pushes
 // the actor towards state 4 when it gets close enough. Returns 1 when the state
@@ -1459,7 +1468,6 @@ int FshSveFollowUpdate(Actor* self)
     BehData* bd;
     s32 mode;
     s32 r;
-    s32 range;
     Vec3 pos;
 
     if (self == 0)
@@ -1467,54 +1475,54 @@ int FshSveFollowUpdate(Actor* self)
 
     bd = self->beh;
     mode = fn_800B26B8(self);
-    if (mode == 4) {
+    if (mode != 4) {
+        if (fn_800B1EF4(self, mode) == 0 || fn_800B2454(self, mode) == 0) {
+            if (fn_800B1ED4(self, mode) & 0x200) {
+                bd->unk40 = 1.0f;
+                bd->unk48 = 1;
+                FshSvePossessOn(self);
+            }
+
+            if (RangeIsIdle(self->unk270) != 0) {
+                fn_800B1F20(self, mode);
+                OwnerSlotGetPosition((s32)self, mode, &pos.x);
+                FollowSetTargetVec(self->unk270, &pos);
+                fn_800BC5A8(self, &pos);
+            } else {
+                if (fn_800B1EF4(self, mode) == 0) {
+                    RangeResetPending(self->unk270);
+                    self->unk268 = fn_800B22F8(self, mode);
+                    return 1;
+                }
+                r = fn_800B22F8(self, mode);
+                if (r < 2) {
+                    self->unk268 = r;
+                    return 1;
+                }
+            }
+        }
+    } else {
         self->unk268 = 4;
         return 1;
-    }
-
-    if (fn_800B1EF4(self, mode) == 0 || fn_800B2454(self, mode) == 0) {
-        if (fn_800B1ED4(self, mode) & 0x200) {
-            bd->unk40 = 1.0f;
-            bd->unk48 = 1;
-            FshSvePossessOn(self);
-        }
-
-        if (RangeIsIdle(self->unk270) != 0) {
-            fn_800B1F20(self, mode);
-            OwnerSlotGetPosition((s32)self, mode, &pos.x);
-            FollowSetTargetVec(self->unk270, &pos);
-            fn_800BC5A8(self, &pos);
-        } else {
-            if (fn_800B1EF4(self, mode) == 0) {
-                RangeResetPending(self->unk270);
-                self->unk268 = fn_800B22F8(self, mode);
-                return 1;
-            }
-            r = fn_800B22F8(self, mode);
-            if (r < 2) {
-                self->unk268 = r;
-                return 1;
-            }
-        }
     }
 
     r = fn_800BAF40(self);
     if (r == -1) {
         self->unk288 = 0;
     } else {
-        self->unk288 = (bd->state == 2) ? 2 : 3;
-        if (FollowLineCheckSweep(self, (f32*)((u8*)self + 0x2b4)) != 0) {
-            range = 8000;
-            if (self->unkC4->unkC8 < range)
-                range = self->unkC4->unkC8;
-            if (OwnerValue((Owner*)self, (Vec3*)((u8*)self + 0x2b4)) <=
-                (f32)range) {
-                self->unk268 = 4;
-                fn_800B2418(1.0f, self, mode);
-                return 1;
-            }
+        if (bd->state == 2) {
+            self->unk288 = 2;
+        } else {
+            self->unk288 = 3;
         }
-        fn_800B2418(1500000.0f, self, mode);
+        if (FollowLineCheckSweep(self, (f32*)((u8*)self + 0x2b4)) == 0 ||
+            OwnerValue((Owner*)self, (Vec3*)((u8*)self + 0x2b4)) > (f32)FshSveFollowBound(self)) {
+            fn_800B2418(1500000.0f, self, mode);
+        } else {
+            self->unk268 = 4;
+            fn_800B2418(1.0f, self, mode);
+            return 1;
+        }
     }
     return 0;
 }
