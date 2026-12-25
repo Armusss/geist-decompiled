@@ -1312,7 +1312,7 @@ void* AnimTrackBindResourceId(void* reader) {
         ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
 
         while (node != 0) {
-            if (node->id == (int)id && node->type == type) {
+            if ((int)id == node->id && type == node->type) {
                 break;
             }
             node = node->next;
@@ -1353,7 +1353,7 @@ void* AnimTrackBindResourceSub(void* reader) {
         ResNode* node = lbl_8043EBA0[id];
 
         while (node != 0) {
-            if (node->id == (int)id && node->type == type) {
+            if ((int)id == node->id && type == node->type) {
                 break;
             }
             node = node->next;
