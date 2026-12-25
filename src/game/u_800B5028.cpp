@@ -1885,26 +1885,34 @@ extern "C" int fn_800B84E4(void* a, void* b, float* outDist)
     return best;
 }
 
+// Append a handle. Inline with a reference: retail takes the value's address before Insert and loads it after.
+static inline void HandlePush(BufferArray<void*>& buf, const u32& handle)
+{
+    u32* slot = (u32*)buf.Insert((char*)buf.End(), 4);
+
+    *slot = handle;
+}
+
 // Fold `callback` over every group that matches the given data kind/id.
 extern "C" int fn_800B8A7C(u32 kind, u32 dataId, int needUnused,
                            int (*callback)(u32, int, int), int arg)
 {
     int result = -1;
     for (int i = 0; i < lbl_804D4838; i++) {
-        GroupEntry* entry = (GroupEntry*)((u8*)lbl_804D4830 + i * 0x78);
-        if (kind != 0 && kind != entry->data->field0C) {
+        if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
             continue;
         }
-        if (dataId != 0 && dataId != entry->data->id) {
+        if (dataId != 0 && dataId != ((GroupEntry*)lbl_804D4830)[i].data->id) {
             continue;
         }
+        GroupEntry* entry = &((GroupEntry*)lbl_804D4830)[i];
         if (!(entry->flags & 4)) {
             continue;
         }
         if (entry->flags & 3) {
             continue;
         }
-        if (needUnused != 0 && entry->asset != 0xffffffff) {
+        if (needUnused != 0 && (s32)entry->asset != -1) {
             continue;
         }
         result = callback(entry->field38, result, arg);
@@ -1920,20 +1928,19 @@ extern "C" int fn_800B8B64(u32 kind, u32 dataId, int needUnused,
 {
     BufferArray<void*> buf;
 
-    int offset = 0;
     for (int i = 0; i < lbl_804D4838; i++) {
-        GroupEntry* entry = (GroupEntry*)((u8*)lbl_804D4830 + offset);
-        if (kind == 0 || kind == entry->data->field0C) {
-            if (dataId == 0 || dataId == entry->data->id) {
-                if ((entry->flags & 4) != 0 && (entry->flags & 3) == 0 &&
-                    (needUnused == 0 || (s32)entry->asset == -1) &&
-                    (callback == 0 || callback(entry->field38, arg) != 0)) {
-                    void** slot = (void**)buf.Insert((char*)buf.End(), 4);
-                    *slot = *(void**)((u8*)lbl_804D4830 + offset + 0x38);
-                }
-            }
+        if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
+            continue;
         }
-        offset += 0x78;
+        if (dataId != 0 && dataId != ((GroupEntry*)lbl_804D4830)[i].data->id) {
+            continue;
+        }
+        GroupEntry* entry = &((GroupEntry*)lbl_804D4830)[i];
+        if ((entry->flags & 4) != 0 && (entry->flags & 3) == 0 &&
+            (needUnused == 0 || (s32)entry->asset == -1) &&
+            (callback == 0 || callback(entry->field38, arg) != 0)) {
+            HandlePush(buf, ((GroupEntry*)lbl_804D4830)[i].field38);
+        }
     }
 
     u32 count = buf.Count();
@@ -1951,19 +1958,18 @@ extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
 {
     BufferArray<void*> buf;
 
-    int offset = 0;
     for (int i = 0; i < lbl_804D4838; i++) {
-        GroupEntry* entry = (GroupEntry*)((u8*)lbl_804D4830 + offset);
-        if (kind == 0 || kind == entry->data->field0C) {
-            if (dataId == 0 || dataId == entry->data->id) {
-                if ((entry->flags & 4) != 0 && (entry->flags & 3) == 0 &&
-                    (needUnused == 0 || (s32)entry->asset == -1)) {
-                    void** slot = (void**)buf.Insert((char*)buf.End(), 4);
-                    *slot = *(void**)((u8*)lbl_804D4830 + offset + 0x38);
-                }
-            }
+        if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
+            continue;
         }
-        offset += 0x78;
+        if (dataId != 0 && dataId != ((GroupEntry*)lbl_804D4830)[i].data->id) {
+            continue;
+        }
+        GroupEntry* entry = &((GroupEntry*)lbl_804D4830)[i];
+        if ((entry->flags & 4) != 0 && (entry->flags & 3) == 0 &&
+            (needUnused == 0 || (s32)entry->asset == -1)) {
+            HandlePush(buf, entry->field38);
+        }
     }
 
     u32 count = buf.Count();
@@ -2124,12 +2130,11 @@ extern "C" int fn_800B949C(u32 id, u32* out, int max, int includeUnused)
 {
     int i = 0;
     int count = 0;
-    for (; i < *(int volatile*)&lbl_804D4838 && count < max; i++) {
-        if (includeUnused == 0 &&
-            ((s32)((GroupEntry*)((u8*)*(u32* volatile*)&lbl_804D4830 + i * 0x78))->asset) != -1) {
+    for (; i < lbl_804D4838 && count < max; i++) {
+        if (includeUnused == 0 && (s32)((GroupEntry*)lbl_804D4830)[i].asset != -1) {
             continue;
         }
-        if (id == ((GroupEntry*)((u8*)*(u32* volatile*)&lbl_804D4830 + i * 0x78))->data->id) {
+        if (id == ((GroupEntry*)lbl_804D4830)[i].data->id) {
             *out++ = (i & 0xffffff) | 0x03000000;
             count++;
         }

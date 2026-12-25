@@ -724,6 +724,19 @@ struct FxAnimMsg {
     int hash;               // 0x0C
 };
 
+// Retail loads the handle before testing the target (inlined argument).
+static inline void FxSendAnim(int target, int handle, int hash)
+{
+    if (target != -1) {
+        FxAnimMsg msg;
+
+        msg.handle = handle;
+        msg.hash = hash;
+        msg.unk04 = 0;
+        SendMsg(target, 0xC14, &msg);
+    }
+}
+
 // Per-frame roll-out of the effect text: pad handling, the countdown timer and
 // the page change. (fn_8020CC44)
 void FxEmitterRollText(float dt, FxActor* actor)
@@ -763,15 +776,8 @@ void FxEmitterRollText(float dt, FxActor* actor)
             FxStart((void*)FxFind("text_page"), 0, 0);
             ActorPlayAnim(actor->cfg.unk08, 0x4D04426C, actor->unk38);
         } else {
-            FxAnimMsg amsg;
-
             ActorPlayAnim(actor->cfg.unk08, 0xCFE9C6DC, actor->unk38);
-            if (actor->unk38 != -1) {
-                amsg.handle = actor->cfg.unk08;
-                amsg.hash = 0x268BA0FF;
-                amsg.unk04 = 0;
-                SendMsg(actor->unk38, 0xC14, &amsg);
-            }
+            FxSendAnim(actor->unk38, actor->cfg.unk08, 0x268BA0FF);
             if (!(actor->cfg.flags & 0x20)) {
                 if (PlayerInHost((Actor*)actor) != 0) {
                     actor->cfg.state = 0x41;

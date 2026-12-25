@@ -43,16 +43,6 @@ struct RulesState {
     float fade;         // 0x08
     int count;          // 0x0C
     int list[16];       // 0x10
-    int shownScore[8];  // 0x50 (0x804A28F0, own label: RulesDraw addresses it directly)
-    int scoreB[8];      // 0x70
-};
-
-// Per-slot flags (0x803BE4A0..).
-struct RulesFlags {
-    int a[8];           // 0x00
-    int b[8];           // 0x20
-    int c[8];           // 0x40
-    int d[8];           // 0x60
 };
 
 // Game object being set up: handles of the players and a few settings.
@@ -101,7 +91,7 @@ void fn_801408C8(void);
 void fn_800F8ED0(void);
 void fn_800B969C(void);
 void fn_800B949C(u32 hash, int* out, int a, int b);
-int fn_800A3990(void);
+int fn_800A3990(u32 handle);
 int fn_800A3854(void);
 void fn_800FC764(u32 a, int b);
 void fn_8010FE64(int a, int hash);
@@ -138,8 +128,9 @@ int GameEvent(int a, int b);
 extern RulesVars lbl_803BE310;
 extern RulesVars lbl_803BE354;
 extern u32 lbl_803BE398[4];
-extern RulesFlags lbl_803BE4A0;
-extern RulesState lbl_804A28A0;
+RulesState lbl_804A28A0;
+int gRulesShownScore[8];
+int gRulesScoreB[8];
 extern int lbl_804D34D8;
 extern int lbl_804D5478;
 extern int lbl_804D5480;
@@ -157,6 +148,16 @@ static inline void SendVar(int to, u32 key, int value) {
     m.hash = key;
     *(int*)&m.result = value;
     m.unk8 = 0;
+    SendMsg(to, 0x41D, &m);
+}
+
+// SendVar with an explicit value type (RulesStart sends a string hash as type 2).
+static inline void SendVarType(int to, u32 key, int value, int type) {
+    QueryMsg m;
+
+    m.hash = key;
+    *(int*)&m.result = value;
+    m.unk8 = type;
     SendMsg(to, 0x41D, &m);
 }
 
@@ -185,6 +186,56 @@ void RulesVarChanged(int key);
 void RulesSyncMenu();
 int RulesPlayerMsg(int from, u32 key, int arg1, int arg2);
 void RulesEnd(Game* g);
+
+void RulesInit();
+void RulesStart(Game* g);
+void RulesShutdown();
+void RulesUpdate(float dt, Game* g);
+void RulesDraw(Game* g, int sel);
+int RulesMsg(int to, int msg, int* data);
+
+// The unit's .data (0x803BE3A8-0x803BE540): the action table, the rule-set descriptor and the per-slot flags.
+struct RulesAction {
+    const char* name;       // 0x00
+    int unk04;              // 0x04
+    int unk08;              // 0x08
+    float unk0C;            // 0x0C
+    float unk10;            // 0x10
+    int unk14;              // 0x14
+};
+
+struct RulesDesc {
+    const char* name;
+    void (*init)();
+    void (*start)(Game*);
+    void (*shutdown)();
+    void (*update)(float, Game*);
+    void (*draw)(Game*, int);
+    int (*msg)(int, int, int*);
+    void (*end)(Game*);
+};
+
+RulesAction gRulesActions[9] = {
+    {"POSSESS", 0, 1000, 1600.0f, 3600.0f, 0},
+    {"GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0},
+    {"SLIP", 0, 1000, 1600.0f, 3600.0f, 0},
+    {"HIJACK", 0, 1000, 1600.0f, 3600.0f, 0},
+    {"HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1},
+    {"EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1},
+    {"H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1},
+    {"TALK", 0, 1000, 1120.0f, 3600.0f, 1},
+    {"SCAN", 0, 1000, 1120.0f, 3600.0f, 1},
+};
+
+RulesDesc gRulesDesc = {
+    "DM Bot", RulesInit, RulesStart, RulesShutdown, RulesUpdate, RulesDraw, RulesMsg, RulesEnd,
+};
+
+int gRulesSlotA[8] = {0};
+int gRulesSlotB[8] = {0};
+int gRulesSlotC[8] = {0};
+int gRulesSlotD[8] = {0};
+int gRulesSlotE[8] = {0};
 
 // 0x8023B96C: get (isGet != 0) or set one rule variable from a message.
 int RulesVarAccess(int isGet, int* msg) {
@@ -441,7 +492,6 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         int ta = PlayerTeam(pa);
         int pb = HandleToPlayer(arg1);
         int tb = PlayerTeam(pb);
-        int sc;
 
         if (pa == -1 || pb == -1) {
             return 0;
@@ -449,20 +499,21 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         fn_8013FCF0(from, pb, pa);
         if (ta == tb && pa != pb) {
             if (lbl_803BE310.handicap != 0) {
-                int h = lbl_803BE310.handicap;
                 int x;
 
-                if (lbl_803BE310.opt2C == 0) {
-                    x = h;
+                if (lbl_803BE310.opt2C != 0) {
+                    x = (float)((lbl_803BE310.handicap / __abs(lbl_803BE310.handicap)) * (1 << __abs(lbl_803BE310.handicap)));
                 } else {
-                    x = (h / __abs(h)) * (1 << __abs(h));
+                    x = (float)lbl_803BE310.handicap;
                 }
+
                 StatAdd(0xE2D6A9C0, 1, tb, (float)x);
                 StatAdd(0xE2D6A9C0, 0, pb, (float)x);
             }
             return 1;
         }
-        sc = GetVar(arg1, 0x9BD4EF06);
+        int sc = GetVar(arg1, 0x9BD4EF06);
+
         if (pa == pb) {
             StatAdd(0xE2D6A9C0, 0, pb, -1.0f);
             StatAdd(0xE2D6A9C0, 1, sc, -1.0f);
@@ -487,14 +538,12 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
 
 // 0x8023D5AC: draw the phase banner and the per-player scores.
 void RulesDraw(Game* g, int sel) {
-    int i;
-
     if (lbl_804D5480 != 0 && sel == -1) {
         switch (lbl_804A28A0.phase) {
         case 0:
             if (lbl_804D5488 == 0) {
                 lbl_804D5488 = 1;
-                for (i = 0; i < g->count; i++) {
+                for (int i = 0; i < g->count; i++) {
                     SendVar(fn_800FD6EC(i), 0xDE3EAAD7, 0);
                 }
             }
@@ -530,7 +579,7 @@ void RulesDraw(Game* g, int sel) {
             if (lbl_804D5494 == 0) {
                 if (lbl_804D548C == 1) {
                     lbl_804D548C = 0;
-                    for (i = 0; i < g->count; i++) {
+                    for (int i = 0; i < g->count; i++) {
                         SendVar(fn_800FD6EC(i), 0xDE3EAAD7, 1);
                     }
                 }
@@ -548,17 +597,17 @@ void RulesDraw(Game* g, int sel) {
             lbl_804D5494 = 0;
             break;
         }
-        for (i = 0; i < g->count; i++) {
+        for (int i = 0; i < g->count; i++) {
             u32 h = fn_800FD6EC(i);
 
-            if ((h >> 24) == 2) {
+            if ((int)(h >> 24) == 2) {
                 int pos[4];
                 int score;
                 float* col;
 
                 ActorGet(i);
-                if (lbl_803BE4A0.a[i] != 0) {
-                    lbl_803BE4A0.a[i] = 0;
+                if (gRulesSlotA[i] != 0) {
+                    gRulesSlotA[i] = 0;
                 }
                 {
                     int team = PlayerTeam(i);
@@ -580,15 +629,15 @@ void RulesDraw(Game* g, int sel) {
                     fn_8013E998(0x8546F9CB, pos);
                     break;
                 }
-                if (lbl_803BE4A0.c[i] == 0) {
-                    lbl_804A28A0.shownScore[i] = score;
-                    lbl_803BE4A0.c[i] = 1;
+                if (gRulesSlotC[i] == 0) {
+                    gRulesShownScore[i] = score;
+                    gRulesSlotC[i] = 1;
                 }
-                if (score != lbl_804A28A0.shownScore[i]) {
-                    lbl_804A28A0.shownScore[i] = score;
+                if (score != gRulesShownScore[i]) {
+                    gRulesShownScore[i] = score;
                 }
-                if (lbl_803BE4A0.b[i] == 0) {
-                    lbl_803BE4A0.b[i] = 1;
+                if (gRulesSlotB[i] == 0) {
+                    gRulesSlotB[i] = 1;
                 }
                 TextBegin();
                 TextSetColor((int)(255.0f * col[0]) & 0xFF, (int)(255.0f * col[1]) & 0xFF,
@@ -603,8 +652,6 @@ void RulesDraw(Game* g, int sel) {
 
 // 0x8023DAA4: per-frame match update (phases 0..3).
 void RulesUpdate(float dt, Game* g) {
-    int i;
-
     if (lbl_804D5480 != 0) {
         switch (lbl_804A28A0.phase) {
         default:
@@ -622,15 +669,15 @@ void RulesUpdate(float dt, Game* g) {
             if (lbl_804A28A0.fade <= 0.0f) {
                 lbl_804A28A0.fade = 0.0f;
                 lbl_804A28A0.phase = 2;
-                for (int k = 0; k < g->count; k++) {
-                    ItemColorSendMode0(k);
+                for (int i = 0; i < g->count; i++) {
+                    ItemColorSendMode0(i);
                 }
             }
             break;
         case 2: {
                 int done = 0;
 
-                for (i = 0; i < g->count; i++) {
+                for (int i = 0; i < g->count; i++) {
                     if ((int)(g->handle[i] >> 24) == 2 && OwnerGetInfo(g->handle[i])->f358 == 1 && (int)g->handle[i] != -1) {
                         EventMsg m;
 
@@ -648,7 +695,7 @@ void RulesUpdate(float dt, Game* g) {
                     }
                 }
                 if (lbl_803BE310.scoreLimit > 0) {
-                    for (i = 0; i < 8; i++) {
+                    for (int i = 0; i < 8; i++) {
                         if ((g->mask & (4 << i)) != 0) {
                             if ((int)StatGet(0xE2D6A9C0, 1, i) >= lbl_803BE310.scoreLimit) {
                                 done = 1;
@@ -659,13 +706,13 @@ void RulesUpdate(float dt, Game* g) {
                 if (done == 1) {
                     EventMsg m;
 
-                    for (i = 0; i < g->count; i++) {
+                    for (int i = 0; i < g->count; i++) {
                         ItemColorSendMode1(i);
                         SendVar(g->handle[i], 0x640D1F4D, 0);
                     }
                     HudSlotFlagSet(-1);
-                    lbl_804A28A0.fade = 5000.0f;
                     lbl_804A28A0.phase = 3;
+                    lbl_804A28A0.fade = 5000.0f;
                     m.from = 0x4B000000;
                     m.key = 0xF8629C97;
                     m.arg = 0x1E0B3621;
@@ -687,14 +734,14 @@ void RulesShutdown() {
     if (lbl_804D5480 != 0) {
         lbl_804D5480 = 0;
         for (i = 0; i < 8; i++) {
-            if (lbl_803BE4A0.c[i] == 1) {
-                lbl_803BE4A0.c[i] = 0;
+            if (gRulesSlotC[i] == 1) {
+                gRulesSlotC[i] = 0;
             }
-            if (lbl_803BE4A0.b[i] == 1) {
-                lbl_803BE4A0.b[i] = 0;
+            if (gRulesSlotB[i] == 1) {
+                gRulesSlotB[i] = 0;
             }
-            if (lbl_803BE4A0.d[i] == 1) {
-                lbl_803BE4A0.d[i] = 0;
+            if (gRulesSlotD[i] == 1) {
+                gRulesSlotD[i] = 0;
             }
         }
         Fn80140778();
@@ -705,10 +752,10 @@ void RulesShutdown() {
 // 0x8023DEF0: start a match from the game object's setup.
 void RulesStart(Game* g) {
     int i;
-    int c0, bc, c4, c8;
+    int bc, c0, c4, c8;
 
     if (lbl_804D5480 != 0) {
-        SendVar(0x4B000000, 0x31809F6F, 0xE2C7F0EF);
+        SendVarType(0x4B000000, 0x31809F6F, 0xE2C7F0EF, 2);
         SendVar(0x4B000000, 0x02D7303A, lbl_804A28A0.count);
         SendVar(0x4B000000, 0xA8F9C0EE, 300);
         SendVar(0x4B000000, 0xF90653CA, 8);
@@ -724,9 +771,6 @@ void RulesStart(Game* g) {
             lbl_803BE310.scoreLimit = g->f10;
             for (i = 0; i < 0x15; i++) {
                 switch (i) {
-                case 0:
-                case 1:
-                    break;
                 case 2:
                     SendVar(0x4B000000, 0x0E83B88B, (g->f0C >> 2) & 1);
                     break;
@@ -753,18 +797,18 @@ void RulesStart(Game* g) {
         fn_800B949C(0x5BE2B379, &c4, 1, 1);
         fn_800B949C(0x0D5B0588, &c8, 1, 1);
         for (i = 0; i < g->count; i++) {
-            if ((g->handle[i] >> 24) == 0x13) {
-                ActorInfo* a = (ActorInfo*)fn_800A3990();
+            if ((int)(g->handle[i] >> 24) == 0x13) {
+                ActorInfo* a = (ActorInfo*)fn_800A3990(g->handle[i]);
 
                 switch (g->team[i]) {
-                case 2:
-                    a->c8->f0C = GameEvent(-1, c4);
-                    break;
                 case 0:
                     a->c8->f0C = GameEvent(-1, c0);
                     break;
                 case 1:
                     a->c8->f0C = GameEvent(-1, bc);
+                    break;
+                case 2:
+                    a->c8->f0C = GameEvent(-1, c4);
                     break;
                 case 3:
                     a->c8->f0C = GameEvent(-1, c8);
@@ -777,19 +821,16 @@ void RulesStart(Game* g) {
 
 // 0x8023E334: reset the rules state.
 void RulesInit() {
+    int i;
+
     lbl_804D5480 = 1;
     memset(&lbl_804A28A0, 0, 0x50);
-    lbl_803BE4A0.a[0] = 0;
     lbl_804A28A0.phase = 0;
     lbl_804A28A0.fade = 3000.0f;
-    lbl_803BE4A0.a[1] = 0;
     lbl_804A28A0.timeLeft = 1000.0f * (float)lbl_803BE310.timeLimit;
-    lbl_803BE4A0.a[2] = 0;
-    lbl_803BE4A0.a[3] = 0;
-    lbl_803BE4A0.a[4] = 0;
-    lbl_803BE4A0.a[5] = 0;
-    lbl_803BE4A0.a[6] = 0;
-    lbl_803BE4A0.a[7] = 0;
+    for (i = 0; i < 8; i++) {
+        gRulesSlotA[i] = 0;
+    }
 }
 
 // 0x8023E3D8: end the match and clear the per-player state.
@@ -840,20 +881,20 @@ void RulesEnd(Game* g) {
     }
     SendVar(0x4B000000, 0xF90653CA, g->count2);
     for (i = 0; i < 8; i++) {
-        lbl_803BE4A0.a[i] = 0;
+        gRulesSlotA[i] = 0;
     }
     for (i = 0; i < 8; i++) {
-        if (lbl_803BE4A0.c[i] == 1) {
-            lbl_803BE4A0.c[i] = 0;
+        if (gRulesSlotC[i] == 1) {
+            gRulesSlotC[i] = 0;
         }
-        if (lbl_803BE4A0.b[i] == 1) {
-            lbl_803BE4A0.b[i] = 0;
+        if (gRulesSlotB[i] == 1) {
+            gRulesSlotB[i] = 0;
         }
-        if (lbl_803BE4A0.d[i] == 1) {
-            lbl_803BE4A0.d[i] = 0;
+        if (gRulesSlotD[i] == 1) {
+            gRulesSlotD[i] = 0;
         }
-        lbl_804A28A0.shownScore[i] = 0;
-        lbl_804A28A0.scoreB[i] = 0;
+        gRulesShownScore[i] = 0;
+        gRulesScoreB[i] = 0;
     }
     if (lbl_804D5488 == 1) {
         lbl_804D5488 = 0;

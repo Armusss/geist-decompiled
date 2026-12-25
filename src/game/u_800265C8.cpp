@@ -368,14 +368,19 @@ int ModInfoHandlersInit() {
 }
 
 static inline bool Fits(int avail, int need) {
-    return avail > 0 && need > 0;
+    bool ok = false;
+
+    if (avail > 0 && need > 0) {
+        ok = true;
+    }
+    return ok;
 }
 
 // 0x80026944: chunk loader for file type 0xB; dispatches each chunk to its handler
 int ModInfoLoad(void* data, int size, void* ctx) {
     char* p = (char*)data;
     int left;
-    lbl_804D4278 = (ModInfoHeader*)(Fits(size, size) ? p : 0);
+    lbl_804D4278 = (ModInfoHeader*)(Fits(size, sizeof(ModInfoHeader)) ? p : 0);
     p += 0x10;
     left = size - 0x10;
     fn_80007118(&lbl_804D4278->version);
@@ -384,15 +389,13 @@ int ModInfoLoad(void* data, int size, void* ctx) {
     fn_800070C0(&lbl_804D4278->tableCount);
     if (lbl_804D4278->version == 3) {
         int bytes = lbl_804D4278->tableCount * 16;
-        int i;
         ChunkEntry* e;
-        int* tab;
         lbl_804D4278->tables = Fits(left, bytes) ? p : 0;
         p += bytes;
         left -= bytes;
         FileFlushBuffer(lbl_804D4278->tables, bytes);
-        tab = (int*)lbl_804D4278->tables;
-        for (i = 0; i != lbl_804D4278->tableCount; i++) {
+        for (int i = 0; i != lbl_804D4278->tableCount; i++) {
+            int* tab = (int*)lbl_804D4278->tables;
             int len = tab[i * 4];
             tab[i * 4] = (int)(Fits(left, len) ? p : 0);
             p += len;
@@ -404,13 +407,12 @@ int ModInfoLoad(void* data, int size, void* ctx) {
             e = (ChunkEntry*)(Fits(left, ebytes) ? p : 0);
             p += ebytes;
             FileFlushBuffer(e, ebytes);
-            for (i = 0; i < lbl_804D4278->chunkCount; i++) {
+            for (int i = 0; i < lbl_804D4278->chunkCount; i++) {
                 int t;
-                e->data = (int)(p + e->data);
-                t = e->type;
+                e[i].data = (int)(p + e[i].data);
+                t = e[i].type;
                 if (t >= 0 && t < 0x1B && sChunkFn[t] != 0)
-                    sChunkFn[t](t, (void*)e->data, e->size, sChunkCtx[t]);
-                e++;
+                    sChunkFn[t](t, (void*)e[i].data, e[i].size, sChunkCtx[t]);
             }
         }
     }
@@ -549,14 +551,14 @@ extern "C" void fn_8002756C() {
                 u8 g = (u8)(int)(255.0f * lbl_804D4280[i].color[1]);
                 u8 b = (u8)(int)(255.0f * lbl_804D4280[i].color[2]);
                 float rad = lbl_804D4280[i].radius;
-                Vec3 v;
+                Vec3 box[2];     // min, max
                 Mtx34 m;
                 rad = (rad > 100.0f) ? rad : 100.0f;
                 DebugDrawSphere(lbl_804D4280[i].sphere[0], lbl_804D4280[i].sphere[1],
                                 lbl_804D4280[i].sphere[2], rad, r, g, b, 100);
-                fn_8016D864(&v, lbl_804D4280[i].boundsMin);
+                fn_8016D864(box, lbl_804D4280[i].boundsMin);
                 ActorGetMatrix(&m, &lbl_804D4280[i]);
-                DebugDrawBoneBox(&v, &m, r, g, b);
+                DebugDrawBoneBox(box, &m, r, g, b);
             }
         }
     }
@@ -599,6 +601,14 @@ extern "C" void fn_800277B0(int id, float* pos, float* color, int* delay) {
 }
 
 // 0x800277E0: update an existing light (called from other units under this placeholder name)
+// Copy an RGBA colour. Inline: retail computes both array addresses once, then copies the four floats.
+static inline void ColorCopy(float* dst, const float* src) {
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    dst[3] = src[3];
+}
+
 extern "C" void fn_800277E0(int id, float* pos, void* pos2, float* color, int* delay, float* extra) {
     int idx;
     if (lbl_804D4280 != 0 && (int)((u32)id >> 24) == 0xC) {
@@ -625,8 +635,7 @@ extern "C" void fn_800277E0(int id, float* pos, void* pos2, float* color, int* d
                 a->flags |= 0x20000000;
             }
             if (delay != 0) {
-                a->field104 = (float)*delay;
-                a->field74 = (float)*delay;
+                a->field74 = a->field104 = (float)*delay;
                 a->flags |= 0x60000000;
             }
             if (extra != 0) {
@@ -641,10 +650,7 @@ extern "C" void fn_800277E0(int id, float* pos, void* pos2, float* color, int* d
                     r->scaled[0] = b->dir[0] * luma;
                     r->scaled[1] = b->dir[1] * luma;
                     r->scaled[2] = b->dir[2] * luma;
-                    lbl_804D4284[idx].color[0] = lbl_804D4280[idx].color[0];
-                    lbl_804D4284[idx].color[1] = lbl_804D4280[idx].color[1];
-                    lbl_804D4284[idx].color[2] = lbl_804D4280[idx].color[2];
-                    lbl_804D4284[idx].color[3] = lbl_804D4280[idx].color[3];
+                    ColorCopy(lbl_804D4284[idx].color, lbl_804D4280[idx].color);
                     ActiveListRebuild();
                     a->flags &= 0x9FFFFFFF;
                 }
@@ -668,10 +674,7 @@ extern "C" int fn_80027A8C(float spread, int owner, float* pos, void* pos2, floa
             if ((lbl_804D4280[i].flags & 4) == 0) {
                 lbl_804D4280[i].flags = flags | 6;
                 lbl_804D4280[i].owner = owner;
-                lbl_804D4280[i].color[0] = color[0];
-                lbl_804D4280[i].color[1] = color[1];
-                lbl_804D4280[i].color[2] = color[2];
-                lbl_804D4280[i].color[3] = color[3];
+                ColorCopy(lbl_804D4280[i].color, color);
                 lbl_804D4280[i].field74 = (float)delay;
                 lbl_804D4280[i].field78 = spread;
                 lbl_804D4280[i].field1BC = 0;
@@ -680,9 +683,13 @@ extern "C" int fn_80027A8C(float spread, int owner, float* pos, void* pos2, floa
                 lbl_804D4280[i].radius = 0.0f;
                 lbl_804D4280[i].field100 = 0.0f;
                 lbl_804D4280[i].field104 = (float)delay;
-                lbl_804D4280[i].ipos[0] = (int)pos[0];
-                lbl_804D4280[i].ipos[1] = (int)pos[1];
-                lbl_804D4280[i].ipos[2] = (int)pos[2];
+                {
+                    Actor* a = &lbl_804D4280[i];
+
+                    a->ipos[0] = (int)pos[0];
+                    a->ipos[1] = (int)pos[1];
+                    a->ipos[2] = (int)pos[2];
+                }
                 fn_80029F4C(&lbl_804D4280[i], pos2);
                 fn_80028A98(i);
                 if (lbl_804D4280[i].owner == 0)
@@ -690,6 +697,7 @@ extern "C" int fn_80027A8C(float spread, int owner, float* pos, void* pos2, floa
                 return (i & 0xFFFFFF) | 0xC000000;
             }
         }
+        return -1;
     }
     return -1;
 }

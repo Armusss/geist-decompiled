@@ -204,7 +204,7 @@ extern "C" int fn_80211470(float dt, float* particles, int stride, int count) {
     return live;
 }
 
-int ParticleStepPlain(float dt, float* particles, int stride, int count) {
+int ParticleStepPlain(float* particles, int stride, int count, float dt) {
     int live = 0;
     if (particles != 0) {
         float zero = 0.0f;

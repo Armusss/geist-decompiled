@@ -166,7 +166,40 @@ s32 AssetFind(u32 id, u32 kind);
 extern "C" u8 __upper_map[];
 String operator+(const String& a, const String& b);
 extern "C" void fn_8028C188(int* out, const char* text, s32 length);
-extern "C" const char* lbl_803BA130[];
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// Names of the behaviour states.
+extern "C" const char* lbl_803BA130[13];
+const char* lbl_803BA130[13] = {
+    "Closed",           "Unlocking",      "Opening",         "Open",
+    "Closing",          "Locking",        "Stream Unlocking", "Stream Waiting",
+    "Stream Unlocked",  "Stream Loading", "Stream Opening",  "Stream Open",
+    "Stream Closing",
+};
+
+// The "Door" actor type registered by u_800C6E8C.
+struct DoorActorType {
+    int unk0;
+    const char* name;
+    u32 (*msg)(int from, int msg, int* data, int arg);
+    void (*update)(Actor* actor, float dt);
+    int (*init)(Actor* actor);
+    void* unk14;
+    void (*destroy)(Actor* actor);
+    void* unk1C[5];
+};
+
+u32 HostActorMessage(int from, int msg, int* data, int arg);
+void HostActorBehaviourUpdate(Actor* actor, float dt);
+int HostActorInit(Actor* actor);
+extern "C" void ObjActorFreeData(Actor* actor);
+
+DoorActorType lbl_803BA164 = {
+    0, "Door", HostActorMessage, HostActorBehaviourUpdate, HostActorInit, 0, ObjActorFreeData,
+};
 extern "C" int fn_80019F88(int* data, Actor* actor);
 extern "C" void fn_800E48A0(f32 value, Actor* actor);
 

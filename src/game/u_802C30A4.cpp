@@ -62,7 +62,7 @@ struct BossState {
 // One row of the boss state table (24 bytes).
 struct BossStateOps {
     u32 hash;                               // 0x00
-    void (*enter)(Boss* b);                 // 0x04
+    int (*enter)(Boss* b);                  // 0x04
     int (*canLeave)(Boss* b, int next);     // 0x08
     int (*update)(Boss* b);                 // 0x0C
     void* unk10;                            // 0x10
@@ -179,7 +179,46 @@ void fn_8016EEF4(int fx);
 void fn_8006DB74(double v);
 }
 void ConditionUpdateBit(void* set, int i, int v);
-extern BossStateOps lbl_803C4E60[16];   // boss state table (0x803C4E60, 16 * 0x18)
+int BossEnterIdleBase(Boss* b);
+int BossEnterRun(Boss* b);
+int BossEnterWalk(Boss* b);
+int BossEnterMove(Boss* b);
+int BossEnterPhaseOut(Boss* b);
+int BossEnterIdle(Boss* b);
+int BossEnterStun(Boss* b);
+int BossEnterAttackA(Boss* b);
+int BossEnterAttackB(Boss* b);
+int BossEnterHurt(Boss* b);
+int BossEnterDie(Boss* b);
+int BossEnterDeath(Boss* b);
+int BossPickMove(Boss* b);
+int BossUpdateWalk(Boss* b);
+int BossUpdateAndReturn(Boss* b);
+int BossUpdateIdle(Boss* b);
+int BossHitTick(Boss* b);
+int BossIdleNext(Boss* b);
+int BossStunTick(Boss* b);
+int BossFadeTick(Boss* b);
+int BossSetNext(Boss* b, int next);
+int BossEnterState(Boss* b, int next);
+int BossReturnZero(void);
+int BossOnHurt(int msg, Boss* b);
+
+// Boss state table: hash, enter, leave check, update, hurt handler, name (all empty).
+BossStateOps lbl_803C4E60[16] = {
+    { 0x3333CFE5, BossEnterIdleBase, BossSetNext, BossPickMove, (void*)BossOnHurt, "" },
+    { 0x27787D, BossEnterRun, BossSetNext, BossUpdateWalk, (void*)BossOnHurt, "" },
+    { 0x20EE36, BossEnterWalk, BossEnterState, BossUpdateAndReturn, (void*)BossOnHurt, "" },
+    { 0x132F047B, BossEnterMove, BossEnterState, BossUpdateIdle, (void*)BossOnHurt, "" },
+    { 0x703BA8FD, BossEnterPhaseOut, BossEnterState, BossHitTick, (void*)BossOnHurt, "" },
+    { 0xBAC4B348, BossEnterIdle, BossSetNext, BossIdleNext, (void*)BossOnHurt, "" },
+    { 0x97398E56, BossEnterStun, BossEnterState, BossStunTick, (void*)BossOnHurt, "" },
+    { 0x756FCDC6, BossEnterAttackA, BossEnterState, BossUpdateAndReturn, (void*)BossOnHurt, "" },
+    { 0x756FCDC6, BossEnterAttackB, BossEnterState, BossUpdateAndReturn, (void*)BossOnHurt, "" },
+    { 0xB2021879, BossEnterHurt, BossEnterState, BossUpdateAndReturn, (void*)BossOnHurt, "" },
+    { 0x3E7CF0D, BossEnterDie, BossEnterState, BossFadeTick, (void*)BossOnHurt, "" },
+    { 0x1FF464, BossEnterDeath, BossEnterState, (int (*)(Boss*))BossReturnZero, 0, "" },
+};
 extern float lbl_804D3A48;
 extern int lbl_804D3A54;
 extern int lbl_804D3A58;
@@ -332,14 +371,21 @@ int AnimApply(int anim, char* bone, int a, int b);
 extern float lbl_804DAEC0;
 
 // Message handler of the final boss actor.
+static inline void CopyLine(Buffer* out, const String& name)
+{
+    String separator("\n");
+    const String& line = name + separator;
+
+    fn_8028C188(out, line.mData, line.mLength);
+}
+
 int BossMsgHandler(int msg, BossMsg* m) {
     switch (msg) {
     case 0x41E: {
         BossState* s = m->boss->state;
         switch ((int)m->arg1) {
         case (int)0xAD8576FA: {
-            const String& line = String(lbl_803C4E60[s->type].name) + String("\n");
-            fn_8028C188((Buffer*)((int*)m + 3), line.mData, line.mLength);
+            CopyLine((Buffer*)((int*)m + 3), String(lbl_803C4E60[s->type].name));
             return 0;
         }
         default:

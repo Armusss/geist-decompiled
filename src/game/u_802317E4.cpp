@@ -77,7 +77,7 @@ typedef BufferPtrArray<ShardPool> ShardList;
 extern ShardList* lbl_804D544C;  // gShardArray
 extern int lbl_804D5448;          // gShardInit
 extern float lbl_804D9848;        // gShardZero
-extern float lbl_804D9838;         // gShardOne
+extern const float lbl_804D9838;   // gShardOne
 extern short lbl_804D349C;       // gGlassTexId
 extern int lbl_804D3498;          // gGlassFxId
 extern int lbl_804D4084;        // gGfxDisabled
@@ -164,7 +164,9 @@ int ShotMsg(int msg, int* m) {
 
 // One shatter: an actor (its first 0x4C bytes) and its pieces.
 struct ShardPool {
-    u8 pad00[0x4C];
+    u8 pad00[0x38];
+    int handle;             // 0x38
+    u8 pad3C[0x4C - 0x3C];
     u32 flags;              // 0x4C 1: the pieces stay attached
     Vec3 pos;               // 0x50
     u8 pad5C[0x68 - 0x5C];
@@ -849,6 +851,7 @@ void fn_80233A20(float dt) {
     float scaled = dt * fn_802A2080();
     while (it != (void**)lbl_804D544C->End()) {
         ShardPool* p = (ShardPool*)*it;
+        char* shards = p->shards;
         if ((p->flags & 0x20000) != 0) {
             dt = raw;
         } else {
@@ -856,7 +859,7 @@ void fn_80233A20(float dt) {
         }
         p->life -= dt;
         if (p->life > 0.0f &&
-            ShardUpdate(dt, p->step, p->shards, 0xEC, p->count, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
+            ShardUpdate(dt, p->step, shards, 0xEC, p->count, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
             it++;
         } else {
             if (((ShardPool*)*it)->unk74 != -1) {
@@ -890,20 +893,18 @@ void fn_80233C30(void) {
 // answers like ShotMsg.
 int ShardMsg(u32 id, int msg, int* m) {
     void** it = (void**)lbl_804D544C->Begin();
-    void** end = (void**)lbl_804D544C->End();
-    int found = 0;
-    while (it != end) {
-        found = (int)*it;
-        if ((*(u32*)(found + 0x38) & 0xFFFFFF) == id) {
+    ShardPool* found = 0;
+    for (; it != (void**)lbl_804D544C->End(); it++) {
+        ShardPool* p = (ShardPool*)*it;
+        if ((int)(p->handle & 0xFFFFFF) == (int)id) {
+            found = p;
             break;
         }
-        it++;
-        found = 0;
     }
     if (found == 0) {
         return 0;
     }
-    m[0] = found;
+    m[0] = (int)found;
     return ShotMsg(msg, m);
 }
 

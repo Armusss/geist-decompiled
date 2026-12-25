@@ -294,8 +294,12 @@ static inline void CordStop(Actor* a, CordBeh* b) {
     fn_80162610(a, a->sm, 0);
 }
 
-extern u32 gCordVec0[4];
-extern u32 gCordVec1[4];
+struct SoundParams {
+    u32 v[4];
+};
+
+extern const SoundParams gCordVec0;
+extern const SoundParams gCordVec1;
 
 int CordEnterIdle(Actor* a);
 int CordLeaveDefault(Actor* a, int next);
@@ -453,7 +457,8 @@ int CordMsg(int msg, void* p) {
     }
     case 0x3000: {
         Actor* a = m->actor;
-        CordStop(a, a->beh);
+        CordBeh* b = a->beh;
+        CordStop(a, b);
         return 0;
     }
     case 0xC00: {
@@ -488,7 +493,10 @@ int CordUpdate(void* aArg) {
             gCordStates[b->state].enter(a);
         }
         if (HasCondition(a->flags, 0x1C) != 0 && HasCondition(a->flags, 0xD) != 0) {
-            fn_8008E964(a->unkD4);
+            if (fn_8008E964(a->unkD4) != 0) {
+                ConditionSetBit(a->flags, 0x1C, 0);
+                ConditionSetBit(a->flags, 0x1D, 1);
+            }
         }
     }
     if (a->unk220 == 4) {
@@ -501,15 +509,14 @@ int CordUpdate(void* aArg) {
         gCordStates[next].enter(a);
     }
     if (b->fx != 0 || b->sound != -1) {
-        int anim = ModelAnimate(a->model, 0, 0);
-        int bone = fn_8003A1F0(a->model, (int)a->pose, anim);
+        int bone = fn_8003A1F0(a->model, (int)a->pose, ModelAnimate(a->model, 0, 0));
         if (b->fx != 0) {
             fn_8015A4AC(0.0f, 0.0f, b->fx, bone + lbl_804D35A4 * 0x30, 0, 0, 0);
         }
         if (b->sound != -1) {
-            u32 v[4] = {gCordVec1[0], gCordVec1[1], gCordVec1[2], gCordVec1[3]};
+            SoundParams v = gCordVec1;
             int flags = 0x180;
-            fn_800277B0(b->sound, bone + lbl_804D35A4 * 0x30 + 0x24, v, &flags);
+            fn_800277B0(b->sound, bone + lbl_804D35A4 * 0x30 + 0x24, &v, &flags);
         }
     }
     return 1;
@@ -622,47 +629,6 @@ int CordHandlerAttack(int msg, void* aArg) {
     a = (Actor*)aArg;
     b = a->beh;
     switch (msg) {
-    case 0x26772E:
-        fn_8016F120(lbl_804D35B0, (char*)a + 0x24);
-        break;
-    case 0x216D8D: {
-        u32 v[4] = {gCordVec0[0], gCordVec0[1], gCordVec0[2], gCordVec0[3]};
-        int anim = ModelAnimate(a->model, 0, 0);
-        int bone = fn_8003A1F0(a->model, (int)a->pose, anim);
-        b->fx = fn_8015A570(3.0f, 16.0f, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, -1);
-        b->sound = fn_80027A58(1, bone + lbl_804D35A4 * 0x30 + 0x24, v, 0x180, 9);
-        fn_8016F120(lbl_804D35BC, (char*)a + 0x24);
-        fn_8016F120(lbl_804D35C0, (char*)a + 0x24);
-        break;
-    }
-    case -0x7D6246D:
-    case 0x20EE36: {
-        EventMsg e;
-        if (b->fx != 0) {
-            fn_8015A10C(b->fx);
-            b->fx = 0;
-        }
-        if (b->sound != -1) {
-            fn_80027690(b->sound);
-            b->sound = -1;
-        }
-        if (fn_8016325C(a->sm) != 5) {
-            fn_80162610(a, a->sm, 0xD19E338);
-            fn_80162610(a, a->sm, 0x20EE36);
-            break;
-        }
-        e.value = fn_80162610(a, a->sm, 0xF829DB93);
-        if (e.value == -1) {
-            break;
-        }
-        e.target = a->handle;
-        if (e.target == -1) {
-            break;
-        }
-        e.key = 0x7603EBEB;
-        SendMsg(e.target, 0xC14, &e);
-        break;
-    }
     case 0x1B83833F:
         gCordStates[b->state].canLeave((Actor*)aArg, b->next);
         gCordStates[b->next].enter((Actor*)aArg);
@@ -684,6 +650,46 @@ int CordHandlerAttack(int msg, void* aArg) {
         fn_80122108(256.0f, 256.0f, big, big, 0.75f, 0.4f, big, 0, a->handle, v, 0xB87F5DC2, a->handle);
         break;
     }
+    case 0x26772E:
+        fn_8016F120(lbl_804D35B0, &a->pos);
+        break;
+    case 0x216D8D: {
+        SoundParams v = gCordVec0;
+        int bone = fn_8003A1F0(a->model, (int)a->pose, ModelAnimate(a->model, 0, 0));
+        b->fx = fn_8015A570(3.0f, 16.0f, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, -1);
+        b->sound = fn_80027A58(1, bone + lbl_804D35A4 * 0x30 + 0x24, &v, 0x180, 9);
+        fn_8016F120(lbl_804D35BC, &a->pos);
+        fn_8016F120(lbl_804D35C0, &a->pos);
+        break;
+    }
+    case -0x7D6246D:
+    case 0x20EE36: {
+        if (b->fx != 0) {
+            fn_8015A10C(b->fx);
+            b->fx = 0;
+        }
+        if (b->sound != -1) {
+            fn_80027690(b->sound);
+            b->sound = -1;
+        }
+        if (fn_8016325C(a->sm) == 5) {
+            int anim = fn_80162610(a, a->sm, 0xF829DB93);
+            if (anim != -1) {
+                int target = a->handle;
+                if (target != -1) {
+                    EventMsg e;
+                    e.value = anim;
+                    e.target = target;
+                    e.key = 0x7603EBEB;
+                    SendMsg(target, 0xC14, &e);
+                }
+            }
+        } else {
+            fn_80162610(a, a->sm, 0xD19E338);
+            fn_80162610(a, a->sm, 0x20EE36);
+        }
+        break;
+    }
     case 0x239807:
     case 0x4A5C9FC:
     case 0x46341C3A:
@@ -700,32 +706,33 @@ int CordHitCallback(int msg, void* aArg) {
     }
     Actor* a = (Actor*)aArg;
     switch (msg) {
-    case 0x20EE36:
-    case -0x7D6246D:
-        if (fn_8016325C(a->sm) == 5) {
-            EventMsg e;
-            e.value = fn_80162610(a, a->sm, 0xF829DB93);
-            if (e.value != -1) {
-                e.target = a->handle;
-                if (e.target != -1) {
-                    e.key = 0x7603EBEB;
-                    SendMsg(e.target, 0xC14, &e);
-                }
-            }
-        } else {
-            fn_80162610(a, a->sm, 0xD19E338);
-            fn_80162610(a, a->sm, 0x20EE36);
+    case 0x1B83833F:
+        if (fn_8016325C(a->sm) != 0) {
+            fn_80162610(a, a->sm, 0x1B83833F);
         }
         break;
     case -0x7BC0BBB1:
     case 0x3A821DDD:
         fn_80162610(a, a->sm, 5);
         break;
-    case 0x1B83833F:
-        if (fn_8016325C(a->sm) == 0) {
-            break;
+    case 0x20EE36:
+    case -0x7D6246D:
+        if (fn_8016325C(a->sm) == 5) {
+            int anim = fn_80162610(a, a->sm, 0xF829DB93);
+            if (anim != -1) {
+                int target = a->handle;
+                if (target != -1) {
+                    EventMsg e;
+                    e.value = anim;
+                    e.target = target;
+                    e.key = 0x7603EBEB;
+                    SendMsg(target, 0xC14, &e);
+                }
+            }
+        } else {
+            fn_80162610(a, a->sm, 0xD19E338);
+            fn_80162610(a, a->sm, 0x20EE36);
         }
-        fn_80162610(a, a->sm, 0x1B83833F);
         break;
     }
     return 1;
@@ -815,15 +822,20 @@ int CordUpdateAdvance2(Actor* a) {
     return b->state;
 }
 
+float __fabsf(float x);
+inline float fabsf(float x) { return __fabsf(x); }
+
 // Movement class of the actor: 0 still, 1 moving, 2 forced.
-inline int MoveClass(Actor* a) {
-    if (a->unk288 == 0) {
-        if (__fabs(a->speed) <= 25.0f) {
-            return 0;
-        }
-        return 1;
+enum Movement { MOVE_STILL, MOVE_WALKING, MOVE_FORCED };
+
+inline Movement MoveClass(Actor* a) {
+    if (a->unk288 != 0) {
+        return MOVE_FORCED;
     }
-    return 2;
+    if (__fabsf(a->speed) > 25.0f) {
+        return MOVE_WALKING;
+    }
+    return MOVE_STILL;
 }
 
 // Animation-end bookkeeping shared by the walk/run states.
@@ -837,46 +849,34 @@ inline void SmStep(Actor* a) {
     }
 }
 
-inline int RandHalf(void) {
-    int r;
-    if ((float)rand() / 32767.0f > 0.5f) {
-        r = 0;
-    } else {
-        r = 1;
-    }
-    return r;
-}
-
 // 0x8024A3F8: update for the three recover states.
 int CordUpdateRecover(Actor* a) {
     CordBeh* b = a->beh;
     int next;
     CordAdvance(a);
-    if (MemFlagIsSet(a->flags, 5) == 0) {
-        if (HasCondition(a->flags, 4) != 0 && b->state == 0x1B) {
-            ConditionSetBit(a->flags, 4, 0);
-            next = 0x1F;
-        } else if (HasCondition(a->flags, 5) == 0 && b->state != 0x1E) {
-            next = 0x1E;
-        } else {
-            next = b->state;
-            if (next != 0x1E && next != 0x1A) {
-                if (a->speed > 1.1920929e-07f) {
-                    next = 0x1C;
-                } else if (a->speed < -1.1920929e-07f) {
-                    next = 0x1D;
-                }
-            }
-        }
-    } else {
+    if (MemFlagIsSet(a->flags, 5) != 0) {
         if (a->handle != -1) {
             EventMsg e;
+            e.target = a->handle;
             e.key = 0xE18980E3;
             e.value = 0;
-            e.target = a->handle;
             SendMsg(a->handle, 0xC14, &e);
         }
         next = 3;
+    } else if (HasCondition(a->flags, 4) != 0 && b->state == 0x1B) {
+        ConditionSetBit(a->flags, 4, 0);
+        next = 0x1F;
+    } else if (HasCondition(a->flags, 5) == 0 && b->state != 0x1E) {
+        next = 0x1E;
+    } else {
+        next = b->state;
+        if (next != 0x1E && next != 0x1A) {
+            if (a->speed > 1.1920929e-07f) {
+                next = 0x1C;
+            } else if (a->speed < -1.1920929e-07f) {
+                next = 0x1D;
+            }
+        }
     }
     return next;
 }
@@ -903,6 +903,13 @@ int CordUpdateLedge(Actor* a) {
 }
 
 // 0x8024A5BC: update for the run states.
+inline int VecNonZero(const Vec3* v) {
+    float az = fabsf(v->z);
+    float ay = fabsf(v->y);
+    float ax = fabsf(v->x);
+    return (ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f);
+}
+
 int CordUpdateRun(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
@@ -918,33 +925,28 @@ int CordUpdateRun(Actor* a) {
         MemCopyVec3((float*)a->flags, zero);
         fn_800BBCA8(a);
     }
-    if (HasCondition(a->flags, 5) == 0) {
-        SmStep(a);
-        if (fn_8016325C(a->sm) == 0) {
-            ConditionSetBit(a->flags, 0, 0);
-        }
-        if (fn_8016325C(a->sm) == 0 &&
-            (next != 2 || ((1.1920929e-07f < __fabs(a->vel.x)) + (1.1920929e-07f < __fabs(a->vel.y)) +
-                           (1.1920929e-07f < __fabs(a->vel.z))) != 0)) {
-            if (HasCondition(a->flags, 0x30) == 0) {
-                if (MemFlagIsSet(a->flags, 3) != 0) {
-                    next = next + (dir & (int)~((next - 2) | (2 - next)) >> 31) + 3;
-                }
-            } else {
-                if ((float)rand() / 32767.0f >= 0.666f) {
-                    next = 0x18;
-                } else {
-                    next = 0x17;
-                }
-            }
-        } else {
-            CordAdvance(a);
-            next = b->state;
-        }
-    } else {
-        next = 0x1A;
+    if (HasCondition(a->flags, 5) != 0) {
+        return 0x1A;
     }
-    return next;
+    SmStep(a);
+    if (fn_8016325C(a->sm) == 0) {
+        ConditionSetBit(a->flags, 0, 0);
+    }
+    if (fn_8016325C(a->sm) == 0 &&
+        (next != 2 || VecNonZero(&a->vel) != 0)) {
+        if (HasCondition(a->flags, 0x30) != 0) {
+            if (rand() / 32767.0f < 0.666f) {
+                return 0x17;
+            }
+            return 0x18;
+        }
+        if (MemFlagIsSet(a->flags, 3) != 0) {
+            return next + (next == 2 ? dir : 0) + 3;
+        }
+        return next;
+    }
+    CordAdvance(a);
+    return b->state;
 }
 
 // 0x8024A854: update for the walk states.
@@ -952,21 +954,60 @@ int CordUpdateWalk(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
     CordAdvance(a);
-    if (HasCondition(a->flags, 5) == 0) {
+    if (HasCondition(a->flags, 5) != 0) {
+        next = 0x1A;
+    } else {
         SmStep(a);
         if (fn_8016325C(a->sm) == 4) {
             next = next + 0xF;
         } else if (fn_8016325C(a->sm) == 5) {
             next = 0x16;
-        } else if (b->next == next) {
-            next = b->state;
-        } else {
+        } else if (b->prevInput != next) {
             next = next + 9;
+        } else {
+            next = b->state;
         }
-    } else {
-        next = 0x1A;
     }
     return next;
+}
+
+inline void CordPlayLook(Actor* a) {
+    if (a == 0 || a->unkF8 < lbl_804D35A0) {
+        return;
+    }
+    int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xC5936568, 0, 0);
+    if (fn_8008E7D0() != 0) {
+        ConditionSetBit(a->flags, 0x1C, 0);
+        fn_8008F4F0(a->unkD4, 2, a->unkF4);
+        fn_80090974(a->unkD4, 2, anim, 1.0f, 0x10, CordHitCallback, a);
+        a->unkF8 = 0.0f;
+    }
+}
+
+inline void CordPlayTaunt(Actor* a) {
+    CordBeh* b = a->beh;
+    if (a != 0 && fn_8008EA9C(a->unkD4, 1) != 1) {
+        int pick;
+        if (a->unk904 > 0.6f * a->info->maxHealth) {
+            if (rand() / 32767.0f > 0.5f) {
+                pick = 0;
+            } else {
+                pick = 1;
+            }
+        } else {
+            if (rand() / 32767.0f > 0.5f) {
+                pick = 2;
+            } else {
+                pick = 3;
+            }
+        }
+        int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xDEAFAC63, pick, 0);
+        if (fn_8008E7D0() != 0) {
+            ConditionSetBit(a->flags, 0x1C, 0);
+            fn_8008F4F0(a->unkD4, 1, b->unk18);
+            fn_80090974(a->unkD4, 1, anim, 1.0f, 0x10, CordHitCallback, a);
+        }
+    }
 }
 
 // 0x8024A9A4: update for the idle states.
@@ -975,63 +1016,37 @@ int CordUpdateIdle(Actor* a) {
     int next = MoveClass(a);
     int dir = ZoneClassifyDirection(a, &a->vel.x);
     CordAdvance(a);
-    if (HasCondition(a->flags, 5) == 0) {
-        if (HasCondition(a->flags, 0x30) == 0) {
-            if (HasCondition(a->flags, 4) != 0) {
-                ConditionSetBit(a->flags, 4, 0);
-                if (a != 0 && a->unkF8 >= lbl_804D35A0) {
-                    int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xC5936568, 0, 0);
-                    if (fn_8008E7D0() != 0) {
-                        ConditionSetBit(a->flags, 0x1C, 0);
-                        fn_8008F4F0(a->unkD4, 2, a->unkF4);
-                        fn_80090974(a->unkD4, 2, anim, 1.0f, 0x10, CordHitCallback, a);
-                        a->unkF8 = 0.0f;
-                    }
-                }
-            }
-            SmStep(a);
-            if (fn_8016325C(a->sm) == 4 && HasCondition(a->flags, 0x2F) != 0) {
-                int beh = (int)a->beh;
-                ConditionSetBit(a->flags, 0x2F, 0);
-                if (a != 0 && fn_8008EA9C(a->unkD4, 1) != 1) {
-                    int pick;
-                    if (a->unk904 <= 0.6f * (float)a->info->maxHealth) {
-                        pick = RandHalf() ? 3 : 2;
-                    } else {
-                        pick = RandHalf() ? 1 : 0;
-                    }
-                    pick = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xDEAFAC63, pick, 0);
-                    if (fn_8008E7D0() != 0) {
-                        ConditionSetBit(a->flags, 0x1C, 0);
-                        fn_8008F4F0(a->unkD4, 1, ((CordBeh*)beh)->unk18);
-                        fn_80090974(a->unkD4, 1, pick, 1.0f, 0x10, CordHitCallback, a);
-                    }
-                }
-            }
-            if (fn_8016325C(a->sm) == 5) {
-                next = 0x16;
-            } else if (HasCondition(a->flags, 0x10) == 0) {
-                if (MemFlagIsSet(a->flags, 3) != 0) {
-                    if (b->next == next && dir == b->unk10) {
-                        next = b->state;
-                    } else {
-                        next = next + (dir & (int)~((next - 2) | (2 - next)) >> 31) + 3;
-                    }
-                }
-            } else {
-                next = 0x15;
-            }
-        } else {
-            if ((float)rand() / 32767.0f >= 0.666f) {
-                next = 0x18;
-            } else {
-                next = 0x17;
-            }
-        }
-    } else {
-        next = 0x1A;
+    if (HasCondition(a->flags, 5) != 0) {
+        return 0x1A;
     }
-    return next;
+    if (HasCondition(a->flags, 0x30) != 0) {
+        if (rand() / 32767.0f < 0.666f) {
+            return 0x17;
+        }
+        return 0x18;
+    }
+    if (HasCondition(a->flags, 4) != 0) {
+        ConditionSetBit(a->flags, 4, 0);
+        CordPlayLook(a);
+    }
+    SmStep(a);
+    if (fn_8016325C(a->sm) == 4 && HasCondition(a->flags, 0x2F) != 0) {
+        ConditionSetBit(a->flags, 0x2F, 0);
+        CordPlayTaunt(a);
+    }
+    if (fn_8016325C(a->sm) == 5) {
+        return 0x16;
+    }
+    if (HasCondition(a->flags, 0x10) != 0) {
+        return 0x15;
+    }
+    if (MemFlagIsSet(a->flags, 3) == 0) {
+        return next;
+    }
+    if (b->prevInput != next || dir != b->unk10) {
+        return next + (next == 2 ? dir : 0) + 3;
+    }
+    return b->state;
 }
 
 // 0x8024ADCC: update for the crouch states.
@@ -1039,30 +1054,27 @@ int CordUpdateCrouch(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
     CordAdvance(a);
-    if (HasCondition(a->flags, 5) == 0) {
-        SmStep(a);
-        if (HasCondition(a->flags, 0x2F) == 0) {
-            if (fn_8016325C(a->sm) == 5) {
-                next = 0x16;
-            } else if (HasCondition(a->flags, 0x10) == 0) {
-                if (MemFlagIsSet(a->flags, 3) == 0) {
-                    if (b->next == next) {
-                        next = b->state;
-                    }
-                } else {
-                    next = next + 3;
-                }
-            } else {
-                next = 0x15;
-            }
-        } else {
-            ConditionSetBit(a->flags, 0x2F, 0);
-            next = next + 0xF;
-        }
-    } else {
-        next = 0x1A;
+    if (HasCondition(a->flags, 5) != 0) {
+        return 0x1A;
     }
-    return next;
+    SmStep(a);
+    if (HasCondition(a->flags, 0x2F) != 0) {
+        ConditionSetBit(a->flags, 0x2F, 0);
+        return next + 0xF;
+    }
+    if (fn_8016325C(a->sm) == 5) {
+        return 0x16;
+    }
+    if (HasCondition(a->flags, 0x10) != 0) {
+        return 0x15;
+    }
+    if (MemFlagIsSet(a->flags, 3) != 0) {
+        return next + 3;
+    }
+    if (b->prevInput != next) {
+        return next;
+    }
+    return b->state;
 }
 
 // 0x8024AF6C
@@ -1398,8 +1410,6 @@ int CordEnterIdle(Actor* a) {
     return 1;
 }
 
-float __fabsf(float x);
-inline float fabsf(float x) { return __fabsf(x); }
 
 inline float ClampF(float lo, float v, float hi) {
     if (v < lo) {
@@ -1656,12 +1666,11 @@ void CordAdvance(Actor* a) {
 void CordPlayAnim(Actor* a, int variant) {
     CordBeh* b;
     int anim;
-    float blend;
+    float blend = 1.0f;
     if (a == 0) {
         return;
     }
     b = a->beh;
-    blend = 1.0f;
     if (b->state == 0x16 && a->unk904 < 0.6f * (float)a->info->maxHealth) {
         blend = 1.25f;
     }
@@ -1687,17 +1696,18 @@ void CordPlayAnim(Actor* a, int variant) {
     anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[b->state].hash, variant, 0);
     if (fn_8008E7D0() != 0) {
         ConditionSetBit(a->flags, 0x1C, 0);
-        if (HasCondition(a->flags, 0xE) == 0 && anim != b->anim) {
+        if (HasCondition(a->flags, 0xE) != 0 || anim == b->anim) {
+            fn_8008F230(a->unkD4, 0, 0, 0.0f);
+            ConditionSetBit(a->flags, 0xE, 0);
+        } else {
             float t = 150.0f;
             if ((b->state == 0x17 || b->state == 0x18) &&
                 (b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 0, 0) ||
                  b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 1, 0))) {
-                t = 400.0f * blend;
+                t = 400.0f;
+                t *= blend;
             }
             fn_8008F230(a->unkD4, 0, 1, t);
-        } else {
-            fn_8008F230(a->unkD4, 0, 0, 0.0f);
-            ConditionSetBit(a->flags, 0xE, 0);
         }
         fn_80090974(a->unkD4, 0, anim, blend, 9, (int (*)(int, void*))gCordStates[b->state].handler, a);
         b->anim = anim;

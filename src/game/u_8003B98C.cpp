@@ -116,7 +116,7 @@ int FreeHandleChannel(s16 handle);
 // Pumps the loading slots; the argument is the frame time.
 extern "C" void fn_8003BAD0(float dt)
 {
-    HandleEntry* state = lbl_8040DF00;
+    HandleEntry* state;
     u8 buffer[0x800];
     s32 half;
     double fastRate;
@@ -132,14 +132,13 @@ extern "C" void fn_8003BAD0(float dt)
     for (s = 0; s < 1; s++) {
         if ((lbl_804D4324[s / 32] & (1 << (s & 0x1F))) == 0)
             continue;
+        state = &lbl_8040DF00[s];
         if (state->async != 0 && state->pending == 0)
             continue;
         if (state->processed >= state->groups[0].limit)
             continue;
 
         for (i = 0; i < state->groups[0].count; i++) {
-            LoadStream* stream;
-
             if (state->async != 0) {
                 if (state->groups[0].streams[i].remaining == 0)
                     continue;
@@ -150,12 +149,12 @@ extern "C" void fn_8003BAD0(float dt)
                 budget = (s32)slowRate > 1 ? (s32)slowRate : 1;
             }
 
-            stream = &state->groups[0].streams[i];
+            LoadStream& stream = state->groups[0].streams[i];
             read = 1;
-            while (stream->done == 0 && budget != 0 && read != 0) {
-                if (QueueFull(stream->queue))
+            while (stream.done == 0 && budget != 0 && read != 0) {
+                if (QueueFull(stream.queue))
                     break;
-                read = AsyncRead(stream->file, buffer, 0x800, 1, state->async != 0);
+                read = AsyncRead(stream.file, buffer, 0x800, 1, state->async != 0);
                 if (state->async != 0 && read == 0)
                     continue;
                 if (read != 1) {
@@ -167,13 +166,13 @@ extern "C" void fn_8003BAD0(float dt)
                     FreeHandleChannel((s16)((state->channel & 7) << 12));
                     break;
                 }
-                QueuePush(stream->queue, buffer, 1, 0);
-                stream->progress++;
+                QueuePush(stream.queue, buffer, 1, 0);
+                stream.progress++;
                 state->completed++;
-                if (stream->progress >= stream->total) {
-                    stream->done = 1;
-                    if (stream->callback != 0)
-                        stream->callback(0, 1);
+                if (stream.progress >= stream.total) {
+                    stream.done = 1;
+                    if (stream.callback != 0)
+                        stream.callback(0, 1);
                 }
                 budget--;
                 state->processed++;
