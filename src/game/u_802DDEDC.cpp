@@ -228,9 +228,9 @@ static int CardVerifyCrc(u32* data, u32 size) {
 }
 
 static inline CardMsg* CardMsgFind(int id) {
+    int i = 0;
     CardMsg* tbl = gCardMsgs[OSGetFontEncode() & 0xFFFF];
-    int i;
-    for (i = 0; tbl[i].id != -0x80; i++) {
+    for (; tbl[i].id != -0x80; i++) {
         if (id == tbl[i].id) {
             return &tbl[i];
         }
@@ -395,20 +395,20 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
 int fn_802DE64C(int msgId, int* out) {
     CardMsg* msg = CardMsgFind(msgId);
     int count;
-    if (msg == NULL) {
-        return 0;
-    }
-    count = msg->count;
-    if (count < 0) {
-        if (out != NULL) {
-            *out = 1;
+    if (msg != NULL) {
+        count = msg->count;
+        if (count < 0) {
+            if (out != NULL) {
+                *out = 1;
+            }
+            return 1;
         }
-        return 1;
+        if (count == 1 && out != NULL) {
+            *out = msg->choice[msg->defaultSel].result;
+        }
+        return count;
     }
-    if (count == 1 && out != NULL) {
-        *out = msg->choice[msg->defaultSel].result;
-    }
-    return count;
+    return 0;
 }
 
 // Debug trace of the CARDGuide1 check-file state.
