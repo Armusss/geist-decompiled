@@ -1572,6 +1572,8 @@ int BitsetFirstClear(unsigned long* bits, int start, int count);
 extern "C" int rand(void);
 extern "C" float sqrtf(float);
 extern "C" float fabsf(float);
+float __fabsf(float x);
+double __frsqrte(double x);
 extern "C" void fn_8001ED98(int* dst, int size, void (*callback)(void), void* arg, int flag);
 extern "C" int fn_8001ACD4(Actor* actor, Vec3* pos, Vec3* ax, Vec3* ay, Vec3* az,
                            Vec3* offset, unsigned long flags, void* callback,
@@ -1678,6 +1680,40 @@ int GhostFlashNotify(GhostSlot* self, int mode) {
     return 1;
 }
 
+// C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res asm block), which may
+// only be used once the whole unit flips to Matching: replace this with the include then.
+static inline void FlashNormalize(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        double x = (double)src->x;
+        double y = (double)src->y;
+        double z = (double)src->z;
+        double inv = __frsqrte(x * x + y * y + z * z);
+        dst->x = (float)(x * inv);
+        dst->y = (float)(y * inv);
+        dst->z = (float)(z * inv);
+    }
+}
+
+static inline void FlashVecAdd(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+static inline void FlashVecSub(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
 // 0x80156D90: pick a random free spot in the actor's bounds and build the
 // flash matrix there.  Returns 0 (with the plain actor matrix) when every slot
 // has already been tried.
@@ -1692,33 +1728,25 @@ int GhostFlashFindSpot(Mtx34* out, GhostSlot* self, float angle) {
     Vec3 az;
     Vec3 ay;
     Vec3 ax;
-    unsigned long used;
+    unsigned long used[1];
     int flag;
     int done;
 
     ActorGetMatrix(&base, (Actor*)self->unk00);
     MtxGetEuler(&euler, &base);
-    used = 0;
+    used[0] = 0;
     done = 0;
     euler.x = lbl_804D7CA0;
     euler.y = lbl_804D7CA0;
 
-    do {
-        if (done) {
-            MtxSetEuler(out, &dir);
-            out->m[2][1] = pos.x;
-            out->m[2][2] = pos.y;
-            out->m[2][3] = pos.z;
-            return 1;
-        }
-        if (BitsetFirstClear(&used, 1, lbl_804D2F20) == -1) {
+    while (!done) {
+        if (BitsetFirstClear(used, 1, lbl_804D2F20) == -1) {
             *out = base;
             return 0;
         }
         int k = rand() % lbl_804D2F20;
-        unsigned long mask = 1UL << (k & 31);
-        if ((used & mask) == 0) {
-            used |= mask;
+        if ((used[k / 32] & (1UL << (k & 31))) == 0) {
+            used[k / 32] |= 1UL << (k & 31);
 
             float spread = (float)k * (lbl_804D2F1C / (float)(lbl_804D2F20 - 1)) -
                            lbl_804D2F1C * lbl_804D7CD4;
@@ -1727,26 +1755,12 @@ int GhostFlashFindSpot(Mtx34* out, GhostSlot* self, float angle) {
             EulerNormalize(&dir, &dir);
             fn_8016D4EC(&vec, &dir);
 
-            float inv;
-            if (fabsf(vec.x) > lbl_804D7CD8 || fabsf(vec.y) > lbl_804D7CD8 ||
-                fabsf(vec.z) > lbl_804D7CD8) {
-                inv = 1.0f / sqrtf(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
-                vec.x = vec.x * inv;
-                vec.y = vec.y * inv;
-                vec.z = vec.z * inv;
-                inv = 1.0f / inv;
-            } else {
-                vec.x = lbl_804D7CA0;
-                vec.y = lbl_804D7CA0;
-                vec.z = lbl_804D7CA0;
-            }
+            FlashNormalize(&vec, &vec);
 
             vec.x = vec.x * lbl_804D2F18;
             vec.y = vec.y * lbl_804D2F18;
             vec.z = vec.z * lbl_804D2F18;
-            pos.x = vec.x + base.m[2][1];
-            pos.y = vec.y + base.m[2][2];
-            pos.z = vec.z + base.m[2][3];
+            FlashVecAdd(&pos, &vec, (Vec3*)&base.m[2][1]);
 
             int* bounds = *(int**)((char*)self->unk00 + 0x40);
             float minHW = (float)(bounds[4] - bounds[1]);
@@ -1761,9 +1775,7 @@ int GhostFlashFindSpot(Mtx34* out, GhostSlot* self, float angle) {
             fn_800A025C(&az, &base, 2);
             fn_800E1098(&az, &az, lbl_804D7CDC * (float)(bounds[5] - bounds[2]));
 
-            offset.x = pos.x - base.m[2][1];
-            offset.y = pos.y - base.m[2][2];
-            offset.z = pos.z - base.m[2][3];
+            FlashVecSub(&offset, &pos, (Vec3*)&base.m[2][1]);
 
             int found = fn_8001ACD4((Actor*)self->unk00, (Vec3*)&base.m[2][1],
                                     &ax, &ay, &az, &offset, 0x10000000,
@@ -1782,7 +1794,13 @@ int GhostFlashFindSpot(Mtx34* out, GhostSlot* self, float angle) {
                 done = 1;
             }
         }
-    } while (1);
+    }
+
+    MtxSetEuler(out, &dir);
+    out->m[2][1] = pos.x;
+    out->m[2][2] = pos.y;
+    out->m[2][3] = pos.z;
+    return 1;
 }
 // 0x80157288: candidate filter for the flash-position search.  Passes a
 // candidate unless its id is the target id.
