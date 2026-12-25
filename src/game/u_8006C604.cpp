@@ -5168,8 +5168,9 @@ extern "C" void fn_800769A0(u8* p, float dt)
         {
             if (dt > *(float*)(p + 0x6FC))
             {
-                float rest = *(float*)(p + 0x6FC);
-                rest = dt - rest;
+                float rest = dt;
+
+                rest -= *(float*)(p + 0x6FC);
                 *(float*)(p + 0x6FC) = 0.0f;
                 *(float*)(p + 0x704) -= rest;
             }
@@ -5230,10 +5231,10 @@ extern "C" void fn_800769A0(u8* p, float dt)
         float half;
         float off;
 
-        if (__fabsf(center - yaw) > 180.0f)
+        if (fabsf(center - yaw) > 180.0f)
         {
             if (center < yaw)
-                base = center + 360.0f;
+                base += 360.0f;
             else
                 yaw += 360.0f;
         }
