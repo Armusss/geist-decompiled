@@ -227,15 +227,16 @@ u32 FshSveUpdatePossession(void* p);
 u32 FshSveCheckTargetId(void* self, u32 targetId);
 
 // Upper-cased name hash (the save data tag).
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
 static inline u32 FshNameHash(u32 hash, const char* name) {
+    const char* p;
+
     if (name == 0) {
         return 0;
     }
-    for (const char* cp = name; *cp != 0; cp++) {
-        char c = *name;
-        u32 v = (c == '\xFF') ? 0xFFFFFFFFu : (u32)__upper_map[(u8)c];
-        hash = hash * 0x1F + (v & 0xFF);
-        name++;
+    for (p = name; *p != 0; p++) {
+        hash = hash * 0x1F + (u8)toupper(*name++);
     }
     return hash % 0xFFFFFFFFu;
 }
@@ -1955,8 +1956,6 @@ u32 FshSveQueryResponse(MsgArg* args)
     Actor* actor = (Actor*)args[0].p;
     BehData* beh = actor->beh;
     FshPlayerObj* player;
-    const char* name;
-    const char* cp;
     u32 hash;
     s32 mode;
 
@@ -1964,19 +1963,7 @@ u32 FshSveQueryResponse(MsgArg* args)
     q.owner = OwnerId((Owner*)actor);
     ((FshOwnerObj*)actor)->msg(0x400, &q);
 
-    hash = args[2].u;
-    name = "QUERY";
-    if (name != 0) {
-        for (cp = name; *cp != 0; cp++) {
-            char c = *name;
-            u32 v = (c == '\xFF') ? 0xFFFFFFFFu : (u32)__upper_map[(u8)c];
-            hash = hash * 0x1F + (v & 0xFF);
-            name++;
-        }
-        hash = hash % 0xFFFFFFFFu;
-    } else {
-        hash = 0;
-    }
+    hash = FshNameHash(args[2].u, "QUERY");
 
     if (ActorPlayAnim(OwnerId((Owner*)actor), hash, args[1].i) != 0) {
         args[3].u = 0;
