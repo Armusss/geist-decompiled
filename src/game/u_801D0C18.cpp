@@ -187,7 +187,6 @@ inline void FireGroupLight(FireGroup* g) {
         } else {
             int radius;
             float inv;
-            QueryMsg m;
             int light;
             if (g->light == -1) {
                 g->light = fn_80027A58(1, &c, &lbl_803ADB80, 2000, 9);
@@ -199,6 +198,7 @@ inline void FireGroupLight(FireGroup* g) {
             c.z *= inv;
             fn_800277B0(g->light, &c, 0, &radius);
             light = g->light;
+            QueryMsg m;
             m.hash = 0xFCC8CDD8;
             *(int*)&m.result = 1;
             m.unk8 = 0;
@@ -499,35 +499,29 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
 }
 
 // Leaves the fire's group; frees the group when it is empty.
+// Retail calls this out of line (bl from fn_801D1054 and twice from fn_801D12D8).
+#pragma auto_inline off
 extern "C" void fn_801D1A48(Fire* f) {
+    int busy = 0;
     FireGroup* g = f->group;
-    int m0, m1, m2, m3;
 
-    if (g == 0) {
-        return;
+    if (g != 0) {
+        for (int i = 0; i < 4; i++) {
+            if (g->members[i] == f->id) {
+                g->members[i] = -1;
+            }
+            if (g->members[i] != -1) {
+                busy = 1;
+            }
+        }
+        FireGroupLight(f->group);
+        if (!busy) {
+            VFree(g);
+        }
+        f->group = 0;
     }
-    if (g->members[0] == f->id) {
-        g->members[0] = -1;
-    }
-    m0 = g->members[0];
-    if (g->members[1] == f->id) {
-        g->members[1] = -1;
-    }
-    m1 = g->members[1];
-    if (g->members[2] == f->id) {
-        g->members[2] = -1;
-    }
-    m2 = g->members[2];
-    if (g->members[3] == f->id) {
-        g->members[3] = -1;
-    }
-    m3 = g->members[3];
-    FireGroupLight(f->group);
-    if (m0 == -1 && m1 == -1 && m2 == -1 && m3 == -1) {
-        VFree(g);
-    }
-    f->group = 0;
 }
+#pragma auto_inline on
 
 // Joins a group of a fire nearby, or starts a new one.
 extern "C" void fn_801D1D3C(Fire* f) {
