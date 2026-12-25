@@ -700,32 +700,33 @@ int CordHitCallback(int msg, void* aArg) {
     }
     Actor* a = (Actor*)aArg;
     switch (msg) {
-    case 0x20EE36:
-    case -0x7D6246D:
-        if (fn_8016325C(a->sm) == 5) {
-            EventMsg e;
-            e.value = fn_80162610(a, a->sm, 0xF829DB93);
-            if (e.value != -1) {
-                e.target = a->handle;
-                if (e.target != -1) {
-                    e.key = 0x7603EBEB;
-                    SendMsg(e.target, 0xC14, &e);
-                }
-            }
-        } else {
-            fn_80162610(a, a->sm, 0xD19E338);
-            fn_80162610(a, a->sm, 0x20EE36);
+    case 0x1B83833F:
+        if (fn_8016325C(a->sm) != 0) {
+            fn_80162610(a, a->sm, 0x1B83833F);
         }
         break;
     case -0x7BC0BBB1:
     case 0x3A821DDD:
         fn_80162610(a, a->sm, 5);
         break;
-    case 0x1B83833F:
-        if (fn_8016325C(a->sm) == 0) {
-            break;
+    case 0x20EE36:
+    case -0x7D6246D:
+        if (fn_8016325C(a->sm) == 5) {
+            int anim = fn_80162610(a, a->sm, 0xF829DB93);
+            if (anim != -1) {
+                int target = a->handle;
+                if (target != -1) {
+                    EventMsg e;
+                    e.value = anim;
+                    e.target = target;
+                    e.key = 0x7603EBEB;
+                    SendMsg(target, 0xC14, &e);
+                }
+            }
+        } else {
+            fn_80162610(a, a->sm, 0xD19E338);
+            fn_80162610(a, a->sm, 0x20EE36);
         }
-        fn_80162610(a, a->sm, 0x1B83833F);
         break;
     }
     return 1;
