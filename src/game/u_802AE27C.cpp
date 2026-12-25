@@ -183,7 +183,10 @@ static inline int BehStreamCheckTag(MsgStream* m, const char* name)
     m->written += 4;
     m->remaining -= 4;
     m->cursor += 4;
-    return word == BehNameHash(name);
+    if (word == BehNameHash(name)) {
+        return 1;
+    }
+    return 0;
 }
 
 // Handles the behaviour-parameter messages: state entry (0x803), emitter reset
@@ -191,8 +194,8 @@ static inline int BehStreamCheckTag(MsgStream* m, const char* name)
 // directions that serialise the 0x68-byte behaviour block under a name hash.
 int BehParamsMsgHandler(int msg, void* data)
 {
-    MsgStream* m = (MsgStream*)data;
     BehParams* beh;
+    MsgStream* m = (MsgStream*)data;
     unsigned int h;
 
     switch (msg) {
