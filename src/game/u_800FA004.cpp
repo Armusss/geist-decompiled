@@ -228,28 +228,37 @@ int fn_80090EA4(int handle, int model);
 }
 void EmitterDestroy(int id);                                        // 0x800D3694
 
+// Removes the pad's emitters and shows only the unlit node of the current team colour. Retail repeats the
+// block in TeamBaseDestroy, TeamBaseUpdate and fn_800FBE88.
+static inline void TeamBaseStop(TeamBase* a) {
+    TeamBaseData* d = a->data;
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        EmitterDestroy(d->slot[i]);
+        d->slot[i] = -1;
+    }
+    ModelNodeSetup(a->model, gTeamNode0, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode1, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode2, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode3, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode4, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode5, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode6, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode7, 0, 1);
+    for (i = 0; i < 8; i++) {
+        if (i == d->team) {
+            ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
+        }
+    }
+}
+
 // Hides the team colour nodes and clears the spline slots when the pad is destroyed.
 void TeamBaseDestroy(TeamBase* a) {
     TeamBaseData* d = a->data;
     int i;
     if (d->active == 1) {
-        for (i = 0; i < 6; i++) {
-            EmitterDestroy(d->slot[i]);
-            d->slot[i] = -1;
-        }
-        ModelNodeSetup(a->model, gTeamNode0, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode1, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode2, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode3, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode4, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode5, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode6, 0, 1);
-        ModelNodeSetup(a->model, gTeamNode7, 0, 1);
-        for (i = 0; i < 8; i++) {
-            if (i == d->team) {
-                ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
-            }
-        }
+        TeamBaseStop(a);
     }
     SplineBitClearSpan(a->data, lbl_8039CFE8, 0x5B4, &lbl_804D2D7C);
     SplineClearNameHashes(lbl_8039CF68, 8);
@@ -293,23 +302,7 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
         ModelNodeSetup(a->model, gTeamNode7, 1, 1);
         d->cooldown -= dt;
         if (d->cooldown <= lbl_804D74A0) {
-            for (i = 0; i < 6; i++) {
-                EmitterDestroy(d->slot[i]);
-                d->slot[i] = -1;
-            }
-            ModelNodeSetup(a->model, gTeamNode0, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode1, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode2, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode3, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode4, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode5, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode6, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode7, 0, 1);
-            for (i = 0; i < 8; i++) {
-                if (i == d->team) {
-                    ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
-                }
-            }
+            TeamBaseStop(a);
             d->active = 0;
             d->owner = 0;
         }
@@ -723,23 +716,7 @@ extern "C" int fn_800FBE88(TeamBase* a, int* m) {
             d->active = 1;
             TeamBaseActivate(a);
         } else {
-            for (i = 0; i < 6; i++) {
-                EmitterDestroy(d->slot[i]);
-                d->slot[i] = -1;
-            }
-            ModelNodeSetup(a->model, gTeamNode0, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode1, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode2, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode3, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode4, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode5, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode6, 0, 1);
-            ModelNodeSetup(a->model, gTeamNode7, 0, 1);
-            for (i = 0; i < 8; i++) {
-                if (i == d->team) {
-                    ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
-                }
-            }
+            TeamBaseStop(a);
             TeamBaseActivate(a);
         }
         break;
