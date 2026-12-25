@@ -251,8 +251,8 @@ int fn_800CC8CC(int* hit, int* out);
 int rand();
 void fn_8009F63C(Mtx34* out, MoveOwner* o);
 void fn_8009F44C(IVec3* out, const Mtx34* m, const IVec3* in);
-int fn_800BB218(float radius, MoveOwner* o, u32 mask, void* pos, float* point, MoveOwner* self, float* dist,
-                void* a, void* b);
+int fn_800BB218(MoveOwner* o, u32 mask, void* pos, float* point, MoveOwner* self, float* dist,
+                void* a, void* b, float radius);
 int fn_800BAF40(MoveOwner* o);
 int fn_800BF2D0(Vec3* pos);
 void fn_800BC5A8(MoveOwner* o, Vec3* point);
@@ -344,8 +344,7 @@ extern "C" void fn_800C9D3C(MoveOwner* o) {
         for (i = 0; i < o->snaps->Count(); i++) {
             PoseSnap* s = &(*o->snaps)[i];
             Mtx34* mtx = fn_8003A1F0(handle, (Bone*)s->bones, map);
-            float t = (float)i / (float)o->snaps->Count();
-            float alpha = (t * (s->frameB - s->frameA) + s->frameA) / 255.0f;
+            float alpha = ((s->frameB - s->frameA) * ((float)i / (float)o->snaps->Count()) + s->frameA) / 255.0f;
             int desc[15];
 
             memset(desc, 0, sizeof(desc));
@@ -777,9 +776,9 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
                 float frac;
                 int cell;
                 int edge;
-                if ((!fn_800BB218(o->radius900, o, o->unk2C4, &pos, &end.x, o, &frac, &cell, &edge)
-                        && !fn_800BB218(o->radius900, o, o->unk2C4, &pos, &mid.x, o, &frac, &cell, &edge)
-                        && !fn_800BB218(o->radius900, o, o->unk2C4, &mid, &end.x, o, &frac, &cell, &edge))
+                if ((!fn_800BB218(o, o->unk2C4, &pos, &end.x, o, &frac, &cell, &edge, o->radius900)
+                        && !fn_800BB218(o, o->unk2C4, &pos, &mid.x, o, &frac, &cell, &edge, o->radius900)
+                        && !fn_800BB218(o, o->unk2C4, &mid, &end.x, o, &frac, &cell, &edge, o->radius900))
                     || dot > 0.999f) {
                     ConditionSetBit(o->cond270, 0x27, 1);
                     ConditionSetBit(o->cond270, 0x28, 0);
@@ -814,9 +813,9 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
                 int cell;
                 int edge;
                 if (dot > 0.999f
-                    || (!fn_800BB218(o->radius900, o, o->unk2C4, &pos, &end.x, o, &frac, &cell, &edge)
-                        && !fn_800BB218(o->radius900, o, o->unk2C4, &pos, &mid.x, o, &frac, &cell, &edge)
-                        && !fn_800BB218(o->radius900, o, o->unk2C4, &mid, &end.x, o, &frac, &cell, &edge))) {
+                    || (!fn_800BB218(o, o->unk2C4, &pos, &end.x, o, &frac, &cell, &edge, o->radius900)
+                        && !fn_800BB218(o, o->unk2C4, &pos, &mid.x, o, &frac, &cell, &edge, o->radius900)
+                        && !fn_800BB218(o, o->unk2C4, &mid, &end.x, o, &frac, &cell, &edge, o->radius900))) {
                     ConditionSetBit(o->cond270, 0x27, 1);
                     ConditionSetBit(o->cond270, 0x28, 1);
                 }
@@ -1296,8 +1295,7 @@ static inline void MoveDodgeStep(MoveOwner* o, const float* point, float dist) {
     step.x += o->x84;
     step.y += o->y88;
     step.z += o->z8C;
-    int cell = fn_800BF2D0(&step);
-    if (fn_800BF2D0((Vec3*)&o->x84) != cell) {
+    if (fn_800BF2D0((Vec3*)&o->x84) != fn_800BF2D0(&step)) {
         ConditionUpdateBit(o->cond270, 0x17, 0);
         o->state288 = 0;
     }
@@ -1308,12 +1306,18 @@ static inline void MoveDodgeStep(MoveOwner* o, const float* point, float dist) {
 }
 
 // Picks (once) and follows a sideways dodge: side 1/2 looks 800-1200 units along -x/+x of the owner.
-extern "C" void fn_800CCA88(MoveOwner* o, int* side) {
+extern "C" void fn_800CCA88(void* owner, int* side) {
+    int x;
+    int y;
+    int z;
+    MoveOwner* o = (MoveOwner*)owner;
     Mtx34 mtx;
 
     fn_8009F63C(&mtx, o);
-    IVec3 pos = *(IVec3*)o->pos;
-    pos.z += o->height / 2;
+    x = o->pos[0];
+    y = o->pos[1];
+    z = o->pos[2];
+    z += o->height / 2;
     float range = 800.0f + 400.0f * ((float)rand() / 32767.0f);
 
     IVec3 v;
@@ -1321,22 +1325,25 @@ extern "C" void fn_800CCA88(MoveOwner* o, int* side) {
     v.y = 0;
     v.z = 0;
     fn_8009F44C(&v, &mtx, &v);
-    IVec3 other;
-    other.x = pos.x - v.x;
-    other.y = pos.y - v.y;
-    other.z = pos.z - v.z;
-    v.x += pos.x;
-    v.y += pos.y;
-    v.z += pos.z;
+    // The point on the other side.
+    int otherX = -v.x;
+    int otherY = -v.y;
+    int otherZ = -v.z;
+    v.x += x;
+    v.y += y;
+    v.z += z;
+    otherX += x;
+    otherY += y;
+    otherZ += z;
 
     Vec3 pointA;
     Vec3 pointB;
     pointA.x = v.x;
     pointA.y = v.y;
     pointA.z = v.z;
-    pointB.x = other.x;
-    pointB.y = other.y;
-    pointB.z = other.z;
+    pointB.x = otherX;
+    pointB.y = otherY;
+    pointB.z = otherZ;
 
     float distA;
     float distB;
@@ -1344,10 +1351,10 @@ extern "C" void fn_800CCA88(MoveOwner* o, int* side) {
     int d;
     int hitA = 0;
     int hitB = 0;
-    if (fn_800BB218(o->radius900, o, o->unk2C4, &o->x84, &pointA.x, o, &distA, &c, &d)) {
+    if (fn_800BB218(o, o->unk2C4, &o->x84, &pointA.x, o, &distA, &c, &d, o->radius900)) {
         hitA = 1;
     }
-    if (fn_800BB218(o->radius900, o, o->unk2C4, &o->x84, &pointB.x, o, &distB, &c, &d)) {
+    if (fn_800BB218(o, o->unk2C4, &o->x84, &pointB.x, o, &distB, &c, &d, o->radius900)) {
         hitB = 1;
     }
     if (fn_800BAF40(o) == -1 && *side == 0) {
@@ -1676,7 +1683,7 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
         int side;
 
         ConditionUpdateBit(o->cond270, 7, 0);
-        if (fn_800BB218(o->radius900, o, o->unk2C4, &start, &target.x, o, &frac, &cell, &side)) {
+        if (fn_800BB218(o, o->unk2C4, &start, &target.x, o, &frac, &cell, &side, o->radius900)) {
             float length = fn_800E1020(&step.x) * (1.0f - frac);
             float frac2;
             int cell2;
@@ -1692,7 +1699,7 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
             start.y += step.y;
             start.z += step.z;
             probe = start;
-            if (fn_800BB218(o->radius900, o, o->unk2C4, &probe, &target.x, o, &frac2, &cell2, &side2)) {
+            if (fn_800BB218(o, o->unk2C4, &probe, &target.x, o, &frac2, &cell2, &side2, o->radius900)) {
                 frac = 0.0f;
                 if (cell != cell2 || (cell == cell2 && side != side2)) {
                     end = start;
