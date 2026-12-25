@@ -304,11 +304,12 @@ extern "C" void fn_801D0FCC(Actor* actor) {
     VFree(f);
 }
 
-inline int ActorIsHidden(Actor* a) {
-    if (a != 0 && ((a->flags4C & 0x40) || (a->flags4C & 1) || (a->handle >> 24) == 0xC)) {
-        return 1;
+inline bool ActorIsHidden(Actor* a) {
+    bool hidden = false;
+    if (a != 0 && ((a->flags4C & 0x40) || (a->flags4C & 1) || (int)(a->handle >> 24) == 0xC)) {
+        hidden = true;
     }
-    return 0;
+    return hidden;
 }
 
 extern "C" void fn_801D1054(Actor* actor, float dt) {
@@ -321,20 +322,11 @@ extern "C" void fn_801D1054(Actor* actor, float dt) {
     if (f->life > 0.0f) {
         if (f->fade < 1.0f - f->life / 4800.0f) {
             float max;
-            FireEmitDesc* desc;
-            char* fade;
             f->fade = 0.001f * dt + f->fade;
             max = 1.0f - f->life / 4800.0f;
-            if (f->fade < max) {
-                max = f->fade;
-            }
-            f->fade = max;
-            fade = lbl_803AD7D0[0];
-            desc = lbl_803AD420;
+            f->fade = f->fade < max ? f->fade : max;
             for (i = 0; i < 4; i++) {
-                fn_800D37FC(f->emitters[i], actor, desc, fade, f->fade);
-                desc++;
-                fade += 0xEC;
+                fn_800D37FC(f->emitters[i], actor, &lbl_803AD420[i], lbl_803AD7D0[i], f->fade);
             }
         }
         {
