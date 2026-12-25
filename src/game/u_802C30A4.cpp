@@ -371,16 +371,21 @@ int AnimApply(int anim, char* bone, int a, int b);
 extern float lbl_804DAEC0;
 
 // Message handler of the final boss actor.
+static inline void CopyLine(Buffer* out, const String& name)
+{
+    String separator("\n");
+    const String& line = name + separator;
+
+    fn_8028C188(out, line.mData, line.mLength);
+}
+
 int BossMsgHandler(int msg, BossMsg* m) {
     switch (msg) {
     case 0x41E: {
         BossState* s = m->boss->state;
         switch ((int)m->arg1) {
         case (int)0xAD8576FA: {
-            String stateName(lbl_803C4E60[s->type].name);
-            String separator("\n");
-            const String& line = stateName + separator;
-            fn_8028C188((Buffer*)((int*)m + 3), line.mData, line.mLength);
+            CopyLine((Buffer*)((int*)m + 3), String(lbl_803C4E60[s->type].name));
             return 0;
         }
         default:

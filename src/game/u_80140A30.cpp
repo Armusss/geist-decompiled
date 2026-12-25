@@ -854,24 +854,29 @@ void HuntBotSetFlag(int i) {
     sFlagA[i] = 1;
 }
 
+// The grab link of a player or a creature.
+static inline u32 HuntHandleLink(u32 handle) {
+    u32 obj = 0;
+    switch (handle >> 24) {
+    case 2:
+        obj = PlayerGetPossessor(handle) + 0x26E0;
+        break;
+    case 0x13: {
+        u32 o = (u32)fn_800A3990(handle);
+        u32 v = *(u32*)(o + 0x5EC);
+        if (v != 0) {
+            obj = v + 0x10;
+        }
+        break;
+    }
+    }
+    return obj;
+}
+
 u32 HuntBotPickable(u32 handle) {
     int player = HandleToPlayer(handle);
-    u32 obj;
     if (player == -1) {
-        obj = 0;
-        switch (handle >> 24) {
-        case 2:
-            obj = PlayerGetPossessor(handle) + 0x26E0;
-            break;
-        case 0x13: {
-            u32 o = (u32)fn_800A3990(handle);
-            u32 v = *(u32*)(o + 0x5EC);
-            if (v != 0) {
-                obj = v + 0x10;
-            }
-            break;
-        }
-        }
+        u32 obj = HuntHandleLink(handle);
         if (obj != 0 && *(u32*)(obj + 4) != 0) {
             return ((1 << player) & HandleToPlayer(*(int*)(*(int*)(obj + 4) + 0x38))) != 0;
         }
