@@ -3950,13 +3950,13 @@ extern "C" void fn_80074018(u8* p, int mode, float dt)
     moved = 0;
     if (stickY > 0.0f)
     {
-        targetY = __fabsf(stickY) * speedY;
+        targetY = StickSpeed(__fabsf(stickY), speedY);
         PlayerResetGunTimer(p);
         moved = 1;
     }
     else if (stickY < 0.0f)
     {
-        targetY = -__fabsf(stickY) * speedY;
+        targetY = StickSpeed(-__fabsf(stickY), speedY);
         PlayerResetGunTimer(p);
         moved = 1;
     }
@@ -3964,13 +3964,13 @@ extern "C" void fn_80074018(u8* p, int mode, float dt)
     targetX = 0.0f;
     if (stickX < 0.0f)
     {
-        targetX = -__fabsf(stickX) * speedX;
+        targetX = StickSpeed(-__fabsf(stickX), speedX);
         PlayerResetGunTimer(p);
         moved = 1;
     }
     else if (stickX > 0.0f)
     {
-        targetX = __fabsf(stickX) * speedX;
+        targetX = StickSpeed(__fabsf(stickX), speedX);
         PlayerResetGunTimer(p);
         moved = 1;
     }
