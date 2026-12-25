@@ -850,6 +850,39 @@ static inline float Vec3Dot(const Vec3* a, const Vec3* b)
     return a->x * b->x + a->y * b->y + a->z * b->z;
 }
 
+static inline void Vec3Sub(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    float z = a->z - b->z;
+    float y = a->y - b->y;
+    float x = a->x - b->x;
+
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
+
+static inline void Vec3Add(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    float z = a->z + b->z;
+    float y = a->y + b->y;
+    float x = a->x + b->x;
+
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
+
+static inline void Vec3Scale(Vec3* out, const Vec3* v, float scale)
+{
+    float z = v->z * scale;
+    float y = v->y * scale;
+    float x = v->x * scale;
+
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
+
 // Classify a direction against the actor's facing frame: 0 when it points
 // forward, 3 when it points backward and 1/2 for the two sides.
 int ZoneClassifyDirection(void* self, Vec3* dir)
@@ -932,34 +965,27 @@ void ActorUpdateBoneBounds(void* self)
     }
 }
 
-// Closest approach of two segments p1->p2 and p3->p4.  The parameter of the
-// closest point on the second segment is written to `outT` (0..1) and the
-// squared distance between the two closest points is returned.  Parallel or
-// degenerate segments pin the parameter to zero.
-float SegmentClosestSquaredDist(float* p1, float* p2, float* p3, float* p4,
-                                float* outT)
+// Two points move along p1->p2 and p3->p4 in the same time: returns the square of the shortest distance between them,
+// and in `outT` when that is (0 to 1).
+float SegmentClosestSquaredDist(float* p1, float* p2, float* p3, float* p4, float* outT)
 {
-    float dz = p2[2] - p1[2];
-    float duz = p4[2] - p3[2];
-    float dx = p2[0] - p1[0];
-    float dux = p4[0] - p3[0];
-    float dy = p2[1] - p1[1];
-    float duy = p4[1] - p3[1];
-    float az = dz - duz;
-    float ax = dx - dux;
-    float ay = dy - duy;
-    float t;
-    float y;
-    float x;
-    float z;
+    Vec3 dir1;
+    Vec3 dir2;
+    Vec3 start;
+    Vec3 speed;
+    Vec3 at1;
+    Vec3 at2;
+    Vec3 between;
 
-    if (((fabsf(ax) > 1.1920929e-07f) + (fabsf(ay) > 1.1920929e-07f) +
-         (fabsf(az) > 1.1920929e-07f)) == 0) {
-        *outT = 0.0f;
+    Vec3Sub(&dir1, (Vec3*)p2, (Vec3*)p1);
+    Vec3Sub(&start, (Vec3*)p1, (Vec3*)p3);
+    Vec3Sub(&dir2, (Vec3*)p4, (Vec3*)p3);
+    Vec3Sub(&speed, &dir1, &dir2);
+    if (!Vec3IsZero(&speed)) {
+        *outT = -Vec3Dot(&start, &speed);
+        *outT /= Vec3Dot(&speed, &speed);
     } else {
-        *outT = -((p1[1] - p3[1]) * ay + (p1[0] - p3[0]) * ax +
-                  (p1[2] - p3[2]) * az);
-        *outT = *outT / (ay * ay + ax * ax + az * az);
+        *outT = 0.0f;
     }
     if (*outT > 1.0f) {
         *outT = 1.0f;
@@ -967,11 +993,12 @@ float SegmentClosestSquaredDist(float* p1, float* p2, float* p3, float* p4,
         *outT = 0.0f;
     }
 
-    t = *outT;
-    y = (p3[1] + duy * t) - (p1[1] + dy * t);
-    x = (p3[0] + dux * t) - (p1[0] + dx * t);
-    z = (p3[2] + duz * t) - (p1[2] + dz * t);
-    return z * z + x * x + y * y;
+    Vec3Scale(&dir1, &dir1, *outT);
+    Vec3Scale(&dir2, &dir2, *outT);
+    Vec3Add(&at1, (Vec3*)p1, &dir1);
+    Vec3Add(&at2, (Vec3*)p3, &dir2);
+    Vec3Sub(&between, &at2, &at1);
+    return Vec3Dot(&between, &between);
 }
 
 // Engine hooks used by the line-of-sight probes below.
@@ -1534,9 +1561,13 @@ void JitterPositionRange(float* pos, int range)
     if (range > 0) {
         int half = range / 2;
 
-        pos[0] += (float)(Rand() % range - half);
-        pos[1] += (float)(Rand() % range - half);
-        pos[2] += (float)(Rand() % range - half);
+        float dx = (float)(Rand() % range - half);
+        float dy = (float)(Rand() % range - half);
+        float dz = (float)(Rand() % range - half);
+
+        pos[0] += dx;
+        pos[1] += dy;
+        pos[2] += dz;
     }
 }
 
@@ -1647,17 +1678,6 @@ float ZoneCastVertical(void* self, int* pos, int mask, Vec3* outPos,
 
 // Game math helper: angle of the vector (x, y), declared in another unit.
 extern "C" float fn_800A1128(float y, float x);
-
-static inline void Vec3Sub(Vec3* out, const Vec3* a, const Vec3* b)
-{
-    float z = a->z - b->z;
-    float y = a->y - b->y;
-    float x = a->x - b->x;
-
-    out->x = x;
-    out->y = y;
-    out->z = z;
-}
 
 // Whether two points are the same within the zero tolerance.
 static inline int Vec3IsNear(const Vec3* a, const Vec3* b)
@@ -1809,21 +1829,20 @@ void ActorAimOffset2D(void* self, float* pos, float* outAngle, float* outDist)
 
 // 3D version of ActorAimOffset2D: the bearing is computed from the XY deltas,
 // wrapped into [0, 2*pi] and then offset, while the distance combines all three
-// axis deltas with the largest of the three scaled by a shared factor.  Names
-// are descriptive guesses.
+// axis deltas less a third of one of them (the smaller of x and y, or z when that is
+// larger).  Names are descriptive guesses.
 void ActorAimOffset3D(void* self, float* pos, float* outAngle, float* outDist)
 {
     float dx = pos[0] - (float)*(int*)((char*)self + 0x24);
     float dy = pos[1] - (float)*(int*)((char*)self + 0x28);
     float dz = pos[2] - (float)*(int*)((char*)self + 0x2c);
     float angle;
-    float adx;
-    float ady;
-    float adz;
-    float mn;
+    float low;
+    float sum;
 
-    angle = *(float*)((char*)self + 0x254) -
-            (fn_800A1128(dy, dx) + 90.0f);
+    angle = fn_800A1128(dy, dx);
+    angle += 90.0f;
+    angle = *(float*)((char*)self + 0x254) - angle;
     while (angle < 0.0f) {
         angle += 360.0f;
     }
@@ -1841,14 +1860,9 @@ void ActorAimOffset3D(void* self, float* pos, float* outAngle, float* outDist)
     if (dz < 0.0f) {
         dz = -dz;
     }
-    adx = dx;
-    ady = dy;
-    adz = dz;
-    mn = (adx < ady) ? adx : ady;
-    if (mn >= adz) {
-        adz = mn;
-    }
-    *outDist = (adx + ady + adz) - adz / 32.0;
+    low = (dx < dy) ? dx : dy;
+    sum = dx + dy + dz;
+    *outDist = sum - ((low < dz) ? dz : low) / 3.0f;
 }
 
 // Probe callback for the vertical cast: let the hit object's query method
