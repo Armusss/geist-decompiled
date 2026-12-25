@@ -473,9 +473,9 @@ struct CardCheck {
 
 // One helper per step of the check-file machine. Retail pools their OSReport strings last step first,
 // so they are defined in that order.
-static inline void CardCheckSpace(CardCheck* c) {
-    int bytesFree;
+static void CardCheckSpace(CardCheck* c) {
     int filesFree;
+    int bytesFree;
     int r = CARDFreeBlocks(c->chan, &bytesFree, &filesFree);
     int need = c->desc->size;
 
@@ -485,7 +485,7 @@ static inline void CardCheckSpace(CardCheck* c) {
         c->state = 0xD7;
         break;
     case 0:
-        if (filesFree > 0 && need <= bytesFree) {
+        if (filesFree >= 1 && bytesFree >= need) {
             c->state = 1;
         } else if (c->flagA != 0) {
             c->state = -0x1C;
@@ -503,7 +503,7 @@ static inline void CardCheckSpace(CardCheck* c) {
     }
 }
 
-static inline void CardCheckDeleteTemp(CardCheck* c) {
+static void CardCheckDeleteTemp(CardCheck* c) {
     int r;
 
     if (c->tmpFileNo == -1) {
@@ -526,7 +526,7 @@ static inline void CardCheckDeleteTemp(CardCheck* c) {
     }
 }
 
-static inline void CardCheckRestoreTemp(CardCheck* c) {
+static void CardCheckRestoreTemp(CardCheck* c) {
     int r = CARDRename(c->chan, c->tmpName, c->name);
 
     if (r == 0) {
@@ -547,7 +547,7 @@ static inline void CardCheckRestoreTemp(CardCheck* c) {
     }
 }
 
-static inline void CardCheckDeleteFile(CardCheck* c) {
+static void CardCheckDeleteFile(CardCheck* c) {
     int r;
 
     if (c->fileNo == -1) {
@@ -570,7 +570,7 @@ static inline void CardCheckDeleteFile(CardCheck* c) {
     }
 }
 
-static inline void CardCheckTemp(CardCheck* c) {
+static void CardCheckTemp(CardCheck* c) {
     CARDStat stat;
     int r = CARDGetStatus(c->chan, c->tmpFileNo, &stat);
 
@@ -593,7 +593,7 @@ static inline void CardCheckTemp(CardCheck* c) {
     }
 }
 
-static inline void CardCheckOpenTemp(CardCheck* c) {
+static void CardCheckOpenTemp(CardCheck* c) {
     CARDFileInfo info;
     int r = CARDOpen(c->chan, c->tmpName, &info);
 
@@ -624,7 +624,7 @@ static inline void CardCheckOpenTemp(CardCheck* c) {
     }
 }
 
-static inline void CardCheckOpenFile(CardCheck* c) {
+static void CardCheckOpenFile(CardCheck* c) {
     CARDFileInfo info;
     int r;
 
@@ -690,6 +690,7 @@ int CardGuide1CheckFile(CardCheck* c, int flagB) {
         case 1:
             c->state = 0xD6;
             break;
+        case 0:
         default:
             c->state = -0x1A;
             break;
@@ -700,6 +701,7 @@ int CardGuide1CheckFile(CardCheck* c, int flagB) {
         case 1:
             c->state = 0xD4;
             break;
+        case 0:
         default:
             c->state = -0x1B;
             break;
