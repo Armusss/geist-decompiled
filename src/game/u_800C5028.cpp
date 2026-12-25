@@ -893,6 +893,21 @@ extern "C" void fn_800C6900(int slot)
     }
 }
 
+// Takes a slot from the free list and appends it to a view's list; -1 when none is left.
+static inline int SlotAlloc(int view)
+{
+    int slot = lbl_804D2BA0;
+
+    if (slot != -1) {
+        lbl_8044FE00[slot].view = view;
+        lbl_804D2BA0 = lbl_8044FE00[slot].next[0];
+        SlotAppend(slot, view);
+    } else {
+        slot = -1;
+    }
+    return slot;
+}
+
 // Fills in a freshly allocated camera slot.
 static inline void SlotInit(CameraObj* cam, int slot, void (*update)(float, CameraObj*, int),
                             void (*callback)(CameraObj*, int, int, int, int))
@@ -918,30 +933,8 @@ static inline void SlotInit(CameraObj* cam, int slot, void (*update)(float, Came
 extern "C" int fn_800C69B8(CameraObj* cam, void (*update)(float, CameraObj*, int),
                            void (*callback)(CameraObj*, int, int, int, int))
 {
-    int slot = lbl_804D2BA0;
-    int head = lbl_8039B760[0];
+    int slot = SlotAlloc(0);
 
-    if (slot == -1) {
-        slot = -1;
-    } else {
-        int next = lbl_8044FE00[slot].next[0];
-        int isEmpty = head == -1;
-
-        lbl_8044FE00[slot].view = 0;
-        lbl_804D2BA0 = next;
-        lbl_8044FE00[slot].next[0] = -1;
-        if (isEmpty) {
-            lbl_8039B760[0] = slot;
-        } else {
-            int prev;
-
-            do {
-                prev = head;
-                head = lbl_8044FE00[prev].next[0];
-            } while (lbl_8044FE00[prev].next[0] != -1);
-            lbl_8044FE00[prev].next[0] = slot;
-        }
-    }
     if (slot != -1) {
         SlotInit(cam, slot, update, callback);
     }
@@ -952,29 +945,8 @@ extern "C" int fn_800C69B8(CameraObj* cam, void (*update)(float, CameraObj*, int
 extern "C" int fn_800C6AE8(CameraObj* cam, void (*update)(float, CameraObj*, int),
                            void (*callback)(CameraObj*, int, int, int, int), int view)
 {
-    int slot = lbl_804D2BA0;
+    int slot = SlotAlloc(view);
 
-    if (slot == -1) {
-        slot = -1;
-    } else {
-        int head = lbl_8039B760[view];
-        int next = lbl_8044FE00[slot].next[0];
-
-        lbl_8044FE00[slot].view = view;
-        lbl_804D2BA0 = next;
-        lbl_8044FE00[slot].next[view] = -1;
-        if (head == -1) {
-            lbl_8039B760[view] = slot;
-        } else {
-            int prev;
-
-            do {
-                prev = head;
-                head = lbl_8044FE00[prev].next[view];
-            } while (lbl_8044FE00[prev].next[view] != -1);
-            lbl_8044FE00[prev].next[view] = slot;
-        }
-    }
     if (slot != -1) {
         SlotInit(cam, slot, update, callback);
     }
