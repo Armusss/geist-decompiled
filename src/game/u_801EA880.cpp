@@ -1910,7 +1910,7 @@ void PlayerItemBegin(void* self)
     s32* slot;
     u32 flag = 0;
 
-    if ((host->type >> 24) == 0x13) {
+    if ((int)(host->type >> 24) == 0x13) {
         anim = (PlayerItemAnim*)fn_800A384C(host);
         if (HasCondition(host->conditions, 0xb))
             flag = 1;
