@@ -104,7 +104,7 @@ void TrailBufferInit(TrailBuffer* p, float* verts, u32 max, u32 r, u32 g, u32 b,
 void DrawFlush(void);                                           // 0x8013C030
 void DrawVertex(u8, u8, u8, u8, float, float, float, float);    // 0x8013C034
 void DrawSetTexture(int tex);                                   // 0x8013C074
-void fn_8013C0F4(int tex, u8, u8, u8, u8, float, float, float, float, float, float, float, float); // 0x8013C0F4
+void DrawTexQuadUV(int tex, u8, u8, u8, u8, float, float, float, float, float, float, float, float); // 0x8013C0F4
 void Draw2DEnd(void);                                           // 0x8013C6C4
 void Draw2DBegin(void);                                         // 0x8013C6F0
 
@@ -655,14 +655,21 @@ void GhostShotDrawBeam(int tex, float t, float v0, float v1, float u0, float u1,
 void GhostShotDrawSprite(int tex, int x, int y, int w, int h,
                          u8 r, u8 g, u8 b, u8 a,
                          float u0, float v0, float u1, float v1) {
+    float fx = (float)x;
+    float fy = (float)y;
+    float fw = (float)w;
+    float fh = (float)h;
+    float x0 = fx;
+    float y0 = fy;
+    float x1 = fx;
+    float y1 = fy;
+    x0 -= 1.33f * (fw * 0.5f - (1.0f - u1) * fw) / gAspectScale;
+    x1 += 1.33f * (fw * 0.5f - (1.0f - v1) * fw) / gAspectScale;
+    y0 -= fh * 0.5f - (1.0f - v0) * fh;
+    y1 += fh * 0.5f - (1.0f - u0) * fh;
+
     Draw2DBegin();
-
-    float x0 = (float)x - 1.33f * ((float)w * 0.5f - (1.0f - u1) * (float)w) / gAspectScale;
-    float x1 = (float)x + 1.33f * ((float)w * 0.5f - (1.0f - v1) * (float)w) / gAspectScale;
-    float y0 = (float)y - ((float)h * 0.5f - (1.0f - v0) * (float)h);
-    float y1 = (float)y + ((float)h * 0.5f - (1.0f - u0) * (float)h);
-
-    fn_8013C0F4(tex, r, g, b, a, x0, y0, x1, y1, 1.0f - u1, 1.0f - u0, v1, v0);
+    DrawTexQuadUV(tex, r, g, b, a, x0, y0, x1, y1, 1.0f - u1, 1.0f - u0, v1, v0);
     Draw2DEnd();
 }
 
