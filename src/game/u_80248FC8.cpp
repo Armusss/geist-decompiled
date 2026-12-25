@@ -848,16 +848,6 @@ inline void SmStep(Actor* a) {
     }
 }
 
-inline int RandHalf(void) {
-    int r;
-    if ((float)rand() / 32767.0f > 0.5f) {
-        r = 0;
-    } else {
-        r = 1;
-    }
-    return r;
-}
-
 // 0x8024A3F8: update for the three recover states.
 int CordUpdateRecover(Actor* a) {
     CordBeh* b = a->beh;
@@ -980,69 +970,82 @@ int CordUpdateWalk(Actor* a) {
     return next;
 }
 
+inline void CordPlayLook(Actor* a) {
+    if (a == 0 || a->unkF8 < lbl_804D35A0) {
+        return;
+    }
+    int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xC5936568, 0, 0);
+    if (fn_8008E7D0() != 0) {
+        ConditionSetBit(a->flags, 0x1C, 0);
+        fn_8008F4F0(a->unkD4, 2, a->unkF4);
+        fn_80090974(a->unkD4, 2, anim, 1.0f, 0x10, CordHitCallback, a);
+        a->unkF8 = 0.0f;
+    }
+}
+
+inline void CordPlayTaunt(Actor* a) {
+    CordBeh* b = a->beh;
+    if (a != 0 && fn_8008EA9C(a->unkD4, 1) != 1) {
+        int pick;
+        if (a->unk904 > 0.6f * a->info->maxHealth) {
+            if (rand() / 32767.0f > 0.5f) {
+                pick = 0;
+            } else {
+                pick = 1;
+            }
+        } else {
+            if (rand() / 32767.0f > 0.5f) {
+                pick = 2;
+            } else {
+                pick = 3;
+            }
+        }
+        int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xDEAFAC63, pick, 0);
+        if (fn_8008E7D0() != 0) {
+            ConditionSetBit(a->flags, 0x1C, 0);
+            fn_8008F4F0(a->unkD4, 1, b->unk18);
+            fn_80090974(a->unkD4, 1, anim, 1.0f, 0x10, CordHitCallback, a);
+        }
+    }
+}
+
 // 0x8024A9A4: update for the idle states.
 int CordUpdateIdle(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
     int dir = ZoneClassifyDirection(a, &a->vel.x);
     CordAdvance(a);
-    if (HasCondition(a->flags, 5) == 0) {
-        if (HasCondition(a->flags, 0x30) == 0) {
-            if (HasCondition(a->flags, 4) != 0) {
-                ConditionSetBit(a->flags, 4, 0);
-                if (a != 0 && a->unkF8 >= lbl_804D35A0) {
-                    int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xC5936568, 0, 0);
-                    if (fn_8008E7D0() != 0) {
-                        ConditionSetBit(a->flags, 0x1C, 0);
-                        fn_8008F4F0(a->unkD4, 2, a->unkF4);
-                        fn_80090974(a->unkD4, 2, anim, 1.0f, 0x10, CordHitCallback, a);
-                        a->unkF8 = 0.0f;
-                    }
-                }
-            }
-            SmStep(a);
-            if (fn_8016325C(a->sm) == 4 && HasCondition(a->flags, 0x2F) != 0) {
-                int beh = (int)a->beh;
-                ConditionSetBit(a->flags, 0x2F, 0);
-                if (a != 0 && fn_8008EA9C(a->unkD4, 1) != 1) {
-                    int pick;
-                    if (a->unk904 <= 0.6f * (float)a->info->maxHealth) {
-                        pick = RandHalf() ? 3 : 2;
-                    } else {
-                        pick = RandHalf() ? 1 : 0;
-                    }
-                    pick = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xDEAFAC63, pick, 0);
-                    if (fn_8008E7D0() != 0) {
-                        ConditionSetBit(a->flags, 0x1C, 0);
-                        fn_8008F4F0(a->unkD4, 1, ((CordBeh*)beh)->unk18);
-                        fn_80090974(a->unkD4, 1, pick, 1.0f, 0x10, CordHitCallback, a);
-                    }
-                }
-            }
-            if (fn_8016325C(a->sm) == 5) {
-                next = 0x16;
-            } else if (HasCondition(a->flags, 0x10) == 0) {
-                if (MemFlagIsSet(a->flags, 3) != 0) {
-                    if (b->next == next && dir == b->unk10) {
-                        next = b->state;
-                    } else {
-                        next = next + (dir & (int)~((next - 2) | (2 - next)) >> 31) + 3;
-                    }
-                }
-            } else {
-                next = 0x15;
-            }
-        } else {
-            if ((float)rand() / 32767.0f >= 0.666f) {
-                next = 0x18;
-            } else {
-                next = 0x17;
-            }
-        }
-    } else {
-        next = 0x1A;
+    if (HasCondition(a->flags, 5) != 0) {
+        return 0x1A;
     }
-    return next;
+    if (HasCondition(a->flags, 0x30) != 0) {
+        if (rand() / 32767.0f < 0.666f) {
+            return 0x17;
+        }
+        return 0x18;
+    }
+    if (HasCondition(a->flags, 4) != 0) {
+        ConditionSetBit(a->flags, 4, 0);
+        CordPlayLook(a);
+    }
+    SmStep(a);
+    if (fn_8016325C(a->sm) == 4 && HasCondition(a->flags, 0x2F) != 0) {
+        ConditionSetBit(a->flags, 0x2F, 0);
+        CordPlayTaunt(a);
+    }
+    if (fn_8016325C(a->sm) == 5) {
+        return 0x16;
+    }
+    if (HasCondition(a->flags, 0x10) != 0) {
+        return 0x15;
+    }
+    if (MemFlagIsSet(a->flags, 3) == 0) {
+        return next;
+    }
+    if (b->prevInput != next || dir != b->unk10) {
+        return next + (next == 2 ? dir : 0) + 3;
+    }
+    return b->state;
 }
 
 // 0x8024ADCC: update for the crouch states.
