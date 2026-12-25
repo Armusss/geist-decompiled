@@ -448,12 +448,12 @@ void fn_80159B2C() {
 // fn_80159B94 is HudFxList's deleting destructor, emitted here for the delete above.
 void fn_80159C0C() {
     int** p;
+    int base;
 
     for (p = (int**)((void**)lbl_804D4EA8->mUnk0C);
          p != (int**)((u8*)((void**)lbl_804D4EA8->mUnk0C) + lbl_804D4EA8->mLength); p++) {
-        int obj = (int)*p;
-        int base;
         int passA;
+        int obj = (int)*p;
 
         fn_80159D48((f32*)obj);
         if (*(int*)(obj + 0x48) != 0 && *(int*)(obj + 0x6c) == 0) {
