@@ -218,7 +218,7 @@ void fn_801E3E14(void) {
 //@@end
 // The effect's message callback: when the owner reports it is shown (message 0x41E reply non-zero), queues the
 // deferred draw fn_801E3F5C at the effect's position.
-extern "C" void fn_801E3F5C(Particle* p);
+extern "C" void fn_801E3F5C(void* arg);
 
 int fn_801E3EA4(int msg, Particle** pp) {
     Particle* p = *pp;
@@ -231,7 +231,7 @@ int fn_801E3EA4(int msg, Particle** pp) {
         *(int*)&q.result = 1;
         SendMsg(p->owner, 0x41E, &q);
         if (*(int*)&q.result != 0) {
-            DeferAdd(lbl_804D5234, &p->pos, (void (*)(void*))fn_801E3F5C, p);
+            DeferAdd(lbl_804D5234, &p->pos, fn_801E3F5C, p);
         }
         break;
     }
@@ -240,16 +240,19 @@ int fn_801E3EA4(int msg, Particle** pp) {
 }
 // One point of a spark's curved path, `x` along the spark's direction (cubic in the two horizontal axes).
 static inline void SparkPoint(const Spark* s, float x) {
-    GXPosition3f32(48.0f * s->dir.x + 512.0f * (s->dir.x * (x * (x * x))),
-                   48.0f * s->dir.y + 512.0f * (s->dir.y * x),
-                   48.0f * s->dir.z + 512.0f * (s->dir.z * (x * (x * x))));
+    float py = 48.0f * s->dir.y + 512.0f * (s->dir.y * x);
+    float px = 48.0f * s->dir.x + 512.0f * (s->dir.x * (x * (x * x)));
+    float pz = 48.0f * s->dir.z + 512.0f * (s->dir.z * (x * (x * x)));
+
+    GXPosition3f32(px, py, pz);
 }
 
 // Deferred draw of the effect: every spark is a line strip that grows out of the origin while its life is below 1
 // and a two-vertex streak that shrinks while it is between 1 and 2; then a quad on the ground.
-void fn_801E3F5C(Particle* p) {
+void fn_801E3F5C(void* arg) {
     int i;
     int j;
+    Particle* p = (Particle*)arg;
 
     p->flags |= 1;
     fn_80009324(&p->view, 0);
