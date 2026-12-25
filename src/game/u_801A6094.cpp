@@ -588,6 +588,20 @@ static inline void DogActorPlayStateAnim(Actor* actor, int sub, int loop, int bl
     }
 }
 
+// Enters state 0x10 facing the classified direction.
+static inline void DogActorEnterTurnState(Actor* actor) {
+    AiStateMachine* ai = actor->ai;
+    ai->state = 0x10;
+    ai->unk14 = 0x10;
+    ai->unk10 = ai->unk0C;
+    ai->unk0C = 3;
+    ai->unk30 = ZoneClassifyDirection(actor, &actor->unk240);
+    if (ai->unk30 == 3)
+        ai->unk30 = 0;
+
+    DogActorPlayStateAnim(actor, ai->unk30, 0, 1);
+}
+
 // Picks the AI sub-state for this frame: handles the queued hit/death reactions
 // first, then follows the zone direction and the behaviour condition flags.
 int DogActorChooseAiSubState(Actor* actor) {
@@ -611,16 +625,7 @@ int DogActorChooseAiSubState(Actor* actor) {
         return 0x11;
 
     if (ai->unk30 != direction && ai->state == 0x10) {
-        AiStateMachine* state = actor->ai;
-        state->state = 0x10;
-        state->unk14 = 0x10;
-        state->unk10 = state->unk0C;
-        state->unk0C = 3;
-        state->unk30 = ZoneClassifyDirection(actor, &actor->unk240);
-        if (state->unk30 == 3)
-            state->unk30 = 0;
-
-        DogActorPlayStateAnim(actor, state->unk30, 0, 1);
+        DogActorEnterTurnState(actor);
     }
 
     if (ai->unk0C != actor->unk288) {
