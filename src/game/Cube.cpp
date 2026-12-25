@@ -854,7 +854,7 @@ extern const float lbl_804D5EA4;    // -1.0f; retail negates it at run time
 // TextureProjectionMatrix: out = lightPerspective * in.
 extern "C" void fn_80009848(Mtx out, Mtx in, float fov) {
     Mtx m;
-    float trans = -lbl_804D5EA4 * 0.5f;
+    float trans = -lbl_804D5EA4 / 2.0f;
 
     C_MTXLightPerspective(m, lbl_804D2540 + fov, gAspectScale, 0.5f, -0.5f, trans, trans);
     PSMTXConcat(m, in, out);
