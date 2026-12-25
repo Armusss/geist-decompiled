@@ -745,19 +745,32 @@ int fn_8007EF48(int a, int b, const char* name, int c, int d, int e, int f,
                 int g, int h, void* owner);
 void GhostNotify(void* ghost, int a, int b);
 extern "C" void fn_80158C3C(Vec3* pos, u32 hash, int a, int b, int c, int d, int e);
-u32 VarFindFloat(u32 a, u32 b, u32 c);
-extern "C" void fn_80122108(u32 a, u32 b, f64 c, f64 d, u32 e, u32 f, f64 g,
+f32 VarFindFloat(u32 a, u32 b, u32 c);
+extern "C" void fn_80122108(f32 a, f32 b, f32 c, f32 d, f32 e, f32 f, f32 g,
                             int h, int i, Vec3* pos, u32 j, int k);
 
 // Plays the "White Out" screen effect for the possessor and records the
 // possession end position on the effect target.
+// Reply to message 0x400: the object the sender belongs to.
+struct ObjectReply {
+    void* object;
+    char pad04[0x1C];
+};
+
+struct ValueMsg {
+    void* unk0;
+    s32 value;
+    s32 unk8;
+    s32 unkC;
+};
+
 void PossessionEffectWhiteOut(Actor* actor, u32 id) {
     EffTarget* self = actor->target;
-    WhiteOutPlayer* player;
+    ObjectReply target;
+    ObjectReply owner;
     Actor* obj;
     Vec3 pos;
     s32 handle;
-    s32 out;
 
     if (self->flags & 0x80000000) {
         return;
@@ -766,7 +779,9 @@ void PossessionEffectWhiteOut(Actor* actor, u32 id) {
     handle = self->a0c;
     if (handle != -1) {
         id = handle;
-        SendMsg(id, 0x400, &player);
+        SendMsg(id, 0x400, &owner);
+        WhiteOutPlayer* player = (WhiteOutPlayer*)owner.object;
+
         if (player->font != -1) {
             FontRelease(player->font);
             player->font = -1;
@@ -784,29 +799,30 @@ void PossessionEffectWhiteOut(Actor* actor, u32 id) {
     pos.z = (f32)actor->x2c;
     fn_80158C3C(&pos, 0xc4f86cb4, -1, -1, -1, -1, -1);
 
-    out = 0;
-    if (SendMsg(id, 0x400, &out) != 0 && out != 0) {
-        obj = (Actor*)out;
+    if (SendMsg(id, 0x400, &target) != 0 && target.object != 0) {
+        obj = (Actor*)target.object;
     } else {
         obj = actor;
     }
 
     {
-        u32 h0 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0x88ff8a1a);
-        u32 h1 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0x1727c1bf);
-        u32 h2 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0xcf962098);
-        u32 h3 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0xa7355386);
+        f32 h0 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0x88ff8a1a);
+        f32 h1 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0x1727c1bf);
+        f32 h2 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0xcf962098);
+        f32 h3 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0xa7355386);
 
         fn_80122108(h0, h1, 15000.0f, 15000.0f, h2, h3, 100.0f,
                     0, obj->a38, &pos, 0xb9fc42f5, actor->a38);
     }
 
     actor->ac |= 0x20000000;
-    if ((self->flags & 0x20000000) == 0) {
-        self->f74 = 30000.0f;
+    if (self->flags & 0x20000000) {
+        ValueMsg stop;
+
+        stop.value = 0;
+        SendMsg(actor->a38, 0xc00, &stop);
     } else {
-        s32 v = 0;
-        SendMsg(actor->a38, 0xc00, &v);
+        self->f74 = 30000.0f;
     }
     self->flags |= 0x80000000;
 }
