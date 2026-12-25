@@ -1221,13 +1221,13 @@ int HostFollowLineCheckUpdate(void* owner)
     if (behaviour->flags & 4) {
         if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
             if ((float)rand() / lbl_804DA610 < lbl_804DA630 &&
-                fn_80162940((u8*)weapon + 0x894, 2) != 0 &&
-                fn_80162940((u8*)weapon + 0x894, 8) != 0) {
-                fn_80162610(weapon, (u8*)weapon + 0x894, 2);
+                fn_80162940(weapon->field894, 2) != 0 &&
+                fn_80162940(weapon->field894, 8) != 0) {
+                fn_80162610(weapon, weapon->field894, 2);
                 behaviour->mode = 2;
-            } else if (fn_80162940((u8*)weapon + 0x894, 1) != 0 &&
-                       fn_80162940((u8*)weapon + 0x894, 4) != 0) {
-                fn_80162610(weapon, (u8*)weapon + 0x894, 1);
+            } else if (fn_80162940(weapon->field894, 1) != 0 &&
+                       fn_80162940(weapon->field894, 4) != 0) {
+                fn_80162610(weapon, weapon->field894, 1);
                 behaviour->mode = 2;
             }
         }
@@ -1290,6 +1290,7 @@ int HostFollowLineCheckUpdate(void* owner)
         if (lbl_803C2B38[host->behaviour->state].check(host) != 0) {
             lbl_803C2B38[5].action(host);
         }
+        return 0;
     }
     return 0;
 }
@@ -1410,11 +1411,12 @@ int Rand();
 // animation and re-runs the state table once the random delay expires.
 int HostEngageTargetUpdate(void* owner)
 {
-    if (owner == 0) {
+    Host* host = (Host*)owner;
+
+    if (host == 0) {
         return 0;
     }
 
-    Host* host = (Host*)owner;
     HostBehaviour* behaviour = host->behaviour;
     Host* weapon = (Host*)behaviour->weapon;
     void* target;
@@ -1761,11 +1763,12 @@ extern "C" void  fn_800BAFF8(void* owner, float* vec, int outA, int outB,
 // host to it.
 int HostFollowLineCarryUpdate(void* owner)
 {
-    if (owner == 0) {
+    Host* host = (Host*)owner;
+
+    if (host == 0) {
         return 0;
     }
 
-    Host* host = (Host*)owner;
     HostBehaviour* behaviour = host->behaviour;
     Host* weapon = (Host*)behaviour->weapon;
     void* target;
@@ -1840,9 +1843,8 @@ int HostFollowLineCarryUpdate(void* owner)
         int outB;
         if (fn_800BB218(host, host->i2c4, &host->x84,
                         (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
-            float norm = fn_800E1020(&offset);
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
-                        scale, norm * (lbl_804DA5F0 - scale));
+                        scale, fn_800E1020(&offset) * (lbl_804DA5F0 - scale));
         }
 
         int x = (int)position.x;
@@ -1956,9 +1958,8 @@ int HostRecoilAction(void* owner)
         int outB;
         if (fn_800BB218(host, host->i2c4, &host->x84,
                         (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
-            float norm = fn_800E1020(&offset);
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
-                        scale, norm * (lbl_804DA5F0 - scale));
+                        scale, fn_800E1020(&offset) * (lbl_804DA5F0 - scale));
         }
 
         int x = (int)position.x;
