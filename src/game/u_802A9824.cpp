@@ -57,7 +57,7 @@ struct HitMsg {
 
 // Event message (0xC14).
 struct AllyEventMsg {
-    int size;               // 0x00: filled in by SendMsg
+    Actor* actor;           // 0x00: the receiver, filled in by SendMsg
     int on;                 // 0x04
     int target;             // 0x08
     u32 event;              // 0x0C
@@ -1015,7 +1015,7 @@ extern float lbl_804D38E8;         // gAllyFade
 extern int lbl_804D38EC;           // gAllyFxId
 extern AllyTint lbl_804A4750;    // gAllyVisible
 
-int AllyHit(int* m);                // message 0xC14 handler (defined below)
+int AllyHit(int* data);              // message 0xC14 handler (defined below)
 
 // Draw pass (messages 0 and 0x7300): tints the model while the companion is "ghosted" and
 // draws the glow bones.
@@ -1588,16 +1588,17 @@ int AllyTargetFilter(int first, int second, Actor* a) {
 }
 
 // Message 0xC14 (hit / command from another actor).
-int AllyHit(int* m) {
-    Actor* a = (Actor*)m[0];
+int AllyHit(int* data) {
+    AllyEventMsg* m = (AllyEventMsg*)data;
+    Actor* a = m->actor;
     AllyBeh* b = a->beh;
-    switch (m[3]) {
+    switch (m->event) {
     case 0x771E036F: {
         fn_80116E30(a);
         *(void**)((char*)a + 0xFC) = (void*)fn_800CE538;
-        if ((int)((u32)m[2] >> 24) == 2) {
+        if ((int)((u32)m->target >> 24) == 2) {
             ActorInfoMsg info;
-            if (SendMsg(m[2], 0x400, &info) != 0 && info.actor != NULL) {
+            if (SendMsg(m->target, 0x400, &info) != 0 && info.actor != NULL) {
                 FollowSetTargetObj(a->conds, info.actor);
                 gAllyStates[b->state].canLeave(a);
                 gAllyStates[7].enter(a);
@@ -1605,22 +1606,21 @@ int AllyHit(int* m) {
         }
         return 1;
     }
-    case -0x33A6E905: {
+    case 0xCC5916FB: {
         ActorInfoMsg info;
-        if (SendMsg(m[2], 0x400, &info) == 0 || info.actor == NULL) {
+        if (SendMsg(m->target, 0x400, &info) == 0 || info.actor == NULL) {
             return 0;
         }
         Actor* t = info.actor;
         RangeResetPending(a->conds);
-        u32 id = (u32)t->handle;
-        switch ((int)(id >> 24)) {
+        switch ((int)((u32)t->handle >> 24)) {
         case 2:
-            SetVar(id, 0x392F63E9, 0);
+            SetVar(t->handle, 0x392F63E9, 0);
             fn_8001EAF8(a->pos, 20000, (void*)AllyNearCallback, t, 0);
             fn_8029B218(a, 0x55F3E922);
             break;
         case 0x13:
-            fn_801BDC3C(*(int*)(*(int*)((char*)t + 0xC4) + 0xC), a);
+            fn_801BDC3C(t->info[3], a);
             break;
         case 1:
             fn_8029B218(a, 0xB3D49C39);
@@ -1628,7 +1628,7 @@ int AllyHit(int* m) {
         }
         return 1;
     }
-    case -0x5798CC65:
+    case 0xA867339B:
         b->unk04 = 10000.0f;
         if ((a->beh->flags & 1) != 0) {
             a->beh->flags &= ~1;
