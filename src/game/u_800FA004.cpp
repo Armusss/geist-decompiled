@@ -97,7 +97,7 @@ struct TeamPose {
 };
 
 // Settings of one spray emitter of a team pad (0xEC bytes; only the fields set here are named).
-struct TeamEmitterDesc {
+struct EmitterDesc {
     Vec3 pos;               // 0x00
     Quat rot;               // 0x0C
     int unk1C;              // 0x1C
@@ -143,7 +143,7 @@ struct TeamBaseData {
     int team;               // 0x04: current team colour (-1 = neutral)
     int owner;              // 0x08
     int slot[6];            // 0x0C ids of the emitters attached
-    TeamEmitterDesc emitter[6];  // 0x24
+    EmitterDesc emitter[6];  // 0x24
     int active;             // 0x5AC
     float cooldown;         // 0x5B0
 };
@@ -206,9 +206,7 @@ extern char lbl_8039CF68[];       // gTeamNames: (name table, "PH_Blue", ...)
 extern TeamBaseData lbl_8039CFE8[4];  // gTeamSplineBase
 extern u32 lbl_804D2D7C;      // gTeamSplineLen
 extern "C" {
-int SplineAssetResolve(char* names, int n, int i);                  // 0x80101FC8
 void SplineBitClearSpan(void* a, void* b, int c, void* d);          // 0x801020B4
-void SplineClearNameHashes(char* names, int n);                     // 0x80101F3C
 void fn_800913EC(int anim, float time, Vec3* out);                  // 0x800913EC
 int ActorDefaultMsg(int a, int msg, void* data);                    // 0x800E4C64
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
@@ -222,6 +220,9 @@ void ActorGetMatrix(Mtx34* m, const Actor* a);                      // 0x8009ED7
 void ModelSetMatrix(int model, Mtx34* m, char* pose);               // 0x8003A66C
 void ActorUpdate(Actor* a, float dt);                               // ActorUpdate__FP5Actorf
 void ModelNodeSetup(int model, int node, int a, int b);
+struct SplineNameEntry;
+int SplineAssetResolve(SplineNameEntry* names, int n, int i);       // 0x80101FC8
+void SplineClearNameHashes(SplineNameEntry* names, int n);          // 0x80101F3C
 void* SplineSlotAlloc(void* base, int len, u32* d, int n);         // 0x801020E0
 int ActorInitBase(Actor* a);
 extern "C" {
@@ -250,7 +251,7 @@ static inline void TeamBaseStop(TeamBase* a) {
     ModelNodeSetup(a->model, gTeamNode7, 0, 1);
     for (i = 0; i < 8; i++) {
         if (i == d->team) {
-            ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
+            ModelNodeSetup(a->model, SplineAssetResolve((SplineNameEntry*)lbl_8039CF68, 8, i), 1, 1);
         }
     }
 }
@@ -263,7 +264,7 @@ void TeamBaseDestroy(TeamBase* a) {
         TeamBaseStop(a);
     }
     SplineBitClearSpan(a->data, lbl_8039CFE8, 0x5B4, &lbl_804D2D7C);
-    SplineClearNameHashes(lbl_8039CF68, 8);
+    SplineClearNameHashes((SplineNameEntry*)lbl_8039CF68, 8);
 }
 
 // Sets the team colour of a pad: lights the two colour nodes with the team's colour (the neutral colour when
@@ -500,75 +501,74 @@ extern int lbl_804D4BC0;         // gTeamAnimId
 extern "C" {
 void fn_80090390(int a, int b);
 void fn_80090B74(int a, int b, int c, int d, float f);
-int EmitterCreate(void* desc);                                      // 0x800D3D88
 }
+int EmitterCreate(EmitterDesc* desc);                               // 0x800D3D88
 
 // Switches the pad on: lights the node of the current team colour and creates the six
 // emitters that spray it.
 void TeamBaseActivate(TeamBase* a) {
     TeamBaseData* d = a->data;
     int i;
-    int team;
-    char* e;
     for (i = 0; i < 8; i++) {
         if (i == d->team) {
-            ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 0, 1);
+            ModelNodeSetup(a->model, SplineAssetResolve((SplineNameEntry*)lbl_8039CF68, 8, i), 0, 1);
         }
     }
-    team = d->team;
-    if (team == 2) {
+    switch (d->team) {
+    case 1:
+        ModelNodeSetup(a->model, gTeamNode1, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode5, 1, 1);
+        break;
+    case 0:
+        ModelNodeSetup(a->model, gTeamNode0, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode4, 1, 1);
+        break;
+    case 2:
         ModelNodeSetup(a->model, gTeamNode2, 1, 1);
         ModelNodeSetup(a->model, gTeamNode6, 1, 1);
-    } else if (team < 2) {
-        if (team == 0) {
-            ModelNodeSetup(a->model, gTeamNode0, 1, 1);
-            ModelNodeSetup(a->model, gTeamNode4, 1, 1);
-        } else if (team >= 0) {
-            ModelNodeSetup(a->model, gTeamNode1, 1, 1);
-            ModelNodeSetup(a->model, gTeamNode5, 1, 1);
-        } else {
-            ModelNodeSetup(a->model, gTeamNode3, 1, 1);
-            ModelNodeSetup(a->model, gTeamNode7, 1, 1);
-        }
-    } else {
+        break;
+    case 3:
         ModelNodeSetup(a->model, gTeamNode3, 1, 1);
         ModelNodeSetup(a->model, gTeamNode7, 1, 1);
+        break;
+    default:
+        ModelNodeSetup(a->model, gTeamNode3, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode7, 1, 1);
+        break;
     }
     d->cooldown = lbl_804D74BC;
-    fn_80090390(*(int*)((char*)a + 0x110), 0);
-    fn_80090B74(*(int*)((char*)a + 0x110), 0, lbl_804D4BC0, 0, lbl_804D74C0);
-    e = (char*)d;
+    fn_80090390(a->anim110, 0);
+    fn_80090B74(a->anim110, 0, lbl_804D4BC0, 0, lbl_804D74C0);
     for (i = 0; i < 6; i++) {
         switch (d->team) {
-        case 2:
-            e[0xF0] = 0x31;
-            e[0xF1] = (char)0xE2;
-            e[0xF2] = 0x49;
+        case 1:
+            d->emitter[i].color[0] = 0xD5;
+            d->emitter[i].color[1] = 0x22;
+            d->emitter[i].color[2] = 0x23;
             break;
         case 0:
-            e[0xF0] = 0x33;
-            e[0xF1] = 0x36;
-            e[0xF2] = (char)0xE2;
+            d->emitter[i].color[0] = 0x33;
+            d->emitter[i].color[1] = 0x36;
+            d->emitter[i].color[2] = 0xE2;
             break;
-        case 1:
-            e[0xF0] = (char)0xD5;
-            e[0xF1] = 0x22;
-            e[0xF2] = 0x23;
+        case 2:
+            d->emitter[i].color[0] = 0x31;
+            d->emitter[i].color[1] = 0xE2;
+            d->emitter[i].color[2] = 0x49;
             break;
         case 3:
-            e[0xF0] = (char)0xF0;
-            e[0xF1] = (char)0xF3;
-            e[0xF2] = 0x5F;
+            d->emitter[i].color[0] = 0xF0;
+            d->emitter[i].color[1] = 0xF3;
+            d->emitter[i].color[2] = 0x5F;
             break;
         }
-        d->slot[i] = EmitterCreate(e + 0x24);
-        e += 0xEC;
+        d->slot[i] = EmitterCreate(&d->emitter[i]);
     }
 }
 
 // Fills one spray emitter from a bone pose of the pad's model.
 extern int lbl_804D2D78;
-static inline void TeamEmitterSetup(TeamEmitterDesc* e, const TeamPose* pose, int count, float size, float height,
+static inline void TeamEmitterSetup(EmitterDesc* e, const TeamPose* pose, int count, float size, float height,
                                     float life, float alpha) {
     e->unk94 = 0.0f;
     e->color[0] = 0xA9;
