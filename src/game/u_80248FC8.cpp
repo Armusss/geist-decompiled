@@ -1665,12 +1665,11 @@ void CordAdvance(Actor* a) {
 void CordPlayAnim(Actor* a, int variant) {
     CordBeh* b;
     int anim;
-    float blend;
+    float blend = 1.0f;
     if (a == 0) {
         return;
     }
     b = a->beh;
-    blend = 1.0f;
     if (b->state == 0x16 && a->unk904 < 0.6f * (float)a->info->maxHealth) {
         blend = 1.25f;
     }
@@ -1696,17 +1695,18 @@ void CordPlayAnim(Actor* a, int variant) {
     anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[b->state].hash, variant, 0);
     if (fn_8008E7D0() != 0) {
         ConditionSetBit(a->flags, 0x1C, 0);
-        if (HasCondition(a->flags, 0xE) == 0 && anim != b->anim) {
+        if (HasCondition(a->flags, 0xE) != 0 || anim == b->anim) {
+            fn_8008F230(a->unkD4, 0, 0, 0.0f);
+            ConditionSetBit(a->flags, 0xE, 0);
+        } else {
             float t = 150.0f;
             if ((b->state == 0x17 || b->state == 0x18) &&
                 (b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 0, 0) ||
                  b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 1, 0))) {
-                t = 400.0f * blend;
+                t = 400.0f;
+                t *= blend;
             }
             fn_8008F230(a->unkD4, 0, 1, t);
-        } else {
-            fn_8008F230(a->unkD4, 0, 0, 0.0f);
-            ConditionSetBit(a->flags, 0xE, 0);
         }
         fn_80090974(a->unkD4, 0, anim, blend, 9, (int (*)(int, void*))gCordStates[b->state].handler, a);
         b->anim = anim;
