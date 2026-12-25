@@ -14,9 +14,9 @@ typedef signed long s32;
 typedef float f32;
 
 #ifdef __cplusplus
-void* memset(void* dst, int val, u32 n);
+extern "C" void* memset(void* dst, int val, u32 n);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
-int strcmp(const char* a, const char* b);
+extern "C" int strcmp(const char* a, const char* b);
 void ArenaRelease(int arena);
 int Rand(void);
 int ArenaCreate(void);
@@ -34,7 +34,7 @@ u32 Crc32Compute(unsigned char* data, int size);
 void LinkTableBuild(int index, int arg);
 float fn_80017084(float x);
 #else
-extern void* memset(void* dst, int val, u32 n);
+extern "C" void* memset(void* dst, int val, u32 n);
 #endif
 
 #ifdef __cplusplus
