@@ -138,13 +138,108 @@ struct CarrierMsg {
 // One 0x18-byte entry of the state table (0x803C2CE0): animation name, four hooks and the state's name.
 struct CarrierStateDef {
     int anim;
-    void (*enter)(Owner* o);            // 0x04
-    int (*leave)(Owner* o, int next);   // 0x08
-    int (*update)(Owner* o);            // 0x0C
-    void* unk10;                        // 0x10
+    int (*enter)(void* p);              // 0x04
+    int (*leave)(void* p, int next);    // 0x08
+    int (*update)(void* p);             // 0x0C
+    int (*msg)(int msg, void* p);       // 0x10: passed on to the animation
     const char* name;       // 0x14
 };
-extern CarrierStateDef lbl_803C2CE0[];
+
+extern "C" {
+int fn_80296168(int msg, void* p);
+int fn_802962FC(int msg, void* p);
+int fn_80296448(int msg, void* p);
+int fn_80296770(void* p, int next);
+int fn_802967DC(void* p, int next);
+int fn_80296874(void* p);
+int fn_802968F0(void* p);
+int fn_80296914(void* p);
+int fn_80296954(void* p);
+int fn_802969A8(void* p);
+int fn_80296A10(void* p);
+int fn_80296A78(void* p);
+int fn_80296BB4(void* p);
+int fn_80296CC0(void* p);
+int fn_80296D44(void* p);
+int fn_80296DFC(void* p);
+int fn_80296EB4(void* p);
+int fn_80296EF4(void* p);
+int fn_80297068(void* p);
+int fn_80297208(void* p);
+int fn_8029730C(void* p);
+int fn_802973E0(void* p);
+int fn_8029747C(void* p);
+int fn_80297514(void* p);
+int fn_802975A8(void* p);
+int fn_80297618(void* p);
+int fn_80297674(void* p);
+int fn_802976D0(void* p);
+int fn_80297728(void* p);
+int fn_802977A8(void* p);
+int fn_80297800(void* p);
+int fn_80297858(void* p);
+int fn_802978B0(void* p);
+int fn_80297908(void* p);
+int fn_80297980(void* p);
+int fn_802979E0(void* p);
+int fn_80297A40(void* p);
+int fn_80297A9C(void* p);
+int fn_80297AFC(void* p);
+int fn_80297B54(void* p);
+int fn_80297BF4(void* p);
+}
+
+// One entry of the fear-action table (the same table as in u_80140A30 and u_802541D4).
+struct HuntEntry {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
+};
+
+// From a shared header; nothing in this file uses the table (0x803C2C08).
+static HuntEntry sEntries[9] = {
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
+};
+
+// The carrier's states (0x803C2CE0).
+CarrierStateDef lbl_803C2CE0[22] = {
+    { 0x002237D4, fn_80297BF4, (int (*)(void*, int))fn_802968F0, fn_80296A10, fn_80296168, "" },
+    { (int)0x806E6EB5, fn_802973E0, fn_802967DC, fn_802969A8, fn_80296168, "" },
+    { 0x00010860, fn_8029730C, fn_80296770, fn_80296914, fn_80296168, "" },
+    { 0x00010860, fn_80297208, (int (*)(void*, int))fn_80296874, fn_80296954, 0, "" },
+    { (int)0x85C2B439, fn_80297B54, fn_80296770, fn_80296EB4, fn_802962FC, "" },
+    { 0x2E913969, fn_80297728, fn_80296770, fn_80296A10, fn_80296168, "" },
+    { (int)0xC80EC791, fn_802976D0, fn_80296770, fn_80296DFC, fn_80296448, "" },
+    { (int)0x9E67EC4D, fn_80297674, fn_80296770, fn_80296A10, fn_80296168, "" },
+    { 0x3173CD40, fn_80297618, fn_80296770, fn_80296D44, fn_80296448, "" },
+    { (int)0xB46F624C, fn_802975A8, fn_80296770, fn_80296A10, fn_80296168, "" },
+    { 0x766A16B4, fn_80297514, fn_80296770, fn_80296CC0, fn_80296168, "" },
+    { (int)0xBB85EAA6, fn_8029747C, fn_80296770, fn_80296A10, fn_80296168, "" },
+    { 0x3333CFE5, fn_80297AFC, fn_80296770, fn_80296EF4, fn_80296168, "" },
+    { 0x5FDF6B4E, fn_80297A9C, fn_80296770, fn_80297068, fn_80296168, "" },
+    { (int)0x98A7F4A1, fn_80297A40, fn_80296770, fn_80297068, fn_80296168, "" },
+    { 0x7CAD00A2, fn_802979E0, fn_80296770, fn_80297068, fn_80296168, "" },
+    { (int)0xFDBA045A, fn_80297980, fn_80296770, fn_80297068, fn_80296168, "" },
+    { 0x0020EE36, fn_80297908, fn_80296770, fn_80296BB4, fn_80296448, "" },
+    { (int)0xAC172B5A, fn_802978B0, fn_80296770, fn_80296A78, fn_80296448, "" },
+    { 0x175C8CCE, fn_80297800, fn_80296770, fn_80296A78, fn_80296448, "" },
+    { (int)0xB1540EA7, fn_802977A8, fn_80296770, fn_80296A78, fn_80296448, "" },
+    { 0x23AAAF86, fn_80297858, fn_80296770, fn_80296A78, fn_80296448, "" },
+};
+
+// Names of the model's draw layers (0x803C2EF0); unreferenced in the DOL.
+static const char* sCarrierLayerNames[3] = { "Complete", "Refraction", "Aura" };
 
 extern "C" {
 void fn_80297CDC(void* p);
@@ -178,7 +273,8 @@ int fn_8007EF48(int id, int layer, const char* name, int a, int b, int c, int d,
 extern "C" int fn_800AFD20(void* actor);
 int ModelAnimate(int model, char* bones, int a);
 extern "C" Mtx34* fn_8003A1F0(int model, int node, int anim);
-extern "C" void fn_8003F15C(int model, void* mtx, int anim, void* a, int* params, float f);
+struct CarrierDraw;
+extern "C" void fn_8003F15C(int model, void* mtx, int anim, void* a, CarrierDraw* params, float f);
 extern "C" int fn_80162940(void* beh, int flags);
 void ModelNodeSetup(int model, int node, int a, int b);
 int ModelFindBone(int model, int id);
@@ -195,20 +291,32 @@ void fn_8007EE6C(int index, int a, int b, int c, int d, int e);
 extern int lbl_804D3810;
 extern int lbl_804D570C;
 
+// Draw parameters of fn_8003F15C.
+struct CarrierDraw {
+    int flags;              // 0x00
+    float unk04;
+    float unk08;
+    float unk0C;
+    int color[4];           // 0x10: r, g, b, a
+    int tint[4];            // 0x20
+    int unk30;
+    int unk34;
+    int unk38;
+};
+
 // Draw parameter blocks of fn_80295398 (0x803C2EFC-0x803C2FEC).
-static int sCarrierDrawA[15] = {0x114, 0x42480000, (int)0xBF800000, 0, 0, 0xC8, 0xFF, 0xC8, 0x2D, 0xFF, 0xFF, 0xFF, 0xFF,
-                                -1, 0};
-static int sCarrierDrawB[15] = {0x40, 0, 0, 0x40A00000, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, -1, 0};
-static int sCarrierDrawC[15] = {0x100, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, -1, 0};
-static int sCarrierDrawD[15] = {0x1034, 0, (int)0xC1280000, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, -1, 0};
+static CarrierDraw sCarrierDrawA = { 0x114, 50.0f, -1.0f, 0.0f, { 200, 255, 200, 45 }, { 255, 255, 255, 255 }, -1, -1, 0 };
+static CarrierDraw sCarrierDrawB = { 0x40, 0.0f, 0.0f, 5.0f, { 255, 255, 255, 255 }, { 255, 255, 255, 255 }, -1, -1, 0 };
+static CarrierDraw sCarrierDrawC = { 0x100, 0.0f, 0.0f, 0.0f, { 255, 255, 255, 255 }, { 255, 255, 255, 255 }, -1, -1, 0 };
+static CarrierDraw sCarrierDrawD = { 0x1034, 0.0f, -10.5f, 0.0f, { 255, 0, 0, 255 }, { 255, 255, 255, 255 }, -1, -1, 0 };
 
-// Sends the state's name followed by a newline into a 0x41E reply (the same helper as u_802D77AC's).
-static inline void CarrierStateName(Buffer* out, const char* s) {
-    String name(s);
-    String newline("\n");
-    const String& text = name + newline;
+// Random value in 0..1 (the same inline as in the sibling units).
+static inline float RandUnit() {
+    return (float)rand() / 32767.0f;
+}
 
-    fn_8028C188(out, text.mData, text.mLength);
+static inline float Max(float a, float b) {
+    return a > b ? a : b;
 }
 
 // Asks the actor's own 0x41E handler whether it is the carrier's attack state (inlined into fn_8029509C).
@@ -496,6 +604,18 @@ extern "C" void fn_80294564(CarrierData* d, void* p) {
     }
 }
 
+// Starts the screen blur with a random strength. Inline: retail keeps the data pointer in the register of an inline's local.
+static inline void CarrierBlurStart(Owner* o) {
+    CarrierData* d = (CarrierData*)o->unk134;
+    if (d) {
+        if (d->blur == -1) {
+            d->blur = fn_8007EF48(-1, 0, "Blur", (int)(lbl_804D3840 * RandUnit() + 0.5f * lbl_804D3840),
+                                  (int)(lbl_804D3840 * RandUnit() + 0.5f * lbl_804D3840), 0, 0, 0, 0, 0);
+        }
+        d->unk44 = lbl_804D3840;
+    }
+}
+
 // Message handler of the carrier in its normal form.
 extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
     Owner* o = m->owner;
@@ -525,9 +645,14 @@ extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
         case 0x3D3B158:
             m->result = 0xA;
             return 1;
-        case (int)0xAD8576FA:
-            CarrierStateName((Buffer*)&m->result, lbl_803C2CE0[d->state].name);
+        case (int)0xAD8576FA: {
+            String name(lbl_803C2CE0[d->state].name);
+            String newline("\n");
+            const String& text = name + newline;
+
+            fn_8028C188(&m->result, text.mData, text.mLength);
             return 0;
+        }
         }
         return 0;
     }
@@ -546,16 +671,7 @@ extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
             return 1;
         }
         case 0x7BDA2B92: {
-            CarrierData* d = (CarrierData*)o->unk134;
-            if (d) {
-                if (d->blur == -1) {
-                    float x = (float)rand() / 32767.0f;
-                    float y = (float)rand() / 32767.0f;
-                    d->blur = fn_8007EF48(-1, 0, "Blur", (int)(lbl_804D3840 * y + 0.5f * lbl_804D3840),
-                                          (int)(lbl_804D3840 * x + 0.5f * lbl_804D3840), 0, 0, 0, 0, 0);
-                }
-                d->unk44 = lbl_804D3840;
-            }
+            CarrierBlurStart(o);
             return 1;
         }
         }
@@ -656,27 +772,27 @@ extern "C" int fn_80295398(CarrierMsg* m) {
             return 1;
         }
         if (f < 0.5f) {
-            sCarrierDrawC[11] = sCarrierDrawC[7] = (int)(255.0f * (2.0f * f - 1.0f));
-            fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawC, 1.0f);
+            sCarrierDrawC.tint[3] = sCarrierDrawC.color[3] = (int)(255.0f * (2.0f * f - 1.0f));
+            fn_8003F15C(link, bones, o->anim, m->mtx, &sCarrierDrawC, 1.0f);
             if (lbl_804D570C == 1) {
-                fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawA, 1.0f);
-                fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawB, 1.0f);
+                fn_8003F15C(link, bones, o->anim, m->mtx, &sCarrierDrawA, 1.0f);
+                fn_8003F15C(link, bones, o->anim, m->mtx, &sCarrierDrawB, 1.0f);
             } else if (lbl_804D570C == 2) {
                 int other = ((int*)o->unkE8)[6];
                 if (other != -1) {
-                    fn_8003F15C(other, fn_8003A1F0(other, o->nodeF0, anim), o->anim, 0, sCarrierDrawD, 1.0f);
+                    fn_8003F15C(other, fn_8003A1F0(other, o->nodeF0, anim), o->anim, 0, &sCarrierDrawD, 1.0f);
                 }
             }
         } else {
-            sCarrierDrawC[7] = (int)(255.0f * (1.0f - 2.0f * f));
-            fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawC, 1.0f);
+            sCarrierDrawC.color[3] = (int)(255.0f * (1.0f - 2.0f * f));
+            fn_8003F15C(link, bones, o->anim, m->mtx, &sCarrierDrawC, 1.0f);
             fn_8003F15C(link, bones, o->anim, m->mtx, 0, 1.0f);
         }
     } else if (bs->flags & 1) {
         fn_8003F15C(link, bones, o->anim, m->mtx, 0, 1.0f);
     } else {
-        fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawA, 1.0f);
-        fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawB, 1.0f);
+        fn_8003F15C(link, bones, o->anim, m->mtx, &sCarrierDrawA, 1.0f);
+        fn_8003F15C(link, bones, o->anim, m->mtx, &sCarrierDrawB, 1.0f);
     }
     return 1;
 }
@@ -726,13 +842,8 @@ extern "C" int fn_80295634(void* p) {
             FontRelease(d->blur);
             d->blur = -1;
         } else {
-            float r = (float)rand() / 32767.0f;
-            float x = d->unk44 * r + 0.5f * d->unk44;
-            x = (x > 1.0f) ? x : 1.0f;
-            r = (float)rand() / 32767.0f;
-            float y = d->unk44 * r + 0.5f * d->unk44;
-            y = (y > 1.0f) ? y : 1.0f;
-            fn_8007EE6C(d->blur, (int)x, (int)y, 0, 0, 0);
+            fn_8007EE6C(d->blur, (int)Max(d->unk44 * RandUnit() + 0.5f * d->unk44, 1.0f),
+                        (int)Max(d->unk44 * RandUnit() + 0.5f * d->unk44, 1.0f), 0, 0, 0);
         }
     }
     if (d->unk38 > 0.0f) {
@@ -2012,7 +2123,7 @@ void fn_80298718(void* p, int a, int flags, float t) {
             done = 1;
         }
         flags |= 9;
-        fn_80090974(o->unkD4, 0, d->anim, t, flags, lbl_803C2CE0[d->state].unk10, o);
+        fn_80090974(o->unkD4, 0, d->anim, t, flags, lbl_803C2CE0[d->state].msg, o);
         d->unk30 = o->pos.z;
         int same = d->prevAnim == d->anim;
         if (same) {
@@ -2050,7 +2161,7 @@ void fn_80298718(void* p, int a, int flags, float t) {
                 if (HasCondition(o->conditions, 0x1C) && fn_8008E7D0(anim)) {
                     carriedDone = 1;
                 }
-                fn_80090974(carried->unkD4, 0, anim, t, flags, lbl_803C2CE0[d->state].unk10, carried);
+                fn_80090974(carried->unkD4, 0, anim, t, flags, lbl_803C2CE0[d->state].msg, carried);
                 if (same) {
                     fn_8008F230(carried->unkD4, 0, 1, 0.0f);
                 } else {
