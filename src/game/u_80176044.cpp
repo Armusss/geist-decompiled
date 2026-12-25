@@ -891,9 +891,9 @@ struct GunMsgBeh8017744C {
     GunMsgBlock8017744C* block;           // 0x54
 };
 
-// Reply/parameter buffer filled by Fn80161FF4 (retail stack slot is 0x6c).
+// Reply/parameter buffer filled by Fn80161FF4 (0x60 bytes).
 struct GunMsgPayload8017744C {
-    unsigned char data[0x6c];
+    unsigned char data[0x60];
 };
 
 int Fn800F7F5C(int a, int b, int c, int d, void* data, float f);
@@ -904,16 +904,14 @@ int Fn80161FF4(Owner* owner, void* data, float f);
 // name): picks the next state from the message id, fires the weapon when asked
 // to and reports whether the behaviour should keep running.
 extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
-    GunMsgOwner8017744C* owner;
-    GunMsgBlock8017744C* block;
     GunMsgPayload8017744C payload;
     int reply;
 
     if (behArg == 0) {
         return 0;
     }
-    owner = (GunMsgOwner8017744C*)ownerArg;
-    block = ((GunMsgBeh8017744C*)behArg)->block;
+    GunMsgBlock8017744C* block = ((GunMsgBeh8017744C*)behArg)->block;
+    GunMsgOwner8017744C* owner = (GunMsgOwner8017744C*)ownerArg;
     switch (msg) {
     case 1:
         if (block->state == 0 && block->time <= 0.0f) {
@@ -935,6 +933,9 @@ extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
             block->next = 7;
         }
         break;
+    case 0x1b83833f:
+        block->flags |= 0x10;
+        break;
     case 0x20ee36:
         if ((block->flags & 1) == 0) {
             reply = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
@@ -949,9 +950,6 @@ extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
                 block->time = 4000.0f;
             }
         }
-        break;
-    case 0x1b83833f:
-        block->flags |= 0x10;
         break;
     case 0xe6b71bcc:
     case 0x968cbe3d:
