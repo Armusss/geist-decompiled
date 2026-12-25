@@ -177,7 +177,7 @@ extern "C" int fn_8016F120(int id, void* handle);
 extern "C" void fn_8016EEF4(int handle);
 extern "C" void fn_8016EDD8(int handle, void* handle2);
 extern "C" int fn_800BEF9C(int id);
-extern "C" int fn_800BAF40(Actor* actor);
+extern "C" int fn_800BAF40(void* actor);
 extern "C" void fn_800C99E8(Actor* actor, unsigned char frameA, unsigned char frameB, int lo, int hi, float span);
 extern "C" float fn_802A2080(void);
 extern "C" void fn_8028C188(void* dst, char* data, int length);
@@ -410,12 +410,13 @@ int HandleFSHSVEMessages(int msg, int* args)
 static inline float RandUnit() { return (float)rand() / 32767.0f; }
 
 // Name is a descriptive guess: per-frame update of the "[FSHSVE]" actor state block.
-int UpdateFSHSVE(Actor* actor)
+int UpdateFSHSVE(void* owner)
 {
-    if (actor == 0) {
+    if (owner == 0) {
         return 0;
     }
 
+    Actor* actor = (Actor*)owner;
     FSHSVE* st = actor->unk130;
     fn_800C99E8(actor, 0x4b, 0x96, 0, 2, 10.0f);
 
@@ -534,7 +535,7 @@ int UpdateFSHSVE(Actor* actor)
     if (actor->unk268 > count) {
         actor->unk268 = fn_800BEF9C(actor->unk2C4);
     }
-    if (fn_800BAF40(actor) == -1) {
+    if (fn_800BAF40(owner) == -1) {
         actor->unk288 = 0;
         actor->unk26C = 0;
     }
@@ -614,7 +615,7 @@ void FSHSVEBlockInit(Actor* actor)
     fn_800C9C68(actor);
 }
 
-extern "C" int fn_800B26B8(Actor* actor);
+extern "C" int fn_800B26B8(void* actor);
 extern "C" int fn_800B22F8(Actor* actor, int idx);
 extern "C" int fn_800B1EF4(Actor* actor, int idx);
 extern "C" int fn_800B261C(Actor* actor, int idx, int* out);
@@ -763,17 +764,18 @@ int FSHSVEFollowAbort(Actor* actor)
 
 // Name is a descriptive guess: selects and stores the follow target for the
 // "[FSHSVE]" actor state.
-int FSHSVEFollowSelectTarget(Actor* actor)
+int FSHSVEFollowSelectTarget(void* owner)
 {
-    if (actor == 0) {
+    if (owner == 0) {
         return 0;
     }
 
+    Actor* actor = (Actor*)owner;
     FSHSVE* st = actor->unk130;
     st->unk00 = 6;
     ConditionUpdateBit(actor->unk270, 3, 1);
 
-    int kind = fn_800B26B8(actor);
+    int kind = fn_800B26B8(owner);
     if (kind == 4) {
         return 0;
     }

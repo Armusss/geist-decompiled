@@ -86,7 +86,7 @@ void CreatureFree(Creature*);
 void CreatureUpdate(Creature*);
 void FSHSVEBlockInit(Actor*);
 void FSHSVEBlockFree(Actor*);
-void UpdateFSHSVE(Actor*);
+void UpdateFSHSVE(void*);
 int HandleFSHSVEMessages(int, int*);
 void HostRideJInit(Actor*);
 void HostRideJFree(Actor*);
