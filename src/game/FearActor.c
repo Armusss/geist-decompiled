@@ -3193,6 +3193,7 @@ extern "C" void fn_8004C710(Actor* p, float speed, float turn)
     Vec3 delta;
     Vec3 rot;
     IVec3 angles;
+    int dist;
     int diff;
     float yaw;
     float d;
@@ -3214,7 +3215,8 @@ extern "C" void fn_8004C710(Actor* p, float speed, float turn)
         p->mUnk67C.y = p->mUnk1C04.y;
     }
     diff = p->mUnk1C10.y - 4096.0f * (p->mUnk1F0.x / 360.0f);
-    if (__abs(diff) > (int)(4096.0f * turn / 360.0f)) {
+    dist = __abs(diff);
+    if (dist > (int)(4096.0f * turn / 360.0f)) {
         angleDone = 0;
         p->mUnk1F0.x += diff < 0 ? -turn : turn;
     } else {
@@ -4269,6 +4271,9 @@ extern "C" void fn_8004FD70(Actor* a)
 }
 
 // 0x8004FDE0: the breath puffs coming out of the host's mouth
+// Random value in 0..1 (the same inline as in the sibling units).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 extern "C" void fn_8004FDE0(Actor* p)
 {
     if (PlayerInHostInline(p)) {
@@ -4278,8 +4283,7 @@ extern "C" void fn_8004FDE0(Actor* p)
         int weaponNode = weaponNodes[p->mUnk2618];
         if (lbl_804D43F4 != -1 && p->mUnk2618 != -1 && node != 0xFF && weaponNode != 0xFF && p->mMode != 0xC &&
             (fn_800388A4(p->mModel54) || lbl_804D43F8)) {
-            int delay = lbl_804D277C + (int)(lbl_804D2780 * ((float)rand() / 32767.0f));
-            float r;
+            int delay = lbl_804D277C + (int)(lbl_804D2780 * RandUnit());
             float sx;
             float sy;
             float sz;
@@ -4293,16 +4297,13 @@ extern "C" void fn_8004FDE0(Actor* p)
             if (lbl_804D43F0) {
                 delay *= 0.5f;
             }
-            r = (float)rand() / 32767.0f;
-            sx = lbl_804D4460 * r + (1.0f - lbl_804D4460);
-            r = (float)rand() / 32767.0f;
-            sy = lbl_804D4464 * r + (1.0f - lbl_804D4464);
-            r = (float)rand() / 32767.0f;
-            sz = lbl_804D4468 * r + (1.0f - lbl_804D4468);
-            color.w = 1.0f;
+            sx = lbl_804D4460 * RandUnit() + (1.0f - lbl_804D4460);
+            sy = lbl_804D4464 * RandUnit() + (1.0f - lbl_804D4464);
+            sz = lbl_804D4468 * RandUnit() + (1.0f - lbl_804D4468);
             color.x = lbl_804D2790 * sx;
             color.y = lbl_804D2794 * sy;
             color.z = lbl_804D2798 * sz;
+            color.w = 1.0f;
             table = (u8*)ModelAnimate(p->mModel54, 0, 0);
             index = fn_800376F0(p->mModel54, lbl_804D43F4);
             offset.x = lbl_804D2784;
@@ -4561,12 +4562,35 @@ void HostAction(Actor* a);
 int ExtraGetId(ExtraHolder* h);
 extern int lbl_804D4458;
 
+// The same choice as GhostMaxValue, returning the value. Kept apart: here retail gives the two query blocks ascending
+// stack slots (locals of the inline itself), in the users of GhostMaxValue descending ones (nested inline).
+static inline float GhostMaxMeter(Actor* p)
+{
+    if (fn_802A1D04() == 3) {
+        if (p->mUnk2798 != -1) {
+            QueryMsg q;
+            *(int*)&q.result = p->mId;
+            q.hash = 0x0E4043D9;
+            HudMsgDispatch(0, 0x41E, &q, 0);
+            return sFovTable[*(int*)&q.result];
+        }
+        return 6800.0f * (1.0003f * MusicProgress());
+    }
+    if (fn_802A1D04() != 0) {
+        QueryMsg q;
+        *(int*)&q.result = p->mId;
+        q.hash = 0x0E4043D9;
+        HudMsgDispatch(0, 0x41E, &q, 0);
+        return sFovTable[*(int*)&q.result];
+    }
+    return 6800.0f * (1.0003f * MusicProgress());
+}
+
 // 0x80050894: per-frame host/ghost transitions, field of view and the heartbeat strength
 extern "C" void fn_80050894(Actor* p)
 {
     int inHost = PlayerInHostInline(p);
     int state = 0;
-    float fov;
     float range;
     if (p->mUnk9E4 != 0) {
         state = 5;
@@ -4662,24 +4686,16 @@ extern "C" void fn_80050894(Actor* p)
         }
         break;
     }
-    if (fn_802A1D04() == 3) {
-        if (p->mUnk2798 != -1) {
-            OptionFov(p, &fov);
-        } else {
-            fov = 6800.0f * (1.0003f * MusicProgress());
-        }
-    } else if (fn_802A1D04() != 0) {
-        OptionFov(p, &fov);
-    } else {
-        fov = 6800.0f * (1.0003f * MusicProgress());
-    }
-    range = 0.2f * fov;
+    range = 0.2f * GhostMaxMeter(p);
     if (PlayerInHostInline(p)) {
         p->mUnk267C = 0.0f;
-    } else if (p->mUnk1500 > 0.0f && p->mUnk1500 <= range) {
-        p->mUnk267C = 1.0f - 0.5f * p->mUnk1500 / range;
     } else {
-        p->mUnk267C = 0.0f;
+        float meter = p->mUnk1500;
+        if (meter > 0.0f && meter <= range) {
+            p->mUnk267C = 1.0f - 0.5f * meter / range;
+        } else {
+            p->mUnk267C = 0.0f;
+        }
     }
     p->mFlags &= ~0x400;
     if ((p->mState & 0x10000) && !(p->mState & 0x20000)) {
