@@ -392,7 +392,7 @@ void* VAlloc(int size);
 extern "C" void  fn_80290B80(void* owner);
 extern "C" void  fn_800CF064(void* owner);
 extern "C" int   fn_800A2DE8(void* params, int a, int b, int c);
-extern "C" void* fn_800A3990(void);
+extern "C" void* fn_800A3990(int handle);
 extern "C" void  fn_8016D6A8(void* transform);
 extern "C" void  fn_801627A4(void* actor, void* anchor, int anim);
 extern "C" int   fn_8029B070(void* owner, u32 message);
@@ -522,7 +522,7 @@ void HostInitBehaviour(void* owner)
 
         behaviour->target = fn_800A2DE8(&params, 0, 0, 0);
         if (behaviour->target != -1) {
-            behaviour->weapon = (Host*)fn_800A3990();
+            behaviour->weapon = (Host*)fn_800A3990(behaviour->target);
             if (behaviour->weapon != 0) {
                 ((Host*)behaviour->weapon)->field110 = fn_80298550;
                 ((Host*)behaviour->weapon)->field124 = fn_8029509C;

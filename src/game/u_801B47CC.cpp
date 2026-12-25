@@ -89,7 +89,7 @@ struct Actor {
     u8 sub2F4[0x20]; // 0x2F4
     int unk314;      // 0x314
     int unk318;      // 0x318
-    u32 flags31C;    // 0x31C
+    int flags31C;    // 0x31C
     u32 flags320;    // 0x320
     u8 pad324[4];
     int unk328;      // 0x328
@@ -146,6 +146,7 @@ struct MsgQuery {
     u32 hash;        // 0x04
     int pad08;       // 0x08
     int handle;      // 0x0C
+    int unk10[4];    // 0x10
 };
 extern "C" void fn_800699A8(void* a);
 void PlayerSetActionMode(void* a, int mode);
@@ -169,7 +170,7 @@ extern "C" int FxStart(void* fx, int a, int b);
 // Animation lookup table: one row per animation kind, one slot per character variant (data of another unit).
 struct AnimRow {
     void (*cb00)(Actor*);  // 0x00
-    void (*cb04)(Actor*);  // 0x04
+    void (*cb04)(Actor*, int);  // 0x04
     void (*msg)(Actor*);   // 0x08
     int byVariant[15];     // 0x0C
 };
@@ -385,21 +386,23 @@ void AiState801B4C30(Actor* a) {
     }
 }
 
-void AiState801B4C8C(Actor* a) {
-    int idx;
-    AiTarget* t;
-    AiAnimSet* set;
-    int ride;
-
-    ride = 0;
-    t = a->target;
+// Animation set and ride flag of a carried host (inline: the same block is in two states; twin of LinkHostSet in
+// u_800E7E20).
+inline void AiHostSet(AiTarget* t, AiAnimSet** set, int* ride) {
     if ((int)(t->handle >> 24) == 0x13) {
-        set = (AiAnimSet*)fn_800A384C(t);
+        *set = (AiAnimSet*)fn_800A384C(t);
         if (HasCondition(t->conditions, 0xB) != 0) {
-            ride = 1;
+            *ride = 1;
         }
     }
-    idx = PlayerInHost(a);
+}
+
+void AiState801B4C8C(Actor* a) {
+    AiAnimSet* set;
+    int ride = 0;
+
+    AiHostSet(a->target, &set, &ride);
+    int idx = PlayerInHost(a);
     int v = a->variant;
     a->anim98 = fn_800A1BC8(set->a14, set->a18, lbl_803AAE98[19].byVariant[v], ride, 0);
     a->cb8C = (void*)fn_801B7B88;
@@ -435,12 +438,7 @@ void AiState801B4E74(Actor* a) {
     AiTarget* t = a->target;
     int v = a->variant;
     int ride = 0;
-    if ((int)(t->handle >> 24) == 0x13) {
-        set = (AiAnimSet*)fn_800A384C(t);
-        if (HasCondition(t->conditions, 0xB) != 0) {
-            ride = 1;
-        }
-    }
+    AiHostSet(t, &set, &ride);
     a->anim98 = fn_800A1BC8(set->a14, set->a18, lbl_803AAE98[18].byVariant[v], ride, 0);
     a->cb8C = (void*)fn_801B7B88;
     a->animFlagA4 = 0x59;
@@ -461,16 +459,9 @@ void AiState801B4FD0(Actor* a) {
     a->flags &= ~0x40000;
 }
 
-void AiState801B4FE0(Actor* a, float dt) {
-    int d1;
-    int d2;
-    QueryGet(&d1, a->handle, 0x2DA8293C);
-    QueryGet(&d2, a->handle, 0xDFF3097A);
-    PlayerSetValue4(&a->state, 0x11);
-    a->unk638 = 1;
-    a->flags7B4 &= ~1;
-    fn_800769A0(a, dt);
-    PlayerDispatchMotionUpdate(a, 0, dt);
+// Re-queries the two linked names; when the gun is free it settles the state and starts the follow-up action
+// (inline: the same block closes several states; twin of GunFollowCheck in u_80136884).
+static inline void AiFollowCheck(Actor* a) {
     int id1;
     int id2;
     QueryGet(&id1, a->handle, 0x2DA8293C);
@@ -485,6 +476,19 @@ void AiState801B4FE0(Actor* a, float dt) {
     } else {
         PlayerResetGunTimer(a);
     }
+}
+
+void AiState801B4FE0(Actor* a, float dt) {
+    int d1;
+    int d2;
+    QueryGet(&d1, a->handle, 0x2DA8293C);
+    QueryGet(&d2, a->handle, 0xDFF3097A);
+    PlayerSetValue4(&a->state, 0x11);
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerDispatchMotionUpdate(a, 0, dt);
+    AiFollowCheck(a);
 }
 
 void AiState801B5264(Actor* a) {
@@ -529,20 +533,7 @@ void AiState801B5468(Actor* a, float dt) {
     a->flags7B4 &= ~1;
     fn_800769A0(a, dt);
     PlayerDispatchMotionUpdate(a, 0, dt);
-    int id1;
-    int id2;
-    QueryGet(&id1, a->handle, 0x2DA8293C);
-    QueryGet(&id2, a->handle, 0xDFF3097A);
-    if (a->unk318 == 0) {
-        PlayerSetValue4(&a->state, 3);
-        if (a->state.cur == 0x11 || a->state.cur == 0x10) {
-            fn_80048BA8(a, a->unk1D04, 1);
-            Fn800F7F5C(id1, id2, 0x9791AF51, fn_800498D0(a), a->unk1D04, a->unk14FC);
-            PlayerSetHeldSlotMode(a, 8);
-        }
-    } else {
-        PlayerResetGunTimer(a);
-    }
+    AiFollowCheck(a);
 }
 
 void AiState801B56EC(Actor* a) {
@@ -767,20 +758,7 @@ void AiState801B61E4(Actor* a, float dt) {
             }
         }
     }
-    int id1;
-    int id2;
-    QueryGet(&id1, a->handle, 0x2DA8293C);
-    QueryGet(&id2, a->handle, 0xDFF3097A);
-    if (a->unk318 == 0) {
-        PlayerSetValue4(&a->state, 3);
-        if (a->state.cur == 0x11 || a->state.cur == 0x10) {
-            fn_80048BA8(a, a->unk1D04, 1);
-            Fn800F7F5C(id1, id2, 0x9791AF51, fn_800498D0(a), a->unk1D04, a->unk14FC);
-            PlayerSetHeldSlotMode(a, 8);
-        }
-    } else {
-        PlayerResetGunTimer(a);
-    }
+    AiFollowCheck(a);
 }
 
 void AiState801B640C(Actor* a) {
@@ -806,6 +784,21 @@ void AiState801B640C(Actor* a) {
     PlayerSlideByVar(a);
 }
 
+// Queries the two linked names and starts the slot action.
+static inline void AiReloadCheck(Actor* a) {
+    int id1;
+    int id2;
+    QueryGet(&id1, a->handle, 0x2DA8293C);
+    QueryGet(&id2, a->handle, 0xDFF3097A);
+    fn_80048BA8(a, a->unk1D04, 1);
+    Fn800F7F5C(id1, id2, 0x238E87F4, fn_800498D0(a), a->unk1D04, a->unk14FC);
+    if (a->state.cur != 7) {
+        PlayerSetHeldSlotMode(a, 3);
+    } else {
+        PlayerSetActionMode(a, 3);
+    }
+}
+
 void AiState801B6508(Actor* a, float dt) {
     a->unk638 = 1;
     a->flags7B4 &= ~1;
@@ -821,17 +814,7 @@ void AiState801B6508(Actor* a, float dt) {
         }
     }
     if (a->flags31C == 0) {
-        int id1;
-        int id2;
-        QueryGet(&id1, a->handle, 0x2DA8293C);
-        QueryGet(&id2, a->handle, 0xDFF3097A);
-        fn_80048BA8(a, a->unk1D04, 1);
-        Fn800F7F5C(id1, id2, 0x238E87F4, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        if (a->state.cur == 7) {
-            PlayerSetActionMode(a, 3);
-        } else {
-            PlayerSetHeldSlotMode(a, 3);
-        }
+        AiReloadCheck(a);
     } else {
         PlayerResetGunTimer(a);
     }
@@ -865,19 +848,8 @@ void AiState801B6790(Actor* a) {
     a->animFlagFC = 1;
 }
 
-void AiState801B6890(Actor* a, float dt) {
-    a->unk638 = 1;
-    a->flags7B4 &= ~1;
-    fn_800769A0(a, dt);
-    PlayerSelectCollisionUpdate(a, dt);
-    PlayerSetValue4(&a->state, 5);
-    if (a->unk328 & 1) {
-        if (PlayerInHost(a) != 0) {
-            if (!(a->flags7B4 & 0x40000) && !(a->flags7B4 & 0x80000)) {
-                fn_80073E80(a);
-            }
-        }
-    }
+// Fires the two follow-up actions when the shoot input is held (inline: the same block is in four states).
+static inline void AiShootCheck(Actor* a) {
     if ((a->flags31C & 1) && a->unk1D94 == 0) {
         int id1;
         int id2;
@@ -892,6 +864,22 @@ void AiState801B6890(Actor* a, float dt) {
             PlayerSetActionMode(a, 7);
         }
     }
+}
+
+void AiState801B6890(Actor* a, float dt) {
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    PlayerSetValue4(&a->state, 5);
+    if (a->unk328 & 1) {
+        if (PlayerInHost(a) != 0) {
+            if (!(a->flags7B4 & 0x40000) && !(a->flags7B4 & 0x80000)) {
+                fn_80073E80(a);
+            }
+        }
+    }
+    AiShootCheck(a);
     float pos[3];
     pos[0] = (float)a->px;
     pos[1] = (float)a->py;
@@ -948,20 +936,7 @@ extern "C" void fn_801B6C18(Actor* a, float dt) {
                 }
             }
         }
-        if ((a->flags31C & 1) && a->unk1D94 == 0) {
-            int id1;
-            int id2;
-            QueryGet(&id1, a->handle, 0x2DA8293C);
-            QueryGet(&id2, a->handle, 0xDFF3097A);
-            fn_80048BA8(a, a->unk1D04, 1);
-            Fn800F7F5C(id1, id2, 0x0D19E338, fn_800498D0(a), a->unk1D04, a->unk14FC);
-            Fn800F7F5C(id1, id2, 0x4E424290, fn_800498D0(a), a->unk1D04, a->unk14FC);
-            if (a->state.cur != 3) {
-                PlayerSetHeldSlotMode(a, 7);
-            } else {
-                PlayerSetActionMode(a, 7);
-            }
-        }
+        AiShootCheck(a);
     }
 }
 
@@ -1050,20 +1025,7 @@ void AiState801B731C(Actor* a, float dt) {
             }
         }
     }
-    if ((a->flags31C & 1) && a->unk1D94 == 0) {
-        int id1;
-        int id2;
-        QueryGet(&id1, a->handle, 0x2DA8293C);
-        QueryGet(&id2, a->handle, 0xDFF3097A);
-        fn_80048BA8(a, a->unk1D04, 1);
-        Fn800F7F5C(id1, id2, 0x0D19E338, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        Fn800F7F5C(id1, id2, 0x4E424290, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        if (a->state.cur != 3) {
-            PlayerSetHeldSlotMode(a, 7);
-        } else {
-            PlayerSetActionMode(a, 7);
-        }
-    }
+    AiShootCheck(a);
 }
 
 void AiState801B7560(Actor* a) {
@@ -1105,20 +1067,7 @@ void AiState801B767C(Actor* a) {
             }
         }
     }
-    if ((a->flags31C & 1) && a->unk1D94 == 0) {
-        int id1;
-        int id2;
-        QueryGet(&id1, a->handle, 0x2DA8293C);
-        QueryGet(&id2, a->handle, 0xDFF3097A);
-        fn_80048BA8(a, a->unk1D04, 1);
-        Fn800F7F5C(id1, id2, 0x0D19E338, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        Fn800F7F5C(id1, id2, 0x4E424290, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        if (a->state.cur != 3) {
-            PlayerSetHeldSlotMode(a, 7);
-        } else {
-            PlayerSetActionMode(a, 7);
-        }
-    }
+    AiShootCheck(a);
     if (a->f394 != 0.0f || a->f38C != 0.0f || a->f390 != 0.0f || a->f398 != 0.0f || a->unk328 != 0) {
         PlayerSetActionMode(a, 3);
     }
@@ -1245,9 +1194,9 @@ void AiTypeMsg_801B7FB8(Actor* a) {
     }
 }
 
-void AiTypeCallback04_801B7FFC(Actor* a, int) {
+void AiTypeCallback04_801B7FFC(Actor* a, int arg) {
     if (lbl_803AAE98[a->state.cur].cb04) {
-        lbl_803AAE98[a->state.cur].cb04(a);
+        lbl_803AAE98[a->state.cur].cb04(a, arg);
     }
 }
 

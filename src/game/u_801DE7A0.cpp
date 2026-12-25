@@ -328,9 +328,10 @@ extern "C" void fn_801DECA8(float dt) {
     Trail** p = lbl_804D5200->Begin();
     float raw = dt;
 
-    dt *= fn_802A2080();
+    float scale = fn_802A2080();
     lbl_804D3278 = -1;
-    lbl_804D51F8 += (int)raw;
+    lbl_804D51F8 += (int)dt;
+    dt *= scale;
     while (p != lbl_804D5200->End()) {
         Trail* t = *p;
         if (fn_801DF198(t, (t->flags & 0x20000) ? raw : dt) == 0) {

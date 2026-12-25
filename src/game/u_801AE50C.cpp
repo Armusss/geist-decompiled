@@ -1953,7 +1953,7 @@ extern "C" int fn_801B2268(EnemyObj* o, EnemyDamageMsg* msg) {
         break;
     case 0x403548D0:
         if (d->fC == -1 && fn_80116E08((Actor*)o) == 0) {
-            damage = 0.5f * msg->amount;
+            damage = msg->amount / 2.0f;
             d->f28 = 255.0f;
             d->f30 = -1;
             d->f4C = 300.0f;

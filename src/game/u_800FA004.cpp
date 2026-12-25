@@ -78,8 +78,8 @@ static inline int SetVarInt(int target, u32 hash, int value) {
 
 static inline int GetVarInt(int target, u32 hash) {
     QueryMsg m;
-    *(int*)&m.result = 0;
     m.hash = hash;
+    *(int*)&m.result = 0;
     m.unk8 = 0;
     SendMsg(target, 0x41E, &m);
     return *(int*)&m.result;
@@ -291,8 +291,9 @@ static inline void TeamBaseSetTeam(TeamBase* a, int team) {
 // colour when the timer runs out.
 void TeamBaseUpdate(float dt, TeamBase* a) {
     TeamBaseData* d = a->data;
+    int mask;
     int count = GetVarInt(0x4B000000, 0xF90653CA);
-    int mask = GetVarInt(0x4B000000, 0x67FFEA96);
+    mask = GetVarInt(0x4B000000, 0x67FFEA96);
     Vec3 anim;
     Mtx34 mtx;
     char* pose;
