@@ -15,6 +15,11 @@ typedef unsigned char u8;
 #define NULL 0
 
 extern unsigned char __upper_map[256];
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 struct Actor;
@@ -70,7 +75,7 @@ struct AllyBeh {
     float timer;            // 0x08
     float unk0C;            // 0x0C
     int unk10;              // 0x10
-    int unk14;              // 0x14
+    int holder;             // 0x14: handle of the actor holding the companion (-1 when none)
     int targetId;           // 0x18
     float unk1C;            // 0x1C
     u32 flags;              // 0x20
@@ -82,9 +87,27 @@ struct AllyBeh {
     u8 pad40[0x80 - 0x40];
 };
 
-// Model tint table returned by SkinBlendTint (0x200 bytes).
-struct AllyTint {
-    u32 word[0x80];
+// Colour block of a draw message, blended by SkinBlendTint (same layout as in u_80022B10, 0x200 bytes).
+struct SkinBone {
+    u8 pad0[0x10];
+    Vec3 vec;               // 0x10
+    u8 pad1[0x1C];
+    int field38;            // 0x38
+};
+struct SkinColor {
+    u8 r, g, b, a;
+};
+struct SkinPair {
+    u32 a, b;
+};
+struct Skin {
+    u32 f00;                // 0x00
+    SkinColor color;        // 0x04: retail copies it as one word
+    int count;              // 0x08
+    u32 f0C, f10;
+    SkinPair f14;           // 0x14: retail copies the two words together
+    u32 f1C;
+    SkinBone bones[8];      // 0x20
 };
 
 // Skin list of a model (Actor + 0x5F8): 8-byte entries, count in the high bits of +8.
@@ -97,6 +120,9 @@ struct AllySkin {
     int unk04;
     u32 count;              // 0x08 (count << 3)
     AllySkinEntry* entries; // 0x0C
+
+    u32 Count() const { return count >> 3; }
+    AllySkinEntry& Entry(u32 i) { return entries[i]; }
 };
 
 // The actor the companion rides or follows: placement, attach matrix and eye position.
@@ -182,7 +208,43 @@ struct AllyState {
     int (*update)(void* a);        // 0x08
     const char* name;               // 0x0C
 };
-extern AllyState gAllyStates[8];    // 0x803C40B8
+int AllyEnterState0(Actor* a);
+int AllyTrue5(Actor* a);
+int AllyUpdateState1(void* owner);
+int AllyEnterState1(Actor* a);
+int AllyLeave(Actor* a);
+int AllyUpdateState2(Actor* a);
+int AllyEnterState2(void* owner);
+int AllyExit(Actor* a);
+int AllyUpdateState3(void* owner);
+int AllyEnterState3(void* owner);
+int AllyTrue4(Actor* a);
+int AllyUpdateState4(void* owner);
+int AllyEnterState4(void* p);
+int AllyTrue3(Actor* a);
+int AllyUpdateState5(Actor* a);
+int AllyEnterState5(Actor* a);
+int AllyTrue2(Actor* a);
+int AllyUpdateState6(void* owner);
+int AllyEnterState6(Actor* a);
+int AllyTrue1(Actor* a);
+int AllyUpdateFollow(void* owner);
+int AllyEnterFollow(void* owner);
+int AllyReset(Actor* a);
+int AllyUpdateWander(void* owner);
+
+// 0x803C40B8. Its empty name comes before the other strings, so retail had the table above the functions.
+AllyState gAllyStates[8] = {
+    { (int (*)(void*))AllyEnterState0, AllyTrue5, AllyUpdateState1, "" },
+    { (int (*)(void*))AllyEnterState1, AllyLeave, (int (*)(void*))AllyUpdateState2, "" },
+    { AllyEnterState2, AllyExit, AllyUpdateState3, "" },
+    { AllyEnterState3, AllyTrue4, AllyUpdateState4, "" },
+    { AllyEnterState4, AllyTrue3, (int (*)(void*))AllyUpdateState5, "" },
+    { (int (*)(void*))AllyEnterState5, AllyTrue2, AllyUpdateState6, "" },
+    { (int (*)(void*))AllyEnterState6, AllyTrue1, AllyUpdateFollow, "" },
+    { AllyEnterFollow, AllyReset, AllyUpdateWander, "" },
+};
+
 
 // Follow-slot helpers (the target object and condition flags at Actor + 0x270).
 Actor* FollowGetTargetObj(void* conds);
@@ -978,17 +1040,28 @@ struct AllyMsgInfo {
     int unk1C;
 };
 
-inline u32 StrHash(u32 h, const char* s) {
-    const char* p;
+inline u32 StrHash(const char* s, u32 seed) {
+    int i;
+    u32 h;
+
     if (s == NULL) {
         return 0;
     }
-    for (p = s; *p != 0; p++) {
-        h = h * 31 + (unsigned char)toupper(*p);
+    h = seed;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
     }
-    h = h % 0xFFFFFFFF;
+    h %= 0xFFFFFFFF;
     return h;
 }
+
+// The player as this handler sees it.
+struct AllyPlayer {
+    u8 pad0[0x26C4];
+    u32* hostInfo[8];       // 0x26C4: by PlayerInHost, first word the type hash
+    Actor* host;            // 0x26E4
+};
 
 extern "C" {
 int fn_800C5210(int handle, int msg, void* data);
@@ -1001,10 +1074,9 @@ int fn_8003AA9C(int model, int a, int b);
 }
 int ActorAnimState(int handle, u32 hash);
 struct Owner;
-struct Skin;
 int OwnerId(Owner* o);
 int PlayerInHost(Actor* a);
-AllyTint* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
 int ModelAnimate(int model, char* name, int frame);
 void fn_8028C188(Buffer* b, char* data, int len);
 void* GetPlayer(void);
@@ -1013,95 +1085,221 @@ extern float lbl_804D38E0;       // gAllyScaleA
 extern float lbl_804D38E4;       // gAllyScaleB
 extern float lbl_804D38E8;         // gAllyFade
 extern int lbl_804D38EC;           // gAllyFxId
-extern AllyTint lbl_804A4750;    // gAllyVisible
+extern Skin lbl_804A4750;    // gAllyVisible
 
 int AllyHit(int* data);              // message 0xC14 handler (defined below)
 
-// Draw pass (messages 0 and 0x7300): tints the model while the companion is "ghosted" and
-// draws the glow bones.
-static inline int AllyDraw(Actor* a, int* m) {
-    AllyBeh* b = a->beh;
-    float fade = 0.0f;
-    u32 owner = (u32)a->owner->controller;
-    if ((owner == 0xFFFFFFFF || owner >> 24 == 0x13) && b->targetId == -1) {
-        AllyTint* tint;
-        int i;
-        m[4] = 1;
-        *((u8*)m + 0x17) = 0xFF;
-        if (b->unk38f >= 0.0f) {
-            int lvl;
-            fade = b->unk38f / lbl_804D38E8;
-            lvl = (int)(200.0f * fade + 50.0f);
-            tint = SkinBlendTint((Skin*)(m + 4), 0x32, lvl, lvl, 1.0f);
-            *(AllyTint*)(m + 4) = *tint;
-        } else {
-            tint = SkinBlendTint((Skin*)(m + 4), 0x32, 0x32, 0x32, 1.0f);
-            *(AllyTint*)(m + 4) = *tint;
+// Appends a text to a buffer (same helper as in u_800A6F18).
+static inline void BufferAppend(Buffer* out, const String& text) {
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
+// Draw message (0 and 0x7300).
+struct AllyDrawMsg {
+    Actor* actor;           // 0x00
+    int unk04[3];
+    Skin tint;              // 0x10
+};
+
+static inline float Clamp01(float v) {
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+// Draws the bones of the actor's skin list, dimmed while it fades. (Retail tests the list again here, after the
+// caller did.)
+static inline void AllyDrawSkin(Actor* a, Skin* tint) {
+    int bone;
+    int anim;
+    int skin;
+    u32 i;
+
+    if (a->skin == NULL) {
+        return;
+    }
+    skin = fn_800390D8(a->model, a->unkE8[0x48 / 4]);
+    anim = ModelAnimate(a->model, NULL, 0);
+    for (i = 0; i < a->skin->Count(); i++) {
+        float glow = 1.0f;
+        bone = fn_8003A1F0(skin, a->skin->Entry(i).id, anim);
+        if (HasCondition(a->conds, 10) != 0) {
+            return;
         }
-        fn_80037EC0(a->model, lbl_804D38EC, 1, 0x80, 0x80, 0x80, (int)(64.0f * fade));
-        lbl_804A4750 = *(AllyTint*)(m + 4);
-        if (MemFlagIsSet(a->conds, 0x29) != 0 || (a->flags4C & 1) == 0) {
-            if (a->skin != NULL && (a->skin->count >> 3) != 0 &&
-                !(HasCondition(a->conds, 9) != 0 && a->info[0] == -0x1EB404B) && a->skin != NULL) {
-                int skin = fn_800390D8(a->model, a->unkE8[0x48 / 4]);
-                int anim = ModelAnimate(a->model, NULL, 0);
-                u32 n;
-                for (n = 0; n < a->skin->count >> 3; n++) {
-                    float t = 1.0f;
-                    int x = fn_8003A1F0(skin, a->skin->entries[n].id, anim);
-                    if (HasCondition(a->conds, 10) != 0) {
-                        break;
-                    }
-                    if (HasCondition(a->conds, 9) != 0) {
-                        float v = 1.0f - a->unk8FC / 2500.0f;
-                        t = (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
-                    }
-                    fn_8003F15C(t, skin, x, a->unkD0, &lbl_804A4750, 0);
-                }
-            }
+        if (HasCondition(a->conds, 9) != 0) {
+            glow = Clamp01(1.0f - a->unk8FC / 2500.0f);
         }
+        fn_8003F15C(glow, skin, bone, a->unkD0, tint, 0);
+    }
+}
+
+// Reads the save tag and tells whether it is this unit's.
+static inline int AllyReadTag(int* m) {
+    u32* tag;
+    if (m[3] < 4) {
         return 0;
     }
+    tag = (u32*)m[2];
+    m[3] += 4;
+    m[1] -= 4;
+    m[2] += 4;
+    if (*tag == StrHash("[FGDSVE]", 0)) {
+        return 1;
+    }
+    return 0;
+}
+
+// Answers a variable query (0x41E). An inline: retail shares the 1 it stores with the 1 it returns, as in
+// BarrierAnswer41E (u_801E14E8).
+static inline int AllyAnswerQuery(AllyBeh* b, QueryMsg* q) {
+    switch (q->hash) {
+    case 0x365F2878:
+        *(int*)&q->result = 1;
+        return 1;
+    case 0x1C1A4CC9:
+        *(int*)&q->result = b->holder;
+        return 1;
+    case 0xAD8576FA: {
+        BufferAppend((Buffer*)&q->result, String(gAllyStates[b->state].name) + "\n");
+        return 0;
+    }
+    case 0x15FE7E1:
+        *(int*)&q->result = (b->flags >> 1) & 1;
+        return 1;
+    }
+    return 0;
+}
+
+// Message 0x7102: writes the tag and the behaviour state to the save buffer.
+static inline int AllyWriteState(AllyBeh* b, int* m) {
+    if (b != NULL) {
+        u32 tag;
+        if (m[1] < 0x44) {
+            m[4] = 0;
+            return 1;
+        }
+        tag = StrHash("[FGDSVE]", 0);
+        memcpy((void*)m[2], &tag, 4);
+        m[3] += 4;
+        m[1] -= 4;
+        m[2] += 4;
+        memcpy((void*)m[2], b, 0x40);
+        m[3] += 0x40;
+        m[1] -= 0x40;
+        m[2] += 0x40;
+        return 1;
+    }
     return 1;
+}
+
+// Message 0x7103: reads them back.
+static inline int AllyReadState(AllyBeh* b, int* m) {
+    if (b != NULL) {
+        if (m[3] < 0x44) {
+            m[4] = 0;
+            return 1;
+        }
+        if (!AllyReadTag(m)) {
+            return 1;
+        }
+        memcpy(b, (void*)m[2], 0x40);
+        m[3] -= 0x40;
+        m[2] += 0x40;
+        return 1;
+    }
+    return 1;
+}
+
+// Sets a variable (0x41D).
+static inline int AllySetValue(AllyBeh* b, QueryMsg* q) {
+    if (fn_80019F88(q) != 0) {
+        return 1;
+    }
+    switch (q->hash) {
+    case 0x1C1A4CC9:
+        b->holder = *(int*)&q->result;
+        return 1;
+    case 0x15FE7E1:
+        if (*(int*)&q->result != 0) {
+            b->flags |= 2;
+        } else {
+            b->flags &= ~2;
+        }
+        return 1;
+    case 0xA23E6B62:
+        if (*(int*)&q->result != 0) {
+            b->flags |= 4;
+        } else {
+            b->flags &= ~4;
+        }
+        return 1;
+    }
+    return 0;
 }
 
 // Companion message handler.  m[0] is the actor; the other words depend on the message.
 int AllyMsg(int msg, int* m) {
     Actor* a = (Actor*)m[0];
-    AllyBeh* b = a->beh;
+    AllyBeh* b = ((Actor*)m[0])->beh;
 
     switch (msg) {
     case 10:
-        if (b->targetId == -1) {
+        if (b->holder == -1) {
             return 1;
         }
-        return 0;
+        break;
     case 0:
-    case 0x7300:
-        return AllyDraw(a, m);
+    case 0x7300: {
+        // Draw pass: tints the model while the companion is "ghosted" and draws the glow bones.
+        AllyDrawMsg* draw = (AllyDrawMsg*)m;
+        float fade = 0.0f;
+        if (a->owner->controller != -1 && (int)((u32)a->owner->controller >> 24) != 0x13) {
+            return 1;
+        }
+        if (b->holder != -1) {
+            return 1;
+        }
+        draw->tint.f00 = 1;
+        draw->tint.color.a = 0xFF;
+        if (b->unk38f >= 0.0f) {
+            int level;
+            fade = b->unk38f / lbl_804D38E8;
+            level = (int)(200.0f * fade + 50.0f);
+            draw->tint = *SkinBlendTint(&draw->tint, 0x32, level, level, 1.0f);
+        } else {
+            draw->tint = *SkinBlendTint(&draw->tint, 0x32, 0x32, 0x32, 1.0f);
+        }
+        fn_80037EC0(a->model, lbl_804D38EC, 1, 0x80, 0x80, 0x80, (int)(64.0f * fade));
+        lbl_804A4750 = draw->tint;
+        if (MemFlagIsSet(a->conds, 0x29) != 0 || (a->flags4C & 1) == 0) {
+            if (a->skin != NULL && a->skin->Count() != 0 &&
+                !(HasCondition(a->conds, 9) != 0 && (u32)a->info[0] == 0xFE14BFB5)) {
+                AllyDrawSkin(a, &lbl_804A4750);
+            }
+        }
+        return 0;
+    }
     case 0x3300:
         return 1;
     case 2:
         if (a->owner->controller != -1 && ((Actor*)m[3])->handle == a->owner->controller) {
             return 0xFFF0BDC1;
         }
-        return 0;
+        break;
     case 3:
         if (a->owner->controller != -1 && ((Actor*)m[4])->handle == a->owner->controller) {
             return 0xFFF0BDC1;
         }
-        return 0;
+        break;
     case 4:
         if (a->owner->controller != -1 && ((Actor*)m[7])->handle == a->owner->controller) {
             return 0xFFF0BDC1;
         }
-        return 0;
+        break;
     case 0x400:
         m[1] = OwnerId((Owner*)a);
         m[3] = (a->unk904 > 0.0f) ? 1 : 0;
         ((float*)m)[4] = 1.0f;
         ((float*)m)[5] = 1.0f;
-        m[6] = (a->owner->controller != -1) ? 2 : 1;
+        m[6] = (a->owner->controller == -1) ? 1 : 2;
         m[7] = 0;
         return 1;
     case 0x407:
@@ -1112,123 +1310,43 @@ int AllyMsg(int msg, int* m) {
             return 1;
         }
         if (a->owner->controller == -1) {
-            if (m[5] != 0x403548D0) {
+            switch (m[5]) {
+            case 0x403548D0:
+                if ((u32)a->info[0] == 0xFE14BFB5) {
+                    ((float*)m)[3] = (float)a->info[0x30 / 4] / lbl_804D38E4;
+                } else {
+                    ((float*)m)[3] = (float)a->info[0x30 / 4] / lbl_804D38E0;
+                }
+                b->unk38f = lbl_804D38E8;
+                break;
+            default:
                 return 1;
             }
-            if (a->info[0] == -0x1EB404B) {
-                ((float*)m)[3] = (float)a->info[0x30 / 4] / lbl_804D38E4;
-            } else {
-                ((float*)m)[3] = (float)a->info[0x30 / 4] / lbl_804D38E0;
-            }
-            b->unk38f = lbl_804D38E8;
-        } else if ((u32)a->owner->controller >> 24 == 2) {
+        } else if ((int)((u32)a->owner->controller >> 24) == 2) {
             return 1;
         }
-        return m[2] == a->owner->controller;
+        if (m[2] == a->owner->controller) {
+            return 1;
+        }
+        return 0;
     case 0x41D:
-        if (fn_80019F88(m) != 0) {
-            return 1;
-        }
-        switch (m[1]) {
-        case 0x15FE7E1:
-            if (m[3] == 0) {
-                b->flags &= ~2;
-            } else {
-                b->flags |= 2;
-            }
-            return 1;
-        case -0x5DC1949E:
-            if (m[3] == 0) {
-                b->flags &= ~4;
-            } else {
-                b->flags |= 4;
-            }
-            return 1;
-        case 0x1C1A4CC9:
-            b->targetId = m[3];
-            return 1;
-        }
-        return 0;
+        return AllySetValue(b, (QueryMsg*)m);
     case 0x41E:
-        switch (m[1]) {
-        case 0x1C1A4CC9:
-            m[3] = b->targetId;
-            return 1;
-        case 0x15FE7E1:
-            m[3] = (b->flags >> 1) & 1;
-            return 1;
-        case 0x365F2878:
-            m[3] = 1;
-            return 1;
-        case 0xAD8576FA: {
-            String name(gAllyStates[b->state].name);
-            String newline("\n");
-            const String& text = name + newline;
-
-            fn_8028C188((Buffer*)&m[3], text.mData, text.mLength);
-            return 0;
-        }
-        }
-        return 0;
+        return AllyAnswerQuery(b, (QueryMsg*)m);
     case 0xC14:
         return AllyHit(m);
     case 0x7102:
-        if (b == NULL) {
-            return 1;
-        }
-        if (m[1] < 0x44) {
-            m[4] = 0;
-            return 1;
-        } else {
-            u32 tag = StrHash(0, "[FGDSVE]");
-            memcpy((void*)m[2], &tag, 4);
-            m[3] += 4;
-            m[1] -= 4;
-            m[2] += 4;
-            memcpy((void*)m[2], b, 0x40);
-            m[3] += 0x40;
-            m[1] -= 0x40;
-            m[2] += 0x40;
-            return 1;
-        }
+        return AllyWriteState(b, m);
     case 0x7103:
-        if (b == NULL) {
-            return 1;
-        }
-        if (m[3] < 0x44) {
-            m[4] = 0;
-            return 1;
-        } else {
-            u32* p = (u32*)m[2];
-            int ok;
-            if (m[3] < 4) {
-                ok = 0;
-            } else {
-                m[3] += 4;
-                m[1] -= 4;
-                m[2] += 4;
-                ok = (*p == StrHash(0, "[FGDSVE]"));
-            }
-            if (ok) {
-                memcpy(b, (void*)m[2], 0x40);
-                m[3] -= 0x40;
-                m[2] += 0x40;
-            }
-            return 1;
-        }
+        return AllyReadState(b, m);
     case 0x40A: {
-        struct {
-            Actor* actor;
-            int owner;
-        } query;
-        u32 h;
-        void* pl;
+        ActorInfoMsg query;
+        AllyPlayer* player;
 
         query.actor = a;
-        query.owner = OwnerId((Owner*)a);
+        query.unk04 = OwnerId((Owner*)query.actor);
         ((Actor*)m[0])->func30(0x400, &query);
-        h = StrHash(m[2], "QUERY");
-        if (ActorPlayAnim(OwnerId((Owner*)a), h, m[1]) != 0) {
+        if (ActorPlayAnim(OwnerId((Owner*)a), StrHash("QUERY", m[2]), m[1]) != 0) {
             m[3] = 0;
             return 1;
         }
@@ -1246,31 +1364,25 @@ int AllyMsg(int msg, int* m) {
             m[3] = 0x1379C466;
             return 1;
         }
-        pl = GetPlayer();
-        if (pl == NULL) {
+        player = (AllyPlayer*)GetPlayer();
+        if (player == NULL) {
             return 0;
         }
-        {
-            int* host = *(int**)((char*)pl + 0x26E4);
-            if (host != NULL && (u32)host[0x38 / 4] >> 24 == 1) {
-                return 0;
-            }
+        if (player->host != NULL && (int)((u32)player->host->handle >> 24) == 1) {
+            return 0;
         }
-        {
-            u32** slots = (u32**)((char*)pl + 0x26C4);
-            if (*slots[PlayerInHost((Actor*)pl)] == 0x4624485 ||
-                *slots[PlayerInHost((Actor*)pl)] == 0x13C05 ||
-                *slots[PlayerInHost((Actor*)pl)] == 0xE0AB9B4F ||
-                *slots[PlayerInHost((Actor*)pl)] == 0xFFF5) {
-                return 0;
-            }
+        if (player->hostInfo[PlayerInHost((Actor*)player)][0] == 0x4624485 ||
+            player->hostInfo[PlayerInHost((Actor*)player)][0] == 0x13C05 ||
+            player->hostInfo[PlayerInHost((Actor*)player)][0] == 0xE0AB9B4F ||
+            player->hostInfo[PlayerInHost((Actor*)player)][0] == 0xFFF5) {
+            return 0;
         }
         if (MemFlagIsSet(a->conds, 0x1E) != 0) {
             return 0;
         }
         if (m[2] == 0x7C44EC3D) {
             int slot = fn_800B26B8(a);
-            if (slot != 4 && fn_800B22F8(a, slot) < 2) {
+            if (slot != 4 && fn_800B22F8(a, slot) <= 1) {
                 Actor* t = NULL;
                 if (fn_800B261C(a, slot, &t) != 0 && t != NULL && t->handle == m[1]) {
                     return 0;
@@ -1283,6 +1395,7 @@ int AllyMsg(int msg, int* m) {
                 int unk04;
                 int what;
                 int unk0C;
+                int unk10;
             } rq;
             rq.unk04 = 0;
             rq.unk0C = -1;
@@ -1297,22 +1410,12 @@ int AllyMsg(int msg, int* m) {
             return 1;
         }
         switch (m[3]) {
-        case 0x272CAC: {
-            struct {
-                int unk00;
-                int who;
-                int what;
-                u32 type;
-            } ack;
-            ack.who = ActorPlayAnim(a->handle, 0xDC35206A, m[2]);
-            ack.what = a->handle;
-            if (m[2] != -1) {
-                ack.type = 0xAF699ED0;
-                SendMsg(m[2], 0xC14, &ack);
-            }
+        case 0x272CAC:
+            AllyNotify(m[2], a->handle, 0xAF699ED0, ActorPlayAnim(a->handle, 0xDC35206A, m[2]));
             return 1;
         }
-        }
+        return 0;
+    default:
         return 0;
     }
     return 0;
@@ -1343,7 +1446,7 @@ int AllyUpdate(Actor* a) {
     if (b->unk38f >= 0.0f) {
         b->unk38f -= a->dt;
     }
-    if (a->owner->controller == -1 && b->targetId == -1) {
+    if (a->owner->controller == -1 && b->holder == -1) {
         float k = a->dt / a->timeScale / fn_802A2080();
         float norm;
         if (fn_802A2080() < 1.0f) {
@@ -1400,10 +1503,10 @@ int AllyUpdate(Actor* a) {
             MtxGetEuler(&a->euler, &src->mtx);
             *(Placement*)a = src->place;
         }
-    } else if (b->targetId != -1) {
+    } else if (b->holder != -1) {
         ActorInfoMsg info;
-        SendMsg(b->targetId, 0x400, &info);
-        if ((u32)b->targetId >> 24 == 2) {
+        SendMsg(b->holder, 0x400, &info);
+        if ((u32)b->holder >> 24 == 2) {
             AllySource* src = (AllySource*)info.actor;
             a->fpos[0] = src->pos.x;
             a->fpos[1] = src->pos.y;
@@ -1853,15 +1956,3 @@ int AllyStartMove(Actor* a, Actor* target) {
     }
     return 1;
 }
-
-AllyState gAllyStates[8] = {
-    { (int (*)(void*))AllyEnterState0, AllyTrue5, AllyUpdateState1, "" },
-    { (int (*)(void*))AllyEnterState1, AllyLeave, (int (*)(void*))AllyUpdateState2, "" },
-    { AllyEnterState2, AllyExit, AllyUpdateState3, "" },
-    { AllyEnterState3, AllyTrue4, AllyUpdateState4, "" },
-    { AllyEnterState4, AllyTrue3, (int (*)(void*))AllyUpdateState5, "" },
-    { (int (*)(void*))AllyEnterState5, AllyTrue2, AllyUpdateState6, "" },
-    { (int (*)(void*))AllyEnterState6, AllyTrue1, AllyUpdateFollow, "" },
-    { AllyEnterFollow, AllyReset, AllyUpdateWander, "" },
-};
-
