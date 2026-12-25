@@ -1077,6 +1077,7 @@ static inline int EnemyRandomSpot() {
 }
 
 static inline int EnemyNearestSpot(EnemyObj* o) {
+    int i;
     float best = 3.4028235e38f;
     int found = -1;
     int list[16];
@@ -1084,7 +1085,7 @@ static inline int EnemyNearestSpot(EnemyObj* o) {
     if (n == 0) {
         found = -1;
     } else {
-        for (int i = 0; i < n; i++) {
+        for (i = 0; i < n; i++) {
             EnemyObj* msg[8];
             SendMsg(list[i], 0x400, msg);
             float value = OwnerValue((Owner*)o, msg[0]);
@@ -1155,8 +1156,9 @@ extern "C" int fn_801AF7EC(void* oArg) {
         {-600, 10000, 0},  {600, 10000, 600},  {-600, 10000, 600}, {600, 10000, -600},  {-600, 10000, -600},
     };
     int i;
+    int bestIndex;
     int best = -1;
-    int bestIndex = -1;
+    bestIndex = -1;
     ConditionUpdateBit(&o->follow, 4, 1);
     d->f48 += o->f138 * RandUnit();
 
@@ -1219,9 +1221,13 @@ extern "C" int fn_801AF7EC(void* oArg) {
         fn_8016D648(&angles, (Vec3*)&o->pitch, &turn);
         fn_8016D4EC(&dir, &angles);
         fn_800E1098(&dir, &dir, length);
-        boxes[bestIndex][3] = eye.x + (int)dir.x;
-        boxes[bestIndex][4] = eye.y + (int)dir.y;
-        boxes[bestIndex][5] = eye.z + (int)dir.z;
+        IVec3 step;
+        step.x = (int)dir.x;
+        step.y = (int)dir.y;
+        step.z = (int)dir.z;
+        boxes[bestIndex][3] = eye.x + step.x;
+        boxes[bestIndex][4] = eye.y + step.y;
+        boxes[bestIndex][5] = eye.z + step.z;
         boxes[bestIndex][0] = eye.x;
         boxes[bestIndex][1] = eye.y;
         boxes[bestIndex][2] = eye.z;
@@ -1230,9 +1236,12 @@ extern "C" int fn_801AF7EC(void* oArg) {
         dir.x = (float)boxes[bestIndex][3];
         dir.y = (float)boxes[bestIndex][4];
         dir.z = (float)boxes[bestIndex][5];
-        dir.x += (float)(o->pos.x - eye.x);
-        dir.y += (float)(o->pos.y - eye.y);
-        dir.z += (float)(o->pos.z - eye.z);
+        int dx = o->pos.x - eye.x;
+        int dy = o->pos.y - eye.y;
+        int dz = o->pos.z - eye.z;
+        dir.x += (float)dx;
+        dir.y += (float)dy;
+        dir.z += (float)dz;
         FollowSetTargetVec(&o->follow, &dir);
     }
     return 0;
