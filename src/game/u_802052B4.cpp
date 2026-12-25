@@ -1605,12 +1605,12 @@ int TurretGunStateMsg(int msg, void* data)
 extern "C" float lbl_804D33A0;
 
 void LinkInfoClear(void* info);
-extern "C" int fn_800F8A98(int type);
-extern "C" void fn_800F7F5C(float a, int b, int c, int msg, u32 id, void* info);
+int Fn800F8A98(u32 type);
+void Fn800F7F5C(int owner, int fx, int msg, int id, void* info, float range);
 extern "C" int fn_800EB1B8(int fx, int idx);
 void Fn800F840C(int a, int handle, int value);
 extern "C" int fn_80027A58(int a, Vec3* pos, void* rot, int seed, int count);
-extern "C" u32 rand(void);
+extern "C" int rand(void);
 extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int row);
 extern "C" void* fn_800D3D88(void* desc);
 extern "C" void fn_800D3430(void* handle, int value);
@@ -1626,6 +1626,7 @@ struct TurretLinkInfo {
     float f50;      // 0x50
     float f54;      // 0x54
     u32   id;       // 0x58
+    s32   f5c;      // 0x5c (never set here; the stack frame shows the room for it)
 };
 
 struct Vec4 {
@@ -1699,19 +1700,24 @@ extern "C" FxAnchor lbl_8049E0C0;
 
 // Fills the link record from the turret towards its possessor. Retail tests
 // the owner again here, right after the caller's test.
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 static inline void TurretSetupLink(TurretLinkInfo* info, Actor* owner, int id, const Vec3& pos)
 {
     if (owner != 0) {
+        info->id = id;
         info->owner = owner;
         info->f4c = 1.0f;
-        info->f50 = 1.0f;
         info->f54 = lbl_804D33A0;
-        info->id = id;
+        info->f50 = 1.0f;
         LinkInfoClear(info);
         info->pos = pos;
-        info->delta.x = (float)owner->mat[9] - pos.x;
-        info->delta.y = (float)owner->mat[10] - pos.y;
-        info->delta.z = (float)owner->mat[11] - pos.z;
+        info->delta.x = (float)owner->mat[9];
+        info->delta.y = (float)owner->mat[10];
+        info->delta.z = (float)owner->mat[11];
+        info->delta.x -= info->pos.x;
+        info->delta.y -= info->pos.y;
+        info->delta.z -= info->pos.z;
     }
 }
 
@@ -1744,21 +1750,21 @@ int TurretGunOpenMsg(int msg, void* data)
             TurretLinkInfo info;
             TurretSetupLink(&info, owner, self->id, pos);
 
-            int fx = fn_800F8A98(self->cls->f18);
+            int fx = Fn800F8A98(self->cls->f18);
             if (fx != -1) {
-                fn_800F7F5C(32.0f, beh->f04, fx, 0x20EE36, self->id, &info);
-                fn_800F7F5C(32.0f, beh->f04, fx, 0xE6B71BCC, self->id, &info);
+                Fn800F7F5C(beh->f04, fx, 0x20EE36, self->id, &info, 32.0f);
+                Fn800F7F5C(beh->f04, fx, (int)0xE6B71BCC, self->id, &info, 32.0f);
                 int handle = fn_800EB1B8(fx, 0);
                 if (handle != -1) {
                     Fn800F840C(beh->f04, handle, 9999);
                 }
             }
 
-            int seed = (int)(8e+02f * ((float)rand() / 32767.0f) +
-                             1.8e+03f);
+            int seed = (int)(800.0f * RandUnit() + 1800.0f);
+            float green = 0.3f * RandUnit() + 0.4f;
             Vec4 rot;
             rot.x = 1.0f;
-            rot.y = 0.3f * ((float)rand() / 32767.0f) + 0.4f;
+            rot.y = green;
             rot.z = 0.0f;
             rot.w = 1.0f;
 
