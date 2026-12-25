@@ -843,7 +843,6 @@ extern "C" void fn_80038474(int model, int node, int a, int b);
 // Creates the rivet state: resets it, pre-places the rivets whose bones exist and shows
 // the base node.
 int RivetCreate(RivetActor* a) {
-    RivetData* d;
     if (fn_800E6444(a) == 0) {
         a->unk88 = 0;
         return 0;
@@ -852,21 +851,10 @@ int RivetCreate(RivetActor* a) {
         a->data = (RivetData*)VAlloc(0xF8);
     }
     if (RivetReset(a)) {
-        d = a->data;
-        if (d != NULL && d->count < 9 && d->have[3] != 0) {
-            RivetAdd(d, 0x144E4B55);
-        }
-        d = a->data;
-        if (d != NULL && d->count < 9 && d->have[4] != 0) {
-            RivetAdd(d, 0x144E4B56);
-        }
-        d = a->data;
-        if (d != NULL && d->count < 9 && d->have[5] != 0) {
-            RivetAdd(d, 0x144E4B57);
-        }
-        if (a->data != NULL) {
-            a->data->result = 1000;
-        }
+        RivetPlace(a, 4);
+        RivetPlace(a, 5);
+        RivetPlace(a, 6);
+        RivetSetResult(a, 1000);
     }
     fn_80038474(a->model, AssetFind(0xF1754BF2, 0x429A14B6), 0, 0);
     return 1;
