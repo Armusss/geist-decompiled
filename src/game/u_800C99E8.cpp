@@ -1869,9 +1869,9 @@ extern "C" int fn_800CEE08(void* self, u32 id) {
         return 0;
     return 1;
 }
-// Whether a hash is in the list (inlined four times below).
-static inline int MoveListHas(BufferArray<u32>* list, u32 hash) {
-    for (u32* p = list->Begin(); p != list->End(); p++) {
+// Whether the owner's list holds a hash (inlined four times below).
+static inline int MoveOwnerKnows(MoveOwner* o, u32 hash) {
+    for (u32* p = o->known->Begin(); p != o->known->End(); p++) {
         if (*p == hash) {
             return 1;
         }
@@ -1896,11 +1896,11 @@ extern "C" int fn_800CEEC8(MoveOwner* self, u32 id) {
         if (HasCondition(other->cond270, 0xB) != 0) {
             return 0;
         }
-        if (MoveListHas(self->known, other->kind908)) {
+        if (MoveOwnerKnows(self, other->kind908)) {
             return 0;
         }
     } else if (type == 2) {
-        if (MoveListHas(self->known, 0x30029DB3)) {
+        if (MoveOwnerKnows(self, 0x30029DB3)) {
             return 0;
         }
     } else if (type == 1) {
@@ -1924,11 +1924,11 @@ extern "C" int fn_800CF064(MoveOwner* self, u32 id) {
         if (HasCondition(other->cond270, 0xB) != 0) {
             return 0;
         }
-        if (MoveListHas(self->known, other->kind908)) {
+        if (MoveOwnerKnows(self, other->kind908)) {
             return 0;
         }
     } else if (type == 2) {
-        if (MoveListHas(self->known, 0x30029DB3)) {
+        if (MoveOwnerKnows(self, 0x30029DB3)) {
             return 0;
         }
     }
