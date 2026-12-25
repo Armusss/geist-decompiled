@@ -196,7 +196,7 @@ extern "C" int SendMsg(int to, int msg, void* data);
 float ActorAimAngleToPos(void* actor, f32* pos);
 struct Owner;
 float OwnerValue(Owner* owner, void* actor);
-extern "C" int fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
+extern "C" int fn_80037EC0(int model, int node, int a, u8 r, u8 g, u8 b, u8 al);
 void BehReset(Beh* beh);
 void* VAlloc(int size);
 int AssetFind(u32 type, u32 name);
@@ -496,7 +496,7 @@ static inline void FollowBreakUpdate(Actor* a) {
         f32 old = b->field78;
         b->field78 += a->dt;
         if (b->field78 < 300.0f) {
-            u8 alpha = 0xFF - (int)(255.0f * b->field78 / 300.0f);
+            int alpha = 0xFF - (int)(255.0f * b->field78 / 300.0f);
             fn_80037EC0(a->model, sIdA[b->field74], 1, 0xFF, 0xFF, 0xFF, alpha);
             fn_80037EC0(a->model, sIdC[b->field74], 1, 0xFF, 0xFF, 0xFF, alpha);
         } else if (old < 300.0f) {
@@ -523,13 +523,13 @@ static inline void FollowBreakUpdate(Actor* a) {
 // 0x802C9D1C: the actor's per-frame update. Animates the node colours and the stun fade, then runs the current
 // state and switches states.
 int fn_802C9D1C(void* owner) {
-    Actor* a = (Actor*)owner;
-    int i;
-
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    Actor* a = (Actor*)owner;
     StateBlock* b = a->block;
+    int i;
+
     if (HasCondition(a->conditions, 9) || HasCondition(a->conditions, 10) || HasCondition(a->conditions, 11)) {
         return 1;
     }
@@ -539,16 +539,16 @@ int fn_802C9D1C(void* owner) {
         if (b->a[i] < lbl_803C5158[i]) {
             f32 t = (b->b[i] - (lbl_804D3AEC - lbl_804D3AF0)) / lbl_804D3AEC;
             t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
-            fn_80037EC0(a->model, sIdC[i], 1, (int)(t * (lbl_804D3B14 - lbl_804D3B04) + lbl_804D3B04),
-                        (int)(t * (lbl_804D3B18 - lbl_804D3B08) + lbl_804D3B08),
-                        (int)(t * (lbl_804D3B1C - lbl_804D3B0C) + lbl_804D3B0C),
-                        (int)(t * (lbl_804D3B20 - lbl_804D3B10) + lbl_804D3B10));
+            fn_80037EC0(a->model, sIdC[i], 1, t * (lbl_804D3B14 - lbl_804D3B04) + lbl_804D3B04,
+                        t * (lbl_804D3B18 - lbl_804D3B08) + lbl_804D3B08,
+                        t * (lbl_804D3B1C - lbl_804D3B0C) + lbl_804D3B0C,
+                        t * (lbl_804D3B20 - lbl_804D3B10) + lbl_804D3B10);
             f32 u = (b->b[i] - (lbl_804D3AE4 - lbl_804D3AE8)) / lbl_804D3AE4;
             u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
-            fn_80037EC0(a->model, sIdA[i], 1, (int)(u * (lbl_804D3B2C - lbl_804D57D0) + lbl_804D57D0),
-                        (int)(u * (lbl_804D3B30 - lbl_804D57D4) + lbl_804D57D4),
-                        (int)(u * (lbl_804D3B34 - lbl_804D3B24) + lbl_804D3B24),
-                        (int)(u * (lbl_804D3B38 - lbl_804D3B28) + lbl_804D3B28));
+            fn_80037EC0(a->model, sIdA[i], 1, u * (lbl_804D3B2C - lbl_804D57D0) + lbl_804D57D0,
+                        u * (lbl_804D3B30 - lbl_804D57D4) + lbl_804D57D4,
+                        u * (lbl_804D3B34 - lbl_804D3B24) + lbl_804D3B24,
+                        u * (lbl_804D3B38 - lbl_804D3B28) + lbl_804D3B28);
         }
     }
 
@@ -561,10 +561,10 @@ int fn_802C9D1C(void* owner) {
         }
         b->field70 += 360.0f * (0.001f * a->dt) * speed;
 
-        int glow = (int)(127.0f * (1.0f + fn_800A1418(b->field70)));
-        glow = glow < 0 ? 0 : (glow > 0xFF ? 0xFF : glow);
+        int level = (int)(127.0f * (1.0f + fn_800A1418(b->field70)));
+        int glow = level < 0 ? 0 : (level > 0xFF ? 0xFF : level);
         for (i = 0; i < 8; i++) {
-            fn_80037EC0(a->model, sIdD[i], 1, 0xFF, (u8)glow, (u8)glow, 0xFF);
+            fn_80037EC0(a->model, sIdD[i], 1, 0xFF, glow, glow, 0xFF);
         }
         b->hitTimer -= a->dt;
         if (b->hitTimer <= 0.0f) {
