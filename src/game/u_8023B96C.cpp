@@ -644,8 +644,6 @@ void RulesDraw(Game* g, int sel) {
 
 // 0x8023DAA4: per-frame match update (phases 0..3).
 void RulesUpdate(float dt, Game* g) {
-    int i;
-
     if (lbl_804D5480 != 0) {
         switch (lbl_804A28A0.phase) {
         default:
@@ -663,15 +661,15 @@ void RulesUpdate(float dt, Game* g) {
             if (lbl_804A28A0.fade <= 0.0f) {
                 lbl_804A28A0.fade = 0.0f;
                 lbl_804A28A0.phase = 2;
-                for (int k = 0; k < g->count; k++) {
-                    ItemColorSendMode0(k);
+                for (int i = 0; i < g->count; i++) {
+                    ItemColorSendMode0(i);
                 }
             }
             break;
         case 2: {
                 int done = 0;
 
-                for (i = 0; i < g->count; i++) {
+                for (int i = 0; i < g->count; i++) {
                     if ((int)(g->handle[i] >> 24) == 2 && OwnerGetInfo(g->handle[i])->f358 == 1 && (int)g->handle[i] != -1) {
                         EventMsg m;
 
@@ -689,7 +687,7 @@ void RulesUpdate(float dt, Game* g) {
                     }
                 }
                 if (lbl_803BE310.scoreLimit > 0) {
-                    for (i = 0; i < 8; i++) {
+                    for (int i = 0; i < 8; i++) {
                         if ((g->mask & (4 << i)) != 0) {
                             if ((int)StatGet(0xE2D6A9C0, 1, i) >= lbl_803BE310.scoreLimit) {
                                 done = 1;
@@ -700,13 +698,13 @@ void RulesUpdate(float dt, Game* g) {
                 if (done == 1) {
                     EventMsg m;
 
-                    for (i = 0; i < g->count; i++) {
+                    for (int i = 0; i < g->count; i++) {
                         ItemColorSendMode1(i);
                         SendVar(g->handle[i], 0x640D1F4D, 0);
                     }
                     HudSlotFlagSet(-1);
-                    lbl_804A28A0.fade = 5000.0f;
                     lbl_804A28A0.phase = 3;
+                    lbl_804A28A0.fade = 5000.0f;
                     m.from = 0x4B000000;
                     m.key = 0xF8629C97;
                     m.arg = 0x1E0B3621;
