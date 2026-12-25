@@ -765,10 +765,10 @@ extern "C" int fn_8029509C(int msg, CarrierMsg* m) {
 // Update: draws the carrier, fading the two effect layers by the behaviour timer while the player hosts someone.
 extern "C" int fn_80295398(CarrierMsg* m) {
     Owner* o = m->owner;
-    int link;
     CarrierBehState* bs = (CarrierBehState*)o->state;
     int anim;
     Mtx34* bones;
+    int link;
 
     o->unk13C = 0.0f;
     link = fn_800AFD20(o);
