@@ -1626,62 +1626,74 @@ struct EnemyPreyPlayer {
 
 // Picks a team mate to go for: usually one that can be taken (a creature with a body, or a player with
 // +0x2794 set), and by chance (rising with +0x5D0) the one with the lowest OwnerValue.
-extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d) {
-    if (0.5f * (o->f5B8 * (float)o->i5D0) > RandUnit()) {
-        int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
-        float best = -1.0f;
-        int found = -1;
-        for (int i = 0; i < fn_800FD3EC(); i++) {
-            if (team == PlayerTeam(i)) {
-                int handle = fn_800FD6EC(i);
-                int reply;
-                QueryGet(&reply, handle, 0xE321FA);
-                if (reply != -1) {
-                    EnemyObj* msg[8];
-                    memset(msg, 0, 0x20);
-                    SendMsg(handle, 0x400, msg);
-                    if (msg[0] != 0) {
-                        QueryGet(&reply, handle, 0x1C1A4CC9);
-                        if (reply != -1) {
-                            float value = OwnerValue((Owner*)o, msg[0]);
-                            if (best < 0.0f || value < best) {
-                                found = handle;
-                                best = value;
-                            }
+// The nearest team mate that can be possessed. Inline: retail moves the handle straight to its register.
+static inline int EnemyNearestMate(EnemyObj* o) {
+    int i;
+    int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    float best = -1.0f;
+    int found = -1;
+    for (i = 0; i < fn_800FD3EC(); i++) {
+        if (team == PlayerTeam(i)) {
+            int handle = fn_800FD6EC(i);
+            int reply;
+            QueryGet(&reply, handle, 0xE321FA);
+            if (reply != -1) {
+                EnemyObj* msg[8];
+                memset(msg, 0, 0x20);
+                SendMsg(handle, 0x400, msg);
+                if (msg[0] != 0) {
+                    QueryGet(&reply, handle, 0x1C1A4CC9);
+                    if (reply != -1) {
+                        float value = OwnerValue((Owner*)o, msg[0]);
+                        if (best < 0.0f || value < best) {
+                            found = handle;
+                            best = value;
                         }
                     }
                 }
             }
         }
-        return found;
-    } else {
-        int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
-        int found = -1;
-        int n = fn_800FD3EC();
-        int count = n + rand() % n;
-        for (int i = 0; i < count; i++) {
-            if (team == PlayerTeam(i)) {
-                int handle = fn_800FD6EC(i);
-                int reply;
-                QueryGet(&reply, handle, 0xE321FA);
-                if (reply != -1) {
-                    EnemyObj* msg[8];
-                    memset(msg, 0, 0x20);
-                    SendMsg(handle, 0x400, msg);
-                    if (msg[0] != 0) {
-                        int type = (u32)handle >> 24;
-                        if (type == 0x13) {
-                            if (msg[0]->data->f10 != -1) {
-                                found = handle;
-                            }
-                        } else if (type == 2 && ((EnemyPreyPlayer*)msg[0])->f2794 != 0) {
+    }
+    return found;
+}
+
+// A random team mate that already has a goal.
+static inline int EnemyRandomMate(EnemyObj* o) {
+    int i;
+    int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    int found = -1;
+    int n = fn_800FD3EC();
+    int count = n + rand() % n;
+    for (i = 0; i < count; i++) {
+        if (team == PlayerTeam(i)) {
+            int handle = fn_800FD6EC(i);
+            int reply;
+            QueryGet(&reply, handle, 0xE321FA);
+            if (reply != -1) {
+                EnemyObj* msg[8];
+                memset(msg, 0, 0x20);
+                SendMsg(handle, 0x400, msg);
+                if (msg[0] != 0) {
+                    int type = (u32)handle >> 24;
+                    if (type == 0x13) {
+                        if (msg[0]->data->f10 != -1) {
                             found = handle;
                         }
+                    } else if (type == 2 && ((EnemyPreyPlayer*)msg[0])->f2794 != 0) {
+                        found = handle;
                     }
                 }
             }
         }
-        return found;
+    }
+    return found;
+}
+
+extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d) {
+    if (0.5f * (o->f5B8 * (float)o->i5D0) > RandUnit()) {
+        return EnemyNearestMate(o);
+    } else {
+        return EnemyRandomMate(o);
     }
 }
 
