@@ -843,11 +843,10 @@ int fn_801C0950(Msg41D* m) {
 // lowest stack slot and repeats the destructor's null check.
 static inline int HostHeldQuery(int source, u32* held) {
     QueryMsg q;
-    int ok;
-    *(int*)&q.result = 0;
     q.hash = 0x273A5D;
+    *(int*)&q.result = 0;
     q.unk8 = 0;
-    ok = SendMsg(source, 0x41E, &q);
+    int ok = SendMsg(source, 0x41E, &q);
     *held = *(u32*)&q.result;
     return ok;
 }
