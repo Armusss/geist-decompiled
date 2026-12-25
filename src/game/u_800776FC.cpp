@@ -1121,12 +1121,6 @@ static inline void StreamWrite(FxMsgStream* s, const void* data, int size) {
     s->cursor += size;
 }
 
-// Writes the hash of a block's name.
-static inline void StreamWriteTag(FxMsgStream* s, const char* name) {
-    u32 tag = StrHash(name);
-    StreamWrite(s, &tag, 4);
-}
-
 // Payload of the matrix messages 0x402, 0x403, 0x411 and 0x412.
 struct FxMatrixMsg {
     Actor* actor;           // 0x00
@@ -1333,14 +1327,17 @@ static inline int FxTouchTest(Msg* m) {
 // Message 0x7100: saves which markers are on.
 static inline int FxSave(FxMsgStream* s) {
     int i;
-    int words = lbl_804D4578 / 32 + (lbl_804D4578 % 32 != 0) + 1;   // the count, then a bit each
+    int count = lbl_804D4578;
+    int words = count / 32 + (count % 32 != 0) + 1;     // the count, then a bit each
     int size = words * 4;
     u32* bits;
+    u32 tag;
     if (s->remaining < size + 4) {
         s->status = 0;
         return 0;
     }
-    StreamWriteTag(s, lbl_804D29A8);
+    tag = StrHash(lbl_804D29A8);
+    StreamWrite(s, &tag, 4);
     bits = (u32*)StreamTake(s, size);
     *bits++ = lbl_804D4578;
     memset(bits, 0, (words - 1) * 4);
