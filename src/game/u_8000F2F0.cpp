@@ -97,7 +97,7 @@ void fn_80010AEC(int id, int alpha);
 void fn_80096390(int a, int b);
 void fn_8010EF3C(void);
 void fn_8010EF00(void);
-void fn_801060C4(double f, u32* color);
+void fn_801060C4(double f, GXColor color);
 void fn_801D8A68(int a);
 float fn_802A2080(void);
 }
@@ -360,10 +360,7 @@ void fn_8000FBFC(int on) {
 }
 
 void GfxCaptureFrame(float f, int on, u8 r, u8 g, u8 b, u8 a) {
-    if (on == 0) {
-        lbl_804D414C &= ~4;
-    } else {
-        u32 color;
+    if (on != 0) {
         short rect[4];
 
         fn_80096390(0xFF, 0);
@@ -371,13 +368,18 @@ void GfxCaptureFrame(float f, int on, u8 r, u8 g, u8 b, u8 a) {
         GfxGetViewportRect(rect);
         GXLoadTexObj((GXTexObj*)fn_80115A34(0, 1, rect), GX_TEXMAP0);
         fn_801D8A68(1);
-        color = (r << 24) | (g << 16) | (b << 8) | a;
+        GXColor color = {0, 0, 0, 0};
+        color.r = r;
+        color.g = g;
+        color.b = b;
+        color.a = a;
         fn_8010EF3C();
         fn_8010EF00();
-        u32 c2 = color;
-        fn_801060C4(f, &c2);
+        fn_801060C4(f, color);
         lbl_804D25C8 = -2;
         lbl_804D414C |= 4;
+    } else {
+        lbl_804D414C &= ~4;
     }
 }
 
