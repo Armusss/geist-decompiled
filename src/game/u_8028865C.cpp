@@ -260,9 +260,7 @@ struct ClockProximitySource
 struct ClockProximityCamera
 {
     u8    unk00[0x24];
-    float x;        // 0x24
-    float y;        // 0x28
-    float z;        // 0x2C
+    Vec3  pos;      // 0x24
 };
 
 // Event payload; the proximity trigger sits at +0x14.
@@ -283,32 +281,31 @@ extern "C" void fn_80288CE0(void* texId, ClockProximitySource* source,
 void ClockCheckProximityTrigger(ClockProximitySource* source,
                                 ClockProximityTarget* target, void* arg)
 {
-    ClockProximityCamera* camera;
-    float offset[3];
-    int   extent[3];
-    float distance;
-    float radius;
-
-    if (lbl_804D37A0 == 0 || source->handle == 0)
-        return;
-
-    camera = fn_800C64AC();
-    offset[0] = camera->x - (float)source->x;
-    offset[1] = camera->y - (float)source->y;
-    offset[2] = camera->z - (float)source->z;
-    distance = fn_800E1020(offset);
-
-    extent[0] = source->box[3] - source->box[0];
-    extent[1] = source->box[4] - source->box[1];
-    extent[2] = source->box[5] - source->box[2];
-    radius = (float)fn_800E0DBC(extent);
-
-    if (distance < 4600.0f + radius)
+    if (lbl_804D37A0 != 0 && source->handle != 0)
     {
-        lbl_804A3BD8.unk0C = 3000.0f + radius;
-        lbl_804A3BD8.unk10 = 4500.0f + radius;
-        fn_8000895C(&lbl_804A3BD8);
-        fn_80288CE0(arg, source, &target->trigger, target);
+        ClockProximityCamera* camera = fn_800C64AC();
+        Vec3  offset;
+        IVec3 extent;
+        float distance;
+        float radius;
+
+        offset.x = camera->pos.x - (float)source->x;
+        offset.y = camera->pos.y - (float)source->y;
+        offset.z = camera->pos.z - (float)source->z;
+        distance = fn_800E1020((float*)&offset);
+
+        extent.x = source->box[3] - source->box[0];
+        extent.y = source->box[4] - source->box[1];
+        extent.z = source->box[5] - source->box[2];
+        radius = (float)fn_800E0DBC((int*)&extent);
+
+        if (distance < 4600.0f + radius)
+        {
+            lbl_804A3BD8.unk0C = 3000.0f + radius;
+            lbl_804A3BD8.unk10 = 4500.0f + radius;
+            fn_8000895C(&lbl_804A3BD8);
+            fn_80288CE0(arg, source, &target->trigger, target);
+        }
     }
 }
 
