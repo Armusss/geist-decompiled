@@ -1630,6 +1630,11 @@ bool RicoResetState(Rico* a) {
 }
 
 // Update of state 6: climbs a.unk904 (health-like value) back toward the recovery target.
+// The part of its health the rico loses in one go: a fifth while above 70 percent, a tenth below.
+static inline float RicoHealthStep(Rico* a) {
+    return a->unk904 > 0.7f * (float)a->info->unk30 ? 0.2f : 0.1f;
+}
+
 int RicoUpdateState6(Rico* a) {
     RicoData* d = a->data;
     if (HasCondition(a->cond, 5) == 0) {
@@ -1639,20 +1644,8 @@ int RicoUpdateState6(Rico* a) {
     }
     if (d->flags & 0x4000) {
         a->unk904 = 0.001f * (lbl_804D3670 * a->dt) + a->unk904;
-        float top = 0.7f * (float)a->info->unk30;
-        float scale;
-        if (a->unk904 > top) {
-            scale = 0.2f;
-        } else {
-            scale = 0.1f;
-        }
-        if (a->unk904 >= (float)a->info->unk30 * scale + d->unk7C) {
-            if (a->unk904 > top) {
-                scale = 0.2f;
-            } else {
-                scale = 0.1f;
-            }
-            a->unk904 = (float)a->info->unk30 * scale + d->unk7C;
+        if (a->unk904 >= (float)a->info->unk30 * RicoHealthStep(a) + d->unk7C) {
+            a->unk904 = (float)a->info->unk30 * RicoHealthStep(a) + d->unk7C;
             d->unk0C = d->unk04 / 6.0f;
             d->unk10 = d->unk04 / 6.0f;
             d->unk14 = d->unk04 / 6.0f;
@@ -1717,56 +1710,53 @@ int RicoUpdateWatch(void* p) {
     Rico* a = (Rico*)p;
     RicoData* d = a->data;
     Actor* target = 0;
-    int result;
     if (d->unk08 <= 0.0f) {
-        result = 1;
-    } else {
-        int kind = fn_800B26B8(a);
-        if (kind != 4) {
-            fn_800B261C(a, kind, &target);
-        }
-        TargetReply r;
-        if (target != 0 && SendMsg(target->id, 0x400, &r) != 0 && r.unk0C != 0 && (r.flags & 2) != 0) {
-            Vec3 delta;
-            delta.x = (float)target->x;
-            delta.y = (float)target->y;
-            delta.z = (float)target->z;
-            delta.x -= d->unkA0;
-            delta.y -= d->unkA4;
-            delta.z -= d->unkA8;
-            if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z < 4000000.0f) {
-                Vec3 v;
-                v.x = (float)target->x;
-                v.y = (float)target->y;
-                v.z = (float)target->z;
-                float ang = ActorAngleToPos(a, &v);
-                FollowSetTargetObj(a->cond, target);
-                a->aimAngle = ang;
-                if (MemFlagIsSet(a->cond, 3) == 0) {
-                    d->unk84 = d->unk84 - a->dt;
-                    if (d->unk84 <= 0.0f) {
-                        ConditionUpdateBit(a->cond, 3, 1);
-                        d->unk84 = lbl_804D364C;
-                    }
-                } else {
-                    d->unk84 = d->unk84 - a->dt;
-                    if (d->unk84 > 0.0f) {
-                        fn_80162610(a, a->beh, 1);
-                    } else {
-                        fn_80162610(a, a->beh, 0);
-                        ConditionUpdateBit(a->cond, 3, 0);
-                        d->unk84 = lbl_804D3654;
-                    }
-                }
-            } else if (d->unk88 > 12000.0f) {
-                return 1;
-            }
-            result = 0;
-        } else {
-            result = 1;
-        }
+        return 1;
     }
-    return result;
+    int kind = fn_800B26B8(a);
+    if (kind != 4) {
+        fn_800B261C(a, kind, &target);
+    }
+    TargetReply r;
+    if (target != 0 && SendMsg(target->id, 0x400, &r) != 0 && r.unk0C != 0 && (r.flags & 2) != 0) {
+        Vec3 delta;
+        delta.x = (float)target->x;
+        delta.y = (float)target->y;
+        delta.z = (float)target->z;
+        delta.x -= d->unkA0;
+        delta.y -= d->unkA4;
+        delta.z -= d->unkA8;
+        if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z < 4000000.0f) {
+            Vec3 v;
+            v.x = (float)target->x;
+            v.y = (float)target->y;
+            v.z = (float)target->z;
+            float ang = ActorAngleToPos(a, &v);
+            FollowSetTargetObj(a->cond, target);
+            a->aimAngle = ang;
+            if (MemFlagIsSet(a->cond, 3) == 0) {
+                d->unk84 = d->unk84 - a->dt;
+                if (d->unk84 <= 0.0f) {
+                    ConditionUpdateBit(a->cond, 3, 1);
+                    d->unk84 = lbl_804D364C;
+                }
+            } else {
+                d->unk84 = d->unk84 - a->dt;
+                if (d->unk84 > 0.0f) {
+                    fn_80162610(a, a->beh, 1);
+                } else {
+                    fn_80162610(a, a->beh, 0);
+                    ConditionUpdateBit(a->cond, 3, 0);
+                    d->unk84 = lbl_804D3654;
+                }
+            }
+        } else if (d->unk88 > 12000.0f) {
+            return 1;
+        }
+    } else {
+        return 1;
+    }
+    return 0;
 }
 
 // Update of the idle-wander states: counts down a random delay and flips the move conditions.
