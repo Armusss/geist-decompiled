@@ -169,7 +169,7 @@ void fn_8003F15C(int link, void* m, int a, int b, int c, float f);
 void fn_80289EB4(IVec3* pos, IVec3* normal, int surface, Projectile* p);
 void fn_80184704(IVec3* pos, IVec3* normal, int surface, Projectile* p);
 void fn_802C28EC(IVec3* pos, IVec3* normal, int surface, Projectile* p);
-void fn_801ED8CC(float a, float b, int kind, SweepHit* hit, int time, int c, IVec3* dir, int d, int e);
+void fn_801ED8CC(int kind, SweepHit* hit, int time, int c, IVec3* dir, int d, int e, float a, float b);
 
 int fn_80183DD0(SweepHit* hit, SweepCtx* ctx);
 int rand(void);
@@ -183,8 +183,8 @@ void fn_8016D440(Vec3* out, Vec3* in);                          // 0x8016D440
 void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);                  // 0x8016D648
 void fn_8016D4EC(Vec3* out, Vec3* in);                          // 0x8016D4EC
 void fn_80289CEC(IVec3* pos, IVec3* normal);                    // 0x80289CEC
-void fn_802C2AEC(float a, float b, float c, float d, IVec3* pos, IVec3* normal, unsigned char* color,
-                 int tex, int n, int e, int f);                 // 0x802C2AEC
+void fn_802C2AEC(IVec3* pos, IVec3* normal, unsigned char* color, int asset, int a, int b, int c, float d,
+                 float e, float f, float g);                 // 0x802C2AEC
 extern int lbl_804D4EC4;
 extern int lbl_804D3044;
 void fn_80184194(int material, IVec3* pos, u32 def);
@@ -308,8 +308,8 @@ bool fn_80181644(void* behp, void* hostp) {
         msg.target = target;
         int type = target->handle >> 24;
         if (type == 0x13 && (int)((u32)owner >> 24) == 2) {
-            int handled = 0;
             SweepHit h = hit;
+            int handled = 0;
             int v;
             if (target->unk908 == 0x8CD18EE1) {
                 return 0;
@@ -323,15 +323,15 @@ bool fn_80181644(void* behp, void* hostp) {
             dist.y = box[4] - box[1];
             dist.z = box[5] - box[2];
             if (*target->type == 0x11BAC) {
-                fn_801ED8CC(300.0f, 100.0f, 0, &h, 2000, 0, 0, 1, 1);
+                fn_801ED8CC(0, &h, 2000, 0, 0, 1, 1, 300.0f, 100.0f);
                 handled = 1;
             } else if (*target->type == 0x2889735F || *target->type == 0x27B2569E ||
                        *target->type == 0x4BD66AD8) {
-                fn_801ED8CC(150.0f, 50.0f, 2, &h, 2000, 0, &dist, 0, 1);
+                fn_801ED8CC(2, &h, 2000, 0, &dist, 0, 1, 150.0f, 50.0f);
                 handled = 1;
             }
             if (!handled) {
-                fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, 1);
+                fn_801ED8CC(1, &h, 2000, 1, &dist, 0, 1, 300.0f, 100.0f);
             }
         } else if (type == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)target->handle != p->id) {
@@ -352,7 +352,7 @@ bool fn_80181644(void* behp, void* hostp) {
             if (t->host == 0 || (int)(t->host->handle >> 24) != 0x13) {
                 return 0;
             }
-            fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist2, 0, 1);
+            fn_801ED8CC(1, &h, 2000, 1, &dist2, 0, 1, 300.0f, 100.0f);
         }
         hit.obj->handler(0x407, &msg);
     }
@@ -370,13 +370,17 @@ struct PosMsg {
 };
 
 // Update of the homing projectiles: steer towards the target, move, then sweep.
+static inline void VecSet(Vec3& v, float x, float y, float z) {
+    v.x = x;
+    v.y = y;
+    v.z = z;
+}
+
 int fn_80181DDC(void* behp, void* hostp, float dt) {
     BehKind* kind = (BehKind*)behp;
     Projectile* p = (Projectile*)hostp;
     SweepCtx ctx;
     SweepHit hit;
-    Mtx34 m;
-    Vec3 rot;
 
     ctx.hit = &hit;
     ctx.id = p->id;
@@ -393,6 +397,9 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
         to.z -= p->spawn.pos.z;
         fn_800E1098(speed, &p->spawn.dir, &to);
     }
+    Mtx34 m;
+    Vec3 rot;
+
     p->prev = p->spawn.pos;
     fn_8007C5C8(dt, &p->spawn.pos, 0);
     rot = p->spawn.rot;
@@ -463,20 +470,20 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
             }
         }
         msg.source = p;
-        msg.owner = p->id;
         msg.hash = kind->hash1C;
         msg.amount = amount;
         msg.force = kind->unk18;
-        msg.pos = hit.pos;
-        msg.normal = hit.normal;
         msg.dir.x = p->spawn.dir.x;
         msg.dir.y = p->spawn.dir.y;
         msg.dir.z = p->spawn.dir.z;
+        msg.pos = hit.pos;
         msg.surface = hit.surface;
         msg.unk14 = hit.unk14;
+        msg.normal = hit.normal;
         msg.unk18 = hit.unk18;
         msg.material = hit.material;
         msg.target = hit.obj;
+        msg.owner = p->id;
         msg.result = 0;
         hit.obj->handler(0x407, &msg);
         if (msg.result == 1) {
@@ -499,15 +506,13 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
                 color[1] = 0xFF;
                 color[2] = 0xFF;
                 color[3] = 0xFF;
-                fn_802C2AEC(50.0f, 256.0f, 200.0f, 8.0f, &hit.pos, &hit.normal, color, lbl_804D3044, 200, 0, 1);
+                fn_802C2AEC(&hit.pos, &hit.normal, color, lbl_804D3044, 200, 0, 1, 50.0f, 256.0f, 200.0f, 8.0f);
                 fn_80184194(hit.material, &hit.pos, lbl_804D3018);
                 spread = rand() / 32767.0f;
                 angle = rand() % 360;
                 spread = fn_800A127C(15.0f * spread + 10.0f);
                 speed = fn_800E1020(&p->spawn.dir);
-                v.z = spread * fn_800A1418(angle);
-                v.x = spread * fn_800A1394(angle);
-                v.y = 1.0f;
+                VecSet(v, spread * fn_800A1394(angle), 1.0f, spread * fn_800A1418(angle));
                 fn_8016D440(&tilt, &v);
                 v.x = -p->spawn.dir.x;
                 v.y = -p->spawn.dir.y;
@@ -528,9 +533,10 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
             }
         }
         target = hit.obj;
-        if ((int)(target->handle >> 24) == 0x13 && (int)((u32)p->id >> 24) == 2) {
-            int handled = 0;
+        int group = target->handle >> 24;
+        if (group == 0x13 && (int)((u32)p->id >> 24) == 2) {
             SweepHit h = hit;
+            int handled = 0;
             IVec3 dist;
             int v;
             int type;
@@ -550,21 +556,21 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
             type = target->type[3];
             other = kind->desc->hash == 0x3E8A8A7C;
             if (type == 0x11BAC) {
-                fn_801ED8CC(300.0f, 100.0f, 0, &h, 2000, 0, &dist, 1, !other);
+                fn_801ED8CC(0, &h, 2000, 0, &dist, 1, !other, 300.0f, 100.0f);
                 handled = 1;
             } else if (type == 0x4BD66AD8) {
-                fn_801ED8CC(150.0f, 50.0f, 2, &h, 2000, 0, &dist, 0, !other);
+                fn_801ED8CC(2, &h, 2000, 0, &dist, 0, !other, 150.0f, 50.0f);
                 handled = 1;
             } else if (type == 0x942B64F0 || type == 0x69C4FA75 || type == 0xE1ADBFE9) {
-                fn_801ED8CC(150.0f, 50.0f, 3, &h, 2000, 0, &dist, 0, !other);
+                fn_801ED8CC(3, &h, 2000, 0, &dist, 0, !other, 150.0f, 50.0f);
                 handled = 1;
-            } else if (type == 0xB48706DB || type == 0x66B15822 || type == 0x737CF478 || target->type[0] == 0x1EFDFF) {
+            } else if (type == 0xB4870625 || type == 0x66B15822 || type == 0x737CF478 || target->type[0] == 0x1EFDFF) {
                 handled = 1;
             }
             if (!handled) {
-                fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, !other);
+                fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
             }
-        } else if ((int)(target->handle >> 24) == 2 && (int)((u32)p->id >> 24) == 2 &&
+        } else if (group == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)target->handle != p->id) {
             SweepHit h = hit;
             IVec3 dist;
@@ -586,7 +592,7 @@ int fn_80181DDC(void* behp, void* hostp, float dt) {
             if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
                 return 0;
             }
-            fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, !other);
+            fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
         }
     }
     return 0;
@@ -664,20 +670,20 @@ int fn_80182BB0(void* behp, void* hostp) {
             }
         }
         msg.source = p;
-        msg.owner = p->id;
         msg.hash = kind->hash1C;
         msg.amount = amount;
         msg.force = kind->unk18;
-        msg.pos = hit.pos;
-        msg.normal = hit.normal;
         msg.dir.x = p->spawn.dir.x;
         msg.dir.y = p->spawn.dir.y;
         msg.dir.z = p->spawn.dir.z;
+        msg.pos = hit.pos;
         msg.surface = hit.surface;
         msg.unk14 = hit.unk14;
+        msg.normal = hit.normal;
         msg.unk18 = hit.unk18;
         msg.material = hit.material;
         msg.target = hit.obj;
+        msg.owner = p->id;
         msg.result = 0;
         hit.obj->handler(0x407, &msg);
         if (msg.result == 1) {
@@ -700,15 +706,13 @@ int fn_80182BB0(void* behp, void* hostp) {
                 color[1] = 0xFF;
                 color[2] = 0xFF;
                 color[3] = 0xFF;
-                fn_802C2AEC(50.0f, 256.0f, 200.0f, 8.0f, &hit.pos, &hit.normal, color, lbl_804D3044, 200, 0, 1);
+                fn_802C2AEC(&hit.pos, &hit.normal, color, lbl_804D3044, 200, 0, 1, 50.0f, 256.0f, 200.0f, 8.0f);
                 fn_80184194(hit.material, &hit.pos, lbl_804D3018);
                 spread = rand() / 32767.0f;
                 angle = rand() % 360;
                 spread = fn_800A127C(15.0f * spread + 10.0f);
                 speed = fn_800E1020(&p->spawn.dir);
-                v.z = spread * fn_800A1418(angle);
-                v.x = spread * fn_800A1394(angle);
-                v.y = 1.0f;
+                VecSet(v, spread * fn_800A1394(angle), 1.0f, spread * fn_800A1418(angle));
                 fn_8016D440(&tilt, &v);
                 v.x = -p->spawn.dir.x;
                 v.y = -p->spawn.dir.y;
@@ -729,9 +733,10 @@ int fn_80182BB0(void* behp, void* hostp) {
             }
         }
         target = hit.obj;
-        if ((int)(target->handle >> 24) == 0x13 && (int)((u32)p->id >> 24) == 2) {
-            int handled = 0;
+        int group = target->handle >> 24;
+        if (group == 0x13 && (int)((u32)p->id >> 24) == 2) {
             SweepHit h = hit;
+            int handled = 0;
             IVec3 dist;
             int v;
             int type;
@@ -751,21 +756,21 @@ int fn_80182BB0(void* behp, void* hostp) {
             type = target->type[3];
             other = kind->desc->hash == 0x3E8A8A7C;
             if (type == 0x11BAC) {
-                fn_801ED8CC(300.0f, 100.0f, 0, &h, 2000, 0, &dist, 1, !other);
+                fn_801ED8CC(0, &h, 2000, 0, &dist, 1, !other, 300.0f, 100.0f);
                 handled = 1;
             } else if (type == 0x4BD66AD8) {
-                fn_801ED8CC(150.0f, 50.0f, 2, &h, 2000, 0, &dist, 0, !other);
+                fn_801ED8CC(2, &h, 2000, 0, &dist, 0, !other, 150.0f, 50.0f);
                 handled = 1;
             } else if (type == 0x942B64F0 || type == 0x69C4FA75 || type == 0xE1ADBFE9) {
-                fn_801ED8CC(150.0f, 50.0f, 3, &h, 2000, 0, &dist, 0, !other);
+                fn_801ED8CC(3, &h, 2000, 0, &dist, 0, !other, 150.0f, 50.0f);
                 handled = 1;
-            } else if (type == 0xB48706DB || type == 0x66B15822 || type == 0x737CF478 || target->type[0] == 0x1EFDFF) {
+            } else if (type == 0xB4870625 || type == 0x66B15822 || type == 0x737CF478 || target->type[0] == 0x1EFDFF) {
                 handled = 1;
             }
             if (!handled) {
-                fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, !other);
+                fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
             }
-        } else if ((int)(target->handle >> 24) == 2 && (int)((u32)p->id >> 24) == 2 &&
+        } else if (group == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)target->handle != p->id) {
             SweepHit h = hit;
             IVec3 dist;
@@ -787,7 +792,7 @@ int fn_80182BB0(void* behp, void* hostp) {
             if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
                 return 0;
             }
-            fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, !other);
+            fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
         }
     }
     return 0;
