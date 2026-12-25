@@ -149,6 +149,18 @@ static inline void RegEnter(u32 hash, int arg, RegObj* o) {
     }
 }
 
+// rand() scaled to 0..1 (the same inline as in the other enemy units).
+static inline float RandUnit() {
+    return (float)rand() / 32767.0f;
+}
+
+// a += b. Retail reloads b for each use in fn_801BE008, which is what passing it by pointer to an inline gives.
+static inline void IVec3Add(IVec3* a, const IVec3* b) {
+    a->x += b->x;
+    a->y += b->y;
+    a->z += b->z;
+}
+
 // Picks one of the six dodge animations in random order and returns the first whose root motion,
 // from the object's position, is free of obstacles (-1 if none).
 extern "C" int fn_801BE008(RegObj* o) {
@@ -159,7 +171,7 @@ extern "C" int fn_801BE008(RegObj* o) {
     int anim;
 
     for (i = 0; i < 6; i++) {
-        int j = (int)(1000.0f * ((float)rand() / 32767.0f)) % 6;
+        int j = (int)(1000.0f * RandUnit()) % 6;
         int t = order[order[j]];
         order[order[j]] = order[i];
         order[i] = t;
@@ -211,13 +223,9 @@ extern "C" int fn_801BE008(RegObj* o) {
             box.max.y = o->boxMax.y;
             box.max.z = o->boxMax.z;
             if (d.x < 0) {
-                box.min.x += d.x;
-                box.min.y += d.y;
-                box.min.z += d.z;
+                IVec3Add(&box.min, &d);
             } else if (d.y < 0) {
-                box.max.x += d.x;
-                box.max.y += d.y;
-                box.max.z += d.z;
+                IVec3Add(&box.max, &d);
             }
             if (fn_8001F45C(o, &box, o, 0x40000000, 0, 0) == 0 &&
                 fn_800BB218(o, o->unk2C4, &seg[0], &seg[1], o, &a, &b, &c, o->radius) == 0) {
