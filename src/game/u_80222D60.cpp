@@ -1000,101 +1000,128 @@ int CamTuneSet(CamMsg* m) {
 }
 
 // Eases `cur` from `lo` toward `hi` while `timer` runs out (after `delay` ran out).
-static inline void CamRamp(float dt, float& delay, float& timer, float& cur, float lo, float hi,
-                           float dur) {
+static inline void CamRamp(float dt, float& delay, float& timer, float& cur, float& lo, float& hi,
+                           float& dur) {
     float zero = 0.0f;
-    if (delay <= zero) {
-        if (zero < timer) {
-            float t = timer - dt;
-            if (zero < t) {
-                zero = t;
-            }
-            timer = zero;
-            cur = (hi - lo) * ((dur - zero) / dur) + lo;
-        }
-    } else {
-        float t = delay - dt;
-        if (zero < t) {
-            zero = t;
-        }
-        delay = zero;
+    if (delay > zero) {
+        delay -= dt;
+        delay = (delay > zero) ? delay : zero;
+    } else if (timer > zero) {
+        timer -= dt;
+        timer = (timer > zero) ? timer : zero;
+        cur = (hi - lo) * ((dur - timer) / dur) + lo;
     }
 }
 
-
-static inline void CamLoad(float c0, float c1, float d0, float t0, float d1, float t1) {
-    lbl_8049EE68.cur0 = c0;
-    lbl_8049EE68.cur1 = c1;
-    lbl_8049EE68.delay0 = d0;
-    lbl_8049EE68.timer0 = t0;
-    lbl_8049EE68.delay1 = d1;
-    lbl_8049EE68.timer1 = t1;
-}
 
 // Per-frame camera tunable update: picks the preset for the player's state and eases toward it.
 void CamTuneUpdate(float dt) {
-    CamTune& g = lbl_8049EE68;
     char* p = (char*)ActorGet(0);
-    fn_802A209C(g.active);
-    if (g.active == 1 && p != NULL && fn_80049940() == 0 && (*(u32*)(p + 0x4C) & 1) == 0) {
+    fn_802A209C(lbl_8049EE68.active);
+    if (lbl_8049EE68.active == 1 && p != NULL && fn_80049940() == 0 && (*(u32*)(p + 0x4C) & 1) == 0) {
         if (PlayerInHost(p) == 0) {
-            if (g.mode == 1) {
-                CamLoad(g.a0, g.a4, g.a1, g.a3, g.a5, g.a7);
-                g.mode = 0;
+            if (lbl_8049EE68.mode == 1) {
+                lbl_8049EE68.cur0 = lbl_8049EE68.a0;
+                lbl_8049EE68.cur1 = lbl_8049EE68.a4;
+                lbl_8049EE68.delay0 = lbl_8049EE68.a1;
+                lbl_8049EE68.timer0 = lbl_8049EE68.a3;
+                lbl_8049EE68.delay1 = lbl_8049EE68.a5;
+                lbl_8049EE68.timer1 = lbl_8049EE68.a7;
+                lbl_8049EE68.mode = 0;
             }
-            if (g.mode == 2) {
-                CamLoad(g.a2, g.a6, 0.0f, 0.0f, 0.0f, 0.0f);
-                g.mode = 0;
+            if (lbl_8049EE68.mode == 2) {
+                lbl_8049EE68.cur0 = lbl_8049EE68.a2;
+                lbl_8049EE68.cur1 = lbl_8049EE68.a6;
+                lbl_8049EE68.delay0 = 0.0f;
+                lbl_8049EE68.timer0 = 0.0f;
+                lbl_8049EE68.delay1 = 0.0f;
+                lbl_8049EE68.timer1 = 0.0f;
+                lbl_8049EE68.mode = 0;
             }
-            if (g.mode == 3) {
-                CamLoad(g.a2, g.a6, 0.0f, 0.0f, 0.0f, 0.0f);
-                g.mode = 0;
+            if (lbl_8049EE68.mode == 3) {
+                lbl_8049EE68.cur0 = lbl_8049EE68.a2;
+                lbl_8049EE68.cur1 = lbl_8049EE68.a6;
+                lbl_8049EE68.delay0 = 0.0f;
+                lbl_8049EE68.timer0 = 0.0f;
+                lbl_8049EE68.delay1 = 0.0f;
+                lbl_8049EE68.timer1 = 0.0f;
+                lbl_8049EE68.mode = 0;
             }
-            CamRamp(dt, g.delay0, g.timer0, g.cur0, g.a0, g.a2, g.a3);
-            CamRamp(dt, g.delay1, g.timer1, g.cur1, g.a4, g.a6, g.a7);
-        } else if ((*(u32*)(p + 0x7B4) & 0x10000000) == 0) {
-            if (*(int*)(p + 0x960) == 1 || *(int*)(p + 0x9E4) != 0) {
-                if (g.mode != 4) {
-                    CamLoad(g.d0, g.d4, g.d1, g.d3, g.d5, g.d7);
-                    g.mode = 4;
-                }
-                CamRamp(dt, g.delay0, g.timer0, g.cur0, g.d0, g.d2, g.d3);
-                CamRamp(dt, g.delay1, g.timer1, g.cur1, g.d4, g.d6, g.d7);
-            } else {
-                if (g.mode == 0) {
-                    CamLoad(g.b0, g.b4, g.b1, g.b3, g.b5, g.b7);
-                    g.mode = 1;
-                }
-                if (g.mode == 2) {
-                    CamLoad(g.b2, g.b6, 0.0f, 0.0f, 0.0f, 0.0f);
-                    g.mode = 1;
-                }
-                if (g.mode == 3) {
-                    CamLoad(g.b2, g.b6, 0.0f, 0.0f, 0.0f, 0.0f);
-                    g.mode = 1;
-                }
-                CamRamp(dt, g.delay0, g.timer0, g.cur0, g.b0, g.b2, g.b3);
-                CamRamp(dt, g.delay1, g.timer1, g.cur1, g.b4, g.b6, g.b7);
+            CamRamp(dt, lbl_8049EE68.delay0, lbl_8049EE68.timer0, lbl_8049EE68.cur0, lbl_8049EE68.a0, lbl_8049EE68.a2, lbl_8049EE68.a3);
+            CamRamp(dt, lbl_8049EE68.delay1, lbl_8049EE68.timer1, lbl_8049EE68.cur1, lbl_8049EE68.a4, lbl_8049EE68.a6, lbl_8049EE68.a7);
+        } else if (*(u32*)(p + 0x7B4) & 0x10000000) {
+            if (lbl_8049EE68.mode == 1) {
+                lbl_8049EE68.cur0 = lbl_8049EE68.c0;
+                lbl_8049EE68.cur1 = lbl_8049EE68.c4;
+                lbl_8049EE68.delay0 = lbl_8049EE68.c1;
+                lbl_8049EE68.timer0 = lbl_8049EE68.c3;
+                lbl_8049EE68.delay1 = lbl_8049EE68.c5;
+                lbl_8049EE68.timer1 = lbl_8049EE68.c7;
+                lbl_8049EE68.mode = 2;
             }
+            if (lbl_8049EE68.mode == 3) {
+                lbl_8049EE68.cur0 = lbl_8049EE68.c2;
+                lbl_8049EE68.cur1 = lbl_8049EE68.c6;
+                lbl_8049EE68.delay0 = 0.0f;
+                lbl_8049EE68.timer0 = 0.0f;
+                lbl_8049EE68.delay1 = 0.0f;
+                lbl_8049EE68.timer1 = 0.0f;
+                lbl_8049EE68.mode = 2;
+            }
+            CamRamp(dt, lbl_8049EE68.delay0, lbl_8049EE68.timer0, lbl_8049EE68.cur0, lbl_8049EE68.a0, lbl_8049EE68.a2, lbl_8049EE68.a3);
+            CamRamp(dt, lbl_8049EE68.delay1, lbl_8049EE68.timer1, lbl_8049EE68.cur1, lbl_8049EE68.a4, lbl_8049EE68.a6, lbl_8049EE68.a7);
         } else {
-            if (g.mode == 1) {
-                CamLoad(g.c0, g.c4, g.c1, g.c3, g.c5, g.c7);
-                g.mode = 2;
+            if (*(int*)(p + 0x960) == 1 || *(int*)(p + 0x9E4) != 0) {
+                if (lbl_8049EE68.mode != 4) {
+                    lbl_8049EE68.cur0 = lbl_8049EE68.d0;
+                    lbl_8049EE68.cur1 = lbl_8049EE68.d4;
+                    lbl_8049EE68.delay0 = lbl_8049EE68.d1;
+                    lbl_8049EE68.timer0 = lbl_8049EE68.d3;
+                    lbl_8049EE68.delay1 = lbl_8049EE68.d5;
+                    lbl_8049EE68.timer1 = lbl_8049EE68.d7;
+                    lbl_8049EE68.mode = 4;
+                }
+                CamRamp(dt, lbl_8049EE68.delay0, lbl_8049EE68.timer0, lbl_8049EE68.cur0, lbl_8049EE68.d0, lbl_8049EE68.d2, lbl_8049EE68.d3);
+                CamRamp(dt, lbl_8049EE68.delay1, lbl_8049EE68.timer1, lbl_8049EE68.cur1, lbl_8049EE68.d4, lbl_8049EE68.d6, lbl_8049EE68.d7);
+            } else {
+                if (lbl_8049EE68.mode == 0) {
+                    lbl_8049EE68.cur0 = lbl_8049EE68.b0;
+                    lbl_8049EE68.cur1 = lbl_8049EE68.b4;
+                    lbl_8049EE68.delay0 = lbl_8049EE68.b1;
+                    lbl_8049EE68.timer0 = lbl_8049EE68.b3;
+                    lbl_8049EE68.delay1 = lbl_8049EE68.b5;
+                    lbl_8049EE68.timer1 = lbl_8049EE68.b7;
+                    lbl_8049EE68.mode = 1;
+                }
+                if (lbl_8049EE68.mode == 2) {
+                    lbl_8049EE68.cur0 = lbl_8049EE68.b2;
+                    lbl_8049EE68.cur1 = lbl_8049EE68.b6;
+                    lbl_8049EE68.delay0 = 0.0f;
+                    lbl_8049EE68.timer0 = 0.0f;
+                    lbl_8049EE68.delay1 = 0.0f;
+                    lbl_8049EE68.timer1 = 0.0f;
+                    lbl_8049EE68.mode = 1;
+                }
+                if (lbl_8049EE68.mode == 3) {
+                    lbl_8049EE68.cur0 = lbl_8049EE68.b2;
+                    lbl_8049EE68.cur1 = lbl_8049EE68.b6;
+                    lbl_8049EE68.delay0 = 0.0f;
+                    lbl_8049EE68.timer0 = 0.0f;
+                    lbl_8049EE68.delay1 = 0.0f;
+                    lbl_8049EE68.timer1 = 0.0f;
+                    lbl_8049EE68.mode = 1;
+                }
+                CamRamp(dt, lbl_8049EE68.delay0, lbl_8049EE68.timer0, lbl_8049EE68.cur0, lbl_8049EE68.b0, lbl_8049EE68.b2, lbl_8049EE68.b3);
+                CamRamp(dt, lbl_8049EE68.delay1, lbl_8049EE68.timer1, lbl_8049EE68.cur1, lbl_8049EE68.b4, lbl_8049EE68.b6, lbl_8049EE68.b7);
             }
-            if (g.mode == 3) {
-                CamLoad(g.c2, g.c6, 0.0f, 0.0f, 0.0f, 0.0f);
-                g.mode = 2;
-            }
-            CamRamp(dt, g.delay0, g.timer0, g.cur0, g.a0, g.a2, g.a3);
-            CamRamp(dt, g.delay1, g.timer1, g.cur1, g.a4, g.a6, g.a7);
         }
     } else {
-        g.mode = 3;
-        g.cur0 = 1.0f;
-        g.cur1 = 1.0f;
+        lbl_8049EE68.mode = 3;
+        lbl_8049EE68.cur0 = 1.0f;
+        lbl_8049EE68.cur1 = 1.0f;
     }
-    fn_802A2078(g.cur0);
-    fn_802A2054(g.cur1);
+    fn_802A2078(lbl_8049EE68.cur0);
+    fn_802A2054(lbl_8049EE68.cur1);
 }
 
 void CamTuneNop(void) {
