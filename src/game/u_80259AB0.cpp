@@ -417,18 +417,19 @@ struct SaveBlock {
     int size;            // 0x10: cleared when the block is too small
 };
 
+// Appends a String to a text reply (the same helper as u_8011818C's).
+static inline void AppendText(Buffer* b, const String& s) {
+    fn_8028C188(b, s.mData, s.mLength);
+}
+
 // Debug text of the highlight query. Inline: retail's four String slots ascend in construction order
 // (`highlight` at 0xC, the sum at 0x48), the layout of an inlined function's locals.
-static inline void RicoDescribeState(Msg41E* q, RicoData* d) {
+static inline void RicoDescribeState(Buffer* out, RicoData* d) {
     String highlight;
-    {
-        String name(lbl_803BF968[d->state].name);
-        String newline("\n");
-        const String& text = name + newline;
-        fn_8028C188(&q->result, text.mData, text.mLength);
-    }
+
+    AppendText(out, String(lbl_803BF968[d->state].name) + String("\n"));
     fn_8028BF80(&highlight, "highlight: %d\n", d->unk2C);
-    fn_8028C188(&q->result, highlight.mData, highlight.mLength);
+    AppendText(out, highlight);
 }
 
 // Reads a saved name tag and checks it (the same helper as u_801CA16C's).
@@ -444,6 +445,30 @@ inline int SaveCheckTag(SaveBlock* s, const char* name) {
         return 1;
     }
     return 0;
+}
+
+// Answers a query about the Rico: its target, or the debug text of its state.
+static inline int RicoQuery(Rico* a, void* data) {
+    Msg41E* q = (Msg41E*)data;
+    RicoData* d = a->data;
+
+    switch (q->cmd) {
+    case 0x63F94A69: {
+        Actor* target = FollowGetTargetObj(a->cond);
+        if (target != 0) {
+            *(int*)&q->result = target->id;
+        } else {
+            *(int*)&q->result = -1;
+        }
+        return 1;
+    }
+    case 0xAD8576FA: {
+        RicoDescribeState(&q->result, d);
+        return 0;
+    }
+    default:
+        return 0;
+    }
 }
 
 // The draw message: poses the skin and tints it while the Rico is hit or charged. Inline: retail keeps the
@@ -554,28 +579,8 @@ extern "C" int fn_80259AB0(int msg, void* data) {
             return 0;
         }
     }
-    case 0x41E: {
-        Msg41E* q = (Msg41E*)data;
-        RicoData* d = a->data;
-
-        switch (q->cmd) {
-        case 0x63F94A69: {
-            Actor* target = FollowGetTargetObj(a->cond);
-            if (target != 0) {
-                *(int*)&q->result = target->id;
-            } else {
-                *(int*)&q->result = -1;
-            }
-            return 1;
-        }
-        case 0xAD8576FA: {
-            RicoDescribeState(q, d);
-            return 0;
-        }
-        default:
-            return 0;
-        }
-    }
+    case 0x41E:
+        return RicoQuery(a, data);
     case 0x407:
         return fn_8025A3BC(a, data);
     case 0xC14:
