@@ -454,7 +454,6 @@ void fn_80159C0C() {
         int obj = (int)*p;
         int base;
         int passA;
-        f32 alpha;
 
         fn_80159D48((f32*)obj);
         if (*(int*)(obj + 0x48) != 0 && *(int*)(obj + 0x6c) == 0) {
@@ -466,9 +465,8 @@ void fn_80159C0C() {
                         *(u8*)(obj + 0x34), *(u8*)(obj + 0x35), *(u8*)(obj + 0x36), 0x80);
             fn_8013A3D4();
             fn_8013AC68(base, 0);
-            alpha = fn_800A1394(*(f32*)(obj + 0x5c));
             fn_8013A834(*(f32*)(obj + 0x54), 0.0f, (void*)(obj + 0x60), 0xff, 0xff, 0xff,
-                        (u8)(s32)(alpha * 64.0f + 128.0f));
+                        (u8)(s32)(64.0f * fn_800A1394(*(f32*)(obj + 0x5c)) + 128.0f));
             fn_8013A3D4();
         }
     }
@@ -724,16 +722,9 @@ int fn_8015A570(f32 a, f32 b, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8, u8 p9, u
         *(int*)((u8*)obj + 0x6c) = kind;
         *(f32*)((u8*)obj + 0x58) = 0.0f;
         if (kind == 0) {
-            u8* e = (u8*)obj + 0x70;
-            int n = 2;
-            int i;
-
-            do {
-                for (i = 0; i < 32; i++) {
-                    *(int*)(e + i * 0x14) = 0;
-                }
-                e += 0x280;
-            } while (--n != 0);
+            for (int i = 0; i < 0x40; i++) {
+                ((GrenadeFx*)obj)->sparks[i].active = 0;
+            }
             *(int*)((u8*)obj + 0x50) = -1;
         } else if (kind == 1) {
             int h = fn_800391DC(arg);
@@ -757,8 +748,6 @@ int fn_8015A78C(u8 p1, u8 p2, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8) {
     }
     obj = (int*)VAlloc(0x570);
     if (obj != 0) {
-        u8* e = (u8*)obj + 0x70;
-        int n;
         int i;
 
         *(int*)lbl_804D4EA8->Insert((char*)((u8*)((void**)lbl_804D4EA8->mUnk0C) + lbl_804D4EA8->mLength), 4) = (int)obj;
@@ -779,13 +768,9 @@ int fn_8015A78C(u8 p1, u8 p2, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8) {
         *(f32*)((u8*)obj + 0x5c) = 235.0f;
         *(int*)((u8*)obj + 0x6c) = 0;
         *(f32*)((u8*)obj + 0x58) = 0.0f;
-        n = 2;
-        do {
-            for (i = 0; i < 32; i++) {
-                *(int*)(e + i * 0x14) = 0;
-            }
-            e += 0x280;
-        } while (--n != 0);
+        for (i = 0; i < 0x40; i++) {
+            ((GrenadeFx*)obj)->sparks[i].active = 0;
+        }
         *(int*)((u8*)obj + 0x50) = -1;
     }
     return (int)obj;
