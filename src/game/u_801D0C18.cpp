@@ -174,9 +174,13 @@ inline void FireGroupLight(FireGroup* g) {
                 ActorFn80022FD8((Actor*)r.p)) {
                 Actor* a = (Actor*)r.p;
                 n++;
-                c.y += (float)a->place.pos.y;
-                c.z += (float)a->place.pos.z;
-                c.x += (float)a->place.pos.x;
+                float y = a->place.pos.y;
+                float z = a->place.pos.z;
+                float x = a->place.pos.x;
+
+                c.y += y;
+                c.z += z;
+                c.x += x;
             }
         }
         if (n > 0) {
