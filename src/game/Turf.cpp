@@ -103,6 +103,19 @@ void TurfZoneCallback(int cmd, void* arg, void* zone);   // 0x800130CC
 void TurfZoneStart(TurfZone* zone, int mem);             // 0x800145B8
 int TurfFileHandler(void* data, int size, void* unused); // 0x800142CC
 
+// Takes `bytes` (rounded up to 32) from the block at `mem` and returns its start, or 0 if nothing is left. Retail
+// repeats this in TurfFileHandler.
+static inline int TurfCarve(int& mem, int& avail, int bytes) {
+    bool fits = avail > 0 && bytes > 0;
+    int start = fits ? mem : 0;
+    int pad = ((bytes + 0x1F) & ~0x1F) - bytes;
+    mem += bytes;
+    avail -= bytes;
+    mem += pad;
+    avail -= pad;
+    return start;
+}
+
 // Turns a zone's item offsets back into relative values and clears the item list.
 static inline void TurfZoneRelease(TurfZone* zone) {
     if (zone->items != 0) {
@@ -613,94 +626,39 @@ extern "C" void fn_80013FBC(TurfDrawObj* obj) {
 
 // 0x800142CC file handler for a turf data file: checks the version and carves the tables out of the block.
 int TurfFileHandler(void* data, int size, void* unused) {
-    bool ok;
-    int n;
-    int avail;
-    int pad;
-    int mem;
-    int i;
-    int off;
-    lbl_804D4168 = (int*)data;
-    if (size < 1) {
-        lbl_804D4168 = 0;
-    }
+    lbl_804D4168 = size > 0 ? (int*)data : 0;
+    int mem = (int)data + 0x20;
+    int avail = size - 0x20;
     if (*lbl_804D4168 < 9) {
         fn_80008C00("TRC version mismatch (old code)");
         return 0;
+    } else if (*lbl_804D4168 > 9) {
+        fn_80008C00("TRC version mismatch (old data)");
+        return 0;
     }
-    if (*lbl_804D4168 < 10) {
-        lbl_804D417C = lbl_804D4168[1];
-        ok = false;
-        n = lbl_804D417C * 0x48;
-        if (size - 0x20 > 0 && n > 0) {
-            ok = true;
-        }
-        lbl_804D416C = (TurfZone*)(lbl_804D4168 + 8);
-        if (!ok) {
-            lbl_804D416C = 0;
-        }
-        pad = ((n + 0x1F) & ~0x1F) - lbl_804D417C * 0x48;
-        mem = (int)(lbl_804D4168 + 8) + pad + n;
-        avail = (size - 0x20 - lbl_804D417C * 0x48) - pad;
-        lbl_804D4184 = (TurfFlag*)MemAlloc(lbl_804D417C << 3, "Turf.cpp", 0x229);
-        fn_800050B4(lbl_804D4184, 0, lbl_804D417C << 3);
-        ok = false;
-        lbl_804D4180 = lbl_804D4168[2];
-        if (avail > 0 && lbl_804D4180 * 0x20 > 0) {
-            ok = true;
-        }
-        lbl_804D4170 = (void*)mem;
-        if (!ok) {
-            lbl_804D4170 = 0;
-        }
-        avail = avail - lbl_804D4180 * 0x20;
-        mem = mem + lbl_804D4180 * 0x20;
-        n = lbl_804D4168[3];
-        ok = false;
-        if (avail > 0 && n * 2 > 0) {
-            ok = true;
-        }
-        lbl_804D4174 = mem;
-        if (!ok) {
-            lbl_804D4174 = 0;
-        }
-        pad = ((n * 2 + 0x1F) & ~0x1F) - n * 2;
-        ok = false;
-        mem = mem + n * 2 + pad;
-        if ((avail - n * 2) - pad > 0 && lbl_804D4168[4] * 4 > 0) {
-            ok = true;
-        }
-        lbl_804D4178 = mem;
-        if (!ok) {
-            lbl_804D4178 = 0;
-        }
-        mem = mem + ((lbl_804D4168[4] * 4 + 0x1F) & ~0x1F);
-        off = 0;
-        for (i = 0; i < lbl_804D417C; i++) {
-            int* h = (int*)((u8*)lbl_804D416C + off + 0x1C);
-            off += 0x48;
-            *h = lbl_804D4178 + *h * 4;
-        }
-        off = 0;
-        for (i = 0; i < lbl_804D4180; i++) {
-            int* r = (int*)((u8*)lbl_804D4170 + off + 0x18);
-            off += 0x20;
-            *r = lbl_804D4174 + *r * 2;
-        }
-        if (lbl_804D4168[5] == 0) {
-            off = 0;
-            for (i = 0; i < lbl_804D417C; i++) {
-                TurfZone* z = (TurfZone*)((u8*)lbl_804D416C + off);
-                z->state = 4;
-                TurfZoneStart(z, mem);
-                off += 0x48;
-                mem += z->size;
-            }
-        }
-        return 1;
+    lbl_804D417C = lbl_804D4168[1];
+    lbl_804D416C = (TurfZone*)TurfCarve(mem, avail, lbl_804D417C * sizeof(TurfZone));
+    lbl_804D4184 = (TurfFlag*)MemAlloc(lbl_804D417C << 3, "Turf.cpp", 0x229);
+    fn_800050B4(lbl_804D4184, 0, lbl_804D417C << 3);
+    lbl_804D4180 = lbl_804D4168[2];
+    lbl_804D4170 = (void*)TurfCarve(mem, avail, lbl_804D4180 * 0x20);
+    lbl_804D4174 = TurfCarve(mem, avail, lbl_804D4168[3] * 2);
+    lbl_804D4178 = TurfCarve(mem, avail, lbl_804D4168[4] * 4);
+    for (int i = 0; i < lbl_804D417C; i++) {
+        lbl_804D416C[i].handles = (int*)(lbl_804D4178 + (int)lbl_804D416C[i].handles * 4);
     }
-    fn_80008C00("TRC version mismatch (old data)");
-    return 0;
+    for (int j = 0; j < lbl_804D4180; j++) {
+        int* r = (int*)((u8*)lbl_804D4170 + j * 0x20 + 0x18);
+        *r = lbl_804D4174 + *r * 2;
+    }
+    if (lbl_804D4168[5] == 0) {
+        for (int k = 0; k < lbl_804D417C; k++) {
+            lbl_804D416C[k].state = 4;
+            TurfZoneStart(&lbl_804D416C[k], mem);
+            mem += lbl_804D416C[k].size;
+        }
+    }
+    return 1;
 }
 
 // 0x800145B8 carves a zone's item, offset and table arrays out of its block and turns the stored offsets into pointers.
