@@ -1491,6 +1491,10 @@ int GeistA28A4SplineDebugMsg(int* p)
             delta.y = pa.y - pb.y;
             delta.z = pa.z - pb.z;
 
+            len = fn_800E1020(&delta.x);
+            t = (len - 400.0f) / 800.0f;
+            t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+
             dir.x = delta.x;
             dir.y = delta.y;
             dir.z = delta.z;
@@ -1498,27 +1502,14 @@ int GeistA28A4SplineDebugMsg(int* p)
             back.y = -delta.y;
             back.z = -delta.z;
 
-            len = fn_800E1020(&delta.x);
-            t = (len - 400.0f) / 800.0f;
-            if (t < 0.0f)
-                t = 0.0f;
-            else if (t > 1.0f)
-                t = 1.0f;
-
             fn_8016D440(&scale, &dir);
             scale = scale + (70.0f * t + -80.0f);
-            if (scale < -80.0f)
-                scale = -80.0f;
-            else if (scale > 80.0f)
-                scale = 80.0f;
+            scale = scale < -80.0f ? -80.0f : (scale > 80.0f ? 80.0f : scale);
             fn_8016D4EC(&dir, &scale);
 
             fn_8016D440(&scale, &back);
             scale = scale - (8.0f * t + -10.0f);
-            if (scale < -80.0f)
-                scale = -80.0f;
-            else if (scale > 80.0f)
-                scale = 80.0f;
+            scale = scale < -80.0f ? -80.0f : (scale > 80.0f ? 80.0f : scale);
             fn_8016D4EC(&back, &scale);
 
             fn_800E1098(&dir.x, &dir.x, -1000.0f * t + 1200.0f);
