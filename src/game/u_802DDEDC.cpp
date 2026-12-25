@@ -1079,7 +1079,6 @@ struct CardSave {
     CARDStat stat;          // 0xF8
     char name[0x20];        // 0x164
     CARDFileInfo info;      // 0x184
-    int pad198;
     int fileNo;             // 0x198
     int useTemp;            // 0x19C
 };
@@ -1334,6 +1333,7 @@ static void CardSaveOpenFile(CardSave* c) {
 
 int CardGuide1SaveFile(CardSave* c) {
     u32* data;
+    u32 size;
     u32 len;
 
     CardSavePrintState(c->state);
@@ -1344,11 +1344,9 @@ int CardGuide1SaveFile(CardSave* c) {
         c->fileNo = -1;
         c->tmpFileNo = -1;
         data = c->desc->data;
-        len = c->desc->size;
+        size = c->desc->size;
         *data = 0;
-        if (data[2] + data[1] <= len) {
-            len = data[2] + data[1];
-        }
+        len = data[2] + data[1] > size ? size : data[2] + data[1];
         *data = CardCrc(data, len);
         DCFlushRange(data, len);
         c->state = 0xE1;
