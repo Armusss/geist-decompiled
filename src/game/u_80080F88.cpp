@@ -1055,12 +1055,12 @@ void AnimTrackSyncVisibility(int model, int target, AnimTrackSet* set,
 // Start the animation track `id` for the current level: allocate the slot
 // pool, bind every trigger slot and queue the matching file group.
 int AnimTrackStart(int level, u32 handle, u32 trackId) {
-    AnimSlotGroup* group;
     int i;
     char* walk;
+    AnimSlotGroup* group;
     AnimEventSlot* slot;
-    AnimTrackGroup* grp;
     AnimTrackEntry* entries;
+    AnimTrackGroup* grp;
     int count;
     int j;
 
@@ -1113,7 +1113,7 @@ int AnimTrackStart(int level, u32 handle, u32 trackId) {
         count = lbl_804D4640->count;
         for (i = 0; i < count; i++) {
             entries = (AnimTrackEntry*)((char*)entries + 8);
-            if (grp->id == trackId) {
+            if (grp->id == (int)trackId) {
                 break;
             }
             entries = (AnimTrackEntry*)((char*)entries + 16 * grp->count);
