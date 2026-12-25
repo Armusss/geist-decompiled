@@ -457,7 +457,8 @@ int CordMsg(int msg, void* p) {
     }
     case 0x3000: {
         Actor* a = m->actor;
-        CordStop(a, a->beh);
+        CordBeh* b = a->beh;
+        CordStop(a, b);
         return 0;
     }
     case 0xC00: {
