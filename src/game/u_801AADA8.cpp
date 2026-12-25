@@ -684,25 +684,25 @@ int FSHSVEFollowUpdate(Actor* actor)
         return 1;
     }
 
-    if (kind < 2) {
+    if (kind <= 1) {
         fn_800B22F8(actor, kind);
         if (fn_800B1EF4(actor, kind) == 0) {
-            int curTarget;
-            fn_800B261C(actor, kind, &curTarget);
+            Actor* curTarget;
+            fn_800B261C(actor, kind, (int*)&curTarget);
             u32 flags = fn_800B1ED4(actor, kind);
             if (flags & 0x200) {
                 st->unk2C = 1.0f;
             }
-            if (target != 0 && target != (void*)curTarget) {
+            if (target != 0 && target != curTarget) {
                 fn_800B1F20(actor, kind);
                 fn_800B2418(15000.0f, actor, kind);
                 fn_800B1AB8(-1.0f, actor, kind, 1);
             }
         }
     } else {
-        int curTarget;
-        if (fn_800B261C(actor, kind, &curTarget) == 0 ||
-            curTarget != (int)target) {
+        Actor* curTarget;
+        if (fn_800B261C(actor, kind, (int*)&curTarget) == 0 ||
+            curTarget != target) {
             if (fn_800B1EF4(actor, kind) == 0) {
                 return 1;
             }
@@ -1061,12 +1061,12 @@ int FSHSVEFollowBegin(Actor* actor)
         fn_800B1F20(actor, kind);
         fn_800B1AB8(-1.0f, actor, kind, 1);
 
-        int target;
-        fn_800B261C(actor, kind, &target);
+        Actor* target;
+        fn_800B261C(actor, kind, (int*)&target);
         if (target == 0) {
             return 0;
         }
-        FollowSetTargetObj(actor->unk270, (void*)target);
+        FollowSetTargetObj(actor->unk270, target);
     }
     return 1;
 }
