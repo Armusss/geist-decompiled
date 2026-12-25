@@ -322,15 +322,31 @@ struct FoeAimSweep {
     float dist;    // 0x38, its squared distance
 };
 
+// The point at `t` along a segment. The same block is expanded for the path and for the capsule, here and in
+// HazardTargetAimDir (u_80120D98), which matches.
+static inline void SegmentPoint(Vec3* out, const Vec3* from, const Vec3* to, float t) {
+    out->x = to->x - from->x;
+    out->y = to->y - from->y;
+    out->z = to->z - from->z;
+    out->x *= t;
+    out->y *= t;
+    out->z *= t;
+    out->x += from->x;
+    out->y += from->y;
+    out->z += from->z;
+}
+
 // Steering callback: sums a direction away from the listed objects ahead into `out` and returns the
 // accumulated weight. Twin of HazardTargetAimDir (u_80120D98.cpp).
-extern "C" float fn_8012EC3C(FoeObj* o, Vec3* out) {
+extern "C" float fn_8012EC3C(void* owner, Vec3* out) {
+    int i;
+    FoeObj* o = (FoeObj*)owner;
     FoeBeh* b = o->beh;
+    FoeData* d = b->data;
 
-    if (o == 0 || out == 0) {
+    if (owner == 0 || out == 0) {
         return 0.0f;
     }
-    FoeData* d = b->data;
     if (d == 0) {
         return 0.0f;
     }
@@ -343,7 +359,7 @@ extern "C" float fn_8012EC3C(FoeObj* o, Vec3* out) {
     out->y = 0.0f;
     out->z = 0.0f;
 
-    for (int i = 0; i < d->count; i++) {
+    for (i = 0; i < d->count; i++) {
         FoeAimSweep sweep;
         Mtx34 matrix;
         Msg400 probe;
@@ -385,46 +401,32 @@ extern "C" float fn_8012EC3C(FoeObj* o, Vec3* out) {
         top.x = 0.0f;
         top.y = 0.0f;
         top.z = 0.0f;
-        top.x += bottom.x;
-        top.y += bottom.y;
-        top.z += bottom.z;
+        top.x = bottom.x + top.x;
+        top.y = bottom.y + top.y;
+        top.z = bottom.z + top.z;
 
         float dist = SegmentClosestSquaredDist(&sweep.start.x, &sweep.end.x, &bottom.x, &top.x, &t);
         float reach = 4500.0f + sweep.radius;
-        if (dist < reach * reach * 1.5f && t < sweep.t && t > 0.0f) {
+        reach *= reach;
+        reach *= 1.5f;
+        if (dist < reach && t < sweep.t && t > 0.0f) {
             sweep.t = t;
             sweep.dist = dist;
             sweep.bottom = bottom;
             sweep.top = top;
         }
 
-        near.x = sweep.end.x - sweep.start.x;
-        near.y = sweep.end.y - sweep.start.y;
-        near.z = sweep.end.z - sweep.start.z;
-        near.x *= sweep.t;
-        near.y *= sweep.t;
-        near.z *= sweep.t;
-        near.x += sweep.start.x;
-        near.y += sweep.start.y;
-        near.z += sweep.start.z;
-        side.x = sweep.top.x - sweep.bottom.x;
-        side.y = sweep.top.y - sweep.bottom.y;
-        side.z = sweep.top.z - sweep.bottom.z;
-        side.x *= sweep.t;
-        side.y *= sweep.t;
-        side.z *= sweep.t;
-        side.x += sweep.bottom.x;
-        side.y += sweep.bottom.y;
-        side.z += sweep.bottom.z;
+        SegmentPoint(&near, &sweep.start, &sweep.end, sweep.t);
+        SegmentPoint(&side, &sweep.bottom, &sweep.top, sweep.t);
 
         ActorGetMatrix(&matrix, (Actor*)o);
         fn_800A0030(&near, &matrix, &near);
         fn_800A0030(&side, &matrix, &side);
 
-        float dy = side.y - near.y;
         push.x = 0.0f;
         push.y = 0.0f;
         push.z = 0.0f;
+        float dy = side.y - near.y;
         if (dy > 5.0f) {
             push.y = -512.0f;
         } else if (dy < -5.0f) {
