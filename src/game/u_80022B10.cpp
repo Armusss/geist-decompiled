@@ -377,14 +377,18 @@ void RegisterAuxMsgHandlers() {
     fn_80026660(0x3f, (void*)AuxMsgHandler6300, 0);
 }
 
+static inline void Crc32MakeTable(void) {
+    for (u32 i = 0; i < 256; i++) {
+        u32 c = i;
+        for (int j = 0; j < 8; j++)
+            c = (c & 1) ? ((c >> 1) ^ 0xEDB88320) : (c >> 1);
+        ((u32*)lbl_803DD598)[i] = c;
+    }
+}
+
 u32 Crc32Compute(u8* data, int len) {
     if (lbl_804D2658[0] != 0) {
-        for (u32 i = 0; i < 256; i++) {
-            u32 c = i;
-            for (int j = 0; j < 8; j++)
-                c = (c & 1) ? ((c >> 1) ^ 0xEDB88320) : (c >> 1);
-            ((u32*)lbl_803DD598)[i] = c;
-        }
+        Crc32MakeTable();
         lbl_804D2658[0] = 0;
     }
     u32 crc = 0xffffffff;
