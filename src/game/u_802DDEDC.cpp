@@ -808,180 +808,152 @@ struct CardFig2Ctx {
     int memSize;            // 0x30
 };
 
-int CardGuideFig2(CardFig2Ctx* c) {
+static void CardFig2Unmount(CardFig2Ctx* c) {
+    int r = CARDUnmount(c->chan);
+
+    OSReport(" CARDUnFormat(): %d\n", r);
+    switch (r) {
+    case -1:
+        c->state = 0xB6;
+        break;
+    case 0:
+        c->state = -0x13;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0x13;
+        break;
+    }
+}
+
+static void CardFig2Format(CardFig2Ctx* c) {
     static int sFormatDelay = 0x1E;     // 0x804D583C
     int r;
 
+    if (sFormatDelay > 0) {
+        sFormatDelay--;
+        r = -1;
+    } else {
+        r = CARDFormat(c->chan);
+        OSReport(" CARDFormat(): %d\n", r);
+    }
+    switch (r) {
+    case -3:
+        c->state = -0xB;
+        sFormatDelay = 0x1E;
+        break;
+    case -1:
+        c->state = 0xB5;
+        break;
+    case 0:
+        c->state = -0xA;
+        sFormatDelay = 0x1E;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0xC;
+        c->cardState = CARDProbe(c->unk00);
+        sFormatDelay = 0x1E;
+        break;
+    }
+}
+
+static void CardFig2Check(CardFig2Ctx* c) {
+    int r = CARDCheck(c->chan);
+
+    OSReport(" CARDCheck(): %d\n", r);
+    switch (r) {
+    case -3:
+        c->state = 0xB0;
+        break;
+    case -1:
+        c->state = 0xB3;
+        break;
+    case -6:
+        c->state = -0x10;
+        break;
+    case -0xD:
+        c->state = -0xE;
+        break;
+    case -5:
+        c->state = -0x13;
+        break;
+    case 0:
+        c->state = 1;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0x13;
+        break;
+    }
+}
+
+static void CardFig2Mount(CardFig2Ctx* c) {
+    int r = CARDMount(c->chan, c->workArea, 0);
+
+    OSReport(" CARDMount(): %d\n", r);
+    switch (r) {
+    case -2:
+        c->state = -0xF;
+        break;
+    case -3:
+        c->state = 0xB0;
+        break;
+    case -1:
+        c->state = 0xB2;
+        break;
+    case -6:
+    case 0:
+        c->state = 0xB3;
+        break;
+    case -0xD:
+        c->state = -0xE;
+        break;
+    case -5:
+    case -0x80:
+        c->state = -0x13;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0x13;
+        break;
+    }
+}
+
+static void CardFig2Probe(CardFig2Ctx* c) {
+    int r = CARDProbeEx(c->chan, &c->memSize, &c->sectorSize);
+
+    c->ext[0x2C / 4] = 0;
+    OSReport(" CARDProbeEx(): %d\n", r);
+    switch (r) {
+    case -3:
+        c->state = -0x11;
+        break;
+    case -1:
+        c->state = 0xB1;
+        break;
+    case -2:
+        c->state = -0xF;
+        break;
+    case 0:
+        c->state = 0xB4;
+        break;
+    default:
+        OSReport("Unexpeted Error = %d\n", r);
+        c->state = -0x13;
+        break;
+    }
+}
+
+int CardGuideFig2(CardFig2Ctx* c) {
     CardFig2PrintState(c->state);
     switch (c->state) {
-    case 0:
-        c->state = 0xB0;
-        return 0;
-    case -0xE:
-        if (c->mode == 1) {
-            c->state = -0xD;
-        } else if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode == 4) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0xE;
-        }
-        return -0xE;
-    case -0x11:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0x11;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0x11;
-    case -0xF:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0xF;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0xF;
-    case -0x10:
-        if (c->mode == 2) {
-            c->state = 2;
-        } else if (c->mode == 1) {
-            c->state = -0xD;
-        } else if (c->mode == 4) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0x10;
-        }
-        return -0x10;
-    case -0x13:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0x13;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0x13;
-    case -0x12:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0x12;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0x12;
-    case -0xB:
-        if (c->mode == 1) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0xB;
-        }
-        return -0xB;
-    case -0xD:
-        if (c->mode == 1) {
-            c->state = 0xB5;
-        } else if (c->mode < 1 || c->mode > 2) {
-            c->state = -0xD;
-        } else {
-            c->state = 0xB0;
-        }
-        return -0xD;
-    case -0xC:
-        if (c->mode == 3) {
-            c->state = 2;
-        } else if (c->mode < 3 || c->mode > 4) {
-            c->state = -0xC;
-        } else if (c->ext[0x2C / 4] == 1) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0xC;
-        }
-        return -0xC;
-    case -0xA:
-        if (c->mode == 1) {
-            c->state = 0xB0;
-        } else {
-            c->state = -0xA;
-        }
-        return -0xA;
     case 0xB0:
         c->state = 0xB1;
         return -1;
     case 0xB1:
-        r = CARDProbeEx(c->chan, &c->memSize, &c->sectorSize);
-        c->ext[0x2C / 4] = 0;
-        OSReport(" CARDProbeEx(): %d\n", r);
-        if (r == -1) {
-            c->state = 0xB1;
-        } else if (r == -3) {
-            c->state = -0x11;
-        } else if (r == -2) {
-            c->state = -0xF;
-        } else if (r == 0) {
-            c->state = 0xB4;
-        } else {
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0x13;
-        }
+        CardFig2Probe(c);
         return -1;
-    case 2:
-        c->state = 0xB0;
-        return 2;
-    case 1:
-        c->state = 0xB0;
-        return 1;
-    case 0xB2:
-        r = CARDMount(c->chan, c->workArea, 0);
-        OSReport(" CARDMount(): %d\n", r);
-        if (r == -5 || r == -0x80) {
-            c->state = -0x13;
-        } else if (r == -0xD) {
-            c->state = -0xE;
-        } else if (r >= -6 && r < -0xD) {
-            c->state = 0xB3;
-        } else if (r == -1) {
-            c->state = 0xB2;
-        } else if (r == -3) {
-            c->state = 0xB0;
-        } else if (r == -2) {
-            c->state = -0xF;
-        } else if (r == 0) {
-            c->state = 0xB3;
-        } else {
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0x13;
-        }
-        return -1;
-    case 0xB5:
-        if (sFormatDelay > 0) {
-            sFormatDelay--;
-            r = -1;
-        } else {
-            r = CARDFormat(c->chan);
-            OSReport(" CARDFormat(): %d\n", r);
-        }
-        if (r == -1) {
-            c->state = 0xB5;
-        } else if (r == -3) {
-            c->state = -0xB;
-            sFormatDelay = 0x1E;
-            return -3;
-        } else if (r == 0) {
-            c->state = -0xA;
-            sFormatDelay = 0x1E;
-            return -3;
-        } else {
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0xC;
-            c->cardState = CARDProbe(c->unk00);
-            sFormatDelay = 0x1E;
-        }
-        return -3;
     case 0xB4:
         if (c->sectorSize == 0x2000) {
             c->state = 0xB2;
@@ -989,46 +961,171 @@ int CardGuideFig2(CardFig2Ctx* c) {
             c->state = -0x12;
         }
         return -1;
+    case 0xB2:
+        CardFig2Mount(c);
+        return -1;
     case 0xB3:
-        r = CARDCheck(c->chan);
-        OSReport(" CARDCheck(): %d\n", r);
-        switch (r) {
-        case 0:
-            c->state = 1;
-            break;
-        case -0xD:
-            c->state = -0xE;
-            break;
-        case -6:
-            c->state = -0x10;
-            break;
-        case -5:
-            c->state = -0x13;
-            break;
-        case -3:
+        CardFig2Check(c);
+        return -1;
+    case 0xB5:
+        CardFig2Format(c);
+        return -3;
+    case 0xB6:
+        CardFig2Unmount(c);
+        return -1;
+    case -0x13:
+        switch (c->mode) {
+        case 4:
             c->state = 0xB0;
             break;
-        case -1:
-            c->state = 0xB3;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x13;
+            break;
+        }
+        return -0x13;
+    case -0x12:
+        switch (c->mode) {
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x12;
+            break;
+        }
+        return -0x12;
+    case -0x11:
+        switch (c->mode) {
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x11;
+            break;
+        }
+        return -0x11;
+    case -0x10:
+        switch (c->mode) {
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 1:
+            c->state = -0xD;
+            break;
+        case 2:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0x10;
+            break;
+        }
+        return -0x10;
+    case -0xF:
+        switch (c->mode) {
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0xF;
+            break;
+        }
+        return -0xF;
+    case -0xE:
+        switch (c->mode) {
+        case 1:
+            c->state = -0xD;
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 4:
+            c->state = 0xB0;
+            break;
+        case 0:
+        case 2:
+        default:
+            c->state = -0xE;
+            break;
+        }
+        return -0xE;
+    case -0xD:
+        switch (c->mode) {
+        case 1:
+            c->state = 0xB5;
+            break;
+        case 2:
+            c->state = 0xB0;
             break;
         default:
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0x13;
+            c->state = -0xD;
             break;
         }
-        return -1;
-    case 0xB6:
-        r = CARDUnmount(c->chan);
-        OSReport(" CARDUnFormat(): %d\n", r);
-        if (r == 0) {
-            c->state = -0x13;
-        } else if (r < 0 && r > -2) {
-            c->state = 0xB6;
-        } else {
-            OSReport("Unexpeted Error = %d\n", r);
-            c->state = -0x13;
+        return -0xD;
+    case -0xC:
+        switch (c->mode) {
+        case 4:
+            if (c->ext[0x2C / 4] == 1) {
+                c->state = 0xB0;
+            } else {
+                c->state = -0xC;
+            }
+            break;
+        case 3:
+            c->state = 2;
+            break;
+        case 0:
+        default:
+            c->state = -0xC;
+            break;
         }
-        return -1;
+        return -0xC;
+    case -0xB:
+        switch (c->mode) {
+        case 1:
+            c->state = 0xB0;
+            break;
+        case 0:
+        default:
+            c->state = -0xB;
+            break;
+        }
+        return -0xB;
+    case -0xA:
+        switch (c->mode) {
+        case 1:
+            c->state = 0xB0;
+            break;
+        case 0:
+        default:
+            c->state = -0xA;
+            break;
+        }
+        return -0xA;
+    case 1:
+        c->state = 0xB0;
+        return 1;
+    case 2:
+        c->state = 0xB0;
+        return 2;
+    case 0:
+        c->state = 0xB0;
+        return 0;
     }
     OSPanic("MemCard.c", 0x8F0, "Illegal state in CARDGuideFig2\n");
     return 2;
