@@ -28,7 +28,6 @@ struct VMTexturePage
     float back[3];       // 0xC4: negated view direction
 };
 
-extern VMTexturePage lbl_804A3288[];
 
 // Link info block at the head of the clock render state (0x804A3768).
 struct ClockLinkState
@@ -92,16 +91,6 @@ struct ClockTevPassB
     u8    unk5C[0x1A4];
 };
 
-struct ClockRenderState
-{
-    ClockLinkState link;   // 0x000
-    ClockTevPass   passA;  // 0x060
-    ClockTevPassB  passB;  // 0x270
-};
-
-extern ClockRenderState lbl_804A3768;
-
-
 extern int lbl_804D37A0;
 extern int lbl_804D37A4;
 extern int lbl_804D37AC;
@@ -119,7 +108,14 @@ struct ClockMaterial
     float unk10;      // 0x10
 };
 
-extern ClockMaterial lbl_804A3BD8;
+// This file's zero-initialised globals (0x804A3288-0x804A44F8). Retail addresses them all from one
+// base register, so they are defined here.
+VMTexturePage    lbl_804A3288[6];
+ClockLinkState   lbl_804A3768;
+ClockTevPass     lbl_804A37C8;
+ClockTevPassB    lbl_804A39D8;
+ClockMaterial    lbl_804A3BD8;
+float            lbl_804A3BEC[3];
 
 extern "C" void VMDeallocPages(void* addr, u32 size);
 extern "C" void GXSetZMode(int compare, int func, int updateEnable);
@@ -194,10 +190,8 @@ extern "C" void fn_802886B4()
             fn_80013F50();
             GXLoadTexObj(lbl_804A3288[i].texObj, 0);
             GXLoadTexMtxImm(lbl_804A3288[i].texMtx, 0x21, 0);
-            // Retail forms the third argument as pages + 0x750 (= 0x804A39D8, the clock state's second
-            // TEV pass), so pages and the clock state are likely one object; kept as separate symbols here.
             fn_8001D5DC(lbl_804A3288[i].texId, &lbl_804A3288[i],
-                        lbl_804D37A4 != 0 ? &lbl_804A3768.passB : 0);
+                        lbl_804D37A4 != 0 ? &lbl_804A39D8 : 0);
         }
     }
     else
@@ -270,9 +264,6 @@ struct ClockProximityTarget
     u8 trigger;     // 0x14
 };
 
-extern float lbl_804DA4E8;
-extern float lbl_804DA4EC;
-extern float lbl_804DA4F0;
 extern "C" ClockProximityCamera* fn_800C64AC();
 extern "C" float fn_800E1020(float* v);
 extern "C" int fn_800E0DBC(int* v);
@@ -304,20 +295,16 @@ void ClockCheckProximityTrigger(ClockProximitySource* source,
     extent[2] = source->box[5] - source->box[2];
     radius = (float)fn_800E0DBC(extent);
 
-    if (distance < lbl_804DA4E8 + radius)
+    if (distance < 4600.0f + radius)
     {
-        lbl_804A3BD8.unk0C = lbl_804DA4EC + radius;
-        lbl_804A3BD8.unk10 = lbl_804DA4F0 + radius;
+        lbl_804A3BD8.unk0C = 3000.0f + radius;
+        lbl_804A3BD8.unk10 = 4500.0f + radius;
         fn_8000895C(&lbl_804A3BD8);
         fn_80288CE0(arg, source, &target->trigger, target);
     }
 }
 
 extern void* lbl_804D56CC;
-extern float lbl_804DA500;
-extern float lbl_804DA504;
-extern float lbl_804DA508;
-extern float lbl_804DA50C;
 
 extern "C" void* fn_800C69B8(void* info, int a, int b);
 extern "C" void GXInitTexObj(void* obj, void* image, int width, int height,
@@ -330,70 +317,69 @@ void LinkInfoInit(void* info);
 // Build the clock overlay's texture objects and default TEV state.
 void ClockInitRenderState()
 {
-    int   i;
-    float lod;
+    int i;
 
-    LinkInfoInit(&lbl_804A3768.link);
-    lbl_804A3768.link.enabled = 0;
-    lbl_804D56CC = fn_800C69B8(&lbl_804A3768.link, 0, 0);
-    lbl_804A3768.link.scale = lbl_804DA500;
-    lbl_804A3768.link.r = lbl_804DA504;
-    lbl_804A3768.link.g = lbl_804DA504;
-    lbl_804A3768.link.b = lbl_804DA504;
-    lbl_804A3768.link.i4C = 0;
-    lbl_804A3768.link.i50 = 0;
-    lbl_804A3768.link.i54 = 0;
+    LinkInfoInit(&lbl_804A3768);
+    lbl_804A3768.enabled = 0;
+    lbl_804D56CC = fn_800C69B8(&lbl_804A3768, 0, 0);
+    lbl_804A3768.scale = 3.5f;
+    lbl_804A3768.r = 20000.0f;
+    lbl_804A3768.g = 20000.0f;
+    lbl_804A3768.b = 20000.0f;
+    lbl_804A3768.i4C = 0;
+    lbl_804A3768.i50 = 0;
+    lbl_804A3768.i54 = 0;
 
-    lod = lbl_804DA508;
     for (i = 0; i < 6; i++)
     {
         GXInitTexObj(lbl_804A3288[i].texObj,
                      lbl_804D56D0 + lbl_804D56D4 * i, 0x100, 0x100,
                      0, 0, 0, 0);
-        GXInitTexObjLOD(lbl_804A3288[i].texObj, 1, 1, lod, lod, lod, 0, 0, 0);
+        GXInitTexObjLOD(lbl_804A3288[i].texObj, 1, 1, 0.0f,
+                        0.0f, 0.0f, 0, 0, 0);
     }
 
-    lbl_804A3768.passA.enabled = 1;
-    lbl_804A3768.passA.i10 = 0;
-    lbl_804A3768.passA.chan[0] = 0;
-    lbl_804A3768.passA.chan[1] = 0;
-    lbl_804A3768.passA.chan[2] = 0;
-    lbl_804A3768.passA.alpha = 0xFF;
-    lbl_804A3768.passA.i18 = 0;
-    lbl_804A3768.passA.i1C = 0;
-    lbl_804A3768.passA.i30 = 0;
-    lbl_804A3768.passA.i3C = 0;
-    lbl_804A3768.passA.color[0] = lbl_804DA50C;
-    lbl_804A3768.passA.color[1] = lbl_804DA50C;
-    lbl_804A3768.passA.color[2] = lbl_804DA50C;
-    lbl_804A3768.passA.color[3] = lbl_804DA50C;
-    lbl_804A3768.passA.i68 = -0x20;
+    lbl_804A37C8.enabled = 1;
+    lbl_804A37C8.i10 = 0;
+    lbl_804A37C8.chan[0] = 0;
+    lbl_804A37C8.chan[1] = 0;
+    lbl_804A37C8.chan[2] = 0;
+    lbl_804A37C8.alpha = 0xFF;
+    lbl_804A37C8.i18 = 0;
+    lbl_804A37C8.i1C = 0;
+    lbl_804A37C8.i30 = 0;
+    lbl_804A37C8.i3C = 0;
+    lbl_804A37C8.color[0] = 1.0f;
+    lbl_804A37C8.color[1] = 1.0f;
+    lbl_804A37C8.color[2] = 1.0f;
+    lbl_804A37C8.color[3] = 1.0f;
+    lbl_804A37C8.i68 = -0x20;
 
-    lbl_804A3768.passB.i00 = 0;
-    lbl_804A3768.passB.b04 = 0;
-    lbl_804A3768.passB.b05 = 0;
-    lbl_804A3768.passB.b06 = 0;
-    lbl_804A3768.passB.b07 = 0;
-    lbl_804A3768.passB.i08 = 1;
-    lbl_804A3768.passB.i0C = 0;
-    lbl_804A3768.passB.i20 = 0;
-    lbl_804A3768.passB.i2C = 0;
-    lbl_804A3768.passB.color[0] = lbl_804DA50C;
-    lbl_804A3768.passB.color[1] = lbl_804DA50C;
-    lbl_804A3768.passB.color[2] = lbl_804DA50C;
-    lbl_804A3768.passB.color[3] = lbl_804DA50C;
-    lbl_804A3768.passB.f4C = lbl_804DA508;
-    lbl_804A3768.passB.f50 = lbl_804DA508;
-    lbl_804A3768.passB.f54 = lbl_804DA50C;
-    lbl_804A3768.passB.i58 = -0x20;
+    lbl_804A39D8.i00 = 0;
+    lbl_804A39D8.b04 = 0;
+    lbl_804A39D8.b05 = 0;
+    lbl_804A39D8.b06 = 0;
+    lbl_804A39D8.b07 = 0;
+    lbl_804A39D8.i08 = 1;
+    lbl_804A39D8.i0C = 0;
+    lbl_804A39D8.i20 = 0;
+    lbl_804A39D8.i2C = 0;
+    lbl_804A39D8.color[0] = 1.0f;
+    lbl_804A39D8.color[1] = 1.0f;
+    lbl_804A39D8.color[2] = 1.0f;
+    lbl_804A39D8.color[3] = 1.0f;
+    lbl_804A39D8.f4C = 0.0f;
+    lbl_804A39D8.f50 = 0.0f;
+    lbl_804A39D8.f54 = 1.0f;
+    lbl_804A39D8.i58 = -0x20;
 
     lbl_804A3BD8.enabled = 1;
     lbl_804A3BD8.chan[0] = 0xFF;
     lbl_804A3BD8.chan[1] = 0xFF;
     lbl_804A3BD8.chan[2] = 0xFF;
     lbl_804A3BD8.chan[3] = 0xFF;
-    lbl_804A3BD8.unk0C = lbl_804DA4EC;
-    lbl_804A3BD8.unk10 = lbl_804DA4F0;
+    lbl_804A3BD8.unk0C = 3000.0f;
+    lbl_804A3BD8.unk10 = 4500.0f;
     lbl_804D56C8 = 0;
 }
 
@@ -412,8 +398,6 @@ extern "C" void fn_80288C9C()
 extern int lbl_804D2568;
 extern int lbl_804D256C;
 extern int lbl_804D37A8;
-extern float lbl_804DA510;
-extern float lbl_804DA514;
 
 extern "C" void GXSetViewport(float fx, float fy, float fw, float fh,
                               float nearZ, float farZ);
@@ -464,8 +448,8 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
 
     lbl_804A3288[lbl_804D56C8].texId = (u32)texId;
 
-    GXSetViewport(lbl_804DA508, lbl_804DA508, lbl_804DA510, lbl_804DA510,
-                  lbl_804DA508, lbl_804DA50C);
+    GXSetViewport(0.0f, 0.0f, 256.0f, 256.0f,
+                  0.0f, 1.0f);
     GXSetScissor(0, 0, 0x100, 0x100);
 
     savedWidth = lbl_804D2568;
@@ -485,9 +469,9 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
     neg.x = -p->x;
     neg.y = -p->y;
     neg.z = -p->z;
-    scaled.x = p->x * lbl_804DA514 + lbl_804A3768.link.origin.x;
-    scaled.y = p->y * lbl_804DA514 + lbl_804A3768.link.origin.y;
-    scaled.z = p->z * lbl_804DA514 + lbl_804A3768.link.origin.z;
+    scaled.x = p->x * 9900.0f + lbl_804A3768.origin.x;
+    scaled.y = p->y * 9900.0f + lbl_804A3768.origin.y;
+    scaled.z = p->z * 9900.0f + lbl_804A3768.origin.z;
 
     ViewPlaneFromNormal(lbl_804A3288[lbl_804D56C8].plane, &neg, &scaled);
 
@@ -499,20 +483,20 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
     LinkInfoInit(link);
     fn_8004320C(link, &viewMtx);
     fn_800091D4(&viewMtx, &viewMtx, proj, 1);
-    fn_80009848(lbl_804DA508, lbl_804A3288[lbl_804D56C8].texMtx, &viewMtx);
+    fn_80009848(0.0f, lbl_804A3288[lbl_804D56C8].texMtx, &viewMtx);
 
-    lbl_804A3768.passA.actor = source;
-    lbl_804A3768.passA.pos[0] = p->x;
-    lbl_804A3768.passA.pos[1] = p->y;
-    lbl_804A3768.passA.pos[2] = p->z;
+    lbl_804A37C8.actor = source;
+    lbl_804A37C8.pos[0] = p->x;
+    lbl_804A37C8.pos[1] = p->y;
+    lbl_804A37C8.pos[2] = p->z;
 
     fn_8000FF28(1);
     fn_801D8A68(1);
     kColor = lbl_804D37A8;
     GXSetTevKColor(0, &kColor);
     fn_8010CF00();
-    if (((int (*)(int, void*))source->handle)(10, &lbl_804A3768.passA) == 0)
-        ((int (*)(int, void*))source->handle)(0, &lbl_804A3768.passA);
+    if (((int (*)(int, void*))source->handle)(10, &lbl_804A37C8) == 0)
+        ((int (*)(int, void*))source->handle)(0, &lbl_804A37C8);
 
     fn_80009E10();
     fn_8000FF28(0);
@@ -539,15 +523,6 @@ extern float lbl_8034B478[3];
 extern float lbl_8034B484[3];
 extern float lbl_8034B490[3];
 extern u8    lbl_80449068[];
-extern float lbl_804A3BEC[3];
-extern float lbl_804DA518;
-extern float lbl_804DA51C;
-extern float lbl_804DA520;
-extern float lbl_804DA524;
-extern float lbl_804DA528;
-extern float lbl_804DA52C;
-extern float lbl_804DA530;
-extern float lbl_804DA534;
 
 extern "C" void fn_800A0094(void* dst, void* src);
 extern "C" void fn_800A0100(void* placement);
@@ -581,12 +556,12 @@ static inline void ClockNormalize3(float* v)
     float z = v[2];
     float inv;
 
-    if (fabs(x) <= lbl_804DA51C && fabs(y) <= lbl_804DA51C &&
-        fabs(z) <= lbl_804DA51C)
+    if (fabs(x) <= 1.1920929e-07f && fabs(y) <= 1.1920929e-07f &&
+        fabs(z) <= 1.1920929e-07f)
     {
-        v[0] = lbl_804DA508;
-        v[1] = lbl_804DA508;
-        v[2] = lbl_804DA508;
+        v[0] = 0.0f;
+        v[1] = 0.0f;
+        v[2] = 0.0f;
         return;
     }
     inv = 1.0f / sqrtf(x * x + y * y + z * z);
@@ -599,7 +574,7 @@ static inline void ClockNormalize3(float* v)
 // the page scale from the two extreme directions across the box.
 void ClockComputeViewTransform(void* state_, void* source_, void* placement_)
 {
-    ClockRenderState*   state = (ClockRenderState*)state_;
+    ClockLinkState*     state = (ClockLinkState*)state_;
     ClockBoxSource*     source = (ClockBoxSource*)source_;
     ClockPagePlacement* placement = (ClockPagePlacement*)placement_;
     Vec3  corners[8];
@@ -655,9 +630,9 @@ void ClockComputeViewTransform(void* state_, void* source_, void* placement_)
 
     for (i = 0; i < 8; i++)
     {
-        corners[i].x -= state->link.origin.x;
-        corners[i].y -= state->link.origin.y;
-        corners[i].z -= state->link.origin.z;
+        corners[i].x -= state->origin.x;
+        corners[i].y -= state->origin.y;
+        corners[i].z -= state->origin.z;
         fn_800A0094(&corners[i], &corners[i]);
     }
 
@@ -680,11 +655,11 @@ void ClockComputeViewTransform(void* state_, void* source_, void* placement_)
             zmax = corners[i].z;
     }
 
-    xmin -= lbl_804DA518;
-    xmax += lbl_804DA518;
-    ymax += lbl_804DA518;
-    zmin -= lbl_804DA518;
-    zmax += lbl_804DA518;
+    xmin -= 16.0f;
+    xmax += 16.0f;
+    ymax += 16.0f;
+    zmin -= 16.0f;
+    zmax += 16.0f;
 
     ref[0] = lbl_8034B478[0];
     ref[1] = lbl_8034B478[1];
@@ -699,20 +674,20 @@ void ClockComputeViewTransform(void* state_, void* source_, void* placement_)
     dirB[2] = (zmax > -zmin) ? zmax : -zmin;
 
     ClockNormalize3(dirA);
-    if (1.0f - dirA[1] >= lbl_804DA51C)
+    if (1.0f - dirA[1] >= 1.1920929e-07f)
         angleA = (float)acos(ref[1] * dirA[1] + ref[0] * dirA[0] +
-                             ref[2] * dirA[2]) * lbl_804DA524;
+                             ref[2] * dirA[2]) * 57.29578f;
     else
-        angleA = lbl_804DA520;
+        angleA = 0.2f;
 
     ClockNormalize3(dirB);
-    if (1.0f - dirB[1] >= lbl_804DA51C)
+    if (1.0f - dirB[1] >= 1.1920929e-07f)
         angleB = (float)acos(ref[1] * dirB[1] + ref[0] * dirB[0] +
-                             ref[2] * dirB[2]) * lbl_804DA524;
+                             ref[2] * dirB[2]) * 57.29578f;
     else
-        angleB = lbl_804DA520;
+        angleB = 0.2f;
 
-    state->link.scale = lbl_804DA528 * (angleA > angleB ? angleA : angleB);
+    state->scale = 2.0f * (angleA > angleB ? angleA : angleB);
 }
 
 // Raw integer view of the page source used to build the page basis.
@@ -742,23 +717,23 @@ float* ClockSetupPageBasis(void* out_, void* source_, void* dir_)
     float inv;
     float offset;
 
-    bx = (float)source->extent[0] * lbl_804DA52C;
-    by = (float)source->extent[1] * lbl_804DA52C;
-    bz = (float)source->extent[2] * lbl_804DA52C;
+    bx = (float)source->extent[0] * (1.0f / 4096.0f);
+    by = (float)source->extent[1] * (1.0f / 4096.0f);
+    bz = (float)source->extent[2] * (1.0f / 4096.0f);
 
-    if (dir[0] == lbl_804DA508 && dir[1] == lbl_804DA508 &&
-        dir[2] == lbl_804DA508)
+    if (dir[0] == 0.0f && dir[1] == 0.0f &&
+        dir[2] == 0.0f)
     {
-        lbl_804A3BEC[0] = lbl_804DA508;
-        lbl_804A3BEC[1] = lbl_804DA508;
-        lbl_804A3BEC[2] = lbl_804DA530;
+        lbl_804A3BEC[0] = 0.0f;
+        lbl_804A3BEC[1] = 0.0f;
+        lbl_804A3BEC[2] = -1.0f;
     }
-    else if (fabs(dir[0]) <= lbl_804DA51C && fabs(dir[1]) <= lbl_804DA51C &&
-             fabs(dir[2]) <= lbl_804DA51C)
+    else if (fabs(dir[0]) <= 1.1920929e-07f && fabs(dir[1]) <= 1.1920929e-07f &&
+             fabs(dir[2]) <= 1.1920929e-07f)
     {
-        lbl_804A3BEC[0] = lbl_804DA508;
-        lbl_804A3BEC[1] = lbl_804DA508;
-        lbl_804A3BEC[2] = lbl_804DA508;
+        lbl_804A3BEC[0] = 0.0f;
+        lbl_804A3BEC[1] = 0.0f;
+        lbl_804A3BEC[2] = 0.0f;
     }
     else
     {
@@ -779,20 +754,20 @@ float* ClockSetupPageBasis(void* out_, void* source_, void* dir_)
     cy = az * bx - ax * bz;
     cz = ax * by - ay * bx;
 
-    lbl_804A3768.link.basis[0][0] = cx;
-    lbl_804A3768.link.basis[0][1] = cy;
-    lbl_804A3768.link.basis[0][2] = cz;
-    lbl_804A3768.link.basis[1][0] = ax;
-    lbl_804A3768.link.basis[1][1] = ay;
-    lbl_804A3768.link.basis[1][2] = az;
-    lbl_804A3768.link.basis[2][0] = cy * az - cz * ay;
-    lbl_804A3768.link.basis[2][1] = cz * ax - cx * az;
-    lbl_804A3768.link.basis[2][2] = cx * ay - cy * ax;
+    lbl_804A3768.basis[0][0] = cx;
+    lbl_804A3768.basis[0][1] = cy;
+    lbl_804A3768.basis[0][2] = cz;
+    lbl_804A3768.basis[1][0] = ax;
+    lbl_804A3768.basis[1][1] = ay;
+    lbl_804A3768.basis[1][2] = az;
+    lbl_804A3768.basis[2][0] = cy * az - cz * ay;
+    lbl_804A3768.basis[2][1] = cz * ax - cx * az;
+    lbl_804A3768.basis[2][2] = cx * ay - cy * ax;
 
-    offset = lbl_804DA534;
-    ((ClockRenderState*)out_)->link.origin.x = (float)source->pos[0] + ax * offset;
-    ((ClockRenderState*)out_)->link.origin.y = (float)source->pos[1] + ay * offset;
-    ((ClockRenderState*)out_)->link.origin.z = (float)source->pos[2] + az * offset;
+    offset = -10000.0f;
+    ((ClockLinkState*)out_)->origin.x = (float)source->pos[0] + ax * offset;
+    ((ClockLinkState*)out_)->origin.y = (float)source->pos[1] + ay * offset;
+    ((ClockLinkState*)out_)->origin.z = (float)source->pos[2] + az * offset;
 
     return lbl_804A3BEC;
 }
@@ -841,11 +816,6 @@ extern int                   lbl_804D37B0;
 extern int                   lbl_804D56F4;
 extern float                 lbl_804D56F8;
 extern signed char           lbl_804D56FC;
-extern float                 lbl_804DA548;
-extern float                 lbl_804DA54C;
-extern double                lbl_804DA550;
-extern float                 lbl_804DA558;
-extern float                 lbl_804DA55C;
 
 extern "C" int fn_800C5B6C(float distance, void* pos);
 void PerturbDirectionRandom(float* out, float* dir, float amount);
@@ -872,7 +842,7 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
     if (lbl_804D56FC == 0)
     {
         lbl_804D56FC = 1;
-        lbl_804D56F8 = lbl_804DA548;
+        lbl_804D56F8 = 256.0f;
     }
 
     if (fn_800C5B6C(lbl_804D56F8, pos) == 0)
@@ -917,8 +887,8 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
             if (side >= 0 && (unsigned)side < 3)
                 sample = lbl_803C0D78[side].sample;
 
-            PerturbDirectionRandom(v, dir, lbl_804DA54C);
-            if (v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2] < lbl_804DA550)
+            PerturbDirectionRandom(v, dir, 128.0f);
+            if (v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2] < 0.0)
             {
                 v[0] = -v[0];
                 v[1] = -v[1];
@@ -927,7 +897,7 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
 
             slot = &lbl_804A3BF8[lbl_804D56F4 % 64];
             slot->sample = sample;
-            SetParticleDrawTransform(lbl_804DA558, lbl_804DA55C * group->radius,
+            SetParticleDrawTransform(0.0f, 1000.0f * group->radius,
                                      slot->mtx, pos, v);
             lbl_804D56F4 += 1;
             side = (short)((side + 1) % group->sideCount);
@@ -1011,7 +981,7 @@ extern "C" int fn_80289CEC(int* a, int* b)
     if (lbl_804D56F0 == 0)
     {
         lbl_804D56F0 = 1;
-        lbl_804D56EC = lbl_804DA548;
+        lbl_804D56EC = 256.0f;
     }
 
     if (fn_800C5B6C(lbl_804D56EC, pa) == 0)
@@ -1031,7 +1001,7 @@ extern "C" int fn_80289CEC(int* a, int* b)
     neg.z = -pb[2];
     BasisFromVecs(&basis.m[0][0], 0, 0, &neg);
     BoneSetMatrix(boneMtx, &basis);
-    ClockBuildPageEmitters(handle, 0xb, pa, boneMtx, lbl_804DA558);
+    ClockBuildPageEmitters(handle, 0xb, pa, boneMtx, 0.0f);
     return 1;
 }
 
@@ -1061,7 +1031,7 @@ extern "C" int fn_80289EB4(int* a, int* b, u8 type)
     if (lbl_804D56E8 == 0)
     {
         lbl_804D56E8 = 1;
-        lbl_804D56E4 = lbl_804DA548;
+        lbl_804D56E4 = 256.0f;
     }
 
     if (fn_800C5B6C(lbl_804D56E4, pa) == 0)
@@ -1084,7 +1054,7 @@ extern "C" int fn_80289EB4(int* a, int* b, u8 type)
 
     if (type == 0x89)
     {
-        ClockBuildPageEmitters(handle, 8, pa, boneMtx, lbl_804DA558);
+        ClockBuildPageEmitters(handle, 8, pa, boneMtx, 0.0f);
         return 1;
     }
     if (type < 0x89)
@@ -1158,7 +1128,6 @@ struct ClockPageEmitParams
     u8    unkA4[0x48];
 };
 
-extern float lbl_804DA560;
 extern "C" int fn_800D3D88(void* params);
 
 // Emit the page entries for one particle-group table: build the renderer's
@@ -1188,10 +1157,10 @@ int ClockBuildPageEntries(void* handle_, int index, float* pos, void* dir_)
         entry->common.pos[0] = pos[0];
         entry->common.pos[1] = pos[1];
         entry->common.pos[2] = pos[2];
-        entry->common.unk0C = lbl_804DA560;
-        entry->common.unk10 = lbl_804DA558;
-        entry->common.unk14 = lbl_804DA558;
-        entry->common.unk18 = lbl_804DA558;
+        entry->common.unk0C = -1.0f;
+        entry->common.unk10 = 0.0f;
+        entry->common.unk14 = 0.0f;
+        entry->common.unk18 = 0.0f;
 
         params = *(ClockPageEmitParams*)(group + 0x38);
         params.pos.x = pos[0];
