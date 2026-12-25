@@ -922,53 +922,35 @@ static inline float CamScaled(int v) {
 
 // Camera tunable variable set messages (values arrive in 1/1000ths).
 int CamTuneSet(CamMsg* m) {
+    void* actor = m->actor;
+
     switch (m->hash) {
-    case -0xE25C821:
-        lbl_8049EE68.a5 = CamScaled(m->value);
-        return 1;
-    case -0x39B5EB82:
-        lbl_8049EE68.b7 = CamScaled(m->value);
-        return 1;
-    case -0x49E55B69:
-        lbl_8049EE68.b3 = CamScaled(m->value);
+    case 0x601ED99C:
+        lbl_8049EE68.a0 = CamScaled(m->value);
         return 1;
     case -0x71C7EEEA:
         lbl_8049EE68.a1 = CamScaled(m->value);
         return 1;
-    case -0x739174D4:
-        lbl_8049EE68.active = m->value;
+    case 0x4C005FC3:
+        lbl_8049EE68.a2 = CamScaled(m->value);
         return 1;
-    case -0x444AA7B3: {
-        int host = PlayerInHost(m->actor);
-        if (host != 0) {
-            lbl_8049EE68.cur0 = lbl_8049EE68.b0;
-            lbl_8049EE68.cur1 = lbl_8049EE68.b4;
-            lbl_8049EE68.delay0 = lbl_8049EE68.b1;
-            lbl_8049EE68.timer0 = lbl_8049EE68.b3;
-            lbl_8049EE68.delay1 = lbl_8049EE68.b5;
-            lbl_8049EE68.timer1 = lbl_8049EE68.b7;
-        } else {
-            lbl_8049EE68.cur0 = lbl_8049EE68.a0;
-            lbl_8049EE68.cur1 = lbl_8049EE68.a4;
-            lbl_8049EE68.delay0 = lbl_8049EE68.a1;
-            lbl_8049EE68.timer0 = lbl_8049EE68.a3;
-            lbl_8049EE68.delay1 = lbl_8049EE68.a5;
-            lbl_8049EE68.timer1 = lbl_8049EE68.a7;
-        }
-        lbl_8049EE68.mode = (host != 0);
+    case 0x1142F4FD:
+        lbl_8049EE68.a3 = CamScaled(m->value);
         return 1;
-    }
-    case -0x2689D5FB:
-        lbl_8049EE68.b5 = CamScaled(m->value);
+    case 0x63D27225:
+        lbl_8049EE68.a4 = CamScaled(m->value);
         return 1;
-    case -0x2BC58D35:
-        lbl_8049EE68.b4 = CamScaled(m->value);
+    case -0xE25C821:
+        lbl_8049EE68.a5 = CamScaled(m->value);
+        return 1;
+    case -0xBDE4F22:
+        lbl_8049EE68.a6 = CamScaled(m->value);
         return 1;
     case -0x2FD42F28:
         lbl_8049EE68.a7 = CamScaled(m->value);
         return 1;
-    case -0x24425CFC:
-        lbl_8049EE68.b6 = CamScaled(m->value);
+    case 0x6C012C36:
+        lbl_8049EE68.b0 = CamScaled(m->value);
         return 1;
     case 0x5BE24230:
         lbl_8049EE68.b1 = CamScaled(m->value);
@@ -976,23 +958,42 @@ int CamTuneSet(CamMsg* m) {
     case 0x19AA90DD:
         lbl_8049EE68.b2 = CamScaled(m->value);
         return 1;
-    case 0x1142F4FD:
-        lbl_8049EE68.a3 = CamScaled(m->value);
+    case -0x49E55B69:
+        lbl_8049EE68.b3 = CamScaled(m->value);
         return 1;
-    case -0xBDE4F22:
-        lbl_8049EE68.a6 = CamScaled(m->value);
+    case -0x2BC58D35:
+        lbl_8049EE68.b4 = CamScaled(m->value);
         return 1;
-    case 0x4C005FC3:
-        lbl_8049EE68.a2 = CamScaled(m->value);
+    case -0x2689D5FB:
+        lbl_8049EE68.b5 = CamScaled(m->value);
         return 1;
-    case 0x63D27225:
-        lbl_8049EE68.a4 = CamScaled(m->value);
+    case -0x24425CFC:
+        lbl_8049EE68.b6 = CamScaled(m->value);
         return 1;
-    case 0x601ED99C:
-        lbl_8049EE68.a0 = CamScaled(m->value);
+    case -0x39B5EB82:
+        lbl_8049EE68.b7 = CamScaled(m->value);
         return 1;
-    case 0x6C012C36:
-        lbl_8049EE68.b0 = CamScaled(m->value);
+    case -0x739174D4:
+        lbl_8049EE68.active = m->value;
+        return 1;
+    case -0x444AA7B3:
+        if (PlayerInHost(actor) == 0) {
+            lbl_8049EE68.cur0 = lbl_8049EE68.a0;
+            lbl_8049EE68.cur1 = lbl_8049EE68.a4;
+            lbl_8049EE68.delay0 = lbl_8049EE68.a1;
+            lbl_8049EE68.timer0 = lbl_8049EE68.a3;
+            lbl_8049EE68.delay1 = lbl_8049EE68.a5;
+            lbl_8049EE68.timer1 = lbl_8049EE68.a7;
+            lbl_8049EE68.mode = 0;
+        } else {
+            lbl_8049EE68.cur0 = lbl_8049EE68.b0;
+            lbl_8049EE68.cur1 = lbl_8049EE68.b4;
+            lbl_8049EE68.delay0 = lbl_8049EE68.b1;
+            lbl_8049EE68.timer0 = lbl_8049EE68.b3;
+            lbl_8049EE68.delay1 = lbl_8049EE68.b5;
+            lbl_8049EE68.timer1 = lbl_8049EE68.b7;
+            lbl_8049EE68.mode = 1;
+        }
         return 1;
     }
     return 0;
@@ -1019,6 +1020,7 @@ static inline void CamRamp(float dt, float& delay, float& timer, float& cur, flo
         delay = zero;
     }
 }
+
 
 static inline void CamLoad(float c0, float c1, float d0, float t0, float d1, float t1) {
     lbl_8049EE68.cur0 = c0;
