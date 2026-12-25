@@ -4,6 +4,12 @@
 
 typedef unsigned long u32;
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 struct AnimTrackTable;
 struct AnimEventSlot;
 
@@ -401,13 +407,13 @@ void AnimTrackFrameUpdate(float dt) {
     int found;
 
     if (fn_800D8BDC(0x5A) == 1) {
-        DebugPrintf("Preload: ");
+        DebugPrintf("Preload:\n");
         SltUnloadAll();
         lbl_804D4668 = 1;
         SltLoadIndex(lbl_804D465C, 0x80);
     }
     if (fn_800D8BDC(0x58) == 1) {
-        DebugPrintf("Play it..");
+        DebugPrintf("Play it..\n");
         if (lbl_804D4668 == 0) {
             SltUnloadAll();
         } else {
@@ -420,7 +426,7 @@ void AnimTrackFrameUpdate(float dt) {
         return;
     }
     if (lbl_804D4658 != 0) {
-        ScreenPrintf("RTA Frame: %d", lbl_804D461C);
+        ScreenPrintf("RTA Frame: %d\n", lbl_804D461C);
     }
     if (fn_8003B98C(lbl_804D29C8) == 0) {
         return;
