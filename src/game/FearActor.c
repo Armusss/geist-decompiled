@@ -3719,7 +3719,7 @@ int Fn800F7DEC(int emitter, int id, int msg, int who, void* data);
 int ExtraGetId(ExtraHolder* h);
 int ExtraTrailUpdate(ExtraHolder* holder, float dt);
 void PlayerUpdateGunMotion(float dt, void* owner);
-void PlayerUpdateStun(float dt, void* owner, void* arg);
+void PlayerUpdateStun(float dt, Player* owner, void* arg);
 int HostIsActive(Actor* p);
 void HostFreeVisuals(Actor* a);
 void Fn8021E654(int value);
@@ -3843,7 +3843,7 @@ extern "C" void fn_8004E168(Actor* p, int index, float dt)
         ExtraTrailUpdate((ExtraHolder*)&p->mUnk27B0, dt);
     }
     if (!(p->mFlags & 4)) {
-        PlayerUpdateStun(dt, p, (void*)index);
+        PlayerUpdateStun(dt, (Player*)p, (void*)index);
     }
     ((Player*)p)->Update(dt);
     if (p->mUnk380 == 1) {

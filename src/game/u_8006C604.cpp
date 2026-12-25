@@ -188,9 +188,13 @@ struct Player
     /*0x7B4*/ u32 flags;
     /*0x7B8*/ u8 pad7B8[0x18];
     /*0x7D0*/ int heldSlotIndex;
-    /*0x7D4*/ u8 pad7D4[0xC];
+    /*0x7D4*/ u8 pad7D4[4];
+    /*0x7D8*/ float unk7D8;         // timer
+    /*0x7DC*/ u8 pad7DC[4];
     /*0x7E0*/ int unk7E0;
-    /*0x7E4*/ u8 pad7E4[0x28];
+    /*0x7E4*/ u8 pad7E4[0x20];
+    /*0x804*/ float unk804;         // timer
+    /*0x808*/ u8 pad808[4];
     /*0x80C*/ PlayerSlotCallbacks callbacks;
     /*0x82C*/ u8 pad82C[0x960 - 0x82C];
     /*0x960*/ int unk960;
@@ -199,7 +203,9 @@ struct Player
     /*0x9E4*/ int unk9E4;
     /*0x9E8*/ u8 pad9E8[4];
     /*0x9EC*/ void* bees;            // slows the player down while set
-    /*0x9F0*/ u8 pad9F0[0x12B4 - 0x9F0];
+    /*0x9F0*/ u8 pad9F0[0xA14 - 0x9F0];
+    /*0xA14*/ int unkA14;
+    /*0xA18*/ u8 padA18[0x12B4 - 0xA18];
     /*0x12B4*/ int spineBoneB;       // indices into the bone map of the body model
     /*0x12B8*/ int headBone;
     /*0x12BC*/ u8 pad12BC[8];
@@ -256,50 +262,48 @@ static inline int VecIsZero(const Vec3* v)
 
 // Per-frame update of the stun/freeze timers of a player-like object
 // (name is a guess; offsets are transcribed from the retail code).
-void PlayerUpdateStun(float dt, void* owner, void* arg)
+void PlayerUpdateStun(float dt, Player* p, void* arg)
 {
-    u8* p = (u8*)owner;
+    fn_80064EE4(&p->held);
+    fn_80064EE4(&p->heldB);
 
-    fn_80064EE4(p + 0x7C);
-    fn_80064EE4(p + 0xD4);
-
-    u32 flags = *(u32*)(p + 0x7B4);
+    u32 flags = p->flags;
     if ((flags & 0x80000) != 0 && (flags & 0x2000000) == 0 && PlayerGunVecNonZero(p) != 0)
     {
-        *(float*)(p + 0x804) -= dt;
-        if (*(float*)(p + 0x804) <= 0.0f)
+        p->unk804 -= dt;
+        if (p->unk804 <= 0.0f)
         {
             QueryMsg m;
             m.hash = 0x7FFCFD4F;
             *(int*)&m.result = 0xE6669026;
             SendMsg(fn_800498D0(p), 0x41D, &m);
-            *(float*)(p + 0x804) = 10000.0f;
+            p->unk804 = 10000.0f;
         }
     }
     else
     {
-        *(float*)(p + 0x804) = 5000.0f;
+        p->unk804 = 5000.0f;
     }
 
-    if (*(u32*)(p + 0x7B4) & 1)
+    if (p->flags & 1)
     {
-        *(u32*)(p + 0x7B4) &= ~0x20u;
-        *(u32*)(p + 0x7B4) &= ~0x40u;
-        *(u32*)(p + 0x7B4) &= ~0x100u;
-        *(u32*)(p + 0x7B4) &= ~0x200u;
+        p->flags &= ~0x20u;
+        p->flags &= ~0x40u;
+        p->flags &= ~0x100u;
+        p->flags &= ~0x200u;
     }
 
-    *(float*)(p + 0x7D8) -= dt;
-    if (*(float*)(p + 0x7D8) < 0.0f)
-        *(float*)(p + 0x7D8) = 0.0f;
+    p->unk7D8 -= dt;
+    if (p->unk7D8 < 0.0f)
+        p->unk7D8 = 0.0f;
 
-    if (fn_8020B97C(p) != 0 || *(int*)(p + 0x960) == 1 || fn_80049940() != 0)
-        *(float*)(p + 0x7D8) = 10000.0f;
+    if (fn_8020B97C(p) != 0 || p->unk960 == 1 || fn_80049940() != 0)
+        p->unk7D8 = 10000.0f;
 
-    (*(void (**)(float, void*, void*))(p + 0x810))(dt, p, arg);
+    p->callbacks.update(dt, p, arg);
 
-    if (*(u32*)(p + 0x7B4) & 0x80000)
-        *(float*)(p + 0x64C) = (float)(-*(int*)(p + 0xA14));
+    if (p->flags & 0x80000)
+        p->ground.offset = (float)(-p->unkA14);
 }
 
 extern "C" void fn_8008F230(int slots, int index, int flag, float value);
