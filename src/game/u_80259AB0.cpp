@@ -600,6 +600,15 @@ extern int lbl_804D3690;
 
 // Damage handling of the message handler: shields and states first (flags 4 and 2), then the normal hit on the
 // armoured bones; knocks the character out when its health is gone.
+static inline int IMin(int a, int b) {
+    return a < b ? a : b;
+}
+
+// The part of its health the rico loses in one go: a fifth while above 70 percent, a tenth below.
+static inline float RicoHealthStep(Rico* a) {
+    return a->unk904 > 0.7f * (float)a->info->unk30 ? 0.2f : 0.1f;
+}
+
 extern "C" int fn_8025A3BC(Rico* a, void* data) {
     RicoData* d = a->data;
     RicoHitMsg* hit = (RicoHitMsg*)data;
@@ -640,16 +649,10 @@ extern "C" int fn_8025A3BC(Rico* a, void* data) {
                 d->unk90 = 0.0f;
             }
         } else {
-            int maxHealth = a->info->unk30;
-            a->unk904 = d->unk7C - (a->unk904 > 0.7f * maxHealth ? 0.2f : 0.1f) * maxHealth;
+            a->unk904 = d->unk7C - (float)a->info->unk30 * RicoHealthStep(a);
             d->unk60++;
         }
-        int limitHealth = a->info->unk30;
-        int health = a->unk904;
-        if (health < limitHealth) {
-            limitHealth = health;
-        }
-        a->unk904 = limitHealth;
+        a->unk904 = IMin((int)a->unk904, a->info->unk30);
         d->unk48++;
         if (d->state == 6) {
             d->unk0C = d->unk04 / 6.0f;
@@ -733,10 +736,9 @@ extern "C" int fn_8025A3BC(Rico* a, void* data) {
             || bone == lbl_804D54F4) {
             d->flags |= 0x10;
             d->unk90 = 0.0f;
-            int maxHealth = a->info->unk30;
-            if (d->unk78 < maxHealth * (a->unk904 > 0.7f * maxHealth ? 0.2f : 0.1f)) {
-                float left = maxHealth * (a->unk904 > 0.7f * maxHealth ? 0.2f : 0.1f) - d->unk78;
-                float cap = maxHealth * lbl_804D36BC;
+            if (d->unk78 < (float)a->info->unk30 * RicoHealthStep(a)) {
+                float left = (float)a->info->unk30 * RicoHealthStep(a) - d->unk78;
+                float cap = (float)a->info->unk30 * lbl_804D36BC;
                 hit->damage = cap < left ? cap : left;
                 a->unk904 -= hit->damage;
                 d->unk74 += hit->damage;
@@ -1630,11 +1632,6 @@ bool RicoResetState(Rico* a) {
 }
 
 // Update of state 6: climbs a.unk904 (health-like value) back toward the recovery target.
-// The part of its health the rico loses in one go: a fifth while above 70 percent, a tenth below.
-static inline float RicoHealthStep(Rico* a) {
-    return a->unk904 > 0.7f * (float)a->info->unk30 ? 0.2f : 0.1f;
-}
-
 int RicoUpdateState6(Rico* a) {
     RicoData* d = a->data;
     if (HasCondition(a->cond, 5) == 0) {
