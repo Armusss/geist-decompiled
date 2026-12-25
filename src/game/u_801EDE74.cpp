@@ -1274,7 +1274,7 @@ int PlayerGunAimStateUpdate(void* pv, float f)
             case 0x4a3e183:
                 PlayerSetHeldSlotMode(p, 5);
                 return 1;
-            case (int)0xc0bfcf7e:
+            case (int)0xc0becf7e:
                 if (Fn800F7DEC(nameA, nameB, 0xe6b71bcc, fn_800498D0(p), 0) == 0x4a3e183u) {
                     PlayerSetHeldSlotMode(p, 10);
                     return 1;
@@ -1296,7 +1296,7 @@ int PlayerGunAimStateUpdate(void* pv, float f)
             lbl_804D52A8 = 0.0f;
             PlayerSetHeldSlotMode(p, 3);
         }
-    } else if ((p->field314 & 1) != 0 || 1000.0f < lbl_804D52A8) {
+    } else if ((p->field314 & 1) != 0 || lbl_804D52A8 > 1000.0f) {
         if (p->field7a4 == 1) {
             PlayerSetHeldSlotMode(p, 2);
             return 1;
@@ -1312,7 +1312,7 @@ int PlayerGunAimStateUpdate(void* pv, float f)
                 return 1;
             }
             break;
-        case (int)0xc0bfcf7e:
+        case (int)0xc0becf7e:
             if (Fn800F7DEC(nameA, nameB, 0x968cbe3d, fn_800498D0(p), 0) == 0x4a3e183u) {
                 PlayerSetHeldSlotMode(p, 11);
                 return 1;
