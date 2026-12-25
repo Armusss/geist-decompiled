@@ -245,7 +245,7 @@ void* VAlloc(int size);
 typedef int (*FileHandlerFn)(void*, int, void*);
 void FileRemoveHandler(int type, FileHandlerFn fn, void* ctx);
 void FileAddHandler(int type, FileHandlerFn fn, void* ctx);
-void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
+void DebugDrawSphere(float x, float y, float z, float radius, int r, int g, int b, int a);
 void DebugDrawBoneBox(Vec3* pos, void* mtx, int r, int g, int b);
 void ActorGetMatrix(Mtx34* m, const Actor* a);
 void ActorUnlinkOwnerObjects(Actor* a);
@@ -552,8 +552,8 @@ extern "C" void fn_8002756C() {
                 Vec3 v;
                 Mtx34 m;
                 rad = (rad > 100.0f) ? rad : 100.0f;
-                DebugDrawSphere(r, g, b, 100, lbl_804D4280[i].sphere[0], lbl_804D4280[i].sphere[1],
-                                lbl_804D4280[i].sphere[2], rad);
+                DebugDrawSphere(lbl_804D4280[i].sphere[0], lbl_804D4280[i].sphere[1],
+                                lbl_804D4280[i].sphere[2], rad, r, g, b, 100);
                 fn_8016D864(&v, lbl_804D4280[i].boundsMin);
                 ActorGetMatrix(&m, &lbl_804D4280[i]);
                 DebugDrawBoneBox(&v, &m, r, g, b);
@@ -1183,9 +1183,9 @@ extern "C" int fn_80029080(int msg, void* data) {
             return 1;
         case 0:
             if (a->flags & 0x10) {
-                DebugDrawSphere((int)(256.0f * a->color[0]), (int)(256.0f * a->color[1]),
-                                (int)(256.0f * a->color[2]), 0x60, a->sphere[0], a->sphere[1], a->sphere[2],
-                                a->field104);
+                DebugDrawSphere(a->sphere[0], a->sphere[1], a->sphere[2], a->field104,
+                                (int)(256.0f * a->color[0]), (int)(256.0f * a->color[1]),
+                                (int)(256.0f * a->color[2]), 0x60);
             }
             return 1;
         case 1:

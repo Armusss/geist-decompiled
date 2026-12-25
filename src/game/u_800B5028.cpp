@@ -2517,8 +2517,7 @@ int GroupMessageHandler(int msg, void* data)
 
 void ActorGetMatrix(Mtx34* out, const Actor* actor);
 void DebugDrawAxes(Vec3* out, void* matrix, float scale);
-void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z,
-                     float radius);
+void DebugDrawSphere(float x, float y, float z, float radius, int r, int g, int b, int a);
 
 extern float lbl_804D6E38;
 extern float lbl_804D6E3C;
@@ -2566,8 +2565,8 @@ int GroupDrawDebugOverlay(void* actorPtr, void* data)
         if ((flags & 4) == 0)
             color.a = 16;
 
-        DebugDrawSphere(color.r, color.g, color.b, color.a, (float)actor->cellX, (float)actor->cellY,
-                        (float)actor->cellZ, (float)actor->data->field00);
+        DebugDrawSphere((float)actor->cellX, (float)actor->cellY, (float)actor->cellZ,
+                        (float)actor->data->field00, color.r, color.g, color.b, color.a);
     }
 
     if (fn_800BA7FC(0x17) != 0 && (s32)actor->asset != -1) {

@@ -3634,7 +3634,7 @@ int ActorAimPoint(Actor* actor, float* out);
 void DebugDrawModelBones(int model, int count, unsigned char* place, int bone);
 void DebugDrawAxes(Vec3* pos, void* mtx, float size);
 void DebugDrawBoneBox(Vec3* box, void* mtx, int r, int g, int b);
-void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
+void DebugDrawSphere(float x, float y, float z, float radius, int r, int g, int b, int a);
 
 // Debug drawing for one character, each part switched on by its own debug flag.
 extern "C" int fn_800AEEDC(Actor* actor, int* data) {
@@ -3669,7 +3669,8 @@ extern "C" int fn_800AEEDC(Actor* actor, int* data) {
         DebugDrawBoneBox(box, &mtx, 0, 0xff, 0);
     }
     if (fn_800BA7FC(0x1c) != 0) {
-        DebugDrawSphere(0xff, 0, 0, 40, actor->pos.x, actor->pos.y, actor->pos.z, ((OwnerInfo*)actor->info)->radius);
+        DebugDrawSphere(actor->pos.x, actor->pos.y, actor->pos.z, ((OwnerInfo*)actor->info)->radius, 0xff, 0,
+                        0, 40);
     }
     if (fn_800BA7FC(0x32) != 0) {
         fn_800AF198(actor);

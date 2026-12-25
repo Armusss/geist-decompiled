@@ -117,7 +117,7 @@ class Actor;
 
 extern "C" void* fn_800A3990(u32 handle);
 extern "C" int fn_800BA7FC(int type);
-void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
+void DebugDrawSphere(float x, float y, float z, float radius, int r, int g, int b, int a);
 
 void BoneGetMatrix(Mtx34* out, void* bone);
 void PlacementToMatrix(Mtx34* out, const PlaceF* in);
@@ -1610,8 +1610,7 @@ extern "C" void fn_800B4414(float dt)
             if (FlagTest((u32*)&lbl_804D4820, i)) {
                 ResetSlot1* sphere = &lbl_80449610[i];
                 u8* c = colors[sphere->priority];
-                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z,
-                                1000.0f);
+                DebugDrawSphere(sphere->pos.x, sphere->pos.y, sphere->pos.z, 1000.0f, c[0], c[1], c[2], c[3]);
             }
         }
     }
@@ -1803,8 +1802,8 @@ extern "C" void fn_800B4D94(float dt)
             if (FlagTest((u32*)&lbl_804D4828, i)) {
                 ResetSlot2* sphere = &lbl_804497D0[i];
                 u8* c = colors[sphere->priority];
-                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z,
-                                sphere->radius);
+                DebugDrawSphere(sphere->pos.x, sphere->pos.y, sphere->pos.z, sphere->radius, c[0], c[1], c[2],
+                                c[3]);
             }
         }
     }
