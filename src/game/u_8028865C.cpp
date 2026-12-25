@@ -24,7 +24,7 @@ struct VMTexturePage
     u8    unk60[0x10];
     u8    texMtx[0x30];  // 0x70: texture matrix
     u8    texObj[0x20];  // 0xA0: GXTexObj
-    u32   texId;         // 0xC0
+    int   texId;         // 0xC0
     float back[3];       // 0xC4: negated view direction
 };
 
@@ -168,14 +168,16 @@ void ClockFreeTexturePages()
 // Other units call this by its placeholder name, so the symbol stays fn_802886B4.
 extern "C" void fn_802886B4()
 {
-    u8 saved[0x14];
-    u32 texIds[16];
     u8 camera[0x78];
+    u8 saved[0x14];
+    int texIds[6];
     int i;
     int j;
     int n;
 
-    if (lbl_804D37A0 <= 1 || lbl_804D56C8 == 0)
+    if (lbl_804D37A0 <= 1)
+        return;
+    if (lbl_804D56C8 == 0)
         return;
 
     fn_80008AD8(saved);
@@ -215,7 +217,10 @@ extern "C" void fn_802886B4()
                     break;
             }
             if (j == n)
-                texIds[n++] = lbl_804A3288[i].texId;
+            {
+                texIds[n] = lbl_804A3288[i].texId;
+                n++;
+            }
         }
         fn_8010F7EC();
         fn_80104134(lbl_804D56C8);
@@ -225,8 +230,8 @@ extern "C" void fn_802886B4()
             GXLoadTexMtxImm(lbl_804A3288[i].texMtx, 0x1E + i * 3, 0);
         }
         fn_80013F50();
-        for (j = 0; j < n; j++)
-            fn_8001D5DC(texIds[j], camera, 0);
+        for (i = 0; i < n; i++)
+            fn_8001D5DC(texIds[i], camera, 0);
     }
 
     fn_8000FBFC(0);
@@ -451,7 +456,7 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
     if (lbl_804D56C8 >= 6)
         return;
 
-    lbl_804A3288[lbl_804D56C8].texId = (u32)texId;
+    lbl_804A3288[lbl_804D56C8].texId = (int)texId;
 
     GXSetViewport(0.0f, 0.0f, 256.0f, 256.0f,
                   0.0f, 1.0f);
