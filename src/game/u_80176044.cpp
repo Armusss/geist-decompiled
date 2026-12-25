@@ -3409,20 +3409,14 @@ void GunTrailEntryInit8017AFA4(void* block, void* sample, float dt) {
 struct GunTrailPass {
     int mode;                           // 0x00 texture/mode
     float width;                        // 0x04
-    unsigned char unk08[4];             // 0x08
-    unsigned char color[8];             // 0x0c ring buffer colours (end + base)
+    float scale;                        // 0x08 vertex scale (fans only)
+    unsigned char color[8];             // 0x0c colours (end + base)
 };
 
 struct GunTrailFx8017B060 {
-    int field00;                        // 0x00 texture/mode of the first fan
-    float field04;                      // 0x04 width of the first fan
-    float scaleA;                       // 0x08 vertex scale of the first fan
-    unsigned char colorA[8];            // 0x0c colour ramp of the first fan
-    int field14;                        // 0x14 texture/mode of the second fan
-    float field18;                      // 0x18 width of the second fan
-    float scaleB;                       // 0x1c vertex scale of the second fan
-    unsigned char colorB[8];            // 0x20 colour ramp of the second fan
-    GunTrailPass ring;                  // 0x28 ring pass
+    GunTrailPass fanA;                  // 0x00
+    GunTrailPass fanB;                  // 0x14
+    GunTrailPass ring;                  // 0x28
 };
 
 // One live trail effect (0xf0 bytes): state, lifetime counter, effect preset
@@ -3509,74 +3503,59 @@ GunTrailBlock8017B060* GunTrailSpawn8017B060(int effect) {
     return block;
 }
 
+// Draws one of the two fans of a trail effect; retail repeats the loop, inlined twice.
+static inline void DrawTrailFan(GunTrailPass* fan, void* link, float* base) {
+    float pos[3];
+    int i;
+
+    Draw3DBeginLine(fan->mode, link, fan->width);
+    for (i = 0; i < 12; i++) {
+        pos[0] = fan->scale * (lbl_80491760.points[i * 3 + 0] * lbl_80491760.scaleXZ[i]);
+        pos[1] = fan->scale * (lbl_80491760.points[i * 3 + 1] * lbl_80491760.scaleY[i]);
+        pos[2] = fan->scale * (lbl_80491760.points[i * 3 + 2] * lbl_80491760.scaleXZ[i]);
+        DrawLine(base, pos, fan->color[0], fan->color[1], fan->color[2], fan->color[3],
+                 fan->color[4], fan->color[5], fan->color[6], fan->color[7]);
+    }
+    DrawDisableTexOffsets();
+}
+
 // Placeholder name kept: u_80157730.cpp calls it. Per-frame update of the live
 // trail effects: draws the live ones from their effect preset, fades the dying
 // ones out and frees the effects whose 300 frames are over.
 extern "C" void fn_8017B164(void) {
-    GunTrailBlock8017B060* block;
-    GunTrailFx8017B060* fx;
     void** slot;
-    float value;
-    float pos[3];
-    float base[3];
-    int dead;
-    int i;
-    unsigned char alpha;
+    float value = 0.0f;
 
-    value = 0.0f;
     slot = (void**)lbl_804D5048->data;
-    while (slot != (void**)((unsigned char*)lbl_804D5048->data +
-                            lbl_804D5048->size)) {
-        block = (GunTrailBlock8017B060*)*slot;
-        dead = 0;
+    while (slot != (void**)((unsigned char*)lbl_804D5048->data + lbl_804D5048->size)) {
+        GunTrailBlock8017B060* block = (GunTrailBlock8017B060*)*slot;
+        int dead = 0;
+        float base[3];
         base[0] = value;
         base[1] = value;
         base[2] = value;
-        if (block->state == 2) {
+        switch (block->state) {
+        case 1: {
+            GunTrailFx8017B060* fx = &lbl_803A82C0[block->effect];
+            DrawTrailFan(&fx->fanA, block->link, base);
+            DrawTrailFan(&lbl_803A82C0[block->effect].fanB, block->link, base);
+            GunTrailPass* ring = &lbl_803A82C0[block->effect].ring;
+            Draw3DBeginLine(ring->mode, 0, ring->width);
+            DrawTrailRing((TrailBuffer*)block->trail, 0xFF, 0xFF, 0xFF, 0xFF);
+            DrawDisableTexOffsets();
+            break;
+        }
+        case 2:
             if (block->counter < 300) {
-                alpha = (unsigned char)(int)(255.0f *
-                        (1.0f - (float)block->counter / 300.0f));
-                fx = &lbl_803A82C0[block->effect];
-                Draw3DBeginLine(fx->ring.mode, 0, fx->ring.width);
-                DrawTrailRing((TrailBuffer*)block->trail, alpha, alpha, alpha,
-                              alpha);
+                unsigned char alpha = (unsigned char)(int)(255.0f * (1.0f - (float)block->counter / 300.0f));
+                GunTrailPass* ring = &lbl_803A82C0[block->effect].ring;
+                Draw3DBeginLine(ring->mode, 0, ring->width);
+                DrawTrailRing((TrailBuffer*)block->trail, alpha, alpha, alpha, alpha);
                 DrawDisableTexOffsets();
             } else {
                 dead = 1;
             }
-        } else if (block->state == 1) {
-            fx = &lbl_803A82C0[block->effect];
-            Draw3DBeginLine(fx->field00, block->link, fx->field04);
-            for (i = 0; i < 12; i++) {
-                pos[0] = lbl_80491760.points[i * 3 + 0] * lbl_80491760.scaleXZ[i] *
-                         fx->scaleA;
-                pos[2] = lbl_80491760.points[i * 3 + 2] * lbl_80491760.scaleXZ[i] *
-                         fx->scaleA;
-                pos[1] = lbl_80491760.points[i * 3 + 1] * lbl_80491760.scaleY[i] *
-                         fx->scaleA;
-                DrawLine(base, pos, fx->colorA[0], fx->colorA[1], fx->colorA[2],
-                         fx->colorA[3], fx->colorA[4], fx->colorA[5],
-                         fx->colorA[6], fx->colorA[7]);
-            }
-            DrawDisableTexOffsets();
-            fx = &lbl_803A82C0[block->effect];
-            Draw3DBeginLine(fx->field14, block->link, fx->field18);
-            for (i = 0; i < 12; i++) {
-                pos[0] = lbl_80491760.points[i * 3 + 0] * lbl_80491760.scaleXZ[i] *
-                         fx->scaleB;
-                pos[2] = lbl_80491760.points[i * 3 + 2] * lbl_80491760.scaleXZ[i] *
-                         fx->scaleB;
-                pos[1] = lbl_80491760.points[i * 3 + 1] * lbl_80491760.scaleY[i] *
-                         fx->scaleB;
-                DrawLine(base, pos, fx->colorB[0], fx->colorB[1], fx->colorB[2],
-                         fx->colorB[3], fx->colorB[4], fx->colorB[5],
-                         fx->colorB[6], fx->colorB[7]);
-            }
-            DrawDisableTexOffsets();
-            fx = &lbl_803A82C0[block->effect];
-            Draw3DBeginLine(fx->ring.mode, 0, fx->ring.width);
-            DrawTrailRing((TrailBuffer*)block->trail, 0xFF, 0xFF, 0xFF, 0xFF);
-            DrawDisableTexOffsets();
+            break;
         }
         if (dead) {
             VFree(block);
