@@ -1303,6 +1303,11 @@ game/u_80243B0C.cpp:
 
 game/u_80244728.cpp:
 	.text       start:0x80244728 end:0x80247EB0
+	.rodata     start:0x8034A358 end:0x8034A3D0
+	.data       start:0x803BE740 end:0x803BE7A0
+	.sdata      start:0x804D3568 end:0x804D3588
+	.sbss       start:0x804D54B8 end:0x804D54C8
+	.sdata2     start:0x804D9B00 end:0x804D9BA8
 
 game/u_80247EB0.cpp:
 	.text       start:0x80247EB0 end:0x80248FC8
