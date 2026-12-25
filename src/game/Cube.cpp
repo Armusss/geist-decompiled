@@ -743,7 +743,7 @@ extern "C" void fn_80009170(int* from, int* to, u8 r, u8 g, u8 b) {
 }
 
 // Focal length in pixels for a field of view.
-extern "C" float fn_800097B4(void) { return 240.0f * (float)tan(1.5707964f - lbl_804D2544 * 0.5f); }
+extern "C" float fn_800097B4(void) { return 240.0f * (float)tan(1.5707964f - 0.5f * lbl_804D2544); }
 
 extern "C" void fn_80009E10(void) {
     lbl_804D2548 = -2;
@@ -849,11 +849,14 @@ extern "C" void fn_80009324(Mtx m, int slot) {
     lbl_804D4038 = 1;
 }
 
+extern const float lbl_804D5EA4;    // -1.0f; retail negates it at run time
+
 // TextureProjectionMatrix: out = lightPerspective * in.
 extern "C" void fn_80009848(Mtx out, Mtx in, float fov) {
     Mtx m;
+    float trans = -lbl_804D5EA4 * 0.5f;
 
-    C_MTXLightPerspective(m, lbl_804D2540 + fov, gAspectScale, 0.5f, -0.5f, 0.5f, 0.5f);
+    C_MTXLightPerspective(m, lbl_804D2540 + fov, gAspectScale, 0.5f, -0.5f, trans, trans);
     PSMTXConcat(m, in, out);
 }
 
