@@ -518,6 +518,21 @@ float RivetPlayerBusy(void* player) {
 }
 
 // Clears the rivet state and hides/queries the rivet nodes; returns 1 when the state exists.
+// Records which rivet bones the model has.
+static inline void RivetFindBones(RivetActor* a) {
+    RivetData* d = a->data;
+    if (d != NULL) {
+        for (int i = 0; i < 9; i++) {
+            int bone = ModelFindBone(a->model, AssetFind(0xF1754BF2, i + 0x144E4B52));
+            if (bone == -1) {
+                d->have[i] = 0;
+            } else {
+                d->have[i] = 1;
+            }
+        }
+    }
+}
+
 static inline int RivetReset(RivetActor* a) {
     RivetData* d = a->data;
     int i;
@@ -542,17 +557,7 @@ static inline int RivetReset(RivetActor* a) {
                 ModelNodeSetup(a->model, node, 0, 0);
             }
         }
-        d = a->data;
-        if (d != NULL) {
-            for (i = 0; i < 9; i++) {
-                int bone = ModelFindBone(a->model, AssetFind(0xF1754BF2, i + 0x144E4B52));
-                if (bone == -1) {
-                    d->have[i] = 0;
-                } else {
-                    d->have[i] = 1;
-                }
-            }
-        }
+        RivetFindBones(a);
         return 1;
     }
     return 0;
@@ -776,11 +781,33 @@ int RivetMsg(void* self, int msg, int* m, int arg) {
     return 0;
 }
 
+// Retail loads the message value before testing the actor's state in all three cases below.
+static inline void RivetPlace(RivetActor* a, int slot) {
+    RivetData* d = a->data;
+    if (d != NULL && d->count < 9) {
+        int id = slot + 0x144E4B51;
+        if (id >= 0x144E4B52 && id < 0x144E4B5B && d->have[slot - 1] != 0) {
+            RivetAdd(d, id);
+        }
+    }
+}
+
+static inline void RivetSetResult(RivetActor* a, int result) {
+    if (a->data != NULL) {
+        a->data->result = result;
+    }
+}
+
+static inline void RivetSetFree(RivetActor* a, int value) {
+    if (a->data != NULL) {
+        a->data->unk80 = value;
+    }
+}
+
 // Variable set messages of the rivet actor: reset (0x4DF34DF1), place a rivet (0x4DF1917D),
 // result (0x4ED697EB) and mode (-0x585189D8).
 int RivetVarSet(int* m) {
     RivetActor* a = (RivetActor*)m[0];
-    RivetData* d;
     if (fn_80019F88(m, a) != 0) {
         return 1;
     }
@@ -789,23 +816,13 @@ int RivetVarSet(int* m) {
         RivetReset(a);
         break;
     case 0x4DF1917D:
-        d = a->data;
-        if (d != NULL && d->count < 9) {
-            int id = m[3] + 0x144E4B51;
-            if (id > 0x144E4B51 && id < 0x144E4B5B && d->have[m[3] - 1] != 0) {
-                RivetAdd(d, id);
-            }
-        }
-        break;
-    case -0x585189D8:
-        if (a->data != NULL) {
-            a->data->unk80 = m[3];
-        }
+        RivetPlace(a, m[3]);
         break;
     case 0x4ED697EB:
-        if (a->data != NULL) {
-            a->data->result = m[3];
-        }
+        RivetSetResult(a, m[3]);
+        break;
+    case -0x585189D8:
+        RivetSetFree(a, m[3]);
         break;
     default:
         return 0;
