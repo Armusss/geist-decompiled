@@ -416,8 +416,8 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
     Poly poly;
     Plane n;
     int count;
-    int off;
     int i;
+    int k;
     int ntris;
 
     data = UserGeomGetId((UserGeom*)o1);
@@ -459,26 +459,28 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
     MtxGetColumn(&axes[0], &rot, 0);
     MtxGetColumn(&axes[2], &rot, 2);
     MtxGetColumn(&axes[1], &rot, 1);
+    k = 0;
     for (i = 0; i < 3; i++) {
         float h = -1.0f * half[i];
 
-        planes[i].x = axes[i].x * -1.0f;
-        planes[i].y = axes[i].y * -1.0f;
-        planes[i].z = axes[i].z * -1.0f;
-        planes[i].d = -1.0f * (axes[i].x * -(h * axes[i].x - pos.x) + axes[i].y * -(h * axes[i].y - pos.y) +
+        planes[k].x = axes[i].x * -1.0f;
+        planes[k].y = axes[i].y * -1.0f;
+        planes[k].z = axes[i].z * -1.0f;
+        planes[k].d = -1.0f * (axes[i].x * -(h * axes[i].x - pos.x) + axes[i].y * -(h * axes[i].y - pos.y) +
                                axes[i].z * -(h * axes[i].z - pos.z));
+        k++;
     }
     for (i = 0; i < 3; i++) {
         float h = 1.0f * half[i];
 
-        planes[i + 3].x = axes[i].x * 1.0f;
-        planes[i + 3].y = axes[i].y * 1.0f;
-        planes[i + 3].z = axes[i].z * 1.0f;
-        planes[i + 3].d = 1.0f * (axes[i].x * -(h * axes[i].x - pos.x) + axes[i].y * -(h * axes[i].y - pos.y) +
-                                  axes[i].z * -(h * axes[i].z - pos.z));
+        planes[k].x = axes[i].x * 1.0f;
+        planes[k].y = axes[i].y * 1.0f;
+        planes[k].z = axes[i].z * 1.0f;
+        planes[k].d = 1.0f * (axes[i].x * -(h * axes[i].x - pos.x) + axes[i].y * -(h * axes[i].y - pos.y) +
+                              axes[i].z * -(h * axes[i].z - pos.z));
+        k++;
     }
     count = 0;
-    off = 0;
     for (i = 0; i < ntris; i++) {
         int j;
 
@@ -566,9 +568,8 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
                 depth = 0.0f;
             }
             for (j = 0; j < poly.n && count < flags; j++) {
-                ContactGeom* g = (ContactGeom*)((u8*)contacts + off);
+                ContactGeom* g = (ContactGeom*)((u8*)contacts + count * skip);
                 int k;
-                int o;
 
                 g->pos[0] = poly.p[j][0];
                 g->pos[1] = poly.p[j][1];
@@ -581,9 +582,8 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
                 g->depth = depth;
                 g->count = 1;
                 g->tri = i;
-                o = 0;
                 for (k = 0; k < count; k++) {
-                    ContactGeom* h = (ContactGeom*)((u8*)contacts + o);
+                    ContactGeom* h = (ContactGeom*)((u8*)contacts + k * skip);
                     float dx = h->pos[0] - g->pos[0];
                     float dy = h->pos[1] - g->pos[1];
                     float dz = h->pos[2] - g->pos[2];
@@ -591,10 +591,8 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
                     if (dx * dx + dy * dy + dz * dz < 0.001f) {
                         break;
                     }
-                    o += skip;
                 }
                 if (k == count) {
-                    off += skip;
                     count++;
                 } else {
                     ContactGeom* h = (ContactGeom*)((u8*)contacts + k * skip);
