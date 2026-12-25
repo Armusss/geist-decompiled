@@ -581,8 +581,11 @@ static inline void RivetAdd(RivetData* d, int id) {
 
 inline u32 StrHash(u32 h, const char* s) {
     const char* p;
+    if (s == 0) {
+        return 0;
+    }
     for (p = s; *p != 0; p++) {
-        h = h * 31 + (unsigned char)toupper(*p);
+        h = h * 31 + (unsigned char)toupper(*s++);
     }
     h = h % 0xFFFFFFFF;
     return h;
@@ -709,76 +712,81 @@ int RivetSelect(RivetData* d, RivetActor* a) {
 int RivetMsg(void* self, int msg, int* m, int arg) {
     RivetActor* a;
     RivetData* d;
-    if (msg != 0x409) {
-        if (msg < 0x409) {
-            if (msg < 3) {
-                if (msg == 0 && ((RivetActor*)m[0])->data != NULL) {
-                    int state = ((RivetActor*)m[0])->data->state;
-                    if (state == 9) {
-                        TextBegin();
-                        TextSetSize(0x18);
-                        TextSetColor(0, 0xFF, 0, 0xFF);
-                        DebugTextPos(0x140, 0xFC, 2);
-                        DebugText("INCORRECT RIVET PLACEMENT");
-                    } else if (state < 9) {
-                        if (state > 4 && state > 7) {
-                            TextBegin();
-                            TextSetSize(0x18);
-                            TextSetColor(0, 0xFF, 0, 0xFF);
-                            DebugTextPos(0x140, 0xFC, 2);
-                            DebugText("SUCCESS");
-                        }
-                    } else if (state == 0xB) {
-                        TextBegin();
-                        TextSetSize(0x18);
-                        TextSetColor(0, 0xFF, 0, 0xFF);
-                        DebugTextPos(0x140, 0xFC, 2);
-                        DebugText("Ready");
-                    }
-                }
-            } else if (msg < 5) {
-                return 0;
+    switch (msg) {
+    case 0:
+        if (((RivetActor*)m[0])->data != NULL) {
+            switch (((RivetActor*)m[0])->data->state) {
+            case 0xB:
+                TextBegin();
+                TextSetSize(0x18);
+                TextSetColor(0, 0xFF, 0, 0xFF);
+                DebugTextPos(0x140, 0xFC, 2);
+                DebugText("Ready");
+                break;
+            case 5:
+                break;
+            case 8:
+                TextBegin();
+                TextSetSize(0x18);
+                TextSetColor(0, 0xFF, 0, 0xFF);
+                DebugTextPos(0x140, 0xFC, 2);
+                DebugText("SUCCESS");
+                break;
+            case 9:
+                TextBegin();
+                TextSetSize(0x18);
+                TextSetColor(0, 0xFF, 0, 0xFF);
+                DebugTextPos(0x140, 0xFC, 2);
+                DebugText("INCORRECT RIVET PLACEMENT");
+                break;
             }
-        } else if (msg == 0x41D) {
-            if (RivetVarSet(m) != 0) {
-                return 1;
-            }
-        } else if (msg < 0x41D && msg < 0x40B) {
-            u32 h = StrHash(m[2], "QUERY");
-            a = (RivetActor*)m[0];
-            if (ActorPlayAnim(a->handle, h, m[1]) != 0) {
-                return 1;
-            }
-            d = ((RivetActor*)m[0])->data;
-            if (d != NULL && d->count != 0 && m[2] == 0x7C44EC3D && d->state == 0) {
-                struct {
-                    int unk0;
-                    int unk4;
-                    int unk8;
-                    int unkC;
-                } rq;
-                rq.unk4 = 0;
-                m[3] = -0xDEA7E22;
-                rq.unk8 = m[3];
-                rq.unkC = AssetFind(0xC0A77187, 0x4B8CC42);
-                SendMsg(m[1], 0x40B, &rq);
-                return 1;
-            }
-            return 0;
         }
-        return ActorDefaultMsg(self, msg, m, arg);
+        break;
+    case 3:
+    case 4:
+        return 0;
+    case 0x40A: {
+        u32 h = StrHash(m[2], "QUERY");
+        a = (RivetActor*)m[0];
+        if (ActorPlayAnim(a->handle, h, m[1]) != 0) {
+            return 1;
+        }
+        d = ((RivetActor*)m[0])->data;
+        if (d != NULL && d->count != 0 && m[2] == 0x7C44EC3D && d->state == 0) {
+            struct {
+                int unk0;
+                int unk4;
+                int unk8;
+                int unkC;
+            } rq;
+            rq.unk4 = 0;
+            m[3] = -0xDEA7E22;
+            rq.unk8 = m[3];
+            rq.unkC = AssetFind(0xC0A77187, 0x4B8CC42);
+            SendMsg(m[1], 0x40B, &rq);
+            return 1;
+        }
+        return 0;
     }
-    a = (RivetActor*)m[0];
-    if (ActorPlayAnim(a->handle, m[3], m[2]) != 0) {
-        return 1;
+    case 0x409:
+        a = (RivetActor*)m[0];
+        if (ActorPlayAnim(a->handle, m[3], m[2]) != 0) {
+            return 1;
+        }
+        d = ((RivetActor*)m[0])->data;
+        if (d != NULL && d->state == 0) {
+            d->state = 1;
+            d->unk88 = m[2];
+            return 1;
+        }
+        return 0;
+    case 0x41D:
+        if (RivetVarSet(m) != 0) {
+            return 1;
+        }
+        break;
     }
-    d = ((RivetActor*)m[0])->data;
-    if (d != NULL && d->state == 0) {
-        d->state = 1;
-        d->unk88 = m[2];
-        return 1;
-    }
-    return 0;
+    return ActorDefaultMsg(self, msg, m, arg);
 }
 
 // Retail loads the message value before testing the actor's state in all three cases below.
