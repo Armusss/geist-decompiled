@@ -833,13 +833,13 @@ void SetParticleDrawTransform(float scale, float radius, float* mtx,
 int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
 {
     ClockParticleTable*    table;
-    ClockParticleGroup*    group;
     ClockParticleDrawSlot* slot;
     float v[3];
     int   idx;
     int   i;
-    int   j;
+    ClockParticleGroup* group;
     short side;
+    int   j;
 
     if (lbl_804D37B0 == 0)
         return 0;
@@ -881,9 +881,9 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
     }
 
     table = &lbl_803C0D90[idx];
-    group = table->groups;
-    for (i = 0; i != table->groupCount; i++, group++)
+    for (i = 0; i != table->groupCount; i++)
     {
+        group = &table->groups[i];
         side = 0;
         for (j = 0; j != group->vertexCount; j++)
         {
@@ -905,7 +905,8 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
             SetParticleDrawTransform(0.0f, 1000.0f * group->radius,
                                      slot->mtx, pos, v);
             lbl_804D56F4 += 1;
-            side = (short)((side + 1) % group->sideCount);
+            side++;
+            side %= group->sideCount;
         }
     }
     return 1;
