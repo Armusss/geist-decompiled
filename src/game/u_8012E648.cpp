@@ -118,7 +118,32 @@ struct FoeState {
     int (*exit)(FoeObj*, FoeBeh*);
     int (*update)(FoeObj*, FoeBeh*);
 };
-extern FoeState lbl_8039FF90[];
+typedef int (*FoeStateFn)(FoeObj*, FoeBeh*);
+
+extern "C" {
+int fn_8012F350(FoeObj* o, FoeBeh* b);
+int fn_8012FB54(FoeObj* o, FoeBeh* b);
+int fn_8012FFCC(FoeObj* o, FoeBeh* b);
+int fn_80130368(FoeObj* o, FoeBeh* b);
+}
+int FoeCheckDown(FoeObj* o, FoeBeh* b);
+int FoeLeave(FoeObj* o, FoeBeh* b);
+int FoeDetach(FoeObj* o);
+int FoeReturnTrue();
+int FoeEnterWait(FoeObj* o, FoeBeh* b);
+int FoeEnterChase(FoeObj* o, FoeBeh* b);
+int FoeEnterTrack(FoeObj* o, FoeBeh* b);
+int FoeEnterAttack(FoeObj* o, FoeBeh* b);
+int FoeEnterIdle(FoeObj* o, FoeBeh* b);
+
+// The behaviour states (0x8039FF90).
+FoeState lbl_8039FF90[5] = {
+    { FoeEnterIdle, (FoeStateFn)FoeReturnTrue, FoeCheckDown },
+    { FoeEnterAttack, (FoeStateFn)FoeDetach, fn_80130368 },
+    { FoeEnterTrack, (FoeStateFn)FoeDetach, fn_8012FFCC },
+    { FoeEnterChase, (FoeStateFn)FoeDetach, fn_8012FB54 },
+    { FoeEnterWait, FoeLeave, fn_8012F350 },
+};
 
 void VFree(void* p);
 struct Owner;
@@ -510,7 +535,7 @@ extern "C" int fn_800B1ED4(void* o, int slot);
 extern "C" int fn_800A1F94(u32 handle);
 extern "C" void fn_80162610(void* o, void* state, int value);
 
-int fn_800BB218(FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part, float radius);
+extern "C" int fn_800BB218(FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part, float radius);
 extern "C" int fn_800BF2D0(Vec3* pos);
 extern "C" void fn_800BAFF8(void* o, Vec3* dir, int hit, int part, Vec3* to, float frac, float rest);
 extern "C" void fn_800BC5A8(void* o, Vec3* pos);
