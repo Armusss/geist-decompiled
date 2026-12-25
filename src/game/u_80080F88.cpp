@@ -1158,10 +1158,11 @@ int AnimTrackStart(int level, u32 handle, u32 trackId) {
     return 1;
 }
 
-// True when a table of `size` bytes holds records after its 8-byte header.
-static inline bool TableHasRecords(int size)
+// True when a block of `length` bytes at `offset` lies in a file of `size` bytes. The same check as for the
+// chunks in AppMain and Msx; here the block is the rest of the file, so retail tests size - 8 twice.
+static inline bool FileHasBlock(int size, int offset, int length)
 {
-    return size - 8 > 0 && size - 8 > 0;
+    return size - offset > 0 && length > 0;
 }
 
 // File handler for the animation group table.
@@ -1171,7 +1172,7 @@ int AnimTrackFileGroups(void* data, int size) {
     AnimTrackGroup* group;
 
     lbl_804D4640 = (size > 0) ? (AnimTrackTable*)data : 0;
-    lbl_804D4644 = (AnimTrackGroup*)(TableHasRecords(size) ? (char*)data + 8 : 0);
+    lbl_804D4644 = (AnimTrackGroup*)(FileHasBlock(size, 8, size - 8) ? (char*)data + 8 : 0);
     group = lbl_804D4644;
     FileFlushBuffer(lbl_804D4640, 8);
     walk = (char*)group;
@@ -1201,7 +1202,7 @@ int AnimTrackFileTracks(void* data, int size) {
         lbl_804D4630 = 0;
         return 1;
     }
-    lbl_804D4634 = (AnimEventSlot*)(TableHasRecords(size) ? (char*)data + 8 : 0);
+    lbl_804D4634 = (AnimEventSlot*)(FileHasBlock(size, 8, size - 8) ? (char*)data + 8 : 0);
     walk = (char*)lbl_804D4634;
     group = (AnimSlotGroup*)walk;
     for (i = 0; i < lbl_804D4630->count; i++) {
