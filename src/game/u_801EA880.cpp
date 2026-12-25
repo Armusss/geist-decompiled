@@ -121,10 +121,8 @@ extern u8* gTextCmdCursor;
 void TextSetStyle(int, int, int, int, int, int, int, int, int, int, int, int);
 void DebugText(const char* fmt, ...);
 
-// Debug text packet writers: each stores one field at the write cursor and
-// advances it.
+// Debug text packet writer: stores one byte at the write cursor and advances it.
 static inline void DebugPut8(u8 v) { u8* p = gTextCmdCursor; *p = v; gTextCmdCursor = p + 1; }
-static inline void DebugPut16(unsigned short v) { u8* p = gTextCmdCursor; *(unsigned short*)p = v; gTextCmdCursor = p + 2; }
 
 extern "C" void fn_801EA880(const char* fmt, GXColor color, int x, int y, int w,
                             int h, int flags)
@@ -216,22 +214,28 @@ void TextDebugFlush(void)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* px;
+        u8* py;
+        u8* pw;
+        u8* ph;
+        u8* end;
 
-        *p++ = 9;                   // command id
-        gTextCmdCursor = p;
-        *(u16*)p = 0x14;
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = 0x280;
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = 0;
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = 0x1CC;
-        p += 2;
-        gTextCmdCursor = p;
-        *p = 0;                     // terminator
+        *p = 9;                     // box command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = 0x14;
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = 0x280;
+        pw = py + 2;
+        gTextCmdCursor = pw;
+        *(u16*)pw = 0;
+        ph = pw + 2;
+        gTextCmdCursor = ph;
+        *(u16*)ph = 0x1CC;
+        end = ph + 2;
+        gTextCmdCursor = end;
+        *end = 0;                   // terminator
     }
     TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, lbl_804D331C, 2, lbl_804D3320,
                  0, 0, 0, 0, 0);
