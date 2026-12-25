@@ -114,8 +114,8 @@ void TextureSlotDone(int result, void* arg, void* slotp);
 
 // Total and resident streaming memory.
 void fn_8000F2F0(int* resident, int* total) {
-    int n = lbl_804D413C;
     TexSlot* s = lbl_804D4138;
+    int n = lbl_804D413C;
     int r = 0;
     int t = 0;
 
@@ -368,8 +368,8 @@ static inline int TextureBuild(TexEntry* e) {
             u16 h = e->height;
             int n = e->count;
             u32 stride = GXGetTexBufferSize(w, h, fmt, 0, 0);
-            img = (char*)(obj + n);
-            for (int i = 0; i < n; i++) {
+            int i;
+            for (i = 0, img = (char*)(obj + n); i < n; i++) {
                 GXInitTexObj(obj, img, w, h, fmt, wrapS, wrapT, 0);
                 img += stride;
                 obj++;
@@ -479,7 +479,7 @@ int GfxFlag1Set() {
     return lbl_804D414C != 0;
 }
 
-extern u8 lbl_804D2614[8];
+extern GXColor lbl_804D2614[2];
 
 void GfxSetTint(int slot, u8* c) {
     if (slot < 0) {
@@ -488,10 +488,7 @@ void GfxSetTint(int slot, u8* c) {
     if (slot >= 2) {
         return;
     }
-    lbl_804D2614[slot * 4] = c[0];
-    lbl_804D2614[slot * 4 + 1] = c[1];
-    lbl_804D2614[slot * 4 + 2] = c[2];
-    lbl_804D2614[slot * 4 + 3] = c[3];
+    lbl_804D2614[slot] = *(GXColor*)c;
 }
 
 extern u8 lbl_804D260C[4];
@@ -501,24 +498,18 @@ void GfxSetBlendColor(u8 r, u8 g, u8 b, u8 a, int mode) {
     lbl_804D260C[1] = g;
     lbl_804D260C[2] = b;
     lbl_804D260C[3] = a;
-    if (mode != -3) {
-        if (mode < -3) {
-            if (mode == -5) {
-                lbl_804D2610 = 4;
-                return;
-            }
-            if (mode > -6) {
-                lbl_804D2610 = 2;
-                return;
-            }
-        } else if (mode < -1) {
-            lbl_804D2610 = 2;
-            return;
-        }
-    }
-    lbl_804D2610 = 1;
-    if (a != -1) {
-        lbl_804D2610 = 8;
+    switch (mode) {
+    case -4:
+    case -2:
+        lbl_804D2610 = 2;
+        break;
+    case -5:
+        lbl_804D2610 = 4;
+        break;
+    case -3:
+    default:
+        lbl_804D2610 = (a < 0xFF) ? 8 : 1;
+        break;
     }
 }
 
@@ -611,8 +602,9 @@ u32 fn_80010000(int id) {
 }
 
 void TextureReleaseAll() {
+    int i;
     lbl_804D4144 = 1;
-    for (int i = 0; i < lbl_804D413C; i++) {
+    for (i = 0; i < lbl_804D413C; i++) {
         GunStateFinish8017BC5C(&lbl_804D4138[i].state);
     }
     TextureFlushReleases();
