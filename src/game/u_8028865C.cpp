@@ -966,9 +966,9 @@ int ClockBuildPageEmitters(void* page, int index, float* pos, void* dir,
 // Other units call this by its placeholder name, so the symbol stays fn_80289CEC.
 extern "C" int fn_80289CEC(int* a, int* b)
 {
-    float pa[3];
-    float pb[3];
     Mtx34 basis;
+    Vec3  pa;
+    Vec3  pb;
     u8    boneMtx[0x10];
     Vec3  neg;
     void* handle;
@@ -977,12 +977,12 @@ extern "C" int fn_80289CEC(int* a, int* b)
     if (lbl_804D37B0 == 0)
         return 0;
 
-    pa[0] = (float)a[0];
-    pa[1] = (float)a[1];
-    pa[2] = (float)a[2];
-    pb[0] = (float)b[0];
-    pb[1] = (float)b[1];
-    pb[2] = (float)b[2];
+    pa.x = (float)a[0];
+    pa.y = (float)a[1];
+    pa.z = (float)a[2];
+    pb.x = (float)b[0];
+    pb.y = (float)b[1];
+    pb.z = (float)b[2];
 
     if (lbl_804D56F0 == 0)
     {
@@ -990,7 +990,7 @@ extern "C" int fn_80289CEC(int* a, int* b)
         lbl_804D56EC = 256.0f;
     }
 
-    if (fn_800C5B6C(lbl_804D56EC, pa) == 0)
+    if (fn_800C5B6C(lbl_804D56EC, &pa) == 0)
         return 0;
 
     handle = VAlloc(0x68);
@@ -1002,12 +1002,12 @@ extern "C" int fn_80289CEC(int* a, int* b)
     if (handle == 0)
         return 0;
 
-    neg.x = -pb[0];
-    neg.y = -pb[1];
-    neg.z = -pb[2];
+    neg.x = -pb.x;
+    neg.y = -pb.y;
+    neg.z = -pb.z;
     BasisFromVecs(&basis.m[0][0], 0, 0, &neg);
     BoneSetMatrix(boneMtx, &basis);
-    ClockBuildPageEmitters(handle, 0xb, pa, boneMtx, 0.0f);
+    ClockBuildPageEmitters(handle, 0xb, &pa.x, boneMtx, 0.0f);
     return 1;
 }
 
@@ -1016,23 +1016,23 @@ extern "C" int fn_80289CEC(int* a, int* b)
 // Other units call this by its placeholder name, so the symbol stays fn_80289EB4.
 extern "C" int fn_80289EB4(int* a, int* b, u8 type)
 {
-    float pa[3];
-    float pb[3];
-    Vec3  neg;
     Mtx34 basis;
+    Vec3  pa;
+    Vec3  pb;
     u8    boneMtx[0x10];
+    Vec3  neg;
     void* handle;
     int*  slot;
 
     if (lbl_804D37B0 == 0)
         return 0;
 
-    pa[0] = (float)a[0];
-    pa[1] = (float)a[1];
-    pa[2] = (float)a[2];
-    pb[0] = (float)b[0];
-    pb[1] = (float)b[1];
-    pb[2] = (float)b[2];
+    pa.x = (float)a[0];
+    pa.y = (float)a[1];
+    pa.z = (float)a[2];
+    pb.x = (float)b[0];
+    pb.y = (float)b[1];
+    pb.z = (float)b[2];
 
     if (lbl_804D56E8 == 0)
     {
@@ -1040,7 +1040,7 @@ extern "C" int fn_80289EB4(int* a, int* b, u8 type)
         lbl_804D56E4 = 256.0f;
     }
 
-    if (fn_800C5B6C(lbl_804D56E4, pa) == 0)
+    if (fn_800C5B6C(lbl_804D56E4, &pa) == 0)
         return 0;
 
     handle = VAlloc(0x68);
@@ -1052,40 +1052,38 @@ extern "C" int fn_80289EB4(int* a, int* b, u8 type)
     if (handle == 0)
         return 0;
 
-    neg.x = -pb[0];
-    neg.y = -pb[1];
-    neg.z = -pb[2];
+    neg.x = -pb.x;
+    neg.y = -pb.y;
+    neg.z = -pb.z;
     BasisFromVecs(&basis.m[0][0], 0, 0, &neg);
     BoneSetMatrix(boneMtx, &basis);
 
-    if (type == 0x89)
+    switch (type)
     {
-        ClockBuildPageEmitters(handle, 8, pa, boneMtx, 0.0f);
-        return 1;
+    case 0x81:
+    case 0x82:
+        ClockBuildPageEmitters(handle, 1, &pa.x, boneMtx, 0.0f);
+        break;
+    case 0x83:
+    case 0x84:
+    case 0x85:
+        ClockBuildPageEmitters(handle, 2, &pa.x, boneMtx, 0.0f);
+        break;
+    case 0x86:
+    case 0x87:
+    case 0x88:
+        ClockBuildPageEmitters(handle, 7, &pa.x, boneMtx, 0.0f);
+        break;
+    case 0x89:
+        ClockBuildPageEmitters(handle, 8, &pa.x, boneMtx, 0.0f);
+        break;
+    case 0x8A:
+    case 0x8B:
+        break;
+    default:
+        ClockBuildPageEmitters(handle, 2, &pa.x, boneMtx, 0.0f);
+        break;
     }
-    if (type < 0x89)
-    {
-        if (type > 0x82)
-        {
-            if (type < 0x86)
-            {
-                ClockBuildPageEntries(handle,2, pa, boneMtx);
-                return 1;
-            }
-            ClockBuildPageEntries(handle,7, pa, boneMtx);
-            return 1;
-        }
-        if (type > 0x80)
-        {
-            ClockBuildPageEntries(handle,1, pa, boneMtx);
-            return 1;
-        }
-    }
-    else if (type < 0x8c)
-    {
-        return 1;
-    }
-    ClockBuildPageEntries(handle,2, pa, boneMtx);
     return 1;
 }
 
