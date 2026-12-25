@@ -1028,6 +1028,7 @@ extern "C" void fn_800C6DD4()
 extern "C" void fn_800C6DD8()
 {
     int i;
+    int k;
 
     lbl_804D48A8 = 50.0f;
     lbl_804D48AC = 24000.0f;
@@ -1040,19 +1041,17 @@ extern "C" void fn_800C6DD8()
     lbl_804D48C8 = 0;
     for (i = 0; i < 0x7f; i++) {
         lbl_8044FE00[i].next[0] = i + 1;
-        lbl_8044FE00[i].next[1] = -1;
-        lbl_8044FE00[i].next[2] = -1;
-        lbl_8044FE00[i].next[3] = -1;
+        for (k = 1; k < 4; k++) {
+            lbl_8044FE00[i].next[k] = -1;
+        }
     }
-    lbl_8044FE00[i].next[0] = -1;
-    lbl_8044FE00[i].next[1] = -1;
-    lbl_8039B760[0] = -1;
-    lbl_8044FE00[i].next[2] = -1;
-    lbl_8044FE00[i].next[3] = -1;
+    for (k = 0; k < 4; k++) {
+        lbl_8044FE00[i].next[k] = -1;
+    }
     lbl_804D2BA0 = 0;
-    lbl_8039B760[1] = -1;
-    lbl_8039B760[2] = -1;
-    lbl_8039B760[3] = -1;
+    for (k = 0; k < 4; k++) {
+        lbl_8039B760[k] = -1;
+    }
 }
 
 //@@800C6E88
