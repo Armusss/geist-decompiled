@@ -377,7 +377,9 @@ int BossMsgHandler(int msg, BossMsg* m) {
         BossState* s = m->boss->state;
         switch ((int)m->arg1) {
         case (int)0xAD8576FA: {
-            const String& line = String(lbl_803C4E60[s->type].name) + String("\n");
+            String stateName(lbl_803C4E60[s->type].name);
+            String separator("\n");
+            const String& line = stateName + separator;
             fn_8028C188((Buffer*)((int*)m + 3), line.mData, line.mLength);
             return 0;
         }
