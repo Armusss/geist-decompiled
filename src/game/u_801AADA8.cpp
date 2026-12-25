@@ -817,14 +817,14 @@ int FSHSVEFollowProcess(Actor* actor)
             if (fn_800B1ED4(actor, kind) & 0x200) {
                 st->unk2C = 1.0f;
             }
-            int curTarget;
-            fn_800B261C(actor, kind, &curTarget);
+            Actor* curTarget;
+            fn_800B261C(actor, kind, (int*)&curTarget);
             fn_800B22F8(actor, kind);
-            if (curTarget != 0 && fn_800B22F8(actor, kind) < 2) {
+            if (curTarget != 0 && fn_800B22F8(actor, kind) <= 1) {
                 fn_800B2418(15000.0f, actor, kind);
                 fn_800B1F20(actor, kind);
                 fn_800B1AB8(-1.0f, actor, kind, 1);
-                FollowSetTargetObj(actor->unk270, (void*)curTarget);
+                FollowSetTargetObj(actor->unk270, curTarget);
             }
         } else {
             if (fn_800B2454(actor, kind) != 0) {
@@ -857,7 +857,7 @@ int FSHSVEFollowProcess(Actor* actor)
     }
 
     float dist = OwnerValue(actor, target);
-    if (dist > (float)*(u32*)((u8*)actor->unkC4 + 0xC8) ||
+    if (dist > (float)*(int*)((u8*)actor->unkC4 + 0xC8) ||
         FollowLineCheckActorDist(actor, target, 0.8f) == 0) {
         return 1;
     }
