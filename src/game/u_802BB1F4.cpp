@@ -401,6 +401,19 @@ u32 fn_802BB1F4(int msg, MsgArg* args)
     return fn_801625C8(self, self->unk894, msg, args) != 0;
 }
 
+// Releases the possession slot, if it is held.
+static inline void FshSveDetachSlot(Actor* self)
+{
+    BehData* b = self->beh;
+
+    if ((b->flags3C & 2) != 0) {
+        b->flags3C &= ~2u;
+        if (lbl_804D39BC != 0)
+            self->flags4C |= 0x1000;
+        b->unk44 = fn_8016F120(lbl_804D3978, self->unk24);
+    }
+}
+
 // per-frame behaviour update
 u32 fn_802BB8E0(Actor* self)
 {
@@ -427,7 +440,7 @@ u32 fn_802BB8E0(Actor* self)
 
     if (bd->unk14 < lbl_804D3984) {
         bd->unk40 = 0.0f;
-        bd->unk14 = bd->unk14 + delta;
+        bd->unk14 += delta;
     }
 
     // normalise the current scale against the shrink/grow limits
@@ -435,81 +448,65 @@ u32 fn_802BB8E0(Actor* self)
                 ? (self->unk91C - 1.0f) / (lbl_804D397C - 1.0f)
                 : (self->unk91C - 1.0f) / (lbl_804D3980 - 1.0f);
 
-    if ((bd->flags3C & 2) == 0) {
-        if (bd->unk40 < 1.0f) {
-            bd->unk40 = bd->unk40 + self->unk138 / (f32)lbl_804D3988;
-            if (bd->unk40 > 1.0f)
-                bd->unk40 = 1.0f;
+    if ((bd->flags3C & 2) != 0) {
+        if (lbl_804D3988 > 0.0f) {
+            bd->unk40 -= self->unk138 / (f32)lbl_804D3988;
+            if (bd->unk40 <= 0.0f && bd->unk48 == 0)
+                FshSveDetachSlot(self);
         }
     } else {
-        bd->unk40 = bd->unk40 - self->unk138 / (f32)lbl_804D3988;
-        if (bd->unk40 <= 0.0f && bd->unk48 == 0) {
-            if ((bd->flags3C & 2) != 0) {
-                bd->flags3C &= ~2u;
-                if (lbl_804D39BC != 0)
-                    self->flags4C |= 0x1000;
-                bd->unk44 = fn_8016F120(lbl_804D3978, self->unk24);
-            }
+        if (bd->unk40 < 1.0f) {
+            bd->unk40 += self->unk138 / (f32)lbl_804D3988;
+            bd->unk40 = bd->unk40 < 1.0f ? bd->unk40 : 1.0f;
         }
     }
 
-    if ((bd->flags3C & 2) == 0) {
-        if (0.0f < value) {
-            value = value - delta / (f32)lbl_804D3998;
-            if (value < 0.0f)
-                value = 0.0f;
+    if ((bd->flags3C & 2) != 0) {
+        if (value < 1.0f) {
+            value += delta / (f32)lbl_804D3994;
+            value = value < 1.0f ? value : 1.0f;
         }
     } else {
-        if (value < 1.0f) {
-            value = value + delta / (f32)lbl_804D3994;
-            if (value > 1.0f)
-                value = 1.0f;
+        if (value > 0.0f) {
+            value -= delta / (f32)lbl_804D3998;
+            value = value > 0.0f ? value : 0.0f;
         }
     }
-    if (value < 0.0f)
-        value = 0.0f;
-    else if (value > 1.0f)
-        value = 1.0f;
+    delta = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
 
     scale = fn_802A2080();
     if (scale < 1.0f)
-        self->unk91C = value * (lbl_804D397C - 1.0f) + 1.0f;
+        self->unk91C = delta * (lbl_804D397C - 1.0f) + 1.0f;
     else
-        self->unk91C = value * (lbl_804D3980 - 1.0f) + 1.0f;
+        self->unk91C = delta * (lbl_804D3980 - 1.0f) + 1.0f;
 
-    r = HasCondition(self->unk270, 9);
-    if (r == 0) {
-        r = HasCondition(self->unk270, 10);
-        if (r == 0) {
-            r = HasCondition(self->unk270, 11);
-            if (r == 0) {
-                r = fn_800BEF9C(self->unk2C4);
-                if (r < self->unk268)
-                    self->unk268 = fn_800BEF9C(self->unk2C4);
-                r = fn_800BAF40(self);
-                if (r == -1) {
-                    self->unk288 = 0;
-                    self->unk26C = 0;
-                }
-                r = gFshSveStates[bd->state].update(self);
-                fn_80162658(self, self->unk894);
-                if (r != 0) {
-                    next = FshSveNextState(self);
-                    if (next != bd->state) {
-                        if (gFshSveStates[bd->state].leave(self) != 0) {
-                            gFshSveStates[next].enter(self);
-                            fn_800A7A54(self->unk270, 0x40, 0);
-                            fn_800A7A54(self->unk270, 0x41, 0);
-                            fn_800A7A54(self->unk270, 0x43, 0);
-                            fn_800A7A54(self->unk270, 0x42, 0);
-                        }
-                    }
-                }
-                return 1;
+    if (HasCondition(self->unk270, 9) || HasCondition(self->unk270, 10) ||
+        HasCondition(self->unk270, 11)) {
+        fn_80162658(self, self->unk894);
+        return 1;
+    }
+
+    if (self->unk268 > fn_800BEF9C(self->unk2C4))
+        self->unk268 = fn_800BEF9C(self->unk2C4);
+    if (fn_800BAF40(self) == -1) {
+        self->unk288 = 0;
+        self->unk26C = 0;
+    }
+    r = gFshSveStates[bd->state].update(self);
+    fn_80162658(self, self->unk894);
+    if (r != 0) {
+        next = FshSveNextState(self);
+        if (next != bd->state) {
+            if (gFshSveStates[bd->state].leave(self) != 0) {
+                gFshSveStates[next].enter(self);
+                fn_800A7A54(self->unk270, 0x40, 0);
+                fn_800A7A54(self->unk270, 0x41, 0);
+                fn_800A7A54(self->unk270, 0x43, 0);
+                fn_800A7A54(self->unk270, 0x42, 0);
             }
         }
     }
-    return 0;
+    return 1;
 }
 
 // Releases the per-instance behaviour data; the actor drops back to its
