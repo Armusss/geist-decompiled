@@ -629,24 +629,20 @@ void GhostShotDrawBeam(int tex, float t, float v0, float v1, float u0, float u1,
     float tu0 = 1.0f - u0;
     float tv0 = 1.0f - v0;
 
+    float x0 = fx;
+    x0 += 1.33f * (nU0 * sn - oV0 * cs) / gAspectScale;
+    float y0 = fy + nU0 * cs + oV0 * sn;
+    float x1 = fx;
+    x1 += 1.33f * (nU0 * sn - nV1 * cs) / gAspectScale;
+    float x2 = fx;
+    x2 += 1.33f * (oU1 * sn - nV1 * cs) / gAspectScale;
+
     Draw2DBegin();
     DrawSetTexture(tex);
-    DrawVertex(r, g, b, al,
-               fx + 1.33f * (oV0 * cs - nU0 * sn) / gAspectScale,
-               fy + nU0 * cs + oV0 * sn,
-               tu0, tv0);
-    DrawVertex(r, g, b, al,
-               fx + 1.33f * (nV1 * cs - nU0 * sn) / gAspectScale,
-               fy + nU0 * cs + nV1 * sn,
-               tu0, v1);
-    DrawVertex(r, g, b, al,
-               fx + 1.33f * (nV1 * cs - oU1 * sn) / gAspectScale,
-               fy + oU1 * cs + nV1 * sn,
-               u1, v1);
-    DrawVertex(r, g, b, al,
-               fx + 1.33f * (oV0 * cs - oU1 * sn) / gAspectScale,
-               fy + oU1 * cs + oV0 * sn,
-               u1, tv0);
+    DrawVertex(r, g, b, al, x0, y0, tu0, tv0);
+    DrawVertex(r, g, b, al, x1, fy + nU0 * cs + nV1 * sn, tu0, v1);
+    DrawVertex(r, g, b, al, x2, fy + oU1 * cs + nV1 * sn, u1, v1);
+    DrawVertex(r, g, b, al, fx + 1.33f * (oU1 * sn - oV0 * cs) / gAspectScale, fy + oU1 * cs + oV0 * sn, u1, tv0);
     DrawFlush();
     Draw2DEnd();
 }
