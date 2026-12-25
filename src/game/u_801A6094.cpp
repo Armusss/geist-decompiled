@@ -398,10 +398,9 @@ void DogActorInitBehaviour(void* owner, Actor* actor) {
     lbl_803AAAB8[1].hash = SplineNameHash(lbl_803AAAB8[1].name);
 
     {
-        ActorContext* ctx = actor->context;
-        lbl_803AAAB8[0].value = fn_800A1BC8(ctx->value14, ctx->value1C,
+        lbl_803AAAB8[0].value = fn_800A1BC8(actor->context->value14, actor->context->value1C,
                                             (u32)lbl_803AAAD8[8].unk00, 0, 0);
-        lbl_803AAAB8[1].value = fn_800A1BC8(ctx->value14, ctx->value1C,
+        lbl_803AAAB8[1].value = fn_800A1BC8(actor->context->value14, actor->context->value1C,
                                             (u32)lbl_803AAAD8[8].unk00, 1, 0);
     }
 
