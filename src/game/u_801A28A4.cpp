@@ -1450,104 +1450,105 @@ int GeistA28A4SplineDebugMsg(int* p)
     int actor = p[0];
     int* state = *(int**)(actor + 0x130);
 
-    if (p[3] == 0x21C664) {
-        int buf[8];
+    switch (p[3]) {
+    case 0x21C664: {
+        u32 buf[8];
 
         memset(buf, 0, 0x20);
         if (SendMsg(p[2], 0x400, buf) != 0 && buf[0] != 0) {
             *(float*)(state + 2) = 0.0f;
             *(u8*)((char*)state + 0x15) |= 0x10;
-            *(u8*)((char*)state + 0x15) &= 0x9F;
+            *(u8*)((char*)state + 0x15) &= ~0x60;
         }
         return 1;
     }
-    if (p[3] != (int)0xF6C38C61)
-        return 0;
-
-    {
-        GeistA28A4AimReply ra;
-        GeistA28A4AimReply rb;
-        Vec3 pa;
-        Vec3 pb;
-        Vec3 delta;
-        Vec3 dir;
-        Vec3 back;
-        float len;
-        float t;
-        float scale;
-
-        ra.token = lbl_804D3090;
-        SendMsg(*(int*)(actor + 0x38), 0x411, &ra);
-        pa.x = (float)ra.x;
-        pa.y = (float)ra.y;
-        pa.z = (float)ra.z;
-
-        rb.token = lbl_804D3094;
-        SendMsg(*(int*)(state + 4), 0x411, &rb);
-        pb.x = (float)rb.x;
-        pb.y = (float)rb.y;
-        pb.z = (float)rb.z;
-
-        delta.x = pa.x - pb.x;
-        delta.y = pa.y - pb.y;
-        delta.z = pa.z - pb.z;
-
-        dir.x = delta.x;
-        dir.y = delta.y;
-        dir.z = delta.z;
-        back.x = -delta.x;
-        back.y = -delta.y;
-        back.z = -delta.z;
-
-        len = fn_800E1020(&delta.x);
-        t = (len - 400.0f) / 800.0f;
-        if (t < 0.0f)
-            t = 0.0f;
-        else if (t > 1.0f)
-            t = 1.0f;
-
-        fn_8016D440(&scale, &dir);
-        scale = scale + (70.0f * t + -80.0f);
-        if (scale < -80.0f)
-            scale = -80.0f;
-        else if (scale > 80.0f)
-            scale = 80.0f;
-        fn_8016D4EC(&dir, &scale);
-
-        fn_8016D440(&scale, &back);
-        scale = scale - (8.0f * t + -10.0f);
-        if (scale < -80.0f)
-            scale = -80.0f;
-        else if (scale > 80.0f)
-            scale = 80.0f;
-        fn_8016D4EC(&back, &scale);
-
-        fn_800E1098(&dir.x, &dir.x, -1000.0f * t + 1200.0f);
-        fn_800E1098(&back.x, &back.x, -300.0f * t + 400.0f);
-
+    case 0xF6C38C61:
         {
-            int i;
+            GeistA28A4AimReply ra;
+            GeistA28A4AimReply rb;
+            Vec3 pa;
+            Vec3 pb;
+            Vec3 delta;
+            Vec3 dir;
+            Vec3 back;
+            float len;
+            float t;
+            float scale;
 
-            for (i = 0; i < 0x20; i++) {
-                Vec3 p0;
-                Vec3 p1;
-                float v;
+            ra.token = lbl_804D3090;
+            SendMsg(*(int*)(actor + 0x38), 0x411, &ra);
+            pa.x = (float)ra.x;
+            pa.y = (float)ra.y;
+            pa.z = (float)ra.z;
 
-                SplineHermiteEval(((float)i - 0.001f) * 0.03125f,
-                                  &pb, &dir, &pa, &back, &p0);
-                SplineHermiteEval((float)(i + 1) * 0.03125f,
-                                  &pb, &dir, &pa, &back, &p1);
-                v = -5.0f * ((float)i * 0.03125f) + 8.0f;
-                Draw3DBeginLine(-3, 0, v);
-                DrawLine(&p0.x, &p1.x, 0x64, 0x14, 0x14, 0xFF, 0x64, 0x14, 0x14, 0xFF);
-                DrawDisableTexOffsets();
-                Draw3DBeginLine(-3, 0, 0.7f * v);
-                DrawLine(&p0.x, &p1.x, 0x14, 0x14, 0x14, 0xFF, 0x14, 0x14, 0x14, 0xFF);
-                DrawDisableTexOffsets();
+            rb.token = lbl_804D3094;
+            SendMsg(*(int*)(state + 4), 0x411, &rb);
+            pb.x = (float)rb.x;
+            pb.y = (float)rb.y;
+            pb.z = (float)rb.z;
+
+            delta.x = pa.x - pb.x;
+            delta.y = pa.y - pb.y;
+            delta.z = pa.z - pb.z;
+
+            dir.x = delta.x;
+            dir.y = delta.y;
+            dir.z = delta.z;
+            back.x = -delta.x;
+            back.y = -delta.y;
+            back.z = -delta.z;
+
+            len = fn_800E1020(&delta.x);
+            t = (len - 400.0f) / 800.0f;
+            if (t < 0.0f)
+                t = 0.0f;
+            else if (t > 1.0f)
+                t = 1.0f;
+
+            fn_8016D440(&scale, &dir);
+            scale = scale + (70.0f * t + -80.0f);
+            if (scale < -80.0f)
+                scale = -80.0f;
+            else if (scale > 80.0f)
+                scale = 80.0f;
+            fn_8016D4EC(&dir, &scale);
+
+            fn_8016D440(&scale, &back);
+            scale = scale - (8.0f * t + -10.0f);
+            if (scale < -80.0f)
+                scale = -80.0f;
+            else if (scale > 80.0f)
+                scale = 80.0f;
+            fn_8016D4EC(&back, &scale);
+
+            fn_800E1098(&dir.x, &dir.x, -1000.0f * t + 1200.0f);
+            fn_800E1098(&back.x, &back.x, -300.0f * t + 400.0f);
+
+            {
+                int i;
+
+                for (i = 0; i < 0x20; i++) {
+                    Vec3 p0;
+                    Vec3 p1;
+                    float v;
+
+                    SplineHermiteEval(((float)i - 0.001f) * 0.03125f,
+                                      &pb, &dir, &pa, &back, &p0);
+                    SplineHermiteEval((float)(i + 1) * 0.03125f,
+                                      &pb, &dir, &pa, &back, &p1);
+                    v = -5.0f * ((float)i * 0.03125f) + 8.0f;
+                    Draw3DBeginLine(-3, 0, v);
+                    DrawLine(&p0.x, &p1.x, 0x64, 0x14, 0x14, 0xFF, 0x64, 0x14, 0x14, 0xFF);
+                    DrawDisableTexOffsets();
+                    Draw3DBeginLine(-3, 0, 0.7f * v);
+                    DrawLine(&p0.x, &p1.x, 0x14, 0x14, 0x14, 0xFF, 0x14, 0x14, 0x14, 0xFF);
+                    DrawDisableTexOffsets();
+                }
             }
+            return 1;
         }
-        return 1;
     }
+    return 0;
 }
 
 // Dog-fetch state picker (0x801A5E00): returns the next sub-state of the
