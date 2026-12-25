@@ -188,6 +188,14 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-25 opus-1 p103 (close-the-gaps round; no unit reached 100%, none flipped; report fuzzy % before -> after):
+  - Matched: u_801E3714 fn_801E4608/46A0/4738 (FearSlots is one int[64]); u_801EA880 TextSetBox/TextSetRect/TextSetPosition
+    (one cursor variable per field); u_8020D47C PossessAnimQuery (StrHash returns the seeded hash; 67 -> 100);
+    u_800EEFAC fn_800F016C (slots[i] throughout, no slot pointer; 86.8 -> 100); u_801D0C18 fn_801D1054 (own loop counter).
+  - Improved: fn_801E3738 98.6 -> 99.3, fn_801E3F5C 93.6 -> 95.4, fn_801EA880 82.3 -> 83.2, TextDebugFlush 95.7 -> 98.3,
+    TextSetStyle 91.3 -> 93.2, FearRivetUpdate 70.0 -> 77.1.
+  - Open question: u_801D0C18 fn_801D0C18 (6) reaches 0 if HazardSplineZoneCreate takes its four floats last
+    (HazardSplineZoneCreate__FP5ActoriPfiffff); definition is in u_80120D98, not changed.
 - 2026-12-25 opus-1 p98 (close-the-gaps round, two agents; no unit reached 100%, none flipped):
   - u_8018D2D4: GhostShotDrawSprite 15->95, DrawBeam 65->82; UpdateAll: ours spills dt, retail spills steps.
   - u_80142E88: fn_80147B18 matched (MenuValueIndex takes a reference).
