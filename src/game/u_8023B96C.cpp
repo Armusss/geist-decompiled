@@ -91,7 +91,7 @@ void fn_801408C8(void);
 void fn_800F8ED0(void);
 void fn_800B969C(void);
 void fn_800B949C(u32 hash, int* out, int a, int b);
-int fn_800A3990(void);
+int fn_800A3990(u32 handle);
 int fn_800A3854(void);
 void fn_800FC764(u32 a, int b);
 void fn_8010FE64(int a, int hash);
@@ -148,6 +148,16 @@ static inline void SendVar(int to, u32 key, int value) {
     m.hash = key;
     *(int*)&m.result = value;
     m.unk8 = 0;
+    SendMsg(to, 0x41D, &m);
+}
+
+// SendVar with an explicit value type (RulesStart sends a string hash as type 2).
+static inline void SendVarType(int to, u32 key, int value, int type) {
+    QueryMsg m;
+
+    m.hash = key;
+    *(int*)&m.result = value;
+    m.unk8 = type;
     SendMsg(to, 0x41D, &m);
 }
 
@@ -744,10 +754,10 @@ void RulesShutdown() {
 // 0x8023DEF0: start a match from the game object's setup.
 void RulesStart(Game* g) {
     int i;
-    int c0, bc, c4, c8;
+    int bc, c0, c4, c8;
 
     if (lbl_804D5480 != 0) {
-        SendVar(0x4B000000, 0x31809F6F, 0xE2C7F0EF);
+        SendVarType(0x4B000000, 0x31809F6F, 0xE2C7F0EF, 2);
         SendVar(0x4B000000, 0x02D7303A, lbl_804A28A0.count);
         SendVar(0x4B000000, 0xA8F9C0EE, 300);
         SendVar(0x4B000000, 0xF90653CA, 8);
@@ -763,9 +773,6 @@ void RulesStart(Game* g) {
             lbl_803BE310.scoreLimit = g->f10;
             for (i = 0; i < 0x15; i++) {
                 switch (i) {
-                case 0:
-                case 1:
-                    break;
                 case 2:
                     SendVar(0x4B000000, 0x0E83B88B, (g->f0C >> 2) & 1);
                     break;
@@ -792,18 +799,18 @@ void RulesStart(Game* g) {
         fn_800B949C(0x5BE2B379, &c4, 1, 1);
         fn_800B949C(0x0D5B0588, &c8, 1, 1);
         for (i = 0; i < g->count; i++) {
-            if ((g->handle[i] >> 24) == 0x13) {
-                ActorInfo* a = (ActorInfo*)fn_800A3990();
+            if ((int)(g->handle[i] >> 24) == 0x13) {
+                ActorInfo* a = (ActorInfo*)fn_800A3990(g->handle[i]);
 
                 switch (g->team[i]) {
-                case 2:
-                    a->c8->f0C = GameEvent(-1, c4);
-                    break;
                 case 0:
                     a->c8->f0C = GameEvent(-1, c0);
                     break;
                 case 1:
                     a->c8->f0C = GameEvent(-1, bc);
+                    break;
+                case 2:
+                    a->c8->f0C = GameEvent(-1, c4);
                     break;
                 case 3:
                     a->c8->f0C = GameEvent(-1, c8);
