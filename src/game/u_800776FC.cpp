@@ -371,6 +371,11 @@ void LightFxInit(void) {
     memset(&lbl_804D2998, 0, 4);
 }
 
+// The light actor that a sub-state (its part from +0x50 on) belongs to.
+inline LightInst* LightSubToInst(void* sub) {
+    return sub != NULL ? (LightInst*)((u8*)sub - 0x50) : NULL;
+}
+
 // Starts a timed flash effect on a light (kinds 1..3); ignored if one is running unless forced.
 void LightFxSetFlash(int sub, int kind, int frames, int amount, int force) {
     LightInst* inst;
@@ -380,12 +385,10 @@ void LightFxSetFlash(int sub, int kind, int frames, int amount, int force) {
         return;
     if (kind >= 4)
         return;
-    if (sub == 0)
+    void* p = (void*)sub;
+    if (p == NULL)
         return;
-    if (sub == 0)
-        inst = NULL;
-    else
-        inst = (LightInst*)(sub - 0x50);
+    inst = LightSubToInst(p);
     if (inst->fxKind != 0 && force == 0)
         return;
     inst->fxKind = kind;
@@ -407,10 +410,6 @@ struct LightSub {
     u8 pad40[0x18];
     int anim;               // 0x58
 };
-
-inline LightInst* LightSubToInst(void* sub) {
-    return sub != NULL ? (LightInst*)((u8*)sub - 0x50) : NULL;
-}
 
 void LightFxUpdate(float dt, void* subp, int unused) {
     LightSub* s = (LightSub*)subp;
@@ -760,15 +759,12 @@ int LightFxMsg(int msg, Msg* m) {
 
 // Message 0x414: copies a placement into the light and applies it.
 int LightFxSetPlace(Msg* m) {
-    int* src = (int*)m->arg3;
+    PlaceF* src = (PlaceF*)m->arg3;
     LightInst* inst = (LightInst*)m->actor;
     Vec3 a;
     Vec3 b;
     if (src != NULL) {
-        int i;
-        int* dst = (int*)&inst->mtx;
-        for (i = 0; i < 12; i++)
-            dst[i] = src[i];
+        *(PlaceF*)&inst->mtx = *src;
         fn_800A025C(&a, &inst->mtx, 1);
         fn_800A025C(&b, &inst->mtx, 2);
         a.x = -a.x;
@@ -777,7 +773,7 @@ int LightFxSetPlace(Msg* m) {
         fn_800A02C0(&inst->mtx, &a, 2);
         fn_800A02C0(&inst->mtx, &b, 1);
     }
-    LightFxUpdate((float)m->arg1, (u8*)inst + 0x50, 0);
+    LightFxUpdate(*(float*)&m->arg1, (u8*)inst + 0x50, 0);
     return 1;
 }
 
@@ -828,7 +824,7 @@ void fn_8009F028(void* m, void* euler);
 int FxMsg(int msg, Msg* m);
 void FxListLoad(int unused, void* data);
 void FxMsgThunk(int index, int msg, Msg* m);
-double __fabs(double);
+float __fabsf(float);
 int SaveIsBusy(void);
 void ActorFn80022D98(Actor* a, int v);
 
@@ -839,39 +835,39 @@ void FxListFree(void) {
         delete lbl_804D457C;
 }
 
+// True for an actor that is updated on its own (flag 0x40 or 1, or kind 0xC).
+inline bool ActorIsRunning(Actor* a) {
+    return a != NULL && ((a->flags4C & 0x40) != 0 || (a->flags4C & 1) != 0 || (int)(a->id >> 24) == 0xC);
+}
+
+// Updates one instance, unless message 0x414 already did it this frame.
+inline void FxInstUpdate(FxInst* inst, float dt) {
+    if (!ActorIsRunning(&inst->base))
+        return;
+    if ((inst->base.flags4C & 0x400) != 0) {
+        inst->base.flags4C &= ~0x400;
+    } else if (fn_80022D80(inst) != 0) {
+        struct { Actor* a; int unused; float dt; } msg;
+        msg.dt = dt;
+        msg.unused = 0;
+        msg.a = &inst->base;
+        inst->base.handler(0x801, &msg);
+        if (0.0f != inst->f58) {
+            float left = __fabsf(inst->f58);
+            if (dt >= left)
+                inst->f58 = 0.0f;
+            else
+                inst->f58 -= dt * (inst->f58 < 0.0f ? -1.0f : 1.0f);
+        }
+        ActorRelinkOwners(&inst->base);
+    }
+}
+
 // Per-frame update of every instance: sends the 0x801 update message and fades f58 toward zero.
 int FxListUpdate(double dt) {
     int i;
     for (i = 0; i < lbl_804D4578; i++) {
-        FxInst* inst = &lbl_804D4574[i];
-        bool active = false;
-        if (inst != NULL &&
-            ((inst->base.flags4C & 0x40) != 0 || (inst->base.flags4C & 1) != 0 || (inst->base.id >> 24) == 0xC))
-            active = true;
-        if (!active)
-            continue;
-        if ((inst->base.flags4C & 0x400) == 0) {
-            if (fn_80022D80(inst) != 0) {
-                struct { Actor* a; int unused; float dt; } msg;
-                msg.dt = (float)dt;
-                msg.unused = 0;
-                msg.a = &inst->base;
-                inst->base.handler(0x801, &msg);
-                if (0.0f != inst->f58) {
-                    if (dt < __fabs((double)inst->f58)) {
-                        float sign = 1.0f;
-                        if (inst->f58 < 0.0f)
-                            sign = -1.0f;
-                        inst->f58 = -(float)(dt * sign - inst->f58);
-                    } else {
-                        inst->f58 = 0.0f;
-                    }
-                }
-                ActorRelinkOwners((Actor*)inst);
-            }
-        } else {
-            inst->base.flags4C &= ~0x400;
-        }
+        FxInstUpdate(&lbl_804D4574[i], dt);
     }
     return 1;
 }
@@ -1103,41 +1099,13 @@ int FxMsg(int msg, Msg* m) {
         }
         return fn_8021284C(actor->id);
     case 0x414: {
-        float dt = *(float*)&m->arg1;
-        bool active = false;
-        if (actor != NULL &&
-            ((actor->flags4C & 0x40) != 0 || (actor->flags4C & 1) != 0 || (actor->id >> 24) == 0xC))
-            active = true;
-        if (active) {
-            if ((actor->flags4C & 0x400) != 0) {
-                actor->flags4C &= ~0x400;
-            } else if (ActorIsActive(actor) != 0) {
-                struct { Actor* a; int unused; float dt; } tick;
-                tick.dt = dt;
-                tick.unused = 0;
-                tick.a = actor;
-                actor->handler(0x801, &tick);
-                if (0.0f != inst->f58) {
-                    if (dt >= __fabs((double)inst->f58)) {
-                        inst->f58 = 0.0f;
-                    } else {
-                        float sign = 1.0f;
-                        if (inst->f58 < 0.0f)
-                            sign = -1.0f;
-                        inst->f58 = -(float)(dt * sign - inst->f58);
-                    }
-                }
-                ActorRelinkOwners(actor);
-            }
-        }
+        FxInstUpdate((FxInst*)actor, *(float*)&m->arg1);
         m->actor->flags4C |= 0x400;
         return 1;
     }
     case 0x413:
         if (actor != NULL) {
-            MtxQ12* src = (MtxQ12*)m->arg1;
-            *(RotQ12*)actor = src->rot;
-            *(PosQ12*)((u8*)actor + 0x24) = src->pos;
+            *(MtxQ12*)actor = *(MtxQ12*)m->arg1;
             return 1;
         }
         return 0;
@@ -1670,34 +1638,30 @@ int ModelBoneCount(int v);
 void ActorGetMatrix(Mtx34* m, Actor* a);
 int TimerAdd(int a, float (*cb)(void*), void* arg, float delay);
 
+inline int Min(int a, int b) { return a < b ? a : b; }
+inline int Max(int a, int b) { return b < a ? a : b; }
+
 // Fades a music/fx handle in or out each tick; returns the delay until the next call.
 float FadeTaskTick(void* p) {
     FadeTask* t = (FadeTask*)p;
-    int v;
-    if (t->fadeIn == 0) {
-        t->level -= 400;
-        v = lbl_804D29A4;
-        if (lbl_804D29A4 < t->level)
-            v = t->level;
-        t->level = v;
-        if (t->level == 0) {
-            fn_8016EEF4(t->fx);
+    if (t->fadeIn != 0) {
+        t->level += 400;
+        t->level = Min(t->level, lbl_804D29A0);
+        fn_8016F018(t->fx, t->level);
+        if (t->level == 0x1000) {
             VFree(t);
             return 0.0f;
         }
-        fn_8016F018(t->fx, t->level);
         return 100.0f;
     }
-    t->level += 400;
-    v = lbl_804D29A0;
-    if (t->level < lbl_804D29A0)
-        v = t->level;
-    t->level = v;
-    fn_8016F018(t->fx, t->level);
-    if (t->level == 0x1000) {
+    t->level -= 400;
+    t->level = Max(t->level, lbl_804D29A4);
+    if (t->level == 0) {
+        fn_8016EEF4(t->fx);
         VFree(t);
         return 0.0f;
     }
+    fn_8016F018(t->fx, t->level);
     return 100.0f;
 }
 
@@ -2016,16 +1980,26 @@ int FlickerLightMsg(int msg, Msg* m) {
     return FlickerLightHandle(msg, m);
 }
 
+// Payload of message 0x6002 (the tail is not filled in here).
+struct FlickerNotifyMsg {
+    Actor* actor;           // 0x00
+    int a;                  // 0x04
+    int b;                  // 0x08
+    int data;               // 0x0C
+    int result;             // 0x10 (answered by the target)
+    int unk14[4];           // 0x14
+};
+
 // Notifies the owning actor that a pattern finished or advanced.
 int FlickerNotify(int a, int b, FlickerEntry* e) {
-    struct { int z; int a; int b; int data; int out; } n;
-    n.b = b;
-    n.z = 0;
+    FlickerNotifyMsg n;
+    n.actor = NULL;
     n.a = a;
+    n.b = b;
     n.data = e->cbData;
-    n.out = 0;
+    n.result = 0;
     SendMsg(e->target, 0x6002, &n);
-    return n.out;
+    return n.result;
 }
 
 // Starts a pattern described by message `m`; returns the pool index or -1.
