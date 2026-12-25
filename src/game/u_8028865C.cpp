@@ -438,11 +438,11 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
                  void* target)
 {
     Mtx34  mtx;
-    Mtx34  viewMtx;
-    u8     proj[0x24];
     u8     link[0x30];
-    Vec3   neg;
+    u8     proj[0x24];
+    Mtx34  viewMtx;
     Vec3   scaled;
+    Vec3   neg;
     Vec3*  p;
     int    kColor;
     int    savedWidth;
@@ -474,9 +474,12 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
     neg.x = -p->x;
     neg.y = -p->y;
     neg.z = -p->z;
-    scaled.x = p->x * 9900.0f + lbl_804A3768.origin.x;
-    scaled.y = p->y * 9900.0f + lbl_804A3768.origin.y;
-    scaled.z = p->z * 9900.0f + lbl_804A3768.origin.z;
+    scaled.x = p->x * 9900.0f;
+    scaled.y = p->y * 9900.0f;
+    scaled.z = p->z * 9900.0f;
+    scaled.x += lbl_804A3768.origin.x;
+    scaled.y += lbl_804A3768.origin.y;
+    scaled.z += lbl_804A3768.origin.z;
 
     ViewPlaneFromNormal(lbl_804A3288[lbl_804D56C8].plane, &neg, &scaled);
 
