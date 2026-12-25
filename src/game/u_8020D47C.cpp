@@ -1354,7 +1354,7 @@ struct SelectSlotEntry {
 
 struct SelectSlotHandlers {
     void (*enter)(void*);              // 0x00
-    void (*update)(void*);             // 0x04
+    void (*update)(void*, int);        // 0x04
     unsigned char unk08[0x48 - 0x08];  // 0x08
 };
 
@@ -2142,13 +2142,13 @@ static inline void PossessSlotAnim(PossessSlotAnimObj* obj, float value,
 // Per-slot callback for the possession-select states: runs the slot's update
 // handler and plays the two aim animations for the current host state. Name
 // and field meaning are guesses.
-void PossessSelectSlotAnimUpdate(void* self)
+void PossessSelectSlotAnimUpdate(void* self, int arg)
 {
     PossessSlotAnimObj* obj = (PossessSlotAnimObj*)self;
     int state;
 
     if (lbl_803BB9E0.handlers[obj->unk7A4].update != 0) {
-        lbl_803BB9E0.handlers[obj->unk7A4].update(self);
+        lbl_803BB9E0.handlers[obj->unk7A4].update(self, arg);
     }
 
     state = obj->unk588;
