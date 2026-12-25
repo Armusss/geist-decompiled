@@ -804,9 +804,17 @@ struct FxInst {
     u32 h60;                // 0x60 (id of the host standing in it, or -1)
 };
 
+// One entry of the list of touched-effect handles: the toucher's id and its running fx handle.
+struct FxTouchEntry {
+    int id;                 // 0x00
+    int fx;                 // 0x04
+};
+
+// The touched markers, the newest last.
 class FxList : public Buffer {
 public:
     virtual ~FxList() { Free(); }
+    FxTouchEntry* At(int pos) { return (FxTouchEntry*)&mUnk0C[pos]; }
     static void* operator new(unsigned long n) { return VAlloc(n); }
     static void operator delete(void* p) { VFree(p); }
 };
@@ -988,12 +996,6 @@ extern "C" int FxStart(int a, int b, int c);
 int TimerAdd(int a, float (*cb)(void*), void* arg, float delay);
 float FadeTaskTick(void* p);
 
-// One entry of the list of touched-effect handles: the toucher's id and its running fx handle.
-struct FxTouchEntry {
-    int id;                 // 0x00
-    int fx;                 // 0x04
-};
-
 // Payload of message 0x407 (0x5C bytes, the whole record is cleared first).
 struct FxTouchMsg407 {
     int pad00;              // 0x00
@@ -1141,8 +1143,8 @@ struct FxHitBox {
 
 // Kind of the marker with this id.
 static inline u32 FxKind(u32 id) {
-    u32 index = id & 0xFFFFFF;
-    return lbl_804D4570[index].kind40;
+    FxDef* def = &lbl_804D4570[id & 0xFFFFFF];
+    return def->kind40;
 }
 
 // Tells actor `to` (if any) that marker `from` did `what` to it.
@@ -1177,12 +1179,10 @@ static inline int FxGetProperty(Msg* m) {
     u32 index = m->actor->id & 0xFFFFFF;
     int done = 0;
     switch (m->arg1) {
-    case 0xB43E38AC: {
-        FxDef* def = &lbl_804D4570[index];
-        m->arg2 = def->hash30;
+    case 0xB43E38AC:
+        m->arg2 = lbl_804D4570[index].hash30;
         done = 1;
         break;
-    }
     }
     return done;
 }
@@ -1191,7 +1191,8 @@ static inline int FxGetProperty(Msg* m) {
 static inline int FxCanUse(Msg* m) {
     u32 index = m->actor->id & 0xFFFFFF;
     FxDef* d = &lbl_804D4570[index];
-    if (lbl_804D4574[index].h60 != -1 && fn_802A1D04() == 0 && PlayerInHost((Actor*)GetPlayer()) == 0)
+    FxInst* inst = &lbl_804D4574[index];
+    if (inst->h60 != -1 && fn_802A1D04() == 0 && PlayerInHost((Actor*)GetPlayer()) == 0)
         return 0;
     if (d->kind40 == 0x72C27236 && (m->arg2 & 0x800) != 0)
         return 1;
@@ -1279,8 +1280,8 @@ static inline int FxMove(Msg* m) {
 
 // Tests the message's actor against the marker's box (or its upper half) and remembers the host in it.
 static inline int FxTouchTest(Msg* m) {
-    int hit = 0;
     u32 index = m->actor->id & 0xFFFFFF;
+    int hit = 0;
     switch (lbl_804D4574[index].kind50) {
     case 0x101AB: {
         Mtx34 selfMtx;
@@ -1331,19 +1332,17 @@ static inline int FxTouchTest(Msg* m) {
 
 // Message 0x7100: saves which markers are on.
 static inline int FxSave(FxMsgStream* s) {
-    int words = lbl_804D4578 / 32 + (lbl_804D4578 % 32 != 0) + 1;   // the count, then a bit each
-    int bytes = words * 4;
     int i;
-    u32* block;
+    int words = lbl_804D4578 / 32 + (lbl_804D4578 % 32 != 0) + 1;   // the count, then a bit each
+    int size = words * 4;
     u32* bits;
-    if (s->remaining < bytes + 4) {
+    if (s->remaining < size + 4) {
         s->status = 0;
         return 0;
     }
     StreamWriteTag(s, lbl_804D29A8);
-    block = (u32*)StreamTake(s, bytes);
-    bits = block + 1;
-    *block = lbl_804D4578;
+    bits = (u32*)StreamTake(s, size);
+    *bits++ = lbl_804D4578;
     memset(bits, 0, (words - 1) * 4);
     for (i = 0; i < lbl_804D4578; i++) {
         if (ActorIsActive(&lbl_804D4574[i].base) != 0)
@@ -1354,8 +1353,8 @@ static inline int FxSave(FxMsgStream* s) {
 
 // Message 0x7101: loads them.
 static inline int FxLoad(FxMsgStream* s) {
-    int count;
     int i;
+    int count;
     u32* bits;
     if (!StreamCheckTag(s, lbl_804D29A8))
         return 0;
@@ -1382,7 +1381,7 @@ static inline void FxLeave(Actor* fx, FxDef* def, Actor* other) {
                 int id = inst->base.id;
                 for (; it != end; it++) {
                     if (it->id == id) {
-                        u32 count;
+                        u32 size;
                         if (it == end - 1) {
                             FadeTask* t = (FadeTask*)VAlloc(sizeof(FadeTask));
                             t->fx = it->fx;
@@ -1391,15 +1390,15 @@ static inline void FxLeave(Actor* fx, FxDef* def, Actor* other) {
                             TimerAdd(0, FadeTaskTick, t, 0.0f);
                         }
                         lbl_804D457C->Erase((char*)it, 8);
-                        count = lbl_804D457C->mLength;
-                        if (count != 0) {
+                        size = lbl_804D457C->mLength;
+                        if (size != 0) {
                             // back to the sound of the marker touched before this one
-                            FxTouchEntry* last = (FxTouchEntry*)(lbl_804D457C->mUnk0C + (count - 8));
+                            FxTouchEntry* last = lbl_804D457C->At(size - sizeof(FxTouchEntry));
                             int handle = -1;
-                            int sound = lbl_804D4574[last->id & 0xFFFFFF].h5C;
+                            FxInst* marker = &lbl_804D4574[last->id & 0xFFFFFF];
                             FadeTask* t;
-                            if (sound != -1)
-                                handle = FxStart(sound, 0, 0);
+                            if (marker->h5C != -1)
+                                handle = FxStart(marker->h5C, 0, 0);
                             fn_8016F018(handle, 0x64);
                             t = (FadeTask*)VAlloc(sizeof(FadeTask));
                             t->fx = handle;
