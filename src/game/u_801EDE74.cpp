@@ -627,25 +627,17 @@ void PlayerZoomIntroAnim(void* pv)
     ActorPlayAnim(0x02000000, 0xd39f69b4u, model);
 }
 
-// 0x801EEED4: per-frame gun/zoom mode update whose held-slot flag ends at 1.
-// Starts from the same unarmed/aiming test as 0x801EE718, but on the early exit
-// it also drops the zoom back to the base FOV and clears the zoom-active bit.
-void PlayerGunZoomAnimUpdate(void* pv, float f)
-{
-    PlayerObj* p = (PlayerObj*)pv;
-    int prevMode;
 
-    p->field638 = 1;
-    p->field7b4 &= ~1u;
-    fn_800769A0(p, f);
-    PlayerSelectCollisionUpdate(p, f);
+// The zoom button handling shared by the zoom states (expanded in PlayerGunZoomAnimUpdate, PlayerZoomStateTick
+// and PlayerGunZoomActionUpdate). Returns 1 when the press put the item away instead of zooming.
+static inline int PlayerZoomInput(PlayerObj* p) {
+    int prevMode = p->field7e0;
 
-    prevMode = p->field7e0;
     if ((p->field328 == 1 || p->field328 == 3) &&
         p->field314 != 2 && p->field314 != 1) {
         if (p->field7a4 == 1) {
             PlayerSetHeldSlotMode(p, 2);
-            goto done;
+            return 1;
         }
         PlayerResetGunTimer(p);
         if (p->field7e0 == 0)
@@ -671,7 +663,22 @@ void PlayerGunZoomAnimUpdate(void* pv, float f)
         else
             FxStart(FxFind("zoom_level1"), 0, 0);
     }
-done:
+    return 0;
+}
+
+// 0x801EEED4: per-frame gun/zoom mode update whose held-slot flag ends at 1.
+// Starts from the same unarmed/aiming test as 0x801EE718, but on the early exit
+// it also drops the zoom back to the base FOV and clears the zoom-active bit.
+void PlayerGunZoomAnimUpdate(void* pv, float f)
+{
+    PlayerObj* p = (PlayerObj*)pv;
+
+    p->field638 = 1;
+    p->field7b4 &= ~1u;
+    fn_800769A0(p, f);
+    PlayerSelectCollisionUpdate(p, f);
+
+    PlayerZoomInput(p);
     if (p->field7e0 != 0) {
         p->field7e0 = 0;
         ZoomSource* z = (ZoomSource*)p->field26c8;
@@ -1073,8 +1080,6 @@ void PlayerBeginZoomHeldItemState(void* pv)
 void PlayerZoomStateTick(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    int prevMode;
-    int mode;
     int skip;
 
     p->field638 = 1;
@@ -1091,38 +1096,7 @@ void PlayerZoomStateTick(void* pv, float f)
     if (fn_801F0994(p, f) != 0)
         return;
 
-    mode = p->field328;
-    prevMode = p->field7e0;
-    skip = 0;
-    if ((mode == 1 || mode == 3) &&
-        p->field314 != 2 && p->field314 != 1) {
-        if (p->field7a4 == 1) {
-            PlayerSetHeldSlotMode(p, 2);
-            skip = 1;
-        } else {
-            PlayerResetGunTimer(p);
-            if (p->field7e0 == 0)
-                p->field7e0 = 3;
-            else
-                p->field7e0 = 0;
-        }
-    }
-
-    if (!skip) {
-        mode = p->field7e0;
-        if (mode == 3) {
-            CameraSetFov(p->field184, 26.0f);
-        } else if (mode == 0) {
-            ZoomSource* z = (ZoomSource*)p->field26c8;
-            CameraSetFov(p->field184, (float)z->field104);
-        }
-        if (p->field7e0 != prevMode) {
-            if (prevMode < p->field7e0)
-                FxStart(FxFind("zoom_out"), 0, 0);
-            else
-                FxStart(FxFind("zoom_level1"), 0, 0);
-        }
-    }
+    skip = PlayerZoomInput(p);
 
     if (!skip && (p->field320 & 1)) {
         if (p->field7d0 == 0)
@@ -1165,46 +1139,13 @@ void PlayerGunTimerResetState(void* pv)
 void PlayerGunZoomActionUpdate(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    int prevMode;
 
     p->field638 = 1;
     p->field7b4 &= ~1u;
     p->field7d0 = 1;
     PlayerSetValue4(&p->field7a4, 3);
 
-    prevMode = p->field7e0;
-
-    if ((p->field328 == 1 || p->field328 == 3) &&
-        p->field314 != 2 && p->field314 != 1) {
-        if (p->field7a4 == 1) {
-            PlayerSetHeldSlotMode(p, 2);
-            goto done;
-        }
-        PlayerResetGunTimer(p);
-        if (p->field7e0 == 0)
-            p->field7e0 = 3;
-        else
-            p->field7e0 = 0;
-    }
-
-    switch (p->field7e0) {
-    case 0: {
-        ZoomSource* z = (ZoomSource*)p->field26c8;
-        CameraSetFov(p->field184, (float)z->field104);
-        break;
-    }
-    case 3:
-        CameraSetFov(p->field184, 26.0f);
-        break;
-    }
-
-    if (p->field7e0 != prevMode) {
-        if (prevMode < p->field7e0)
-            FxStart(FxFind("zoom_out"), 0, 0);
-        else
-            FxStart(FxFind("zoom_level1"), 0, 0);
-    }
-done:
+    PlayerZoomInput(p);
     if (fn_801F0994(p, f) == 0)
         PlayerHeldItemSlotCheck(p, f);
     if (0.0f != p->field394 || 0.0f != p->field38c ||
