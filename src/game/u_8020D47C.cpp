@@ -1109,11 +1109,9 @@ int PossessStateEvent(void* data)
 
         for (i = 4; i < 11; i++) {
             if (i - 4 < 1) {
-                PossessBoneRef* ref = &PossessSrcOf(actor)->bones[i - 4];
-
-                if (ref->id != -1) {
-                    PossessStateOf(info)->slots[i].bone = ref->id;
-                    PossessStateOf(info)->slots[i].unk4 = (float)ref->value;
+                if (PossessSrcOf(actor)->bones[i - 4].id != -1) {
+                    PossessStateOf(info)->slots[i].bone = PossessSrcOf(actor)->bones[i - 4].id;
+                    PossessStateOf(info)->slots[i].unk4 = (float)PossessSrcOf(actor)->bones[i - 4].value;
                     cur = PossessStateOf(info)->slots[i];
                     continue;
                 }
