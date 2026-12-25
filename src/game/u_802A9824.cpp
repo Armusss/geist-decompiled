@@ -337,38 +337,43 @@ static inline float AllyReactTime(int flag) {
 
 int AllyUpdateWander(Actor* a) {
     AllyBeh* b = a->beh;
-    if (a->mode == 0) {
-        b->unk1C -= a->dt;
-        if (b->unk1C > 0.0f) {
-            ActorInfoMsg info;
-            int v;
-            fn_800B26B8(a);
-            if (fn_800BAF40(a) == -1) {
-                if (b->timer <= 0.0f) {
-                    int h = fn_800B8A7C(0, 0x20F7E6, 0, (void*)AllyTargetFilter, a);
-                    if (h == -1 || SendMsg(h, 0x400, &info) == 0 || info.actor == NULL) {
-                        return 1;
-                    }
-                    fn_800BC56C(a, NULL);
-                    a->anim = 3;
-                    QueryVar(b->targetId, 0x2EAA5F62, &v);
-                    b->timer = AllyReactTime(v != 0);
-                } else {
-                    float step = a->dt / a->timeScale / fn_802A2080();
-                    int v;
-                    QueryVar(b->targetId, 0x2EAA5F62, &v);
-                    if ((float)lbl_804D38B4 < b->timer && v != 0) {
-                        b->timer = (float)lbl_804D38B4;
-                    }
-                    b->timer = b->timer - step;
-                    a->anim = 0;
-                }
-            }
-            return 0;
-        }
+    if (a->mode != 0) {
         return 1;
     }
-    return 1;
+    b->unk1C -= a->dt;
+    if (b->unk1C <= 0.0f) {
+        return 1;
+    }
+    fn_800B26B8(a);
+    if (fn_800BAF40(a) == -1) {
+        if (b->timer > 0.0f) {
+            float step = a->dt / a->timeScale / fn_802A2080();
+            int v;
+            QueryVar(b->targetId, 0x2EAA5F62, &v);
+            if (b->timer > (float)lbl_804D38B4 && v != 0) {
+                b->timer = (float)lbl_804D38B4;
+            }
+            b->timer -= step;
+            a->anim = 0;
+        } else {
+            ActorInfoMsg info;
+            int v;
+            int h = fn_800B8A7C(0, 0x20F7E6, 0, (void*)AllyTargetFilter, a);
+            if (h != -1 && SendMsg(h, 0x400, &info) != 0 && info.actor != NULL) {
+                fn_800BC56C(a, info.actor);
+                a->anim = 3;
+            } else {
+                return 1;
+            }
+            QueryVar(b->targetId, 0x2EAA5F62, &v);
+            if (v != 0) {
+                b->timer = (float)lbl_804D38B4;
+            } else {
+                b->timer = (float)lbl_804D38B0;
+            }
+        }
+    }
+    return 0;
 }
 
 int AllyReset(Actor* a) {
