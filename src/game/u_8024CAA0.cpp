@@ -142,7 +142,7 @@ static inline float Clamp(float x, float lo, float hi) {
     return x < lo ? lo : (x > hi ? hi : x);
 }
 
-bool CamRailUpdate(float scale, CamObj* obj, CamActor* actor) {
+bool CamRailUpdate(float scale, const CamObj* obj, CamActor* actor) {
     float t;
     Vec3 mat;
     Vec3 rel;
@@ -208,8 +208,8 @@ bool CamRailUpdate(float scale, CamObj* obj, CamActor* actor) {
         float damage = (float)obj->id * actor->fe8;
         damage *= obj->fc;
         msg.actor = actor;
-        msg.unk14 = obj->i1c;
         msg.unk08 = actor->unkcc;
+        msg.unk14 = obj->i1c;
         msg.speed = damage;
         msg.f4c = obj->f18;
         msg.rx = (s32)actor->rot.x;
