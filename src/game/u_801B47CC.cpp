@@ -89,7 +89,7 @@ struct Actor {
     u8 sub2F4[0x20]; // 0x2F4
     int unk314;      // 0x314
     int unk318;      // 0x318
-    u32 flags31C;    // 0x31C
+    int flags31C;    // 0x31C
     u32 flags320;    // 0x320
     u8 pad324[4];
     int unk328;      // 0x328
@@ -146,6 +146,7 @@ struct MsgQuery {
     u32 hash;        // 0x04
     int pad08;       // 0x08
     int handle;      // 0x0C
+    int unk10[4];    // 0x10
 };
 extern "C" void fn_800699A8(void* a);
 void PlayerSetActionMode(void* a, int mode);
@@ -757,20 +758,7 @@ void AiState801B61E4(Actor* a, float dt) {
             }
         }
     }
-    int id1;
-    int id2;
-    QueryGet(&id1, a->handle, 0x2DA8293C);
-    QueryGet(&id2, a->handle, 0xDFF3097A);
-    if (a->unk318 == 0) {
-        PlayerSetValue4(&a->state, 3);
-        if (a->state.cur == 0x11 || a->state.cur == 0x10) {
-            fn_80048BA8(a, a->unk1D04, 1);
-            Fn800F7F5C(id1, id2, 0x9791AF51, fn_800498D0(a), a->unk1D04, a->unk14FC);
-            PlayerSetHeldSlotMode(a, 8);
-        }
-    } else {
-        PlayerResetGunTimer(a);
-    }
+    AiFollowCheck(a);
 }
 
 void AiState801B640C(Actor* a) {
@@ -796,6 +784,21 @@ void AiState801B640C(Actor* a) {
     PlayerSlideByVar(a);
 }
 
+// Queries the two linked names and starts the slot action.
+static inline void AiReloadCheck(Actor* a) {
+    int id1;
+    int id2;
+    QueryGet(&id1, a->handle, 0x2DA8293C);
+    QueryGet(&id2, a->handle, 0xDFF3097A);
+    fn_80048BA8(a, a->unk1D04, 1);
+    Fn800F7F5C(id1, id2, 0x238E87F4, fn_800498D0(a), a->unk1D04, a->unk14FC);
+    if (a->state.cur != 7) {
+        PlayerSetHeldSlotMode(a, 3);
+    } else {
+        PlayerSetActionMode(a, 3);
+    }
+}
+
 void AiState801B6508(Actor* a, float dt) {
     a->unk638 = 1;
     a->flags7B4 &= ~1;
@@ -811,17 +814,7 @@ void AiState801B6508(Actor* a, float dt) {
         }
     }
     if (a->flags31C == 0) {
-        int id1;
-        int id2;
-        QueryGet(&id1, a->handle, 0x2DA8293C);
-        QueryGet(&id2, a->handle, 0xDFF3097A);
-        fn_80048BA8(a, a->unk1D04, 1);
-        Fn800F7F5C(id1, id2, 0x238E87F4, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        if (a->state.cur == 7) {
-            PlayerSetActionMode(a, 3);
-        } else {
-            PlayerSetHeldSlotMode(a, 3);
-        }
+        AiReloadCheck(a);
     } else {
         PlayerResetGunTimer(a);
     }
