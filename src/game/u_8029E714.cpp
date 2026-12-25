@@ -1745,7 +1745,9 @@ extern "C" int fn_802A0D2C(void* oArg) {
         aim.y = dir.y + m->pos.y;
         aim.z = dir.z + m->pos.z;
         if (fn_800BB218(o, o->i2C4, &m->pos, &aim, o, &frac, &hit, &part, m->f900) != 0) {
-            fn_800BAFF8(o, &dir, hit, part, &aim, frac, fn_800E1020(&dir) * (1.0f - frac));
+            float rest = fn_800E1020(&dir);
+            rest *= 1.0f - frac;
+            fn_800BAFF8(o, &dir, hit, part, &aim, frac, rest);
         }
         if (fn_800BF2D0(&aim) == fn_800BF2D0(&m->pos)) {
             ConditionUpdateBit(o->conditions, 0x1D, 1);
@@ -2024,7 +2026,7 @@ extern "C" int fn_802A163C(void* oArg) {
         }
         int next = 0;
         if (o->i5E8 != -1) {
-            return 7;
+            next = 7;
         }
         return next;
     }
