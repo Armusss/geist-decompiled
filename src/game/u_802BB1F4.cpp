@@ -603,16 +603,14 @@ static inline int FshSveWantsMark(Actor* self)
 // and runs the 0x400 "acquire target" handshake.
 int FshSveFollowStateUpdate(Actor* self)
 {
-    BehData* bd;
     Actor* target;
     s32 id;
-    s32 r;
     u32 buf[8];
 
     if (self == 0)
         return 0;
 
-    bd = self->beh;
+    BehData* bd = self->beh;
     bd->unk34 -= self->unk138 / self->unk91C;
     if (bd->unk34 <= 0.0f)
         return 1;
@@ -807,8 +805,6 @@ int FshSvePossessionBegin(void* selfArg)
 // resulting position with fn_800BC5A8.
 int FshSveFollowAimUpdate(Actor* self)
 {
-    BehData* bd;
-    BehData* b;
     void* target;
     s32 mode;
     f32 angle;
@@ -822,7 +818,7 @@ int FshSveFollowAimUpdate(Actor* self)
     if (self == 0)
         return 1;
 
-    bd = self->beh;
+    BehData* bd = self->beh;
     if (self->unk220 != 0)
         return 1;
 
@@ -833,13 +829,7 @@ int FshSveFollowAimUpdate(Actor* self)
             if (fn_800B1ED4(self, mode) & 0x200) {
                 bd->unk40 = 1.0f;
                 bd->unk48 = 1;
-                b = self->beh;
-                if ((b->flags3C & 2) == 0) {
-                    b->flags3C |= 2;
-                    if (lbl_804D39BC != 0)
-                        self->flags4C &= ~0x1000u;
-                    b->unk44 = fn_8016F120(lbl_804D3974, (u8*)self + 0x24);
-                }
+                FshSveMarkOn(self);
             }
             fn_800B261C(self, mode, &target);
             fn_800B22F8(self, mode);
@@ -862,13 +852,7 @@ int FshSveFollowAimUpdate(Actor* self)
         angle = ActorAimAngleToPos(target, &self->unk84);
         if (__fabs(angle) > lbl_804D399C) {
             bd->unk40 = 0.0f;
-            b = self->beh;
-            if (b->flags3C & 2) {
-                b->flags3C &= ~2u;
-                if (lbl_804D39BC != 0)
-                    self->flags4C |= 0x1000;
-                b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
-            }
+            FshSveDetachSlot(self);
             return 1;
         }
         bd->unk20 = 0.0f;
@@ -918,24 +902,12 @@ int FshSveFollowAimUpdate(Actor* self)
                     aim.y += mtx.ty;
                     aim.z += mtx.tz;
                     if (fn_800BF2D0(&aim) == -1) {
-                        b = self->beh;
-                        if (b->flags3C & 2) {
-                            b->flags3C &= ~2u;
-                            if (lbl_804D39BC != 0)
-                                self->flags4C |= 0x1000;
-                            b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
-                        }
+                        FshSveDetachSlot(self);
                         bd->unk40 = 0.0f;
                         return 1;
                     }
                 } else {
-                    b = self->beh;
-                    if (b->flags3C & 2) {
-                        b->flags3C &= ~2u;
-                        if (lbl_804D39BC != 0)
-                            self->flags4C |= 0x1000;
-                        b->unk44 = fn_8016F120(lbl_804D3978, (u8*)self + 0x24);
-                    }
+                    FshSveDetachSlot(self);
                     bd->unk40 = 0.0f;
                     return 1;
                 }
@@ -1126,8 +1098,6 @@ u32 FshSveZoneCheckOwner(void* node, Owner* owner, s32* out);
 // when the state machine must not fall through this frame, 0 otherwise.
 int FshSveMainUpdate(Actor* self)
 {
-    BehData* bd;
-    BehData* b;
     s32 mode;
     f32 f31;
     f32 f30;
@@ -1144,7 +1114,7 @@ int FshSveMainUpdate(Actor* self)
     if (self == 0)
         return 0;
 
-    bd = self->beh;
+    BehData* bd = self->beh;
     mode = fn_800B26B8(self);
     if (mode != 4) {
         fn_800B261C(self, mode, &target);
@@ -1166,7 +1136,7 @@ int FshSveMainUpdate(Actor* self)
                 return 1;
             fn_800B2418(1500000.0f, self, mode);
         }
-        if (FollowGetTargetObj(self->unk270) != target)
+        if (target != FollowGetTargetObj(self->unk270))
             FollowSetTargetObj(self->unk270, target);
     }
 
@@ -1180,8 +1150,9 @@ int FshSveMainUpdate(Actor* self)
 
     SendMsg((int)((Actor*)target)->unk38, 0x400, buf);
     if ((buf[6] & 2) && self != 0) {
-        b = self->beh;
-        b->unk04 = b->unk04 - self->unk138;
+        BehData* b = self->beh;
+
+        b->unk04 -= self->unk138;
         if (b->unk04 <= 0.0f) {
             s32 died = 0;
 
@@ -1336,14 +1307,13 @@ bool FshSveClearHeld(Actor* self)
 // timers, and hand the current follow target to the slot's physics mode.
 int FshSveThrowBegin(Actor* self)
 {
-    BehData* bd;
     void* target;
     s32 mode;
 
     if (self == 0)
         return 0;
 
-    bd = self->beh;
+    BehData* bd = self->beh;
     bd->state = 5;
     bd->unk04 = 0.0f;
     bd->unk10 = 500.0f * RandUnit() + 300.0f;
