@@ -1143,17 +1143,18 @@ extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 // Seeded name hash used by the possession message queries.
-inline void StrHash(unsigned int& h, const char* s)
+inline unsigned int StrHash(const char* s, unsigned int h)
 {
-    if (s != 0) {
+    if (s == 0) {
+        h = 0;
+    } else {
         for (int i = 0; s[i] != 0; i++) {
             h *= 31;
             h += (unsigned char)toupper(s[i]);
         }
         h %= 0xFFFFFFFF;
-    } else {
-        h = 0;
     }
+    return h;
 }
 
 // Payload of the animation query message: the caller supplies the actor, the
@@ -1225,10 +1226,8 @@ int PossessAnimQuery(void* data)
     AnimQueryMsg* m = (AnimQueryMsg*)data;
     Actor* actor = m->actor;
     PossessionInfo* info = actor->possess;
-    unsigned int hash = m->hash;
 
-    StrHash(hash, "QUERY");
-    if (ActorPlayAnim(actor->unk38, hash, m->arg) != 0) {
+    if (ActorPlayAnim(actor->unk38, StrHash("QUERY", m->hash), m->arg) != 0) {
         m->result = 0;
         return 1;
     }
@@ -1238,39 +1237,33 @@ int PossessAnimQuery(void* data)
         m->result = 0;
         return 1;
     }
-    if (info->unk10 <= lbl_804D93E8 || (info->flags & 2) == 0)
-        return 0;
-
-    {
+    if (info->unk10 > lbl_804D93E8 && (info->flags & 2) != 0) {
         Actor* player = GetPlayer();
         PlayerActor* pinfo = (PlayerActor*)player;
-        if (PlayerInHost(player) != 0 &&
-            (pinfo->host == 0 || ((unsigned int)pinfo->host->unk38 >> 24) != 0x13))
-            return 1;
-    }
 
-    if (fn_802837C4(actor->data->unk00) != 0) {
-        if (PlayerInHost(GetPlayer()) != 0)
-            return 0;
-        if (m->hash == 0x3CA34BD6)
-            m->result = 0x1379C466;
+        if (PlayerInHost(player) == 0 ||
+            (pinfo->host != 0 && (int)((unsigned int)pinfo->host->unk38 >> 24) == 0x13)) {
+            if (fn_802837C4(actor->data->unk00) == 0) {
+                if (ActorPlayAnim(actor->unk38, StrHash("QUERY", m->hash), m->arg) != 0)
+                    return 1;
+                AnimQueryReply reply;
+                reply.unk04 = 0;
+                reply.asset = -1;
+                reply.state = m->result = 0x1379C466;
+                reply.asset = AssetFind(0xC0A77187UL, 0x26BE7D);
+                SendMsg(m->arg, 0x40B, &reply);
+            } else {
+                if (PlayerInHost(GetPlayer()) == 0) {
+                    if (m->hash == 0x3CA34BD6)
+                        m->result = 0x1379C466;
+                } else {
+                    return 0;
+                }
+            }
+        }
         return 1;
     }
-
-    hash = m->hash;
-    StrHash(hash, "QUERY");
-    if (ActorPlayAnim(actor->unk38, hash, m->arg) != 0)
-        return 1;
-
-    m->result = 0x1379C466;
-    {
-        AnimQueryReply reply;
-        reply.unk04 = 0;
-        reply.state = 0x1379C466;
-        reply.asset = AssetFind(0xC0A77187UL, 0x26BE7D);
-        SendMsg(m->arg, 0x40B, &reply);
-    }
-    return 1;
+    return 0;
 }
 
 // Player-select state update for the possession host: clears the state slot,

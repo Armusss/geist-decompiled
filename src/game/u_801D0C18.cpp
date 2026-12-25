@@ -384,8 +384,8 @@ extern "C" void fn_801D1054(Actor* actor, float dt) {
         }
     } else if (f->outTime < 0.0f) {
         f->outTime = 0.0f;
-        for (i = 0; i < 4; i++) {
-            fn_800D3430(f->emitters[i], 0);
+        for (int j = 0; j < 4; j++) {
+            fn_800D3430(f->emitters[j], 0);
         }
         if (f->sound != -1) {
             fn_8016EEF4(f->sound);

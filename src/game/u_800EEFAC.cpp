@@ -644,26 +644,25 @@ extern "C" int fn_800F0324(SlipOwner* o, int unused, SlipSlot* s);
 
 // 0x800F016C slot state: start the focus loop and white out.
 extern "C" void fn_800F016C(SlipOwner* o, SlipSlot* slots, int i) {
-    SlipSlot* s = &slots[i];
-    SlipActor* a = ActorGet(s->id & 0xFFFFFF);
+    SlipActor* a = ActorGet(slots[i].id & 0xFFFFFF);
 
     a->flags7B4 |= 0x400000;
-    s->state = (void*)fn_800F0154;
+    slots[i].state = (void*)fn_800F0154;
     if (fn_802A1D04() == 0) {
-        s->font14 = fn_8007EF48(-1, 0, "Focus Loop", 0x18, 0, 0, 0, 0, 0, 0);
-        s->font18 = fn_8007EF48(-1, 0, "White Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800F0324, (int)s);
-        if (s->font18 == -1) {
-            s->state = (void*)fn_800F0154;
+        slots[i].font14 = fn_8007EF48(-1, 0, "Focus Loop", 0x18, 0, 0, 0, 0, 0, 0);
+        slots[i].font18 = fn_8007EF48(-1, 0, "White Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800F0324, (int)&slots[i]);
+        if (slots[i].font18 == -1) {
+            slots[i].state = (void*)fn_800F0154;
         } else {
-            s->state = (void*)fn_800F0320;
+            slots[i].state = (void*)fn_800F0320;
         }
     } else {
-        s->font14 = fn_8007EF48(a->unk248, 1, "Focus Loop", 0x18, 0, 0, 0, 0, 0, 0);
-        s->font18 = fn_8007EF48(a->unk248, 1, "White Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800F0324, (int)s);
-        if (s->font18 == -1) {
-            s->state = (void*)fn_800F0154;
+        slots[i].font14 = fn_8007EF48(a->unk248, 1, "Focus Loop", 0x18, 0, 0, 0, 0, 0, 0);
+        slots[i].font18 = fn_8007EF48(a->unk248, 1, "White Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800F0324, (int)&slots[i]);
+        if (slots[i].font18 == -1) {
+            slots[i].state = (void*)fn_800F0154;
         } else {
-            s->state = (void*)fn_800F0320;
+            slots[i].state = (void*)fn_800F0320;
         }
     }
 }

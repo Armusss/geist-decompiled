@@ -84,21 +84,25 @@ void fn_801E3714(float t) {
 //@@end
 extern "C" int fn_801E3EA4(int msg, Particle** pp);
 
+static inline int ParticleListAdd(Particle* p) {
+    *(Particle**)lbl_804D5230->Insert((char*)lbl_804D5230->End(), sizeof(Particle*)) = p;
+    lbl_804D523C++;
+    return (lbl_804D523C & 0xFFFFFF) | 0x58000000;
+}
+
 // Creates an effect for `owner` and returns its handle (-1 if out of memory).
 extern "C" int fn_801E3738(int owner, int unused, int arg);
 int fn_801E3738(int owner, int unused, int arg) {
+    Particle* p = (Particle*)VAlloc(sizeof(Particle));
     int handle;
     int i;
-    Particle* p = (Particle*)VAlloc(sizeof(Particle));
     PlaceF m;
     Vec3 fwd;
 
     if (p == 0) {
         return -1;
     }
-    *(Particle**)lbl_804D5230->Insert((char*)lbl_804D5230->End(), sizeof(Particle*)) = p;
-    lbl_804D523C++;
-    handle = (lbl_804D523C & 0xFFFFFF) | 0x58000000;
+    handle = ParticleListAdd(p);
     p->owner = owner;
     p->bounds[0] = -0x200;
     p->bounds[1] = -0x200;
@@ -214,7 +218,7 @@ void fn_801E3E14(void) {
 //@@end
 // The effect's message callback: when the owner reports it is shown (message 0x41E reply non-zero), queues the
 // deferred draw fn_801E3F5C at the effect's position.
-extern "C" void fn_801E3F5C(Particle* p);
+extern "C" void fn_801E3F5C(void* arg);
 
 int fn_801E3EA4(int msg, Particle** pp) {
     Particle* p = *pp;
@@ -227,7 +231,7 @@ int fn_801E3EA4(int msg, Particle** pp) {
         *(int*)&q.result = 1;
         SendMsg(p->owner, 0x41E, &q);
         if (*(int*)&q.result != 0) {
-            DeferAdd(lbl_804D5234, &p->pos, (void (*)(void*))fn_801E3F5C, p);
+            DeferAdd(lbl_804D5234, &p->pos, fn_801E3F5C, p);
         }
         break;
     }
@@ -236,16 +240,19 @@ int fn_801E3EA4(int msg, Particle** pp) {
 }
 // One point of a spark's curved path, `x` along the spark's direction (cubic in the two horizontal axes).
 static inline void SparkPoint(const Spark* s, float x) {
-    GXPosition3f32(48.0f * s->dir.x + 512.0f * (s->dir.x * (x * (x * x))),
-                   48.0f * s->dir.y + 512.0f * (s->dir.y * x),
-                   48.0f * s->dir.z + 512.0f * (s->dir.z * (x * (x * x))));
+    float py = 48.0f * s->dir.y + 512.0f * (s->dir.y * x);
+    float px = 48.0f * s->dir.x + 512.0f * (s->dir.x * (x * (x * x)));
+    float pz = 48.0f * s->dir.z + 512.0f * (s->dir.z * (x * (x * x)));
+
+    GXPosition3f32(px, py, pz);
 }
 
 // Deferred draw of the effect: every spark is a line strip that grows out of the origin while its life is below 1
 // and a two-vertex streak that shrinks while it is between 1 and 2; then a quad on the ground.
-void fn_801E3F5C(Particle* p) {
+void fn_801E3F5C(void* arg) {
     int i;
     int j;
+    Particle* p = (Particle*)arg;
 
     p->flags |= 1;
     fn_80009324(&p->view, 0);
@@ -330,43 +337,32 @@ void fn_801E45C4(void) {
     AssetFind(0xF2E2BEB8, 0xC6E5603E);
     AssetFind(0xF2E2BEB8, 0x98909881);
 }
-//@@801E4608
-// The fear object's two banks of 32 slot handles at +0x82C (FearActor.cpp calls these).
+// The fear object's 64 slot handles at +0x82C (FearActor.cpp calls these).
 struct FearSlots {
     u8 pad00[0x82C];
-    int slots[2][32];  // 0x82C
+    int slots[64];  // 0x82C
 };
 
 extern "C" void fn_801E4608(FearSlots* f);
 void fn_801E4608(FearSlots* f) {
     int i;
-    int j;
-    for (i = 0; i < 2; i++) {
-        for (j = 0; j < 32; j++) {
-            f->slots[i][j] = -1;
-        }
+    for (i = 0; i < 64; i++) {
+        f->slots[i] = -1;
     }
 }
-//@@end
-// 0x801E46A0 and 0x801E4738 are the same loop again (the three clear the same two banks of slots).
+// 0x801E46A0 and 0x801E4738 are the same loop again (the three clear the same slots).
 extern "C" void fn_801E46A0(FearSlots* f);
 void fn_801E46A0(FearSlots* f) {
     int i;
-    int j;
-    for (i = 0; i < 2; i++) {
-        for (j = 0; j < 32; j++) {
-            f->slots[i][j] = -1;
-        }
+    for (i = 0; i < 64; i++) {
+        f->slots[i] = -1;
     }
 }
 
 extern "C" void fn_801E4738(FearSlots* f);
 void fn_801E4738(FearSlots* f) {
     int i;
-    int j;
-    for (i = 0; i < 2; i++) {
-        for (j = 0; j < 32; j++) {
-            f->slots[i][j] = -1;
-        }
+    for (i = 0; i < 64; i++) {
+        f->slots[i] = -1;
     }
 }

@@ -121,21 +121,36 @@ extern u8* gTextCmdCursor;
 void TextSetStyle(int, int, int, int, int, int, int, int, int, int, int, int);
 void DebugText(const char* fmt, ...);
 
-// Debug text packet writers: each stores one field at the write cursor and
-// advances it.
+// Debug text packet writer: stores one byte at the write cursor and advances it.
 static inline void DebugPut8(u8 v) { u8* p = gTextCmdCursor; *p = v; gTextCmdCursor = p + 1; }
-static inline void DebugPut16(unsigned short v) { u8* p = gTextCmdCursor; *(unsigned short*)p = v; gTextCmdCursor = p + 2; }
 
 extern "C" void fn_801EA880(const char* fmt, GXColor color, int x, int y, int w,
                             int h, int flags)
 {
-    if ((int)gTextCmdCursor - (int)gTextCmdBuffer + 9 < 0x4000) {
-        DebugPut8(9);
-        DebugPut16(x < 0 ? 0 : (x > 640 ? 640 : x));
-        DebugPut16(640);
-        DebugPut16(0);
-        DebugPut16(y < 0 ? 0 : (y > 480 ? 480 : y));
-        *gTextCmdCursor = 0;
+    if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
+        u8* p = gTextCmdCursor;
+        u8* px;
+        u8* py;
+        u8* pw;
+        u8* ph;
+        u8* end;
+
+        *p = 9;                                 // box command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = x < 0 ? 0 : (x > 640 ? 640 : x);
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = 640;
+        pw = py + 2;
+        gTextCmdCursor = pw;
+        *(u16*)pw = 0;
+        ph = pw + 2;
+        gTextCmdCursor = ph;
+        *(u16*)ph = y < 0 ? 0 : (y > 480 ? 480 : y);
+        end = ph + 2;
+        gTextCmdCursor = end;
+        *end = 0;                               // terminator
     }
 
     if (flags != 0) {
@@ -199,22 +214,28 @@ void TextDebugFlush(void)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* px;
+        u8* py;
+        u8* pw;
+        u8* ph;
+        u8* end;
 
-        *p++ = 9;                   // command id
-        gTextCmdCursor = p;
-        *(u16*)p = 0x14;
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = 0x280;
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = 0;
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = 0x1CC;
-        p += 2;
-        gTextCmdCursor = p;
-        *p = 0;                     // terminator
+        *p = 9;                     // box command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = 0x14;
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = 0x280;
+        pw = py + 2;
+        gTextCmdCursor = pw;
+        *(u16*)pw = 0;
+        ph = pw + 2;
+        gTextCmdCursor = ph;
+        *(u16*)ph = 0x1CC;
+        end = ph + 2;
+        gTextCmdCursor = end;
+        *end = 0;                   // terminator
     }
     TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, lbl_804D331C, 2, lbl_804D3320,
                  0, 0, 0, 0, 0);
@@ -1357,18 +1378,20 @@ void TextSetPosition(u16 x, u16 y)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 5 < 0x4000) {
         u8* p = gTextCmdCursor;
-        u8* q;
-        u8* r;
+        u8* px;
+        u8* py;
+        u8* end;
 
-        *p++ = 4;                   // command id
-        gTextCmdCursor = p;
-        q = p + 2;
-        r = q + 2;
-        *(u16*)p = x;               // x offset
-        gTextCmdCursor = q;
-        *(u16*)(p + 2) = y;         // y offset
-        gTextCmdCursor = r;
-        p[4] = 0;                   // terminator
+        *p = 4;                     // command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = x;              // x offset
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = y;              // y offset
+        end = py + 2;
+        gTextCmdCursor = end;
+        *end = 0;                   // terminator
     }
 }
 
@@ -1410,34 +1433,44 @@ void TextSetRect(int x, int y, int width, int height, int u, int v, int a,
 {
     if (gTextCmdCursor - gTextCmdBuffer + 0x13 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* px;
+        u8* py;
+        u8* pw;
+        u8* ph;
+        u8* pu;
+        u8* pv;
+        u8* pa;
+        u8* pb;
+        u8* end;
 
-        *p++ = 10;                              // command id
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(x, 0x280);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(y, 0x280);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(width, 0x1E0);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(height, 0x1E0);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = u;
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = v;
-        p += 2;
-        gTextCmdCursor = p;
-        *(u32*)p = a;
-        p += 4;
-        gTextCmdCursor = p;
-        *(u32*)p = b;
-        p += 4;
-        gTextCmdCursor = p;
-        *p = 0;                                 // terminator
+        *p = 10;                                // command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = TextClampCoord(x, 0x280);
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = TextClampCoord(y, 0x280);
+        pw = py + 2;
+        gTextCmdCursor = pw;
+        *(u16*)pw = TextClampCoord(width, 0x1E0);
+        ph = pw + 2;
+        gTextCmdCursor = ph;
+        *(u16*)ph = TextClampCoord(height, 0x1E0);
+        pu = ph + 2;
+        gTextCmdCursor = pu;
+        *(u16*)pu = u;
+        pv = pu + 2;
+        gTextCmdCursor = pv;
+        *(u16*)pv = v;
+        pa = pv + 2;
+        gTextCmdCursor = pa;
+        *(u32*)pa = a;
+        pb = pa + 4;
+        gTextCmdCursor = pb;
+        *(u32*)pb = b;
+        end = pb + 4;
+        gTextCmdCursor = end;
+        *end = 0;                               // terminator
     }
 }
 
@@ -1447,22 +1480,28 @@ void TextSetBox(int x, int y, int width, int height)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* px;
+        u8* py;
+        u8* pw;
+        u8* ph;
+        u8* end;
 
-        *p++ = 9;                               // command id
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(x, 0x280);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(y, 0x280);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(width, 0x1E0);
-        p += 2;
-        gTextCmdCursor = p;
-        *(u16*)p = TextClampCoord(height, 0x1E0);
-        p += 2;
-        gTextCmdCursor = p;
-        *p = 0;                                 // terminator
+        *p = 9;                                 // command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = TextClampCoord(x, 0x280);
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = TextClampCoord(y, 0x280);
+        pw = py + 2;
+        gTextCmdCursor = pw;
+        *(u16*)pw = TextClampCoord(width, 0x1E0);
+        ph = pw + 2;
+        gTextCmdCursor = ph;
+        *(u16*)ph = TextClampCoord(height, 0x1E0);
+        end = ph + 2;
+        gTextCmdCursor = end;
+        *end = 0;                               // terminator
     }
 }
 
@@ -1472,77 +1511,12 @@ void TextSetStyle(int red, int green, int blue, int alpha, int size, int align,
                   int x, int y, int textMode, int originMode, int originX,
                   int originY)
 {
-    if (gTextCmdCursor - gTextCmdBuffer + 2 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 6;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = textMode;   // 0x1: vertical mode
-        gTextCmdCursor = p + 2;
-        p[2] = 0;                   // 0x2: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 5 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 2;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = red;        // 0x1
-        gTextCmdCursor = p + 2;
-        *(u8*)(p + 2) = green;      // 0x2
-        gTextCmdCursor = p + 3;
-        *(u8*)(p + 3) = blue;       // 0x3
-        gTextCmdCursor = p + 4;
-        *(u8*)(p + 4) = alpha;      // 0x4
-        gTextCmdCursor = p + 5;
-        p[5] = 0;                   // 0x5: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 3 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 3;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = size;      // 0x1: font size
-        gTextCmdCursor = p + 3;
-        p[3] = 0;                   // 0x3: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 5 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 4;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = x;         // 0x1: x offset
-        gTextCmdCursor = p + 3;
-        *(u16*)(p + 3) = y;         // 0x3: y offset
-        gTextCmdCursor = p + 5;
-        p[5] = 0;                   // 0x5: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 2 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 5;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = align;      // 0x1: alignment
-        gTextCmdCursor = p + 2;
-        p[2] = 0;                   // 0x2: terminator
-    }
-
-    if (gTextCmdCursor - gTextCmdBuffer + 6 < 0x4000) {
-        u8* p = gTextCmdCursor;
-
-        p[0] = 7;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = originMode; // 0x1: origin mode
-        gTextCmdCursor = p + 2;
-        *(u16*)(p + 2) = originX;   // 0x2: origin x
-        gTextCmdCursor = p + 4;
-        *(u16*)(p + 4) = originY;   // 0x4: origin y
-        gTextCmdCursor = p + 6;
-        p[6] = 0;                   // 0x6: terminator
-    }
+    TextSetMode(textMode);
+    TextSetColor(red, green, blue, alpha);
+    TextSetSize(size);
+    TextSetPosition(x, y);
+    TextSetAlign(align);
+    TextSetOrigin(originMode, originX, originY);
 }
 
 // Puts the current text state and the first saved state back to the default
