@@ -155,6 +155,16 @@ static inline void PlayerWeaponQueryName(int* out, void* host, u32 hash)
     SendMsg((int)host, 0x41e, &query);
     *out = *(int*)&query.result;
 }
+// Named value set on the host (message 0x41d).
+static inline void PlayerWeaponSetName(void* host, u32 hash, u32 value)
+{
+    QueryMsg query;
+
+    query.hash = hash;
+    *(u32*)&query.result = value;
+    query.unk8 = 0;
+    SendMsg((int)host, 0x41d, &query);
+}
 // One 0x48-byte row of the held-item state table: three state callbacks, then
 // per-state data.
 // Plain 0x20-byte action query sent before a message is handled.
@@ -1232,26 +1242,13 @@ int PlayerHeldItemSlotCheck(void* pv, float dt) {
 int PlayerGunAimStateUpdate(void* pv, float f)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    void* nameA;
-    void* nameB;
+    int nameA;
+    int nameB;
     int handled;
     int ret;
-    int mode;
 
-    {
-        QueryMsg msg;
-        msg.hash = 0x2da8293c;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameA = *(void**)&msg.result.name;
-    }
-    {
-        QueryMsg msg;
-        msg.hash = 0xdff3097a;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameB = *(void**)&msg.result.name;
-    }
+    PlayerWeaponQueryName(&nameA, p->field38, 0x2da8293c);
+    PlayerWeaponQueryName(&nameB, p->field38, 0xdff3097a);
 
     if (p->field314 > 0)
         lbl_804D52A8 += f;
@@ -1271,33 +1268,29 @@ int PlayerGunAimStateUpdate(void* pv, float f)
             }
             lbl_804D52A8 = 0.0f;
             PlayerResetGunTimer(p);
-            ret = Fn800F7DEC((int)nameA, (int)nameB, 0x20ee36,
+            ret = Fn800F7DEC(nameA, nameB, 0x20ee36,
                              fn_800498D0(p), 0);
-            if (ret == 0x11d2c025) {
+            switch (ret) {
+            case 0x4a3e183:
+                PlayerSetHeldSlotMode(p, 5);
+                return 1;
+            case (int)0xc0bfcf7e:
+                if (Fn800F7DEC(nameA, nameB, 0xe6b71bcc, fn_800498D0(p), 0) == 0x4a3e183u) {
+                    PlayerSetHeldSlotMode(p, 10);
+                    return 1;
+                }
+                break;
+            case 0x11d2c025:
                 if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
-                    QueryMsg msg;
-                    msg.hash = 0x7ffcfd4f;
-                    msg.unk8 = 0;
-                    *(u32*)&msg.result.name = 0x91a0cef7;
-                    SendMsg((int)p->field38, 0x41d, &msg);
+                    PlayerWeaponSetName(p->field38, 0x7ffcfd4f, 0x91a0cef7);
                 }
                 if (p->field7a4 == 5)
                     PlayerSetHeldSlotMode(p, 3);
-            } else if (ret < 0x11d2c025) {
-                if (ret == 0x4a3e183) {
-                    PlayerSetHeldSlotMode(p, 5);
-                    return 1;
-                }
-                if (ret < 0x4a3e183 && ret == -0x3f413082) {
-                    mode = Fn800F7DEC((int)nameA, (int)nameB, 0xe6b71bcc,
-                                      fn_800498D0(p), 0);
-                    if (mode == 0x4a3e183) {
-                        PlayerSetHeldSlotMode(p, 10);
-                        return 1;
-                    }
-                }
-            } else if (ret == 0x3da260f7 && p->field7a4 == 5) {
-                PlayerSetHeldSlotMode(p, 3);
+                break;
+            case 0x3da260f7:
+                if (p->field7a4 == 5)
+                    PlayerSetHeldSlotMode(p, 3);
+                break;
             }
         } else if (p->field7a4 == 5) {
             lbl_804D52A8 = 0.0f;
@@ -1310,34 +1303,32 @@ int PlayerGunAimStateUpdate(void* pv, float f)
         }
         lbl_804D52A8 = 0.0f;
         PlayerResetGunTimer(p);
-        ret = Fn800F7DEC((int)nameA, (int)nameB, 0xf829db93,
+        ret = Fn800F7DEC(nameA, nameB, 0xf829db93,
                          fn_800498D0(p), 0);
-        if (ret == 0x11d2c025) {
+        switch (ret) {
+        case 0x4a3e183:
+            if (p->field7a4 != 8) {
+                PlayerSetHeldSlotMode(p, 8);
+                return 1;
+            }
+            break;
+        case (int)0xc0bfcf7e:
+            if (Fn800F7DEC(nameA, nameB, 0x968cbe3d, fn_800498D0(p), 0) == 0x4a3e183u) {
+                PlayerSetHeldSlotMode(p, 11);
+                return 1;
+            }
+            break;
+        case 0x11d2c025:
             if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
-                QueryMsg msg;
-                msg.hash = 0x7ffcfd4f;
-                msg.unk8 = 0;
-                *(u32*)&msg.result.name = 0x91a0cef7;
-                SendMsg((int)p->field38, 0x41d, &msg);
+                PlayerWeaponSetName(p->field38, 0x7ffcfd4f, 0x91a0cef7);
             }
             if (p->field7a4 == 8)
                 PlayerSetHeldSlotMode(p, 3);
-        } else if (ret < 0x11d2c025) {
-            if (ret == 0x4a3e183) {
-                if (p->field7a4 != 8) {
-                    PlayerSetHeldSlotMode(p, 8);
-                    return 1;
-                }
-            } else if (ret < 0x4a3e183 && ret == -0x3f413082) {
-                mode = Fn800F7DEC((int)nameA, (int)nameB, 0x968cbe3d,
-                                  fn_800498D0(p), 0);
-                if (mode == 0x4a3e183) {
-                    PlayerSetHeldSlotMode(p, 11);
-                    return 1;
-                }
-            }
-        } else if (ret == 0x3da260f7 && p->field7a4 == 8) {
-            PlayerSetHeldSlotMode(p, 3);
+            break;
+        case 0x3da260f7:
+            if (p->field7a4 == 8)
+                PlayerSetHeldSlotMode(p, 3);
+            break;
         }
     } else if (p->field7a4 == 8) {
         lbl_804D52A8 = 0.0f;
