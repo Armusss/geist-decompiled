@@ -760,12 +760,7 @@ static inline int SlotUnlink(int slot, int view)
         } else {
             int prev;
 
-            for (;;) {
-                prev = cur;
-                cur = lbl_8044FE00[prev].next[view];
-                if (slot == cur) {
-                    break;
-                }
+            for (prev = cur; (cur = lbl_8044FE00[prev].next[view]) != slot; prev = cur) {
                 if (cur == -1) {
                     return 1;
                 }
