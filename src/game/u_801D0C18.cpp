@@ -39,17 +39,46 @@ struct Fire {
     int light;                                 // 0x30
 };
 
-// Particle emitter description (0xEC bytes); one per emitter in .data.
-struct FireEmitDesc {
-    Vec3 pos;                                  // 0x00
-    float f[56];                               // 0x0C
+// One particle group of an emitter description.
+struct EmitterGroup {
+    int asset;  // 0x00
+    int unk4;   // 0x04
 };
 
-// The emitter descriptor handed to fn_800D3D88: the description plus a second copy of the colour keys.
-struct FireEmitParams {
-    FireEmitDesc desc;                         // 0x00
-    char padEC[0x10];
-    float keys[16];                            // 0xFC
+// Particle emitter description (0xEC bytes); one per emitter in .data. Same layout as in u_800D32E8.
+struct EmitterDesc {
+    Vec3 pos;               // 0x00
+    float rot[4];           // 0x0C
+    int unk1C;              // 0x1C
+    int state;              // 0x20
+    float field24;          // 0x24
+    int field28;            // 0x28
+    EmitterGroup groups[8]; // 0x2C
+    float field6C;          // 0x6C
+    float field70;          // 0x70
+    float field74;          // 0x74
+    float field78;          // 0x78
+    int field7C;            // 0x7C
+    float field80;          // 0x80
+    float field84;          // 0x84
+    int field88;            // 0x88
+    float field8C;          // 0x8C
+    float field90;          // 0x90
+    float field94;          // 0x94
+    int field98;            // 0x98
+    int count9C;            // 0x9C
+    void* listA0;           // 0xA0
+    int countA4;            // 0xA4
+    void* listA8;           // 0xA8
+    float rampA[4];         // 0xAC
+    float rampB[4];         // 0xBC
+    u8 colorA[4];           // 0xCC
+    u8 colorB[4];           // 0xD0
+    u8 padD4[8];            // 0xD4
+    int fieldDC;            // 0xDC
+    int fieldE0;            // 0xE0
+    int fieldE4;            // 0xE4
+    int fieldE8;            // 0xE8
 };
 
 // Spawn request passed to fn_800C7E80 (0x38 bytes; only the fields set here are named).
@@ -81,11 +110,8 @@ void fn_8016EEF4(int sound);
 void fn_8016EDD8(int sound, IVec3* pos);
 int fn_80121BB4(Actor* a, int handle, Vec3* pos, int type, float f1, float f2, float f3, float f4);
 void fn_80101F3C(TexEntry* tex, int count);
-unsigned short fn_80101FC8(TexEntry* tex, int count, int index);
 void fn_800D3430(int emitter, int on);
-void fn_800D37FC(int emitter, Actor* a, FireEmitDesc* desc, void* fade, float t);
-int fn_800D3D88(FireEmitParams* p);
-void fn_800D35B0(int emitter, int id, int a);
+void fn_800D37FC(int emitter, Actor* a, EmitterDesc* desc, void* fade, float t);
 void fn_80027690(int light);
 int fn_80027A58(int a, Vec3* pos, Vec4* color, int radius, int b);
 void fn_800277B0(int light, Vec3* pos, int a, int* radius);
@@ -105,10 +131,13 @@ void HazardDestroy(int light);
 void* AssetFind(unsigned long table, unsigned long key);
 int HazardSplineZoneCreate(float a, float b, float c, float d, Actor* actor, int handle, float* pos, int type);
 void SplineClearNameHashes(TexEntry* entries, int count);
+int SplineAssetResolve(TexEntry* entries, int count, int index);
 int ActorInitBase(Actor* actor);
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);
 void ActorUpdate(Actor* actor, float dt);
 void EmitterDestroy(int emitter);
+int EmitterCreate(EmitterDesc* desc);
+void EmitterAttach(int emitter, int owner, const char* name);
 void ActorRender(Actor* actor);
 void ActorFn800231A8(Actor* a);
 void ActorUnlinkOwnerObjects(Actor* a);
@@ -148,7 +177,7 @@ TexEntry lbl_803AD3A0[8] = {
 };
 
 // Emitter descriptions and fade curves (not written out yet: 0x803AD420 and 0x803AD7D0).
-extern FireEmitDesc lbl_803AD420[4];
+extern EmitterDesc lbl_803AD420[4];
 extern char lbl_803AD7D0[4][0xEC];
 
 Vec4 lbl_803ADB80 = {1.0f, 0.4f, 0.0f, 1.0f};
@@ -420,15 +449,15 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
                 HazardSetActive(f->light, 0);
             }
         }
-        tex[0] = fn_80101FC8(lbl_803AD3A0, 8, 0);
-        tex[1] = fn_80101FC8(lbl_803AD3A0, 8, 0);
-        tex[2] = fn_80101FC8(lbl_803AD3A0, 8, 5);
-        tex[3] = fn_80101FC8(lbl_803AD3A0, 8, 6);
-        tex[4] = fn_80101FC8(lbl_803AD3A0, 8, 7);
-        tex[5] = fn_80101FC8(lbl_803AD3A0, 8, 1);
-        tex[6] = fn_80101FC8(lbl_803AD3A0, 8, 2);
-        tex[7] = fn_80101FC8(lbl_803AD3A0, 8, 3);
-        tex[8] = fn_80101FC8(lbl_803AD3A0, 8, 4);
+        tex[0] = SplineAssetResolve(lbl_803AD3A0, 8, 0);
+        tex[1] = SplineAssetResolve(lbl_803AD3A0, 8, 0);
+        tex[2] = SplineAssetResolve(lbl_803AD3A0, 8, 5);
+        tex[3] = SplineAssetResolve(lbl_803AD3A0, 8, 6);
+        tex[4] = SplineAssetResolve(lbl_803AD3A0, 8, 7);
+        tex[5] = SplineAssetResolve(lbl_803AD3A0, 8, 1);
+        tex[6] = SplineAssetResolve(lbl_803AD3A0, 8, 2);
+        tex[7] = SplineAssetResolve(lbl_803AD3A0, 8, 3);
+        tex[8] = SplineAssetResolve(lbl_803AD3A0, 8, 4);
         if (d[1] == 0) {
             fn_8000F550(tex, 9);
         } else {
@@ -588,43 +617,33 @@ extern "C" int fn_801D20BC(Actor* a, FireGroup** out) {
 
 // Creates the four particle emitters at the actor's position.
 extern "C" int fn_801D2114(Actor* actor, Fire* f) {
-    FireEmitDesc* desc;
+    EmitterDesc desc;
     int i;
     float x, y, z;
-    FireEmitParams p;
 
-    f->emitters[3] = -1;
-    f->emitters[2] = -1;
-    f->emitters[1] = -1;
-    f->emitters[0] = -1;
-    ((short*)lbl_803AD420)[0x16] = fn_80101FC8(lbl_803AD3A0, 8, 0);
-    ((short*)lbl_803AD420)[0x8C] = fn_80101FC8(lbl_803AD3A0, 8, 0);
-    ((short*)lbl_803AD420)[0x102] = fn_80101FC8(lbl_803AD3A0, 8, 5);
-    ((short*)lbl_803AD420)[0x106] = fn_80101FC8(lbl_803AD3A0, 8, 6);
-    ((short*)lbl_803AD420)[0x10A] = fn_80101FC8(lbl_803AD3A0, 8, 7);
-    ((short*)lbl_803AD420)[0x178] = fn_80101FC8(lbl_803AD3A0, 8, 1);
-    ((short*)lbl_803AD420)[0x17C] = fn_80101FC8(lbl_803AD3A0, 8, 2);
-    ((short*)lbl_803AD420)[0x180] = fn_80101FC8(lbl_803AD3A0, 8, 3);
-    ((short*)lbl_803AD420)[0x184] = fn_80101FC8(lbl_803AD3A0, 8, 4);
-    desc = lbl_803AD420;
-    x = (float)actor->place.pos.x;
-    y = (float)actor->place.pos.y;
-    z = (float)actor->place.pos.z;
+    f->emitters[0] = f->emitters[1] = f->emitters[2] = f->emitters[3] = -1;
+    lbl_803AD420[0].groups[0].asset = SplineAssetResolve(lbl_803AD3A0, 8, 0);
+    lbl_803AD420[1].groups[0].asset = SplineAssetResolve(lbl_803AD3A0, 8, 0);
+    lbl_803AD420[2].groups[0].asset = SplineAssetResolve(lbl_803AD3A0, 8, 5);
+    lbl_803AD420[2].groups[1].asset = SplineAssetResolve(lbl_803AD3A0, 8, 6);
+    lbl_803AD420[2].groups[2].asset = SplineAssetResolve(lbl_803AD3A0, 8, 7);
+    lbl_803AD420[3].groups[0].asset = SplineAssetResolve(lbl_803AD3A0, 8, 1);
+    lbl_803AD420[3].groups[1].asset = SplineAssetResolve(lbl_803AD3A0, 8, 2);
+    lbl_803AD420[3].groups[2].asset = SplineAssetResolve(lbl_803AD3A0, 8, 3);
+    lbl_803AD420[3].groups[3].asset = SplineAssetResolve(lbl_803AD3A0, 8, 4);
+    x = actor->place.pos.x;
+    y = actor->place.pos.y;
+    z = actor->place.pos.z;
     for (i = 0; i < 4; i++) {
-        int k;
-        p.desc = *desc;
-        p.desc.pos.x = desc->pos.x + x;
-        p.desc.pos.y = desc->pos.y + y;
-        p.desc.pos.z = desc->pos.z + z;
-        for (k = 0; k < 16; k++) {
-            p.keys[k] = desc->f[0x13 + k];
-        }
-        f->emitters[i] = fn_800D3D88(&p);
+        desc = lbl_803AD420[i];
+        desc.pos.x += x;
+        desc.pos.y += y;
+        desc.pos.z += z;
+        f->emitters[i] = EmitterCreate(&desc);
         if (f->emitters[i] == -1) {
             return 0;
         }
-        fn_800D35B0(f->emitters[i], f->id, 0);
-        desc++;
+        EmitterAttach(f->emitters[i], f->id, 0);
     }
     return 1;
 }
