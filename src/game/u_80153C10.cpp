@@ -917,11 +917,13 @@ unsigned long fn_801554E0(GhostSlot* self, GhostSlot* target, int mode) {
             target->handler(0x40D, &msg);
             break;
         }
-        case 1:
-            release.unk0 = target;
-            release.value = 0;
-            target->handler(0xC00, &release);
+        case 1: {
+            MsgC00 msg;
+            msg.unk0 = target;
+            msg.value = 0;
+            target->handler(0xC00, &msg);
             break;
+        }
         default:
             return 0;
         }
