@@ -187,25 +187,43 @@ extern "C" int fn_802C01E8(int msg, void* data)
     switch (msg) {
     case 0x400:
         q->id = OwnerId(owner);
-        q->valid = owner->f904 > 0.0f;
+        q->valid = owner->f904 > 0.0f ? 1 : 0;
         q->unk10 = 1.0f;
         q->unk14 = 1.0f;
         q->flags = 2;
         q->unk1C = 0;
         return 1;
+    case 0x41E: {
+        BehaviorState* st = owner->state;
+
+        switch (q->id) {
+        case (int)0xAD8576FA: {
+            String nm(lbl_803C4CE0[st->index].sep);
+            String sep("\n");
+            const String& text = nm + sep;
+
+            fn_8028C188((Buffer*)&((QueryMsg*)data)->result.name, text.mData, text.mLength);
+            return 0;
+        }
+        case 0x63CE7FBD:
+            q->valid = fn_800B9360(0x71FE0BC0, 0, st->unk0C, 0);
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    case 0x41D:
+        return PossessedApplyStateProperty(data);
     case 0x407:
         return PossessedApplyRangeProperty(data);
-    case 0x409:
-        return ActorPlayAnim(OwnerId(owner), (u32)q->valid, q->hash) != 0;
     case 0x40A: {
         QueryAnswer a;
-        const char* name = "QUERY";
-        u32 hash = q->hash;
 
         a.owner = owner;
         a.id = OwnerId(owner);
         owner->msg(0x400, &a, owner);
-        StrHash(hash, name);
+        u32 hash = q->hash;
+        StrHash(hash, "QUERY");
         if (ActorPlayAnim(OwnerId(owner), hash, q->id) != 0) {
             q->valid = 0;
             return 1;
@@ -219,25 +237,8 @@ extern "C" int fn_802C01E8(int msg, void* data)
         }
         return 0;
     }
-    case 0x41D:
-        return PossessedApplyStateProperty(data);
-    case 0x41E: {
-        QueryMsg* m = (QueryMsg*)data;
-
-        if (q->id == 0x63CE7FBD) {
-            q->valid = fn_800B9360(0x71FE0BC0, 0, owner->state->unk0C, 0);
-            return 1;
-        }
-        if (q->id == 0xAD8576FA) {
-            String nm(lbl_803C4CE0[owner->state->index].sep);
-            String sep("\n");
-            const String& text = nm + sep;
-
-            fn_8028C188(&m->result.name, text.mData, text.mLength);
-            return 0;
-        }
-        return 0;
-    }
+    case 0x409:
+        return ActorPlayAnim(OwnerId(owner), (u32)q->valid, q->hash) != 0;
     case 0x1800:
         return fn_800C725C(owner, (ActionMsg*)data);
     }
