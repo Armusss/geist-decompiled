@@ -301,6 +301,14 @@ void GeistA28A4DogFetchInit(int self)
     lbl_804D3098 = FxFind("dog_fetch");
 }
 
+// Message 0x41D as sent here: the argument word sits in the String slot.
+struct FetchNotifyMsg {
+    int unk00;
+    u32 cmd;
+    int unk08;
+    String str;
+};
+
 // Dog-fetch state check: while the actor's condition flag is clear it
 // releases the actor's slots and broadcasts the fetch request for each of
 // its four sub-objects; otherwise it updates the owner's slots normally.
@@ -318,19 +326,16 @@ int GeistA28A4DogFetchCheck(int actor)
 
         char* slot = self;
         for (int i = 0; i < 4; i++, slot += 0x28) {
-            if (*(int*)(state + 0x10) != -1) {
-                if (*(u32*)(slot + 0x158) & 0x40)
-                    continue;
-            } else if ((*(u32*)(slot + 0x158) & 0x40) == 0 && (*(u32*)(slot + 0x158) & 1) != 0) {
+            if ((*(int*)(state + 0x10) != -1 && (*(u32*)(slot + 0x158) & 0x40) == 0) ||
+                ((*(u32*)(slot + 0x158) & 0x40) == 0 && (*(u32*)(slot + 0x158) & 1) != 0)) {
                 *(int*)(slot + 0x150) = 4;
                 int owner = *(int*)(self + 0x38);
-                String name;
-                int msg[4];
+                FetchNotifyMsg msg;
 
-                msg[1] = (int)0xF9D0235B;
-                msg[2] = 0;
-                msg[3] = 1;
-                SendMsg(owner, 0x41D, msg);
+                msg.cmd = 0xF9D0235B;
+                msg.unk08 = 0;
+                *(int*)&msg.str = 1;
+                SendMsg(owner, 0x41D, &msg);
             }
         }
 
