@@ -1457,13 +1457,6 @@ struct BossBone {
     Vec3 pos;
 };
 
-static inline float BossMin(float a, float b) {
-    return a < b ? a : b;
-}
-static inline float BossMax(float a, float b) {
-    return a > b ? a : b;
-}
-
 // Velocity from a frame's movement; retail repeats this block in two branches of BossRefreshStates.
 static inline void BossSetVelocity(Boss* b, const Vec3* delta) {
     if (b->dt > 0.0f) {
@@ -1512,17 +1505,17 @@ void BossRefreshStates(Boss* b) {
         float turnYaw = 0.4f * turn;
         if (in1 > 1.1920929e-07f) {
             float lim = (turn * b->dt) / 1000.0f;
-            b->turn.z += BossMin(lim, in1);
+            b->turn.z += lim < in1 ? lim : in1;
         } else if (in1 < -1.0f) {
             float lim = -((turn * b->dt) / 1000.0f);
-            b->turn.z += BossMax(lim, in1);
+            b->turn.z += lim > in1 ? lim : in1;
         }
         if (in2 > 1.1920929e-07f) {
             float lim = (turnYaw * b->dt) / 1000.0f;
-            b->turn.x += BossMin(lim, in2);
+            b->turn.x += lim < in2 ? lim : in2;
         } else if (in2 < -1.0f) {
             float lim = -((turnYaw * b->dt) / 1000.0f);
-            b->turn.x += BossMax(lim, in2);
+            b->turn.x += lim > in2 ? lim : in2;
         }
         float maxYaw = *(float*)((u8*)b->cfg + 8);
         b->turn.x = b->turn.x < -maxYaw ? -maxYaw : (b->turn.x > maxYaw ? maxYaw : b->turn.x);
