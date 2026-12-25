@@ -1119,7 +1119,7 @@ inline float fabsf(float x) { return __fabsf(x); }
 static inline float RandUnit() { return (float)rand() / 32767.0f; }
 
 void PlayerCollisionMove(void*, float*);
-void PlayerGunFxUpdate(float, void*);
+void PlayerGunFxUpdate(void*, float);
 extern "C" void fn_80075F94(float dt, u8* p, float* move);
 extern "C" void fn_80075560(u8* p, float dt);
 
@@ -1392,7 +1392,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
         }
     }
 
-    PlayerGunFxUpdate(dt, p);
+    PlayerGunFxUpdate(p, dt);
 
     if (p->speedScale < 1.0f)
     {
@@ -1618,7 +1618,7 @@ static inline void PlayerFxVolumeApproach(int* volume, int limit, float dt)
 // effects and ramps their intensity toward a speed-dependent cap. Field
 // offsets, effect ids and constants are transcribed from retail; the name and
 // the field meanings are guesses.
-void PlayerGunFxUpdate(float dt, void* owner)
+void PlayerGunFxUpdate(void* owner, float dt)
 {
     u8* p = (u8*)owner;
     int limit;
