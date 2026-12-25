@@ -84,21 +84,25 @@ void fn_801E3714(float t) {
 //@@end
 extern "C" int fn_801E3EA4(int msg, Particle** pp);
 
+static inline int ParticleListAdd(Particle* p) {
+    *(Particle**)lbl_804D5230->Insert((char*)lbl_804D5230->End(), sizeof(Particle*)) = p;
+    lbl_804D523C++;
+    return (lbl_804D523C & 0xFFFFFF) | 0x58000000;
+}
+
 // Creates an effect for `owner` and returns its handle (-1 if out of memory).
 extern "C" int fn_801E3738(int owner, int unused, int arg);
 int fn_801E3738(int owner, int unused, int arg) {
+    Particle* p = (Particle*)VAlloc(sizeof(Particle));
     int handle;
     int i;
-    Particle* p = (Particle*)VAlloc(sizeof(Particle));
     PlaceF m;
     Vec3 fwd;
 
     if (p == 0) {
         return -1;
     }
-    *(Particle**)lbl_804D5230->Insert((char*)lbl_804D5230->End(), sizeof(Particle*)) = p;
-    lbl_804D523C++;
-    handle = (lbl_804D523C & 0xFFFFFF) | 0x58000000;
+    handle = ParticleListAdd(p);
     p->owner = owner;
     p->bounds[0] = -0x200;
     p->bounds[1] = -0x200;
