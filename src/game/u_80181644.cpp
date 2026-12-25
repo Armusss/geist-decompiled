@@ -603,9 +603,8 @@ int fn_80181DDC(const void* behp, Projectile* p, float dt) {
 }
 
 // Sweep-only update (the projectile is moved elsewhere): the second half of fn_80181DDC.
-int fn_80182BB0(const void* behp, void* hostp) {
+int fn_80182BB0(const void* behp, Projectile* p) {
     const BehKind* kind = (const BehKind*)behp;
-    Projectile* p = (Projectile*)hostp;
     SweepCtx ctx;
     IVec3 d;
     int box[6];
