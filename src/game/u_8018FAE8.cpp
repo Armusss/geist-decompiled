@@ -811,26 +811,28 @@ void TextSetColor(int r, int g, int b, int a);
 
 // Lazy name hash used to look up a localised string: characters are folded
 // through the upper-case map and accumulated base 31, then folded mod 2^32-1.
-static inline unsigned long ScoreBoardNameHash(const char* name)
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+static inline unsigned long ScoreBoardNameHash(const char* s)
 {
-    unsigned long hash = 0;
+    const char* p;
+    unsigned long h;
 
-    if (name != 0) {
-        char c;
-
-        while ((c = *name++) != 0) {
-            hash *= 31;
-            hash += (unsigned char)(c == -1 ? -1 : __upper_map[(unsigned char)c]);
-        }
-        hash %= 0xffffffffu;
+    if (s == 0) {
+        return 0;
     }
-    return hash;
+    h = 0;
+    for (p = s; *p != 0; p++) {
+        h = h * 31 + (unsigned char)toupper(*p);
+    }
+    h = h % 0xFFFFFFFF;
+    return h;
 }
 
 void ScoreBoardDrawTeams(void)
 {
-    int players[8];
     int teams[8];
+    int players[8];
     char buf[256];
     int teamCount;
     int playerCount;
@@ -838,6 +840,7 @@ void ScoreBoardDrawTeams(void)
     int i;
     int j;
 
+    i = 1;
     teamCount = fn_800FD3DC();
     playerCount = fn_800FD3EC();
     alpha = (int)(255.0f * (1.0f - fn_8013E988()));
@@ -846,15 +849,14 @@ void ScoreBoardDrawTeams(void)
     StatRank(0xe2d6a9c0, 0, players, 8, 1);
 
     int first = (int)StatGet(0xe2d6a9c0, 1, teams[0]);
-    for (i = 1; i < teamCount; i++) {
-        if ((float)first != StatGet(0xe2d6a9c0, 1, teams[i])) {
-            break;
-        }
+    while (i < teamCount && (float)first == StatGet(0xe2d6a9c0, 1, teams[i])) {
+        i++;
     }
 
     if (i == 1) {
         sprintf(buf, "STR_%s_TEAM_WINS", fn_800FD44C(teams[0]));
-        strcpy(buf, StrFindKeySkip(ScoreBoardNameHash(buf)));
+        const char* format = StrFindKeySkip(ScoreBoardNameHash(buf));
+        strcpy(buf, format);
     } else {
         sprintf(buf, "%s ", StrFindKeySkip(0x4532b0cf));
         for (j = 0; j < i; j++) {
@@ -883,20 +885,20 @@ void ScoreBoardDrawTeams(void)
         int w;
         int score;
 
-        if ((i & 1) == 0) {
+        if (i & 1) {
+            x = 0x150;
+            w = 0x240;
+            rowY = colY;
+        } else {
             x = 0x40;
             w = 0x130;
             colY = yMin;
             rowY = yMin;
-        } else {
-            x = 0x150;
-            w = 0x240;
-            rowY = colY;
         }
 
         sprintf(buf, "STR_%s_TEAM", fn_800FD44C(teams[i]));
-        sprintf(buf, "%s",
-                StrFindKeySkip(ScoreBoardNameHash(buf)));
+        const char* name = StrFindKeySkip(ScoreBoardNameHash(buf));
+        sprintf(buf, "%s", name);
         TextSetMode(0);
         TextSetSize(0x12);
         TextSetColor((int)(255.0f * pos->x) & 0xff,
