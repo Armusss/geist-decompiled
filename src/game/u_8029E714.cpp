@@ -618,7 +618,7 @@ extern "C" int fn_802A1568(void* oArg);
 bool HostClearBits(HostObj* o);
 extern "C" int fn_802A1418(void* oArg);
 extern "C" int fn_802A12BC(void* oArg);
-bool HostReset(HostObj* o);
+bool HostReset(void* owner);
 extern "C" int fn_802A0D2C(void* oArg);
 int HostEnterRide(void* oArg);
 bool CondObjActivate(CondObj* o);
@@ -1815,12 +1815,13 @@ extern "C" int fn_802A0D2C(void* oArg) {
     return 0;
 }
 
-bool HostReset(HostObj* o) {
-    if (o == 0) {
+bool HostReset(void* owner) {
+    if (owner == 0) {
         return false;
     }
+    HostObj* o = (HostObj*)owner;
     ConditionUpdateBit(o->conditions, 4, 0);
-    fn_80162610(o, o->anim894, 0);
+    fn_80162610(owner, o->anim894, 0);
     fn_8029B070(o, 0x73B1E248);
     return true;
 }

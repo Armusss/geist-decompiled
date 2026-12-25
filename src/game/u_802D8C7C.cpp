@@ -53,7 +53,7 @@ struct Owner {
     u8   unk0c8[0x0fc - 0x0c8];     // 0x0c8
     void (*unk0fc)(Owner*);         // 0x0fc
     u8   unk100[0x104 - 0x100];     // 0x100
-    int  (*unk104)(Owner*);         // 0x104 per-frame state updater
+    int  (*unk104)(void*);         // 0x104 per-frame state updater
     u8   unk108[0x10c - 0x108];     // 0x108
     void (*unk10c)(Owner*);         // 0x10c
     u8   unk110[0x130 - 0x110];     // 0x110
@@ -160,7 +160,7 @@ int  fn_800BAF40(Owner* self);
 int  fn_800BEF9C(int handle);
 void fn_800C9ED0(Owner* self);
 void fn_800C9FC0(Owner* self, void* arg, f32 value);
-void fn_80162658(Owner* self, void* arg);
+void fn_80162658(void* owner, void* arg);
 void fn_801BD7D4(Owner* self);
 void fn_8028C188(void* out, const char* s, int length);
 String operator+(const String& a, const String& b);
@@ -474,12 +474,12 @@ int HandleQueryActorMsg(int msg, MsgData* data)
     return 0;
 }
 
-int UpdateActorState(Owner* owner)
+int UpdateActorState(void* owner)
 {
-    Owner* self = (Owner*)owner;
-    if (self == 0)
+    if (owner == 0)
         return 0;
 
+    Owner* self = (Owner*)owner;
     StateData* st = self->unk130;
 
     if (!MemFlagIsSet(self->unk270, 5)) {
@@ -522,7 +522,7 @@ int UpdateActorState(Owner* owner)
         self->unk26c = 3;
     }
 
-    fn_80162658(self, self->unk894);
+    fn_80162658(owner, self->unk894);
 
     if (res != 0) {
         int next = FollowStateDecide(self);

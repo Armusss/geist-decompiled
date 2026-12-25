@@ -103,7 +103,7 @@ struct Owner {
     u8 unkD8[0xfc - 0xd8];
     void (*fn0fc)(void*);                 // 0xfc
     void* unk100;                         // 0x100
-    int (*unk104)(Owner*);                // 0x104: per-frame update handler
+    int (*unk104)(void*);                // 0x104: per-frame update handler
     u8 unk108[0x10c - 0x108];
     void (*fn10c)(void*);                 // 0x10c: follow-behaviour handler
     u8 unk110[0x128 - 0x110];
@@ -148,7 +148,7 @@ extern "C" void fn_8028C188(void* out, const char* s, int length);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
 
 int NpcSveHandleMsg(int msg, int* p);
-int NpcSveUpdateActor(Owner* owner);
+int NpcSveUpdateActor(void* owner);
 int NpcSveCheckTarget(Owner* owner);
 int NpcSveStopFollow(Owner* o);
 int NpcSveBeginFollow(Owner* owner);
@@ -331,11 +331,11 @@ extern "C" int fn_8029E058(void* actor);
 
 // Per-frame update for the path-follow actor: runs the current type's handler,
 // advances the event timer and switches to a new type when requested.
-int NpcSveUpdateActor(Owner* owner) {
-    Owner* o = (Owner*)owner;
-    if (o == 0) {
+int NpcSveUpdateActor(void* owner) {
+    if (owner == 0) {
         return 0;
     }
+    Owner* o = (Owner*)owner;
     PathEvent* evt = (PathEvent*)o->evt;
     if (HasCondition(o->cond270, 0xa) != 0 ||
         HasCondition(o->cond270, 0xb) != 0) {
@@ -347,7 +347,7 @@ int NpcSveUpdateActor(Owner* owner) {
     }
     int ret = gNpcSveTypes[evt->state].fn8(o);
     evt->timer = evt->timer + o->f138;
-    fn_80162658(o, o->unk894);
+    fn_80162658(owner, o->unk894);
     if (ret != 0 || (evt->flags & 2) != 0) {
         evt->flags &= ~2;
         int next = fn_8029E058(o);
