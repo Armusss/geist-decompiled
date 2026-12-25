@@ -460,7 +460,11 @@ void AnimTrackFrameUpdate(float dt) {
                 return;
             }
         } else {
-            QueryArgs q = { -1, 0, 1 };
+            QueryArgs q;
+
+            q.a = -1;
+            q.b = 0;
+            q.c = 1;
 
             found = fn_80080864(lbl_804D29C4, &q, (void*)AnimTrackQueryCallback, 8);
             if (found == -1) {
@@ -468,7 +472,8 @@ void AnimTrackFrameUpdate(float dt) {
                     found = 0;
                 }
             } else if (q.b != q.c) {
-                found = (found - q.c < 0) ? 0 : found - q.c;
+                found -= q.c;
+                found = found < 0 ? 0 : found;
             }
             if (found == -1) {
                 if (lbl_804D461C > 0) {
@@ -504,7 +509,7 @@ void AnimTrackFrameUpdate(float dt) {
         if (lbl_804D29C8 != -1) {
             level = lbl_804D461C;
         }
-        if (level >= 0 && gWideScreen != lbl_804D4664) {
+        if (level > -1 && gWideScreen != lbl_804D4664) {
             if (gWideScreen == 0) {
                 lbl_804D29C0 = FontLoad(0, "LBox On", 5, 0, 0, 0);
                 lbl_8043CA90.fade = lbl_804D6818;
