@@ -1346,6 +1346,34 @@ All were undrafted before. Nothing flipped; no function got worse (report.json).
 - FearMap2 18/35. Evidence: fn_801FD994 addresses gFearMtx as lbl_8049D208+0x78 (one object or same-file statics; not
   changed, symbols.txt says two).
 
+### 2026-12-24 task p92 (opus-1): per-function match gains, second half
+
+- u_8003CC90: fn_8003D988 79->98, fn_8003DCBC 0->100.
+- u_80125DE4: PickupKeyCmdMsg 75->96, PickupKeyInit 83->100.
+- u_80181644: fn_80181644 94.6->94.8.
+- u_8018FAE8: GhostHintInput 70->90.
+- u_801A28A4: GeistA28A4DogFetchCheck 82->94, GeistA28A4DogFetchRetreatUpdate 88->97, GeistA28A4FetchTrackUpdate
+  88->99, GeistA28A4SplineDebugMsg 78->95, GeistA28A4StateAttach 88->95.
+- u_801A6094: DogActorInitBehaviour 79->98, GeistA7F94EnterFleeState 87->100.
+- u_801AADA8: FSHSVEFollowBegin 93->94, FSHSVEFollowProcess 93->96, FSHSVEFollowTargetUpdate 85->97,
+  FSHSVEFollowUpdate 90->98, FSHSVEFrameUpdate 86->96, FSHSVEPickNextState 80->98, FSHSVETargetFollowCheck 88->97,
+  UpdateFSHSVE 91->94.
+- u_801D4738: fn_801D72F8 70->100, fn_801D77C4 84->85.
+- u_80237690: fn_802376BC 89->90.
+- u_8023FA5C: HydraOnBehaviourStateMessage 85->99, SkinnedActorOnHitEvent 90->100, WalkChildNodes 75->100.
+- u_80290C58: HostCarrierDropUpdate 92->94, HostEngageTargetUpdate 85->98, HostFollowLineCarryUpdate 78->97,
+  HostFollowLineUpdate 84->100, HostLungeUpdate 86->94, HostUpdateBehaviour 80->95.
+- u_802B7120: ActorStateTick802B7FD0 89->90.
+- u_802BB1F4: FshSveBehCheckDetach 89->96, FshSveCheckTargetId 84->100, FshSveFollowAimUpdate 84->95,
+  FshSveFollowStateUpdate 81->97, FshSveFollowUpdate 81->95, FshSveQueryResponse 85->98, FshSveThrowBegin 95->97,
+  fn_802BB1F4 88->88, fn_802BB8E0 74->90.
+- u_802CBB44: ActorCollisionHitCallback 81->91.
+- u_802D4D18: RideApplyDamage 85->96, RideUpdatePartVisuals 92->93.
+- u_802052B4: TurretGunOpenMsg 76->86.
+- u_802CED5C: six functions given C linkage (0 -> 92-100).
+- Left: FshSve/FSHSVE twins differ mostly by register order; fn_8003FF6C and ModelRestRotation callers need the
+  paired-single asm forms; vecnorm.h functions only in units that can fully match.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
