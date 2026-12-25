@@ -872,8 +872,9 @@ void PlayerBeginHeldItemStateAim1(void* pv)
 // Queries both item-name hashes, then updates the zoom mode, the FOV and the
 // zoom sounds, and finally runs the follow-up helper unless the held slot was
 // switched. Names are descriptive guesses.
-void PlayerGunZoomItemQueryUpdate(PlayerObj* p, float f)
+void PlayerGunZoomItemQueryUpdate(void* pv, float f)
 {
+    PlayerObj* p = (PlayerObj*)pv;
     float maxAbs;
     int nameA;
     int nameB;
