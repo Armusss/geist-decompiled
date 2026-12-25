@@ -217,6 +217,30 @@ extern "C" int fn_8020D4BC(Actor* actor) {
     return (int)actor->possess->owner;
 }
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// The base possessable actor type (0x803BB938), registered by u_800C6E8C.
+struct ActorType {
+    int unk0;
+    const char* name;
+    int (*msg)(Actor* actor, int msg, void* data, int arg);
+    void (*update)(Actor* actor, float dt);
+    int (*init)(Actor* actor);
+    void* unk14;
+    void (*destroy)(Actor* actor);
+    void* unk1C[5];
+};
+int PossessableMsg(Actor* actor, int msg, void* data, int arg);
+void PossessableUpdate(Actor* actor, float dt);
+int PossessableInit(Actor* actor);
+void PossessableDestroy(Actor* actor);
+ActorType lbl_803BB938 = {
+    0, "Possessable", PossessableMsg, PossessableUpdate, PossessableInit, 0, PossessableDestroy,
+};
+
 // Releases the possession record hung off the actor and the payload it owns.
 void PossessableDestroy(Actor* actor) {
     PossessionInfo* info = actor->possess;
@@ -565,7 +589,7 @@ extern "C" int fn_8020DF98(int* param) {
         return 1;
     case 0xAD8576FA: {
         String text;
-        fn_8028BF80(&text, "Health: %d / %d", (int)info->unk10,
+        fn_8028BF80(&text, "Health: %d / %d\n", (int)info->unk10,
                     (int)actor->data->unk30);
         fn_8028C188(&q->value, text.mData, text.mLength);
         return 0;
