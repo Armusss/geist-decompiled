@@ -291,6 +291,7 @@ extern "C" void fn_800A0030(float* vec, void* mtx, float* out);
 extern "C" float fn_800E1020(float* vec);
 extern "C" float fn_800A109C(float value);
 extern "C" unsigned char __upper_map[];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 void PlayerResetGunMotion(void* actor);
 
@@ -345,7 +346,7 @@ struct FxMsgSrc {
     int unk2C;
 };
 
-// Message broadcast with id 0x409 (six words long).
+// Message broadcast with id 0x409 (eight words long).
 struct FxMsg409 {
     void* host;             // 0x00
     void* actor;            // 0x04
@@ -353,12 +354,14 @@ struct FxMsg409 {
     int unk0C;              // 0x0C
     int unk10;              // 0x10
     int unk14;              // 0x14
+    int unk18;              // 0x18
+    int unk1C;              // 0x1C
 };
 
 // Player view record reached through the actor's view pointer.
 struct FxViewRec {
     char pad00[0x1C];
-    int unk1C;
+    unsigned long unk1C;
 };
 
 // Moves the emitter actor onto its owner. (The same block is used by the setup
@@ -400,21 +403,61 @@ static inline void FxPlaceOnOwner(FxActor* actor, int owner)
     }
 }
 
+// Seeded name hash (the same inline as in other units).
+static inline unsigned long FxStrHash(unsigned long h, const char* s)
+{
+    if (s == 0) {
+        return 0;
+    }
+    for (const char* p = s; *p != 0; p++) {
+        h = h * 31 + (unsigned char)toupper(*s++);
+    }
+    return h % 0xFFFFFFFF;
+}
+
+// Field of view that frames the owner from the pelvis to a point above it;
+// other kinds of owner keep the current one.
+static inline int FxTargetFov(FxActor* actor)
+{
+    int kind = (unsigned int)actor->cfg.unk08 >> 24;
+
+    if (kind == 2 || kind == 4 || kind == 0x13) {
+        FxVec to;
+        FxVec from;
+        FxMsg msg;
+        float mtx[12];
+        float angle;
+
+        msg.asset = AssetFind(0xF1754BF2, FxStrHash(0, "Pelvis"));
+        SendMsg(actor->cfg.unk08, 0x411, &msg);
+        from.x = (float)msg.x;
+        from.y = (float)msg.y;
+        from.z = (float)msg.z;
+        to = from;
+        to.z = from.z + (float)lbl_804D3400;
+        fn_800A0168(mtx, actor->unk1C0);
+        from.x -= actor->posX;
+        from.y -= actor->posY;
+        from.z -= actor->posZ;
+        to.x -= actor->posX;
+        to.y -= actor->posY;
+        to.z -= actor->posZ;
+        fn_800A0030(&to.x, mtx, &to.x);
+        fn_800A0030(&from.x, mtx, &from.x);
+        angle = fn_800A109C((from.x * to.x + from.y * to.y + from.z * to.z) /
+                            (fn_800E1020(&to.x) * fn_800E1020(&from.x)));
+        angle = angle > 1.0f ? angle : 1.0f;
+        return (short)angle;
+    }
+    return fn_800F9614(actor->unk184);
+}
+
 // Full emitter setup: resets the effect state, asks the owner for the asset
 // name and places the spawn points. (fn_8020BBF8)
 void FxEmitterSetup(FxActor* actor, int owner)
 {
-    FxVec from;
-    FxVec to;
     FxMsg409 msg409;
-    FxMsg msg;
-    float mtx[16];
-    FxTypeDesc* type;
-    const char* name;
-    unsigned long hash;
-    int view;
-    int z;
-    int srcZ;
+    unsigned long view;
 
     if (actor->unk1D68 == 0) {
         return;
@@ -430,58 +473,7 @@ void FxEmitterSetup(FxActor* actor, int owner)
     actor->cfg.unk938 = 0.0f;
     actor->cfg.state = fn_800F9614(actor->unk184);
 
-    if (((unsigned int)owner >> 24) == 2 || ((unsigned int)owner >> 24) == 4 ||
-        ((unsigned int)owner >> 24) == 0x13) {
-        hash = 0;
-        type = &lbl_80349748;
-        name = type->name;
-        if (name != 0) {
-            for (const char* p = name; *p != 0; p++) {
-                int c = *p;
-                unsigned long v;
-
-                if (c == -1) {
-                    v = 0xFFFFFFFF;
-                } else {
-                    v = __upper_map[c & 0xFF];
-                }
-                hash *= 31;
-                hash += v & 0xFF;
-            }
-            hash %= 0xFFFFFFFF;
-        }
-        msg.asset = AssetFind(0xF1754BF2, hash);
-        SendMsg(owner, 0x411, &msg);
-        from.x = (float)msg.x;
-        from.y = (float)msg.y;
-        from.z = (float)msg.z;
-        to.x = from.x;
-        to.y = from.y;
-        to.z = from.z;
-        to.z = from.z + (float)lbl_804D3400;
-        from.x -= actor->posX;
-        from.y -= actor->posY;
-        from.z -= actor->posZ;
-        to.x -= actor->posX;
-        to.y -= actor->posY;
-        to.z -= actor->posZ;
-        fn_800A0168(mtx, actor->unk1C0);
-        fn_800A0030(&to.x, mtx, &to.x);
-        fn_800A0030(&from.x, mtx, &from.x);
-        {
-            float lenTo = fn_800E1020(&to.x);
-            float lenFrom = fn_800E1020(&from.x);
-            float dot = from.x * to.x + from.y * to.y + from.z * to.z;
-            float angle = fn_800A109C(dot / (lenTo * lenFrom));
-
-            if (angle <= 1.0f) {
-                angle = 1.0f;
-            }
-            actor->cfg.state2 = (short)angle;
-        }
-    } else {
-        actor->cfg.state2 = fn_800F9614(actor->unk184);
-    }
+    actor->cfg.state2 = FxTargetFov(actor);
     actor->cfg.unk94C = 9999.99f;
 
     if ((actor->cfg.flags & 1) == 0) {
@@ -495,18 +487,17 @@ void FxEmitterSetup(FxActor* actor, int owner)
     actor->flags |= 2;
     actor->flags |= 0x1000000;
     actor->flags |= 0x800000;
-    fn_8006B360(actor->unk26F4);
+    fn_8006B360(actor->unk264 + 0x90);
 
     msg409.host = actor->unk1D68;
-    msg409.actor = actor;
     msg409.unk0C = actor->unk1D9C;
+    msg409.actor = actor;
+    msg409.unk10 = msg409.unk08 = fn_800498D0(actor);
     msg409.unk14 = 0;
-    msg409.unk08 = fn_800498D0(actor);
-    msg409.unk10 = msg409.unk08;
     SendMsg(((FxHost*)msg409.host)->unk38, 0x409, &msg409);
 
     if (PlayerInHost((Actor*)actor) != 0) {
-        if ((actor->unk26E4->unk38 >> 24) == 1) {
+        if ((int)(actor->unk26E4->unk38 >> 24) == 1) {
             view = ((FxViewRec*)actor->unk26E4->unk84)->unk1C;
             if (view == 0 || view == 0xA82 || view == 0x942B64F0) {
                 actor->cfg.flags |= 0x2000;
