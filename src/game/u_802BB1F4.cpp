@@ -177,11 +177,11 @@ extern u32 fn_80019F88(MsgArg* args, Actor* self);
 extern void fn_8028C188(void* out, char* data, int length);
 void* memcpy(void* dst, const void* src, unsigned long n);
 String operator+(const String& a, const String& b);
-extern void fn_800C99E8(Actor* self, u32 a, u32 b, s32 c, s32 d);
+extern void fn_800C99E8(Actor* self, u8 frameA, u8 frameB, int lo, int hi, float span);
 extern f32 fn_802A2080(void);
 extern u32 fn_8016F120(u32 a, void* b);
 extern s32 fn_800BEF9C(void* p);
-extern s32 fn_800BAF40(Actor* self);
+extern s32 fn_800BAF40(void* self);
 extern void fn_80162658(Actor* self, void* p);
 extern void fn_800A7A54(void* obj, s32 a, s32 b);
 }
@@ -511,24 +511,23 @@ static inline void FshSveDetachSlot(Actor* self)
 }
 
 // per-frame behaviour update
-u32 fn_802BB8E0(Actor* self)
+u32 fn_802BB8E0(void* owner)
 {
-    BehData* bd;
     f32 delta;
-    f32 scale;
     f32 value;
+    f32 blend;
     s32 r;
     s32 next;
 
-    if (self == 0)
+    if (owner == 0)
         return 0;
 
-    bd = self->beh;
+    Actor* self = (Actor*)owner;
+    BehData* bd = self->beh;
     lbl_804D3988 = (s32)((f32)(lbl_804D398C - lbl_804D3990) *
                              (self->unk904 / (f32)self->unkC4->unk30) +
                          (f32)lbl_804D3990);
-    fn_800C99E8(self, lbl_804D39B8 & 0xFF, lbl_804D39B4 & 0xFF, 1,
-                (s32)(1.5f * lbl_804D397C));
+    fn_800C99E8(self, lbl_804D39B8, lbl_804D39B4, 1, (s32)(1.5f * lbl_804D397C), lbl_804D397C);
 
     // growth per frame, relative to the current scale
     delta = self->unk138 / self->unk91C;
@@ -540,9 +539,10 @@ u32 fn_802BB8E0(Actor* self)
     }
 
     // normalise the current scale against the shrink/grow limits
-    value = (fn_802A2080() < 1.0f)
-                ? (self->unk91C - 1.0f) / (lbl_804D397C - 1.0f)
-                : (self->unk91C - 1.0f) / (lbl_804D3980 - 1.0f);
+    if (fn_802A2080() < 1.0f)
+        value = (self->unk91C - 1.0f) / (lbl_804D397C - 1.0f);
+    else
+        value = (self->unk91C - 1.0f) / (lbl_804D3980 - 1.0f);
 
     if ((bd->flags3C & 2) != 0) {
         if (lbl_804D3988 > 0.0f) {
@@ -568,13 +568,12 @@ u32 fn_802BB8E0(Actor* self)
             value = value > 0.0f ? value : 0.0f;
         }
     }
-    delta = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+    blend = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
 
-    scale = fn_802A2080();
-    if (scale < 1.0f)
-        self->unk91C = delta * (lbl_804D397C - 1.0f) + 1.0f;
+    if (fn_802A2080() < 1.0f)
+        self->unk91C = blend * (lbl_804D397C - 1.0f) + 1.0f;
     else
-        self->unk91C = delta * (lbl_804D3980 - 1.0f) + 1.0f;
+        self->unk91C = blend * (lbl_804D3980 - 1.0f) + 1.0f;
 
     if (HasCondition(self->unk270, 9) || HasCondition(self->unk270, 10) ||
         HasCondition(self->unk270, 11)) {
@@ -584,7 +583,7 @@ u32 fn_802BB8E0(Actor* self)
 
     if (self->unk268 > fn_800BEF9C(self->unk2C4))
         self->unk268 = fn_800BEF9C(self->unk2C4);
-    if (fn_800BAF40(self) == -1) {
+    if (fn_800BAF40(owner) == -1) {
         self->unk288 = 0;
         self->unk26C = 0;
     }

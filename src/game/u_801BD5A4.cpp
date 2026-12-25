@@ -135,7 +135,7 @@ void FoeUpdate(Actor*);
 int FoeMsg(int, void*);
 void FshSveCreateBehaviour(Actor*);
 void FshSveReleaseBehaviour(Actor*);
-void fn_802BB8E0(Actor*);
+void fn_802BB8E0(void*);
 int fn_802BB1F4(int, MsgArg*);
 void HostRideDInit(void*);
 void HostRideDFree(Actor*);
