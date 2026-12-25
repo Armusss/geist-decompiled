@@ -2197,7 +2197,8 @@ struct AimPacket {
 
 int BehTarget(Beh* beh);
 TargetInfo* OwnerGetInfo(u32 id);
-float OwnerValue(Actor* a);
+struct Owner;
+float OwnerValue(Owner* owner, void* target);
 int OwnerId(Actor* a);
 void BehUpdate(Actor* a, Beh* beh);
 void BehDone(Beh* beh);
@@ -2332,17 +2333,17 @@ static inline void BehSelectRange(Actor* a, Beh* beh, int hasInfo) {
             beh->flags |= 2;
         }
         if (BehTarget(beh) != -1) {
-            BehTarget(beh);
-            if (OwnerGetInfo(BehTarget(beh)) != NULL) {
-                dist = OwnerValue(a);
-                if ((float)beh->nearMin <= dist && dist <= (float)beh->nearMax) {
+            TargetInfo* t = OwnerGetInfo(BehTarget(beh));
+            if (t != NULL) {
+                dist = OwnerValue((Owner*)a, t);
+                if (dist >= (float)beh->nearMin && dist <= (float)beh->nearMax) {
                     beh->flags |= 4;
                 }
-                if ((float)beh->farMin <= dist && dist <= (float)beh->farMax) {
+                if (dist >= (float)beh->farMin && dist <= (float)beh->farMax) {
                     beh->flags |= 8;
                 }
                 if (beh->flags == 0) {
-                    if ((float)beh->nearMin <= dist) {
+                    if (dist >= (float)beh->nearMin) {
                         beh->flags = 0x80;
                     } else {
                         beh->flags = 0x40;
@@ -2540,7 +2541,10 @@ int fn_802E2C30(Actor* a, Beh* beh) {
         return 0;
     }
     d = beh->data;
-    if (!HasCondition(a->conds, 9) && !HasCondition(a->conds, 10) && !HasCondition(a->conds, 0xB)) {
+    if (HasCondition(a->conds, 9) || HasCondition(a->conds, 10) || HasCondition(a->conds, 0xB)) {
+        BehReset(beh);
+        BehDone(beh);
+    } else {
         if (lbl_803C6328[d->cur].update != NULL) {
             lbl_803C6328[d->cur].update(a, beh);
         }
@@ -2557,9 +2561,6 @@ int fn_802E2C30(Actor* a, Beh* beh) {
                 lbl_803C6328[d->cur].enter(a, (Beh*)beh);
             }
         }
-    } else {
-        BehReset(beh);
-        BehDone(beh);
     }
     return 1;
 }
