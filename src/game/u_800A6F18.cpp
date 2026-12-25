@@ -1451,25 +1451,27 @@ struct Owner {
     int z;      // 0x2C
 };
 
-// Distance between an owner's integer position and a float point.  Falls back
-// to the shared zero constant when either side is null or the point sits on
-// the owner.
+// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res, u_800E0CB8.cpp), which may only be used once the
+// whole unit matches.
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+
+// Distance between an owner's integer position and a float point; 0 when either is missing.
 static inline float OwnerValueDistance(Owner* owner, Vec3* vec)
 {
-    float dx;
-    float dy;
-    float dz;
-    float dist;
-
-    if (owner == 0 || vec == 0) {
-        return 0.0f;
-    }
-    dx = vec->x - (float)owner->x;
-    dy = vec->y - (float)owner->y;
-    dz = vec->z - (float)owner->z;
-    dist = dy * dy + dx * dx + dz * dz;
-    if (dist > 0.0f) {
-        return sqrtf(dist);
+    if (owner != 0 && vec != 0) {
+        float dx = vec->x - (float)owner->x;
+        float dy = vec->y - (float)owner->y;
+        float dz = vec->z - (float)owner->z;
+        float dist = dx * dx + dy * dy + dz * dz;
+        return FastSqrt(dist);
     }
     return 0.0f;
 }
@@ -1480,15 +1482,15 @@ float OwnerValue(Owner* owner, Vec3* vec);
 // +0x24, +0x28 and +0x2C.
 float OwnerValue(Owner* owner, void* value)
 {
-    Vec3 vec;
+    if (owner != 0 && value != 0) {
+        Vec3 vec;
 
-    if (owner == 0 || value == 0) {
-        return 0.0f;
+        vec.x = (float)((Owner*)value)->x;
+        vec.y = (float)((Owner*)value)->y;
+        vec.z = (float)((Owner*)value)->z;
+        return OwnerValueDistance(owner, &vec);
     }
-    vec.x = (float)*(int*)((char*)value + 0x24);
-    vec.y = (float)*(int*)((char*)value + 0x28);
-    vec.z = (float)*(int*)((char*)value + 0x2C);
-    return OwnerValueDistance(owner, &vec);
+    return 0.0f;
 }
 
 // Distance from an owner's integer position to a float point.
@@ -1639,6 +1641,38 @@ float ZoneCastVertical(void* self, int* pos, int mask, Vec3* outPos,
 // Game math helper: angle of the vector (x, y), declared in another unit.
 extern "C" float fn_800A1128(float y, float x);
 
+// Whether two points are the same within the zero tolerance.
+static inline int Vec3IsNear(const Vec3* a, const Vec3* b)
+{
+    float z = fabsf(a->z - b->z);
+    float y = fabsf(a->y - b->y);
+    float x = fabsf(a->x - b->x);
+
+    return (x > 1.1920929e-07f) + (y > 1.1920929e-07f) + (z > 1.1920929e-07f) == 0;
+}
+
+static inline void Vec3Sub(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    float x = a->x - b->x;
+    float y = a->y - b->y;
+    float z = a->z - b->z;
+
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
+
+// Brings an angle that is at most one turn off back into [-180, 180).
+static inline float WrapAngle(float angle)
+{
+    if (angle < -180.0f) {
+        angle += 360.0f;
+    } else if (angle >= 180.0f) {
+        angle -= 360.0f;
+    }
+    return angle;
+}
+
 // Bearing from an actor's aim direction to a world position.  The actor keeps
 // integer coordinates at +0x24..+0x2c; the aim direction comes from the engine
 // and is reduced to its Z euler term before being subtracted.  Returns zero for
@@ -1711,68 +1745,32 @@ float ActorAimAngleToPos(void* self, Vec3* pos)
     return angle;
 }
 
-// Bearing from an actor to a world position, relative to the heading kept at
-// +0x254.  The actor keeps integer coordinates at +0x24..+0x2c.  Returns zero
-// when the position is already inside the tolerance.
+// Bearing from an actor to a world position, relative to its heading, in [-180, 180).  Zero when it stands there.
 float ActorAngleToPos(void* self, Vec3* pos)
 {
-    Vec3  dir;
+    Vec3 dir;
+    Vec3 from;
     float angle;
-    float inv;
 
-    dir.x = (float)*(int*)((char*)self + 0x24);
-    dir.y = (float)*(int*)((char*)self + 0x28);
-    dir.z = (float)*(int*)((char*)self + 0x2c);
-    if (((fabsf(dir.x - pos->x) > 1.1920929e-07f) +
-         (fabsf(dir.y - pos->y) > 1.1920929e-07f) +
-         (fabsf(dir.z - pos->z) > 1.1920929e-07f)) == 0) {
+    from.x = (float)((Actor*)self)->pos.x;
+    from.y = (float)((Actor*)self)->pos.y;
+    from.z = (float)((Actor*)self)->pos.z;
+    if (Vec3IsNear(&from, pos)) {
         return 0.0f;
     }
-
-    dir.x = pos->x - dir.x;
-    dir.y = pos->y - dir.y;
-    dir.z = pos->z - dir.z;
-    if (((fabsf(dir.x) > 1.1920929e-07f) + (fabsf(dir.y) > 1.1920929e-07f) +
-         (fabsf(dir.z) > 1.1920929e-07f)) == 0) {
-        dir.x = 0.0f;
-        dir.y = 0.0f;
-        dir.z = 0.0f;
-    } else {
-        inv = 1.0f / sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-        dir.x *= inv;
-        dir.y *= inv;
-        dir.z *= inv;
-    }
-
+    Vec3Sub(&dir, pos, &from);
+    Vec3Normalize(&dir, &dir);
     angle = fn_800A1128(dir.y, dir.x) - 90.0f;
-    angle -= *(float*)((char*)self + 0x254);
-
-    if (angle < -180.0f) {
-        angle += 360.0f;
-    } else if (angle >= 180.0f) {
-        angle -= 360.0f;
-    }
-    return angle;
+    return WrapAngle(angle - ((Actor*)self)->angles.z);
 }
 
-// Distance between two 2D points; the squared difference sum is offset by the
-// shared zero constant and square-rooted only when it is positive.  Names are
-// descriptive guesses.
-inline float FastSqrt(float x) {
-    float r;
-    if (x <= 0.0f) {
-        r = 0.0f;
-    } else {
-        r = __fres(__frsqrte(x));
-    }
-    return r;
-}
-
+// Distance between two 2D points.
 float Distance2D(float* a, float* b)
 {
     float dx = a[0] - b[0];
     float dy = a[1] - b[1];
-    float dist = 0.0f + (dx * dx + dy * dy);
+    float dz = 0.0f;
+    float dist = dx * dx + dy * dy + dz * dz;
     return FastSqrt(dist);
 }
 
