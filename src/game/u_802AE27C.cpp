@@ -171,6 +171,21 @@ static inline unsigned int BehNameHash(const char* str)
     return h;
 }
 
+// Reads the 4-byte block tag from the stream and compares it with the hash of name.
+static inline int BehStreamCheckTag(MsgStream* m, const char* name)
+{
+    unsigned int word;
+
+    if (m->written < 4) {
+        return 0;
+    }
+    word = *(unsigned int*)m->cursor;
+    m->written += 4;
+    m->remaining -= 4;
+    m->cursor += 4;
+    return word == BehNameHash(name);
+}
+
 // Handles the behaviour-parameter messages: state entry (0x803), emitter reset
 // (0xc14), the FASSVE string message (0x41e) and the two 0x7102/0x7103 stream
 // directions that serialise the 0x68-byte behaviour block under a name hash.
@@ -179,28 +194,51 @@ int BehParamsMsgHandler(int msg, void* data)
     MsgStream* m = (MsgStream*)data;
     BehParams* beh;
     unsigned int h;
-    unsigned int ch;
-    unsigned int word;
-    unsigned char* s;
-    unsigned char* e;
-    int ok;
 
     switch (msg) {
     case 0:
         return GhostActorStreamMsg(m, 0);
 
-    case 0x41e:
+    case 0x7300:
+        return GhostActorStreamMsg(m, 1);
+
+    case 0x3300:
+        return 1;
+
+    case 0x7102:
         beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
-        if (m->remaining != (int)0xAD8576FA) {
-            return 0;
+        if (beh != 0) {
+            if (m->remaining < 0x6c) {
+                m->status = 0;
+                return 1;
+            }
+            h = BehNameHash("[FASSVE]");
+            memcpy(m->cursor, &h, 4);
+            m->written += 4;
+            m->remaining -= 4;
+            m->cursor += 4;
+            memcpy(m->cursor, beh, 0x68);
+            m->written += 0x68;
+            m->remaining -= 0x68;
+            m->cursor += 0x68;
         }
-        {
-            String name(lbl_803C4138[beh->state].name);
-            String newline("\n");
-            const String& text = name + newline;
-            fn_8028C188(&m->written, text.mData, text.mLength);
+        return 1;
+
+    case 0x7103:
+        beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
+        if (beh != 0) {
+            if (m->written < 0x6c) {
+                m->status = 0;
+                return 1;
+            }
+            if (!BehStreamCheckTag(m, "[FASSVE]")) {
+                return 1;
+            }
+            memcpy(beh, m->cursor, 0x68);
+            m->written -= 0x68;
+            m->cursor += 0x68;
         }
-        return 0;
+        return 1;
 
     case 0x803:
         beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
@@ -209,71 +247,34 @@ int BehParamsMsgHandler(int msg, void* data)
         }
         return 0;
 
-    case 0xc14:
+    case 0x41e:
         beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
-        if (m->written != (int)0xFCFCA566) {
+        switch (m->remaining) {
+        case (int)0xAD8576FA: {
+            String name(lbl_803C4138[beh->state].name);
+            String newline("\n");
+            const String& text = name + newline;
+            fn_8028C188(&m->written, text.mData, text.mLength);
             return 0;
         }
-        if (beh->slot0.emitter != -1) {
-            EmitterDestroy(beh->slot0.emitter);
-            beh->slot0.emitter = -1;
-        }
-        if (beh->slot1.emitter != -1) {
-            EmitterDestroy(beh->slot1.emitter);
-            beh->slot1.emitter = -1;
         }
         return 0;
 
-    case 0x3300:
-        return 1;
-
-    case 0x7102:
+    case 0xc14:
         beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
-        if (beh == 0) {
-            return 1;
+        switch (m->written) {
+        case (int)0xFCFCA566:
+            if (beh->slot0.emitter != -1) {
+                EmitterDestroy(beh->slot0.emitter);
+                beh->slot0.emitter = -1;
+            }
+            if (beh->slot1.emitter != -1) {
+                EmitterDestroy(beh->slot1.emitter);
+                beh->slot1.emitter = -1;
+            }
+            return 0;
         }
-        if (m->remaining < 0x6c) {
-            m->status = 0;
-            return 1;
-        }
-        h = BehNameHash("[FASSVE]");
-        memcpy(m->cursor, &h, 4);
-        m->written += 4;
-        m->remaining -= 4;
-        m->cursor += 4;
-        memcpy(m->cursor, beh, 0x68);
-        m->written += 0x68;
-        m->remaining -= 0x68;
-        m->cursor += 0x68;
-        return 1;
-
-    case 0x7103:
-        beh = *(BehParams**)((unsigned char*)m->actor + 0x134);
-        if (beh == 0) {
-            return 1;
-        }
-        if (m->written < 0x6c) {
-            m->status = 0;
-            return 1;
-        }
-        ok = 0;
-        if (m->written >= 4) {
-            word = *(unsigned int*)m->cursor;
-            m->written += 4;
-            m->remaining -= 4;
-            m->cursor += 4;
-            ok = (word == BehNameHash("[FASSVE]"));
-        }
-        if (!ok) {
-            return 1;
-        }
-        memcpy(beh, m->cursor, 0x68);
-        m->written -= 0x68;
-        m->cursor += 0x68;
-        return 1;
-
-    case 0x7300:
-        return GhostActorStreamMsg(m, 1);
+        return 0;
     }
     return 0;
 }
