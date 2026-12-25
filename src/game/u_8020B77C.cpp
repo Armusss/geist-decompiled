@@ -777,35 +777,39 @@ void FxEmitterRollText(float dt, FxActor* actor)
             actor->cfg.unk95A = 0x7fff;
         } else {
             actor->cfg.unk2A -= (short)dt;
-            while (actor->cfg.unk2A < 1) {
+            while (actor->cfg.unk2A <= 0) {
                 actor->cfg.unk2A += lbl_804D33CC;
                 actor->cfg.unk95A++;
             }
         }
     } else if (flags & 4) {
-        if (actor->cfg.unk95C == 0) {
-            actor->cfg.flags |= 0x10;
-        } else {
+        if (actor->cfg.unk95C != 0) {
             actor->cfg.unk95C--;
             actor->cfg.unk2A = 0;
+        } else {
+            actor->cfg.flags |= 0x10;
         }
     } else {
         actor->cfg.flags |= 0x10;
     }
 
     if ((actor->cfg.flags & 0x10) && PadPressed(actor->unk58C, 0, 3) == 1) {
-        if (!(actor->cfg.flags & 4)) {
+        if (actor->cfg.flags & 4) {
+            actor->cfg.unk958 += actor->cfg.unk954;
+            FxStart((void*)FxFind("text_page"), 0, 0);
+            ActorPlayAnim(actor->cfg.unk08, 0x4D04426C, actor->unk38);
+        } else {
             FxAnimMsg amsg;
 
             ActorPlayAnim(actor->cfg.unk08, 0xCFE9C6DC, actor->unk38);
             if (actor->unk38 != -1) {
-                amsg.unk04 = 0;
                 amsg.handle = actor->cfg.unk08;
                 amsg.hash = 0x268BA0FF;
+                amsg.unk04 = 0;
                 SendMsg(actor->unk38, 0xC14, &amsg);
             }
             if (!(actor->cfg.flags & 0x20)) {
-                if (PlayerInHost((Actor*)actor) == 0) {
+                if (PlayerInHost((Actor*)actor) != 0) {
                     actor->cfg.state = 0x41;
                 } else {
                     actor->cfg.state = 0x41;
@@ -813,19 +817,10 @@ void FxEmitterRollText(float dt, FxActor* actor)
                 actor->cfg.flags |= 0x40;
                 FxStart((void*)FxFind("text_out"), 0, 0);
                 actor->cfg.flags |= 0x40;
-                {
-                    FxNameMsg msg;
-
-                    SendMsg(actor->cfg.unk08, 0x41E, &msg);
-                    if (*(void**)&msg.name != 0) {
-                        actor->cfg.flags |= 0x1000;
-                    }
+                if (FxQueryName(actor->cfg.unk08, 0x18E1630C) != 0) {
+                    actor->cfg.flags |= 0x1000;
                 }
             }
-        } else {
-            actor->cfg.unk958 += actor->cfg.unk954;
-            FxStart((void*)FxFind("text_page"), 0, 0);
-            ActorPlayAnim(actor->cfg.unk08, 0x4D04426C, actor->unk38);
         }
     }
 }
