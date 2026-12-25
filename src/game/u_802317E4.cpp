@@ -64,10 +64,10 @@ void ActorGetMatrix(void* m, const void* actor);
 void HazardDestroy(int hazard);
 void fn_8021284C(int id);
 void fn_8000F874(int tex);
-void GfxSetLightingEnable(int a, int* b);
 void fn_8013A30C(int tex, Mtx34* mtx);
 void fn_8013A2E8(void);
 }
+void GfxSetLightingEnable(int a, int* b);
 int FxFind(const char* name);
 int AssetFind(u32 a, u32 b);
 
