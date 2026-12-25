@@ -1055,30 +1055,34 @@ void AnimTrackSyncVisibility(int model, int target, AnimTrackSet* set,
 // Start the animation track `id` for the current level: allocate the slot
 // pool, bind every trigger slot and queue the matching file group.
 int AnimTrackStart(int level, u32 handle, u32 trackId) {
-    AnimEventSlot* group;
-    AnimEventSlot* next;
+    AnimSlotGroup* group;
+    int i;
+    char* walk;
+    AnimEventSlot* slot;
     AnimTrackGroup* grp;
     AnimTrackEntry* entries;
     int count;
-    int i;
     int j;
 
-    group = lbl_804D4634;
+    group = (AnimSlotGroup*)lbl_804D4634;
     fn_8004FD70(GetPlayer());
     if (lbl_804D4630 == 0 || lbl_804D4634 == 0) {
         return 0;
     }
-    next = lbl_804D4634;
+    walk = (char*)lbl_804D4634;
     for (i = 0; i < lbl_804D4630->count; i++) {
+        walk += 8;
         if (group->id == trackId) {
             lbl_804D4638 = (AnimTrackTable*)group;
             break;
         }
-        next = (AnimEventSlot*)((char*)next + 8);
+        slot = (AnimEventSlot*)walk;
         for (j = 0; j < group->count; j++) {
-            next = (AnimEventSlot*)((char*)next + 4 * next->count + 0x18);
+            walk += slot->count * 4;
+            walk += 0x18;
+            slot = (AnimEventSlot*)walk;
         }
-        group = next;
+        group = (AnimSlotGroup*)walk;
     }
     lbl_804D4628 = (AnimTrackSlot*)VAlloc(group->count * 0x1BD8);
     if (lbl_804D4628 == 0) {
@@ -1088,16 +1092,19 @@ int AnimTrackStart(int level, u32 handle, u32 trackId) {
         return 0;
     }
     lbl_804D4638 = (AnimTrackTable*)group;
-    lbl_804D463C = next;
+    lbl_804D463C = (AnimEventSlot*)walk;
+    slot = (AnimEventSlot*)walk;
     for (j = 0; j < group->count; j++) {
-        next->state = 0;
-        next->prevState = -1;
-        next->dirty = 1;
-        lbl_804D4628[j].id = next->id;
-        lbl_804D4628[j].link = next;
+        slot->state = 0;
+        slot->prevState = -1;
+        slot->dirty = 1;
+        lbl_804D4628[j].id = slot->id;
+        lbl_804D4628[j].link = slot;
         lbl_804D4628[j].active = 0;
         lbl_804D4628[j].prevActive = 1;
-        next = (AnimEventSlot*)((char*)next + 4 * next->count + 0x18);
+        walk += slot->count * 4;
+        walk += 0x18;
+        slot = (AnimEventSlot*)walk;
     }
     fn_8017BDC0();
     fn_8001BAA8(0);
