@@ -2,7 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
-#include "game/string.h"
+#include "game/msg.h"
 
 // u_8018FAE8.cpp: ghost hint / tutorial message system.
 // Names are descriptive guesses based on observed behaviour.
@@ -31,22 +31,25 @@ struct ModelBone {
     float scale;
 };
 
-// Draw parameters handed to the model draw helper (field names are guesses).
-struct GhostHintDrawParams {
-    int flags;                  // 0x00
-    unsigned char colorTop[4];  // 0x04
-    int blend;                  // 0x08
-    int mode;                   // 0x0c
-    unsigned char colorBot[4];  // 0x10
-    Vec3 offset;                // 0x14
-    int unk20;                  // 0x20
-    float scale;                // 0x24
-    int unk28;                  // 0x28
-    int unk2c;                  // 0x2c
-    float colorA[4];            // 0x30
-    float colorB[3];            // 0x40
-    Vec3 offsetEnd;             // 0x4c
-    int priority;               // 0x58
+// A model light, and the light set a model is drawn with (as in u_8003CC90 and u_800E48A0).
+struct ModelLight {
+    int type;                   // 0x00
+    float range;                // 0x04
+    float angle;                // 0x08
+    int applyAlpha;             // 0x0C
+    float color[4];             // 0x10
+    Vec3 origin;                // 0x20
+    Vec3 dir;                   // 0x2C
+    int unk38;                  // 0x38
+};
+struct ModelLights {
+    int applyAmbient;           // 0x000
+    unsigned char ambient[4];   // 0x004
+    int count;                  // 0x008
+    int applySpecular;          // 0x00C
+    unsigned char specular[4];  // 0x010
+    Vec3 specDir;               // 0x014
+    ModelLight light[8];        // 0x020
 };
 
 extern "C" {
@@ -55,9 +58,9 @@ void fn_800C6900(int handle);
 int fn_800C6AE8(void* obj, int a, int b, int c);
 void fn_8016D6A8(Vec3* angle);
 void fn_80190018(int modelId, unsigned int frame = 0);
-int fn_8003A1F0(int modelId, void* bones, int anim);
-void fn_8003F15C(int modelId, int node, int boneCount, void* params, int flags,
-                 float time);
+void* fn_8003A1F0(int modelId, void* bones, char* anim);
+void fn_8003F15C(int modelId, void* bones, int count, ModelLights* lights, void* params,
+                 float alpha);
 void fn_800C6834(int handle);
 void fn_800C5E9C(int arg);
 void fn_800C6664(int handle);
@@ -70,7 +73,7 @@ void ModelFreeIds(short* ids, int count);
 // Model interface (definitions live in the model unit).
 int ModelBoneCount(int modelId);
 void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
-int ModelAnimate(int modelId, char* bones, int arg);
+char* ModelAnimate(int modelId, char* bones, int arg);
 void ModelSetMatrix(int modelId, Mtx34* mtx, char* bones);
 void ModelLoadIds(short* ids, int count);
 int PadPressed(int pad, int a, int b);
@@ -98,10 +101,19 @@ extern float lbl_804D5128;    // hold timer
 extern int lbl_804D512C;      // hint string table
 extern float lbl_804D3060;    // blend factor
 
+// The unit's .bss, in retail order (retail reaches all of it from lbl_804959E0).
+int lbl_804959E0[16];               // string id per hint page
+int lbl_80495A20[16];               // string table per hint page
+int lbl_80495A60[16];               // second string table per hint page
+float lbl_80495AA0[16];             // per-page vertical offset
+GhostHintObject lbl_80495AE0;
+Vec3 lbl_80495B40;                  // hint angle
+Mtx33 lbl_80495B4C;                 // not referenced by name
+Vec3 lbl_80495B70;                  // movement target
+Vec3 lbl_80495B88;                  // previous position
+
 extern Vec3 lbl_803470F8;     // offset scale
 extern Vec3 lbl_803A8F68;     // offset origin
-extern Vec3 lbl_80495B40;     // hint angle
-extern GhostHintObject lbl_80495AE0;
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
 // file's string pool at 0x80347110; the debug/score format strings follow.
 static const char* sActionNames[] = {
@@ -112,20 +124,51 @@ extern float lbl_804D50F0;    // hint colour
 extern float lbl_804D510C;    // hint blend value
 extern int lbl_804D50F4;      // number of hint pages
 extern int lbl_804D50F8;      // current hint page
-extern int lbl_804959E0[];    // string id per hint page
-extern int lbl_80495A20[];    // string table per hint page
 
 extern int lbl_804D50FC;      // hint model bone count
 extern int lbl_804D5104;      // hint page state
 extern float lbl_804D5108;    // hint page timer
 
 extern Vec3 lbl_80347104;     // hint model offset scale
-extern float lbl_80495AA0[];  // per-page vertical offset
+
+// Puts the hint view back to its start values. Retail has this block in GhostHintReset, GhostHintInput and
+// GhostHintInit.
+static inline void GhostHintResetView()
+{
+    fn_8016D6A8(&lbl_80495B40);
+    lbl_80495B40.x = 20.0f;
+    lbl_80495B40.z = 0.0f;
+    lbl_804D3060 = 250.0f;
+    lbl_803A8F68.x = 0.0f;
+    lbl_803A8F68.y = 0.0f;
+    lbl_803A8F68.z = 0.0f;
+    lbl_804D50F0 = 2.0f;
+    lbl_804D510C = 250.0f;
+    lbl_804D5104 = 0;
+    lbl_804D5108 = 0.0f;
+}
+
+// Places the hint model at its distance from the origin, facing back. Retail has this block in
+// GhostHintUpdate, GhostHintReset and GhostHintInit.
+static inline void GhostHintPlaceModel()
+{
+    Vec3 v = lbl_803470F8;
+
+    lbl_80495AE0.offset.x = v.x * lbl_804D3060 + lbl_803A8F68.x;
+    lbl_80495AE0.offset.y = v.y * lbl_804D3060 + lbl_803A8F68.y;
+    lbl_80495AE0.offset.z = v.z * lbl_804D3060 + lbl_803A8F68.z;
+    v.x = -v.x;
+    v.y = -v.y;
+    v.z = -v.z;
+    fn_8009F7A8(&lbl_80495AE0, &v);
+}
 
 // Per-frame update of the ghost hint display.
 void GhostHintUpdate(float dt)
 {
     switch (lbl_804D5124) {
+    case 0:
+        break;
     case 1:
         lbl_804D3060 -= 25.0f * dt;
         if (lbl_804D3060 <= 250.0f) {
@@ -156,17 +199,10 @@ void GhostHintUpdate(float dt)
         break;
     }
 
-    lbl_80495B40.y += 0.07f * dt;
+    lbl_80495B40.z += 0.07f * dt;
     EulerNormalize(&lbl_80495B40, &lbl_80495B40);
 
-    Vec3 v = lbl_803470F8;
-    lbl_80495AE0.offset.x = v.x * lbl_804D3060 + lbl_803A8F68.x;
-    lbl_80495AE0.offset.y = v.y * lbl_804D3060 + lbl_803A8F68.y;
-    lbl_80495AE0.offset.z = v.z * lbl_804D3060 + lbl_803A8F68.z;
-    v.x = -v.x;
-    v.y = -v.y;
-    v.z = -v.z;
-    fn_8009F7A8(&lbl_80495AE0, &v);
+    GhostHintPlaceModel();
 }
 
 extern short lbl_804D5122;   // hint model id
@@ -192,27 +228,8 @@ void GhostHintReset(void)
     lbl_80495AE0.mode = 0;
     lbl_80495AE0.blend = 8;
     lbl_80495AE0.priority = 0x10;
-    fn_8016D6A8(&lbl_80495B40);
-    lbl_803A8F68.x = 0.0f;
-    lbl_803A8F68.y = 0.0f;
-    lbl_803A8F68.z = 0.0f;
-
-    Vec3 v = lbl_803470F8;
-
-    lbl_804D3060 = 250.0f;
-    lbl_80495B40.x = 20.0f;
-    lbl_80495B40.z = 0.0f;
-    lbl_804D50F0 = 2.0f;
-    lbl_804D510C = 250.0f;
-    lbl_804D5104 = 0;
-    lbl_804D5108 = 0.0f;
-    lbl_80495AE0.offset.x = v.x * lbl_804D3060 + lbl_803A8F68.x;
-    lbl_80495AE0.offset.y = v.y * lbl_804D3060 + lbl_803A8F68.y;
-    lbl_80495AE0.offset.z = v.z * lbl_804D3060 + lbl_803A8F68.z;
-    v.x = -v.x;
-    v.y = -v.y;
-    v.z = -v.z;
-    fn_8009F7A8(&lbl_80495AE0, &v);
+    GhostHintResetView();
+    GhostHintPlaceModel();
     lbl_804D5124 = 1;
     lbl_804D5128 = 3000.0f;
     lbl_804D3060 = 5000.0f;
@@ -222,12 +239,10 @@ void GhostHintReset(void)
 int GhostHintDrawText(int unnamed, unsigned long frame)
 {
     unsigned long index;
-    float t = (float)frame;
-
-    if (t <= lbl_804D5108) {
-        fn_80190018(lbl_804959E0[lbl_804D50F8]);
-    } else {
+    if (lbl_804D5108 < (float)(int)frame) {
         fn_80190018(lbl_804959E0[lbl_804D50F8], (int)lbl_804D5108);
+    } else {
+        fn_80190018(lbl_804959E0[lbl_804D50F8], frame);
     }
 
     TextSetStyle(0xff, 0xff, 0xff, frame & 0xff, 0x18, 4, 0, 0, 2, 0, 0, 0);
@@ -259,57 +274,62 @@ extern "C" void fn_80190018(int modelId, unsigned int frame)
 {
     Vec3 offset = lbl_80347104;
     int boneCount;
-    int node;
+    void* node;
 
     boneCount = ModelBoneCount(modelId);
     lbl_804D50FC = boneCount;
-    if (boneCount < 0) {
-        node = 0;
-    } else {
-        ModelBone bones[16];
+    if (boneCount > -1) {
+        ModelBone* bones = (ModelBone*)__alloca(boneCount * sizeof(ModelBone));
         Mtx34 mtx;
-        int anim;
+        char* anim;
 
         MtxSetEuler(&mtx, &lbl_80495B40);
-        mtx.m[3][0] = 0.0f;
-        mtx.m[3][1] = -lbl_80495AA0[lbl_804D50F8];
-        mtx.m[3][2] = 0.0f;
+        mtx.m[2][1] = 0.0f;
+        mtx.m[2][2] = 0.0f;
+        mtx.m[2][3] = 0.0f;
+        mtx.m[2][2] = -lbl_80495AA0[lbl_804D50F8];
         anim = ModelAnimate(modelId, (char*)bones, 1);
         ModelSetMatrix(modelId, &mtx, (char*)bones);
         node = fn_8003A1F0(modelId, bones, anim);
+    } else {
+        node = 0;
     }
     if (node != 0) {
-        GhostHintDrawParams params;
+        ModelLights lights;
 
-        params.flags = 1;
-        params.colorTop[0] = 0x20;
-        params.colorTop[1] = 0x20;
-        params.colorTop[2] = 0x20;
-        params.colorTop[3] = 0xff;
-        params.blend = 1;
-        params.mode = 1;
-        params.colorBot[0] = 0xff;
-        params.colorBot[1] = 0xff;
-        params.colorBot[2] = 0xff;
-        params.colorBot[3] = 0xff;
-        params.offset = offset;
-        params.unk20 = 0;
-        params.scale = 16384.0f;
-        params.unk2c = 0;
-        params.colorA[0] = 1.0f;
-        params.colorA[1] = 1.0f;
-        params.colorA[2] = 1.0f;
-        params.colorA[3] = 1.0f;
-        params.colorB[0] = 0.0f;
-        params.colorB[1] = 0.0f;
-        params.colorB[2] = 0.0f;
-        params.offsetEnd = offset;
-        params.priority = -0x20;
+        lights.applyAmbient = 1;
+        lights.ambient[0] = 0x20;
+        lights.ambient[1] = 0x20;
+        lights.ambient[2] = 0x20;
+        lights.ambient[3] = 0xff;
+        lights.count = 1;
+        lights.applySpecular = 1;
+        lights.specular[0] = 0xff;
+        lights.specular[1] = 0xff;
+        lights.specular[2] = 0xff;
+        lights.specular[3] = 0xff;
+        lights.specDir.x = offset.x;
+        lights.specDir.y = offset.y;
+        lights.specDir.z = offset.z;
+        lights.light[0].type = 0;
+        lights.light[0].range = 16384.0f;
+        lights.light[0].applyAlpha = 0;
+        lights.light[0].color[0] = 1.0f;
+        lights.light[0].color[1] = 1.0f;
+        lights.light[0].color[2] = 1.0f;
+        lights.light[0].color[3] = 1.0f;
+        lights.light[0].origin.x = 0.0f;
+        lights.light[0].origin.y = 0.0f;
+        lights.light[0].origin.z = 0.0f;
+        lights.light[0].dir.x = offset.x;
+        lights.light[0].dir.y = offset.y;
+        lights.light[0].dir.z = offset.z;
+        lights.light[0].unk38 = -0x20;
 
         fn_800C6834(lbl_804D5100);
         fn_800C5E9C(0);
-        fn_8003F15C(modelId, node, lbl_804D50FC, &params, 0,
-                    (float)frame / 255.0f);
+        fn_8003F15C(modelId, node, lbl_804D50FC, &lights, 0,
+                    (float)(int)frame / 255.0f);
         DeferFlush3();
         fn_80009E10();
         fn_80008F64();
@@ -339,17 +359,7 @@ extern "C" void GhostHintInput(int pad, float dt)
             if (lbl_804D50F8 >= lbl_804D50F4) {
                 lbl_804D50F8 = 0;
             }
-            fn_8016D6A8(&lbl_80495B40);
-            lbl_803A8F68.x = 0.0f;
-            lbl_803A8F68.y = 0.0f;
-            lbl_803A8F68.z = 0.0f;
-            lbl_80495B40.x = 20.0f;
-            lbl_80495B40.z = 0.0f;
-            lbl_804D3060 = 250.0f;
-            lbl_804D50F0 = 2.0f;
-            lbl_804D510C = 250.0f;
-            lbl_804D5104 = 0;
-            lbl_804D5108 = 0.0f;
+            GhostHintResetView();
         }
     } else if (lbl_804D5104 == 0) {
         if (lbl_804D5108 < 255.0f) {
@@ -374,15 +384,6 @@ extern "C" void GhostHintFreeModelIds(void)
     fn_800C6900(lbl_804D5100);
 }
 
-// Query block filled in by the hint-name message (layout taken from retail).
-struct GhostHintNameQuery {
-    int status;               // 0x00
-    unsigned long key;        // 0x04
-    int zero;                 // 0x08
-    String name;              // 0x0c
-};
-
-extern int lbl_80495A60[16];  // string table per hint page (this unit's .bss; retail reaches the hint arrays from lbl_804959E0)
 extern "C" int SendMsg(int to, int msg, void* data);
 
 void* ActorGet(int index);
@@ -391,33 +392,37 @@ extern "C" int fn_800F8130(const char* list, int index);
 extern "C" int fn_800F7A90(void);
 extern "C" unsigned int fn_800F8AF4(int entry);
 extern "C" int fn_800F7994(int entry, unsigned long key);
-int fn_800DEF3C(int entry, unsigned long key);
-double fn_800DEDF8(int entry, unsigned long key);
+int VarEventInt(int entry, unsigned long key);
+float VarEventFloat(int entry, unsigned long key);
 int fn_8007EB34(unsigned long a, unsigned long b);
 
 // Loads the hint page list from the hint-name message and creates the hint
 // render object; falls back to a single default page when none is authored.
 extern "C" void GhostHintInit(int index)
 {
-    GhostHintNameQuery query;
-    const char* list;
-    void* target;
-    int pageCount;
     int i;
+    const char* list;
+    int pageCount;
+    int target;
 
-    target = (void*)*(int*)((char*)ActorGet(index) + 0x38);
-    query.status = 0;
-    query.key = 0x2da8293c;
-    query.zero = 0;
-    SendMsg((int)target, 0x41e, &query);
-    list = query.name.mData;
+    target = *(int*)((char*)ActorGet(index) + 0x38);
+    {
+        QueryMsg query;
+
+        *(int*)&query.result = 0;
+        query.hash = 0x2da8293c;
+        query.unk8 = 0;
+        SendMsg(target, 0x41e, &query);
+        list = *(const char**)&query.result;
+    }
 
     lbl_804D50F4 = 0;
+    i = 0;
     lbl_804D50F8 = 0;
     pageCount = fn_800F81EC(list);
     lbl_804D50F0 = 0.0f;
     if (pageCount > 0) {
-        for (i = 0; i < pageCount; i++) {
+        do {
             int entry = fn_800F8130(list, i);
             int type = fn_800F7A90();
 
@@ -433,20 +438,21 @@ extern "C" void GhostHintInit(int index)
                     lbl_804D50F4 += 1;
                 } else if ((type == 0x9860B61Cu || type == 0x276198) &&
                            fn_800F8AF4(entry) != 0x3BAD43EFu) {
-                    int sub = fn_800F7994(entry, 0xc1e64319);
+                    entry = fn_800F7994(entry, 0xc1e64319);
 
                     lbl_804959E0[lbl_804D50F4] =
-                        fn_800DEF3C(sub, 0x7cce3f4d);
+                        VarEventInt(entry, 0x7cce3f4d);
                     lbl_80495A20[lbl_804D50F4] =
-                        fn_800DEF3C(sub, 0x5edd9dc7);
+                        VarEventInt(entry, 0x5edd9dc7);
                     lbl_80495A60[lbl_804D50F4] =
-                        fn_800DEF3C(sub, 0x94001120);
+                        VarEventInt(entry, 0x94001120);
                     lbl_80495AA0[lbl_804D50F4] =
-                        (float)fn_800DEDF8(sub, 0x2e53de90);
+                        VarEventFloat(entry, 0x2e53de90);
                     lbl_804D50F4 += 1;
                 }
             }
-        }
+            i++;
+        } while (i < pageCount);
     }
     if (lbl_804D50F4 < 1) {
         lbl_80495A20[0] = fn_8007EB34(0xbaa22e62, 0x3e7efa10);
@@ -469,27 +475,8 @@ extern "C" void GhostHintInit(int index)
     lbl_80495AE0.mode = 0;
     lbl_80495AE0.blend = 8;
     lbl_80495AE0.priority = 0x10;
-    fn_8016D6A8(&lbl_80495B40);
-    lbl_803A8F68.x = 0.0f;
-    lbl_803A8F68.y = 0.0f;
-    lbl_803A8F68.z = 0.0f;
-
-    Vec3 neg;
-
-    lbl_80495AE0.offset.x = lbl_803470F8.x * 250.0f + 0.0f;
-    neg.x = -lbl_803470F8.x;
-    lbl_80495AE0.offset.y = lbl_803470F8.y * 250.0f + 0.0f;
-    neg.y = -lbl_803470F8.y;
-    lbl_80495B40.x = 20.0f;
-    lbl_80495AE0.offset.z = lbl_803470F8.z * 250.0f + 0.0f;
-    neg.z = -lbl_803470F8.z;
-    lbl_80495B40.z = 0.0f;
-    lbl_804D3060 = 250.0f;
-    lbl_804D50F0 = 2.0f;
-    lbl_804D510C = 250.0f;
-    lbl_804D5104 = 0;
-    lbl_804D5108 = 0.0f;
-    fn_8009F7A8(&lbl_80495AE0, &neg);
+    GhostHintResetView();
+    GhostHintPlaceModel();
 }
 
 // --- ghost hint model tracking (writes the shared hint state above) ---------
@@ -498,8 +485,6 @@ extern char lbl_804D5120;     // blend defaults installed
 extern float lbl_804D5114;    // time step of the last update
 extern int lbl_804D511C;      // hint is pinned in place
 extern int lbl_804D5110;      // hint origin was moved this frame
-extern Vec3 lbl_80495B70;     // movement target (this unit's .bss, reached from lbl_804959E0 + 0x190)
-extern Vec3 lbl_80495B88;     // previous position (lbl_804959E0 + 0x1A8)
 
 extern "C" {
 float fn_800D8BE4(int pad, int group, int axis, int unused);
@@ -826,26 +811,28 @@ void TextSetColor(int r, int g, int b, int a);
 
 // Lazy name hash used to look up a localised string: characters are folded
 // through the upper-case map and accumulated base 31, then folded mod 2^32-1.
-static inline unsigned long ScoreBoardNameHash(const char* name)
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+static inline unsigned long ScoreBoardNameHash(const char* s)
 {
-    unsigned long hash = 0;
+    const char* p;
+    unsigned long h;
 
-    if (name != 0) {
-        char c;
-
-        while ((c = *name++) != 0) {
-            hash *= 31;
-            hash += (unsigned char)(c == -1 ? -1 : __upper_map[(unsigned char)c]);
-        }
-        hash %= 0xffffffffu;
+    if (s == 0) {
+        return 0;
     }
-    return hash;
+    h = 0;
+    for (p = s; *p != 0; p++) {
+        h = h * 31 + (unsigned char)toupper(*p);
+    }
+    h = h % 0xFFFFFFFF;
+    return h;
 }
 
 void ScoreBoardDrawTeams(void)
 {
-    int players[8];
     int teams[8];
+    int players[8];
     char buf[256];
     int teamCount;
     int playerCount;
@@ -853,6 +840,7 @@ void ScoreBoardDrawTeams(void)
     int i;
     int j;
 
+    i = 1;
     teamCount = fn_800FD3DC();
     playerCount = fn_800FD3EC();
     alpha = (int)(255.0f * (1.0f - fn_8013E988()));
@@ -861,15 +849,14 @@ void ScoreBoardDrawTeams(void)
     StatRank(0xe2d6a9c0, 0, players, 8, 1);
 
     int first = (int)StatGet(0xe2d6a9c0, 1, teams[0]);
-    for (i = 1; i < teamCount; i++) {
-        if ((float)first != StatGet(0xe2d6a9c0, 1, teams[i])) {
-            break;
-        }
+    while (i < teamCount && (float)first == StatGet(0xe2d6a9c0, 1, teams[i])) {
+        i++;
     }
 
     if (i == 1) {
         sprintf(buf, "STR_%s_TEAM_WINS", fn_800FD44C(teams[0]));
-        strcpy(buf, StrFindKeySkip(ScoreBoardNameHash(buf)));
+        const char* format = StrFindKeySkip(ScoreBoardNameHash(buf));
+        strcpy(buf, format);
     } else {
         sprintf(buf, "%s ", StrFindKeySkip(0x4532b0cf));
         for (j = 0; j < i; j++) {
@@ -898,20 +885,20 @@ void ScoreBoardDrawTeams(void)
         int w;
         int score;
 
-        if ((i & 1) == 0) {
+        if (i & 1) {
+            x = 0x150;
+            w = 0x240;
+            rowY = colY;
+        } else {
             x = 0x40;
             w = 0x130;
             colY = yMin;
             rowY = yMin;
-        } else {
-            x = 0x150;
-            w = 0x240;
-            rowY = colY;
         }
 
         sprintf(buf, "STR_%s_TEAM", fn_800FD44C(teams[i]));
-        sprintf(buf, "%s",
-                StrFindKeySkip(ScoreBoardNameHash(buf)));
+        const char* name = StrFindKeySkip(ScoreBoardNameHash(buf));
+        sprintf(buf, "%s", name);
         TextSetMode(0);
         TextSetSize(0x12);
         TextSetColor((int)(255.0f * pos->x) & 0xff,
@@ -970,6 +957,7 @@ void ScoreBoardDrawPlayers(void)
     int j;
     int rowY;
 
+    i = 1;
     teamCount = fn_800FD3DC();
     playerCount = fn_800FD3EC();
     alpha = (int)(255.0f * (1.0f - fn_8013E988()));
@@ -977,14 +965,13 @@ void ScoreBoardDrawPlayers(void)
     StatRank(0xe2d6a9c0, 0, players, 8, 1);
 
     int first = (int)StatGet(0xe2d6a9c0, 0, players[0]);
-    for (i = 1; i < playerCount; i++) {
-        if ((float)first != StatGet(0xe2d6a9c0, 0, players[i])) {
-            break;
-        }
+    while (i < playerCount && (float)first == StatGet(0xe2d6a9c0, 0, players[i])) {
+        i++;
     }
 
     if (i == 1) {
-        sprintf(buf, StrFindKeySkip(0xcb5e990e), fn_800FD334(players[0]));
+        const char* format = StrFindKeySkip(0xcb5e990e);
+        sprintf(buf, format, fn_800FD334(players[0]));
     } else {
         sprintf(buf, "%s ", StrFindKeySkip(0x4532b0cf));
         for (j = 0; j < i; j++) {

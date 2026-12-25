@@ -145,7 +145,7 @@ void fn_800E1098(Vec3* out, Vec3* in, float length);
 int fn_8001F928(Actor* a, int* box, int mask, void* cb, int arg);
 int rand(void);
 void fn_8016F018(int fx, int level);
-void fn_80163918(double a, double b, double c, double d, double e, Player* p, void* at);
+void fn_80163918(float a, float b, float c, float d, float e, Player* p, void* at);
 }
 void WeatherSetB0(int v);
 void ActorGetMatrix(Mtx34* m, const Actor* a);
@@ -460,7 +460,7 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
     Vec3 pushed;
     int box[6];
     Mtx34 mtx;
-    double dist;
+    float dist;
     int hit;
     delta.x = (float)((int*)self)[0x24 / 4] - pos->x;
     delta.y = (float)((int*)self)[0x28 / 4] - pos->y;
@@ -480,14 +480,12 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
             float scale;
             float amp;
             float fall;
-            self->aim.pushDist = (float)dist;
+            self->aim.pushDist = dist;
             self->aim.pushed = 1;
-            if (dist < inner) {
-                scale = strength;
-                if (strength < 0.0f)
-                    scale = 0.0f;
+            if (dist >= inner) {
+                scale = (1.0f - (dist - inner) / (outer - inner)) * strength;
             } else {
-                scale = (1.0f - (float)(dist - inner) / (outer - inner)) * strength;
+                scale = strength < 0.0f ? 0.0f : strength;
             }
             pushed = delta;
             fn_800E1098(&pushed, &pushed, scale);
@@ -532,29 +530,25 @@ float fn_800699B8(Player* p) {
 }
 
 // Charge-up meter: grows while a hostile possessed target is near, and fires the ready effect.
-void PlayerChargeTick(double dt, Player* p) {
-    bool near = false;
-    PadActor* possessed = p->possessed;
-    PadActor* target = p->target;
-    u32 typePossessed = possessed ? (possessed->id >> 24) : 0;
-    u32 typeTarget = target ? (target->id >> 24) : 0;
-    if (possessed != NULL && typePossessed == 2) {
-        near = true;
-    } else if (target != NULL && typeTarget == 2) {
-        near = true;
-    } else if (target != NULL && typeTarget == 0x13) {
-        near = true;
-    } else if (possessed != NULL && typePossessed == 0x13 &&
-               (possessed->mode == 1 || possessed->mode == 2)) {
-        near = true;
+void PlayerChargeTick(float dt, Player* p) {
+    int near = 0;
+    if (p->possessed != NULL && (int)(p->possessed->id >> 24) == 2) {
+        near = 1;
+    } else if (p->target != NULL && (int)(p->target->id >> 24) == 2) {
+        near = 1;
+    } else if (p->target != NULL && (int)(p->target->id >> 24) == 0x13) {
+        near = 1;
+    } else if (p->possessed != NULL && (int)(p->possessed->id >> 24) == 0x13 &&
+               (p->possessed->mode == 1 || p->possessed->mode == 2)) {
+        near = 1;
     }
     if (near) {
         if (p->aim.charge < lbl_804D28A8) {
-            p->aim.charge = (float)(p->aim.charge + dt);
-            if (lbl_804D28A8 <= p->aim.charge) {
+            p->aim.charge += dt;
+            if (p->aim.charge >= lbl_804D28A8) {
                 p->aim.charge = lbl_804D28A8;
                 if ((p->flags50 & 0x100000) == 0)
-                    fn_80163918(1.0, 1.0, 1.0, 0.8f, 800.0f, p, (u8*)p + 0x1508);
+                    fn_80163918(1.0f, 1.0f, 1.0f, 0.8f, 800.0f, p, (u8*)p + 0x1508);
             }
         }
         p->aim.ratio = p->aim.charge / lbl_804D28A8;

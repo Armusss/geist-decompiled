@@ -188,6 +188,15 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-25 opus-1 p98 (close-the-gaps round, two agents; no unit reached 100%, none flipped):
+  - u_8018D2D4: GhostShotDrawSprite 15->95, DrawBeam 65->82; UpdateAll: ours spills dt, retail spills steps.
+  - u_80142E88: fn_80147B18 matched (MenuValueIndex takes a reference).
+  - u_8018FAE8: GhostHintReset/Input matched; Update 2 diffs, fn_80190018, DrawText, Init, ScoreBoard* up.
+  - u_80100EB0: SplineShutdown, ModeUpdate, Tick, ItemColorDrawQuad(Range) matched; EntryAttach 55->97,
+    EntryUpdate 79->96, AssetResolve 99, BoneAddRotX 94. SendMode0/1 need the auto_inline pair.
+  - u_802C30A4: MsgHandler 30->96, SetupHit 73->97, RefreshStates 49->98 (m->hitNode and dmg-as-float bugs).
+  - u_802C01E8: fn_802C01E8 39->96. u_80176044: fn_8017B164 0->89. u_80068004: ChargeTick 71->98, RepelPush 87.
+  - ChargeTick's dt is float in retail (name says double). AllyEnterFollow matches only as (void*).
 - 2026-12-25 opus-1 p95 (close-the-gaps round; no unit reached 100%, none flipped):
   - u_80153C10: GhostPossessNotify matched; PossessAttempt 44->93, PossessEnd 74->98, FlashFindSpot 61->75,
     PossessTick 380->152 diffs, SystemReset 95.3 (r3/r4). GhostCanPossess is a forced copy of GhostSlotCanPossess.

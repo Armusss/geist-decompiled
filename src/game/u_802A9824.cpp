@@ -383,10 +383,12 @@ int AllyReset(Actor* a) {
     return 1;
 }
 
-int AllyEnterFollow(Actor* a) {
+int AllyEnterFollow(void* owner) {
+    Actor* a = (Actor*)owner;
+    AllyBeh* b;
     Actor* target;
     int slot;
-    AllyBeh* b;
+
     if (a == NULL) {
         return 0;
     }
@@ -1881,6 +1883,6 @@ AllyState gAllyStates[8] = {
     { AllyEnterState4, AllyTrue3, AllyUpdateState5, "" },
     { (int (*)(void*))AllyEnterState5, AllyTrue2, AllyUpdateState6, "" },
     { (int (*)(void*))AllyEnterState6, AllyTrue1, AllyUpdateFollow, "" },
-    { (int (*)(void*))AllyEnterFollow, AllyReset, AllyUpdateWander, "" },
+    { AllyEnterFollow, AllyReset, AllyUpdateWander, "" },
 };
 

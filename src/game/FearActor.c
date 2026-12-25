@@ -2402,7 +2402,7 @@ int HuntBotPickable(u32 handle);
 int Fn80080FA8(void);
 int Fn800816B0(void);
 void PlayerAimUpdate(Player* p, float dt);
-void PlayerChargeTick(double dt, Player* p);
+void PlayerChargeTick(float dt, Player* p);
 void PlayerCallCallback820(void* owner);
 void PlayerSelectHeldState(void* p);
 void WeatherSetZoneMode(int zone, int mode);
