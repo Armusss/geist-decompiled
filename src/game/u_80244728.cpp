@@ -6,7 +6,6 @@
 
 #include "game/types.h"
 #include "game/string.h"
-#include "game/vecnorm.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -1130,6 +1129,31 @@ struct TargetReply {
     int mask;               // 0x18
     int unk1C;              // 0x1C
 };
+
+// Normalizes src into dst and returns the old length (0 for a near-zero vector). C stand-in for the shared asm
+// VecNormalize: with `#include "game/vecnorm.h"` instead, FoeUpdateChase and the whole unit match. The asm helper may
+// only be used once the unit is Matching; swap it in when flipping.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
 
 // Squared length. Inline: retail gives the result the rank of an inline's local (f31, before VecNormalize's own).
 static inline float LengthSq(float x, float y, float z) {

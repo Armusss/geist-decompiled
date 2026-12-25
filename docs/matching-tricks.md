@@ -552,3 +552,18 @@ retail files put the array destructor right after the last file function, where 
 - `int* box = o->box;` used for the stores and as call argument changes the order the arguments are set up (fn_802D1640, fn_800B969C).
 - Judge an argument list with the unit's asm helpers in place, not their C stand-ins: with the C square root every list of HazardTrackTarget gave the same code, with the asm the
   typed pointers gave 23 and untyped or integer parameters copied to a typed local 0. Compile the alternatives too: 0 diffs with one list does not exclude another.
+
+## Raw `void*` parameters, handler inlines and prototypes (p99, 2026-12-25)
+- **`li r4,N` before `addi r3,rA,off` is solved** (see the opus-hostride section): the function takes `void* owner`, tests the RAW
+  parameter (`if (owner == 0) return 0;`), then `T* a = (T*)owner;`, and one later call still gets the raw `owner`. It also fixes the
+  callee-saved numbering (parameter ranked last). Which call takes the raw pointer matters: the first call after the copy can keep two registers.
+- **Message handlers**: a `switch` whose cases are inlines that read the actor from the data again. Stack order tells the nesting: locals of
+  the function body lie highest, then the inlined cases, the later ones lower; a second inline level lies lowest.
+- Prototypes the asm proves: `fn_80037EC0` takes `u8 r, g, b, a`; the floats come LAST in fn_8003F15C, fn_800BB218, Fn800F7F5C, fn_802C2AEC, fn_801ED8CC
+  (moves the constant loads); fn_800C99E8 has a sixth, float argument; `rand` must return `int` (a u32 loses the xoris).
+- Draw-message tint: `int* draw = &m->arg10; Skin* tint = (Skin*)draw; if (...) tint = SkinBlendTint(...);` (RicoDraw, FoeDraw).
+- In an inline, `int r;` declared before the actor/behaviour locals and assigned from the call later fixes the r/actor ranking (TurretMoved).
+- `dx = (float)pos; dx -= p;` gives fsubs pairs in one register; `x / 2.0f` and `0.5f * x` differ in operand order; `Min`/`Max`/`Clamp01` are ternary inlines.
+- `pos` changed through an inline `VecAdd(Vec3&, const Vec3&)` is reloaded afterwards; written in place it is not.
+- A constant stack shift with equal code is a trailing unused word in a message or description struct.
+- 0x407 hit messages are filled in one field order in every unit (source, owner, kind, damage, force, velocity, position, ...); a wrong order costs 100+ diffs.
