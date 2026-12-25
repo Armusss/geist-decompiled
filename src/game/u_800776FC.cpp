@@ -843,7 +843,7 @@ struct FxTouchEntry {
 class FxList : public Buffer {
 public:
     virtual ~FxList() { Free(); }
-    FxTouchEntry* At(u32 pos) { return (FxTouchEntry*)&mUnk0C[pos]; }
+    FxTouchEntry* End() const { return (FxTouchEntry*)(mUnk0C + mLength); }
     static void* operator new(unsigned long n) { return VAlloc(n); }
     static void operator delete(void* p) { VFree(p); }
 };
@@ -1417,7 +1417,7 @@ static inline void FxLeave(Actor* fx, FxDef* def, Actor* other) {
                         size = lbl_804D457C->mLength;
                         if (size != 0) {
                             // back to the sound of the marker touched before this one
-                            FxTouchEntry* last = lbl_804D457C->At(size - sizeof(FxTouchEntry));
+                            FxTouchEntry* last = lbl_804D457C->End() - 1;
                             int handle = -1;
                             FxInst* marker = &lbl_804D4574[last->id & 0xFFFFFF];
                             FadeTask* t;
