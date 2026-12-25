@@ -1630,7 +1630,7 @@ void TextDrawBeginFrame(void)
 {
     f32 width = (f32)gTextFont->sheetWidth;
     f32 height = (f32)gTextFont->sheetHeight;
-    fn_8010EC10(lbl_804D8F60 / width, lbl_804D8F60 / height, 0);
+    fn_8010EC10(1.0f / width, 1.0f / height, 0);
     fn_8010C880();
     GfxSetBlendMode(1, 4, 5, 0);
     GXSetZMode(0, 7, 0);
