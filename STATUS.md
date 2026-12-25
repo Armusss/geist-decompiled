@@ -188,6 +188,20 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-25 opus-1 p104 (close-the-gaps round; no unit reached 100%, none flipped):
+  - Matched: u_80248FC8 CordUpdateRecover/CordHitCallback/CordHandlerAttack/CordUpdate/CordUpdateWalk/CordUpdateCrouch/
+    CordPlayAnim/CordMsg; u_8023B96C RulesShutdown/Init/End/Update (unit data defined); u_802317E4 ShotMsg/ShardMsg;
+    u_800265C8 fn_80027A8C; u_800B5028 fn_800B8A7C/8B64; u_8028865C fn_8028A554 (ParticleStepPlain takes dt last:
+    FfPfii -> FPfiif); u_8020B77C FxEmitterRollText; u_8013CA38 fn_8013FCF0/801403D0/801406B0 (HUD texture table);
+    u_80202AB8 HostActorStateQueryMsg (door state table + "Door" actor type); u_80140A30 HuntBotPickable; u_801A6094
+    DogActorChooseAiSubState.
+  - Improved, open: CordUpdateRun/Idle (7/3), CordAdvance (12); RulesStart (one unreachable b missing), RulesDraw
+    (frame 16 short), RulesPlayerMsg (46); fn_80233A20 (2, load order); ModInfoLoad, fn_8002756C, fn_800277E0 (1 insn);
+    fn_800B8D68 (24, counter registers); ViewFrustumClassifyPoints (3, fmadds registers), ViewOctahedronBounds (21);
+    fn_8003BAD0; HostActorMessage (94, stack slots); BossMsgHandler (String slot order), BossSetupHit.
+  - Tried, unchanged: RivetCreate (found/data registers swapped), RideUpdate/RideInit (switch pivot), fn_802D35B8,
+    MenuEnter, fn_800B21EC, RicoUpdateState4, BehParamsUpdate, FxEmitterSetAsset, PossessedEffectMsg (conversion
+    order), GeistA28A4StateUpdate, AnimTrackStart, ModelBoneNodeChain, ModelBoneHitTest, fn_800B93DC, fn_800B98F8.
 - 2026-12-25 opus-1 p103 (close-the-gaps round; no unit reached 100%, none flipped; report fuzzy % before -> after):
   - Matched: u_801E3714 fn_801E4608/46A0/4738 (FearSlots is one int[64]); u_801EA880 TextSetBox/TextSetRect/TextSetPosition
     (one cursor variable per field); u_8020D47C PossessAnimQuery (StrHash returns the seeded hash; 67 -> 100);
