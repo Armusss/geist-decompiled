@@ -129,13 +129,30 @@ static inline void DebugPut16(unsigned short v) { u8* p = gTextCmdCursor; *(unsi
 extern "C" void fn_801EA880(const char* fmt, GXColor color, int x, int y, int w,
                             int h, int flags)
 {
-    if ((int)gTextCmdCursor - (int)gTextCmdBuffer + 9 < 0x4000) {
-        DebugPut8(9);
-        DebugPut16(x < 0 ? 0 : (x > 640 ? 640 : x));
-        DebugPut16(640);
-        DebugPut16(0);
-        DebugPut16(y < 0 ? 0 : (y > 480 ? 480 : y));
-        *gTextCmdCursor = 0;
+    if (gTextCmdCursor - gTextCmdBuffer + 9 < 0x4000) {
+        u8* p = gTextCmdCursor;
+        u8* px;
+        u8* py;
+        u8* pw;
+        u8* ph;
+        u8* end;
+
+        *p = 9;                                 // box command id
+        px = p + 1;
+        gTextCmdCursor = px;
+        *(u16*)px = x < 0 ? 0 : (x > 640 ? 640 : x);
+        py = px + 2;
+        gTextCmdCursor = py;
+        *(u16*)py = 640;
+        pw = py + 2;
+        gTextCmdCursor = pw;
+        *(u16*)pw = 0;
+        ph = pw + 2;
+        gTextCmdCursor = ph;
+        *(u16*)ph = y < 0 ? 0 : (y > 480 ? 480 : y);
+        end = ph + 2;
+        gTextCmdCursor = end;
+        *end = 0;                               // terminator
     }
 
     if (flags != 0) {
