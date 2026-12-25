@@ -674,10 +674,7 @@ extern "C" int fn_80027A8C(float spread, int owner, float* pos, void* pos2, floa
             if ((lbl_804D4280[i].flags & 4) == 0) {
                 lbl_804D4280[i].flags = flags | 6;
                 lbl_804D4280[i].owner = owner;
-                lbl_804D4280[i].color[0] = color[0];
-                lbl_804D4280[i].color[1] = color[1];
-                lbl_804D4280[i].color[2] = color[2];
-                lbl_804D4280[i].color[3] = color[3];
+                ColorCopy(lbl_804D4280[i].color, color);
                 lbl_804D4280[i].field74 = (float)delay;
                 lbl_804D4280[i].field78 = spread;
                 lbl_804D4280[i].field1BC = 0;
@@ -686,9 +683,13 @@ extern "C" int fn_80027A8C(float spread, int owner, float* pos, void* pos2, floa
                 lbl_804D4280[i].radius = 0.0f;
                 lbl_804D4280[i].field100 = 0.0f;
                 lbl_804D4280[i].field104 = (float)delay;
-                lbl_804D4280[i].ipos[0] = (int)pos[0];
-                lbl_804D4280[i].ipos[1] = (int)pos[1];
-                lbl_804D4280[i].ipos[2] = (int)pos[2];
+                {
+                    Actor* a = &lbl_804D4280[i];
+
+                    a->ipos[0] = (int)pos[0];
+                    a->ipos[1] = (int)pos[1];
+                    a->ipos[2] = (int)pos[2];
+                }
                 fn_80029F4C(&lbl_804D4280[i], pos2);
                 fn_80028A98(i);
                 if (lbl_804D4280[i].owner == 0)
@@ -696,6 +697,7 @@ extern "C" int fn_80027A8C(float spread, int owner, float* pos, void* pos2, floa
                 return (i & 0xFFFFFF) | 0xC000000;
             }
         }
+        return -1;
     }
     return -1;
 }
