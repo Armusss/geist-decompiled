@@ -276,8 +276,6 @@ bool fn_80181644(const void* behp, void* hostp) {
     } else {
         DamageMsg msg;
         float amount;
-        int owner;
-        HitTarget* target;
         if (fn_80049940()) {
             amount = kind->count2 * p->scale;
             if ((int)(hit.obj->handle >> 24) == 2) {
@@ -290,8 +288,7 @@ bool fn_80181644(const void* behp, void* hostp) {
             }
         }
         msg.source = p;
-        owner = p->id;
-        msg.owner = owner;
+        msg.owner = p->id;
         msg.hash = kind->hash1C;
         msg.amount = amount;
         msg.force = kind->unk18;
@@ -304,11 +301,11 @@ bool fn_80181644(const void* behp, void* hostp) {
         msg.normal = hit.normal;
         msg.unk18 = hit.unk18;
         msg.material = hit.material;
-        target = hit.obj;
-        msg.target = target;
-        u32 handle = target->handle;
+        msg.target = hit.obj;
+        u32 handle = hit.obj->handle;
         int type = handle >> 24;
-        if (type == 0x13 && (int)((u32)owner >> 24) == 2) {
+        if (type == 0x13 && (int)((u32)p->id >> 24) == 2) {
+            HitTarget* target = hit.obj;
             int handled = 0;
             SweepHit h = hit;
             int v;
@@ -336,7 +333,7 @@ bool fn_80181644(const void* behp, void* hostp) {
             }
         } else if (type == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)handle != p->id) {
-            HitTarget* player = target;
+            HitTarget* target = hit.obj;
             SweepHit h = hit;
             int v;
             QueryName(&v, 0x4B000000, 0x0E83B88B);
@@ -347,10 +344,10 @@ bool fn_80181644(const void* behp, void* hostp) {
             dist2.x = box[3] - box[0];
             dist2.y = box[4] - box[1];
             dist2.z = box[5] - box[2];
-            if (!PlayerInHost((Actor*)player)) {
+            if (!PlayerInHost((Actor*)target)) {
                 return 0;
             }
-            if (player->host == 0 || (int)(player->host->handle >> 24) != 0x13) {
+            if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
                 return 0;
             }
             fn_801ED8CC(1, &h, 2000, 1, &dist2, 0, 1, 300.0f, 100.0f);
