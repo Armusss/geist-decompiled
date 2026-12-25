@@ -4,8 +4,7 @@
 // Sister of u_801CA16C (HostRideJ): same 8-state table layout, message handler and save tag scheme.
 // Data: .rodata 0x8034B818 (POSSESS..SCAN, "", "[NPCSVE]", "\n", "QUERY"), state table 0x803C3188,
 // asset .sdata 0x804D3848, .sdata2 0x804DA778-0x804DA7C0.
-// Status: 31/32. With a temporary Matching flip (and the AdvanceTo* rename below) the whole DOL differs only in
-// NpcSveUpdateActor's `li r4,0xA` / `addi r3,o,0x270` pair (the open "host-ride li r4" shape, like HostRideJTick).
+// Status: 32/32 functions.
 // Names are descriptive guesses.
 
 #include "game/types.h"

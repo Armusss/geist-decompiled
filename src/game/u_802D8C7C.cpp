@@ -2,8 +2,7 @@
 // Sister of u_8029C0AC / u_801CA16C: same 8-state table, message handler and save tag scheme.
 // Data: .rodata 0x8034C3E8 (POSSESS..SCAN, "", "QUERY", "[FSGSVE]", "\n"), state table 0x803C5730,
 // asset + scan mask .sdata 0x804D3D28, .sdata2 0x804DB198-0x804DB1F8.
-// Status: 25/27. A temporary Matching flip differs from retail only in the open "li r4 before addi r3"
-// shape after the `mr.` null test (UpdateActorState, FollowStateEnterClear).
+// Status: 27/27 functions.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
@@ -180,7 +179,7 @@ void fn_800CC984(Owner* self);
 void fn_800C748C(Owner* self);
 int  fn_800B7098(int a, int b, int c, int d);
 int  fn_800B84E4(int a, int b, void* c);
-void fn_80162610(Owner* self, void* arg, int value);
+void fn_80162610(void* owner, void* arg, int value);
 void fn_8029B070(Owner* self, u32 id);
 int  fn_8029B3B0(Owner* self, u32 id);
 int  fn_800B7CE0(int handle);
@@ -258,7 +257,7 @@ inline u32 StrHash(const char* s, u32 h) {
 }
 
 int FollowIdleStateEnter(Owner* self);
-int FollowStateEnterClear(Owner* self);
+int FollowStateEnterClear(void* owner);
 u32 FollowApproachStateUpdate(Owner* self);
 int ActorFollowTargetDetach(Owner* self);
 int FollowOffsetUpdateBegin(void* self);
@@ -282,7 +281,7 @@ bool HasFollowCondition(Owner* self);
 typedef int (*StateFunc)(Owner*);
 
 StateEntry gFsgSveStates[8] = {
-    { FollowIdleStateEnter, FollowStateEnterClear, (StateFunc)FollowApproachStateUpdate, "" },
+    { FollowIdleStateEnter, (StateFunc)FollowStateEnterClear, (StateFunc)FollowApproachStateUpdate, "" },
     { ActorFollowTargetDetach, (StateFunc)FollowOffsetUpdateBegin, FollowTargetStateUpdate, "" },
     { (StateFunc)ActorFollowDetachTarget, (StateFunc)ActorFollowOffsetReset, FollowStateUpdate, "" },
     { FollowStateResetToIdle, ActorStateEnterFollow, (StateFunc)ActorStateCheckTarget, "" },
@@ -1418,13 +1417,14 @@ u32 FollowApproachStateUpdate(Owner* owner)
 
 // Clears the follow condition bits, resets the actor's follow state to 0 and
 // re-arms the follow timer.
-int FollowStateEnterClear(Owner* self)
+int FollowStateEnterClear(void* owner)
 {
-    if (self == 0)
+    if (owner == 0)
         return 0;
 
+    Owner* self = (Owner*)owner;
     ConditionUpdateBit(self->unk270, 4, 0);
-    fn_80162610(self, self->unk894, 0);
+    fn_80162610(owner, self->unk894, 0);
     fn_8029B070(self, 0x73b1e248u);
     return 1;
 }
