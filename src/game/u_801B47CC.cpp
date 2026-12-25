@@ -136,7 +136,8 @@ extern "C" void fn_800769A0(void* a, float dt);
 int PlayerInHost(Actor* a);
 void PlayerSetHeldSlotIndex(void* a, int slot);
 void PlayerSetHeldSlotMode(void* a, int mode);
-void PlayerSlideByVar(void* a);
+struct Player;
+void PlayerSlideByVar(Player* p);
 void PlayerDispatchMotionUpdate(void* a, int mode, float dt);
 extern "C" int fn_802A1D04();
 extern "C" int fn_800C5210(int to, int msg, void* data);
@@ -880,7 +881,7 @@ void AiState801B640C(Actor* a) {
     }
     a->animF0 = fn_800A1BC8(set->a14, anim, lbl_803AAE98[8].byVariant[v], 0, 0);
     a->animFlagFC = 0x11;
-    PlayerSlideByVar(a);
+    PlayerSlideByVar((Player*)a);
 }
 
 // Queries the two linked names and starts the slot action.
