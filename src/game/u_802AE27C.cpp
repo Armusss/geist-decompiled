@@ -501,6 +501,53 @@ bool SetBehSecondaryState(void* selfPtr, int value)
     return true;
 }
 
+struct MsgBuf {
+    unsigned char unk00[0x14];
+    void* unk14;                        // 0x14
+    unsigned char unk18[0x1c - 0x18];
+    void* unk1c;                        // 0x1c
+};
+
+extern "C" void fn_8008F4E8(void* handle, int arg);
+extern "C" void fn_8008F378(void* handle);
+extern "C" void fn_8008F4EC(void* handle, int arg);
+extern "C" int fn_800A1BC8(void* a, void* b, int c, int d, int e);
+extern "C" void fn_80090974(void* handle, int a, int b, float f, int c, void* cb, void* actor);
+extern "C" void fn_8008F230(void* handle, int a, int b, float f);
+
+// Starts a ghost behaviour state's emitter cue: clears the pending cue flag,
+// arms the held flag, resets the emitter and plays the state's effect callback
+// with the state's animation id.  `loop` selects a looping animation set.
+static inline void GhostCueStart(void* actorPtr, int loop)
+{
+    BehActor* a = (BehActor*)actorPtr;
+    BehParams* beh;
+    MsgBuf* buf;
+
+    if (a != 0) {
+        beh = a->beh;
+        if (HasCondition(a->cond, 0xc)) {
+            ConditionSetBit(a->cond, 0xc, 0);
+            ConditionSetBit(a->cond, 0xe, 1);
+            fn_8008F4E8(a->unk0d4, 0);
+            fn_8008F378(a->unk0d4);
+            fn_8008F4EC(a->unk0d4, 0);
+        }
+        buf = (MsgBuf*)a->msgCtx;
+        beh->unk0c = fn_800A1BC8(buf->unk14, buf->unk1c,
+                                  lbl_803C4138[beh->state].unk00, loop, 0);
+        fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
+        if (HasCondition(a->cond, 0xe)) {
+            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
+            ConditionSetBit(a->cond, 0xe, 0);
+        } else if (beh->unk10 == beh->unk0c) {
+            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
+        } else {
+            fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
+        }
+    }
+}
+
 // Spawns the actor's ghost at the player-relative position for each free timed
 // slot, then returns the behaviour block's main state.
 int BehParamsSpawnGhost(void* actorPtr)
@@ -834,19 +881,6 @@ int BehParamsGhostWaitState(void* actorPtr)
     return beh->state;
 }
 
-struct MsgBuf {
-    unsigned char unk00[0x14];
-    void* unk14;                        // 0x14
-    unsigned char unk18[0x1c - 0x18];
-    void* unk1c;                        // 0x1c
-};
-
-extern "C" void fn_8008F4E8(void* handle, int arg);
-extern "C" void fn_8008F378(void* handle);
-extern "C" void fn_8008F4EC(void* handle, int arg);
-extern "C" int fn_800A1BC8(void* a, void* b, int c, int d, int e);
-extern "C" void fn_80090974(void* handle, int a, int b, float f, int c, void* cb, void* actor);
-extern "C" void fn_8008F230(void* handle, int a, int b, float f);
 extern "C" void fn_8008DE4C(void* handle, int a, int b, int c);
 extern "C" int fn_802A1D04(void);
 extern "C" void fn_800FC764(int id, int arg);
@@ -1303,28 +1337,7 @@ int BehParamsGhostRoamState(void* actorPtr)
                                    lbl_803C4138[beh->state].unk00);
     if (setCount > 0) {
         set = rand() % setCount;
-        if (a != 0) {
-            beh = a->beh;
-            if (HasCondition(a->cond, 0xc)) {
-                ConditionSetBit(a->cond, 0xc, 0);
-                ConditionSetBit(a->cond, 0xe, 1);
-                fn_8008F4E8(a->unk0d4, 0);
-                fn_8008F378(a->unk0d4);
-                fn_8008F4EC(a->unk0d4, 0);
-            }
-            ctx = (MsgBuf*)a->msgCtx;
-            beh->unk0c = fn_800A1BC8(ctx->unk14, ctx->unk1c,
-                                      lbl_803C4138[beh->state].unk00, set, 0);
-            fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
-            if (HasCondition(a->cond, 0xe)) {
-                fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-                ConditionSetBit(a->cond, 0xe, 0);
-            } else if (beh->unk10 == beh->unk0c) {
-                fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-            } else {
-                fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
-            }
-        }
+        GhostCueStart(a, set);
         return 1;
     }
     if (a == 0) {
@@ -1335,28 +1348,7 @@ int BehParamsGhostRoamState(void* actorPtr)
     beh->state2 = 0;
     beh->unk18 = 0;
     beh->unk10 = beh->unk0c;
-    if (a != 0) {
-        beh = a->beh;
-        if (HasCondition(a->cond, 0xc)) {
-            ConditionSetBit(a->cond, 0xc, 0);
-            ConditionSetBit(a->cond, 0xe, 1);
-            fn_8008F4E8(a->unk0d4, 0);
-            fn_8008F378(a->unk0d4);
-            fn_8008F4EC(a->unk0d4, 0);
-        }
-        ctx = (MsgBuf*)a->msgCtx;
-        beh->unk0c = fn_800A1BC8(ctx->unk14, ctx->unk1c,
-                                  lbl_803C4138[beh->state].unk00, 0, 0);
-        fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
-        if (HasCondition(a->cond, 0xe)) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-            ConditionSetBit(a->cond, 0xe, 0);
-        } else if (beh->unk10 == beh->unk0c) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-        } else {
-            fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
-        }
-    }
+    GhostCueStart(a, 0);
     return 1;
 }
 
@@ -1555,39 +1547,6 @@ int BehParamsGhostState4(void* actorPtr)
         }
     }
     return 1;
-}
-
-// Starts a ghost behaviour state's emitter cue: clears the pending cue flag,
-// arms the held flag, resets the emitter and plays the state's effect callback
-// with the state's animation id.  `loop` selects a looping animation set.
-static inline void GhostCueStart(void* actorPtr, int loop)
-{
-    BehActor* a = (BehActor*)actorPtr;
-    BehParams* beh;
-    MsgBuf* buf;
-
-    if (a != 0) {
-        beh = a->beh;
-        if (HasCondition(a->cond, 0xc)) {
-            ConditionSetBit(a->cond, 0xc, 0);
-            ConditionSetBit(a->cond, 0xe, 1);
-            fn_8008F4E8(a->unk0d4, 0);
-            fn_8008F378(a->unk0d4);
-            fn_8008F4EC(a->unk0d4, 0);
-        }
-        buf = (MsgBuf*)a->msgCtx;
-        beh->unk0c = fn_800A1BC8(buf->unk14, buf->unk1c,
-                                  lbl_803C4138[beh->state].unk00, loop, 0);
-        fn_80090974(a->unk0d4, 0, beh->unk0c, 1.0f, 9, lbl_803C4138[beh->state].unk10, a);
-        if (HasCondition(a->cond, 0xe)) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-            ConditionSetBit(a->cond, 0xe, 0);
-        } else if (beh->unk10 == beh->unk0c) {
-            fn_8008F230(a->unk0d4, 0, 0, 0.0f);
-        } else {
-            fn_8008F230(a->unk0d4, 0, 1, 1.5e+02f);
-        }
-    }
 }
 
 // Behaviour update for state 3: enters the state and starts its emitter cue,
