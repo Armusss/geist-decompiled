@@ -1319,7 +1319,9 @@ int ActorInitBase(Actor* a) {
         a->flags |= 0x200000;
     }
     for (i = 0; i < a->boneCount; i++) {
-        if (fn_80037230(a->model, ModelBoneName(a->model, i)) & 0x200) {
+        int name = ModelBoneName(a->model, i);
+
+        if (fn_80037230(a->model, name) & 0x200) {
             a->flags |= 0x100000;
             break;
         }
@@ -1602,7 +1604,8 @@ extern "C" int fn_800E7214(ActorShot* s) {
 
         if ((fn_80037230(a->model, ModelBoneName(a->model, bone)) & 0x200) && bone >= 0 &&
             bone < ModelBoneCount(a->model)) {
-            int node = ModelNodeFind(a->model, ModelBoneName(a->model, bone));
+            int name = ModelBoneName(a->model, bone);
+            int node = ModelNodeFind(a->model, name);
 
             if (fn_800388A4(a->model, node) != 0) {
                 ShotBoneHit(a, s, node, bone);

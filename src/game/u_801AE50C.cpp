@@ -638,13 +638,14 @@ extern "C" int fn_801AEA0C(void* oArg) {
         return 0;
     }
     EnemyData* d;
+    EnemyObj* other;
     EnemyObj* o = (EnemyObj*)oArg;
     d = o->data;
-    EnemyObj* msg[8];
+    Actor* msg[8];
     if (SendMsg(d->f10, 0x400, msg) == 0 || msg[0] == 0) {
         return FollowOffsetUpdate(o);
     }
-    EnemyObj* other = msg[0];
+    other = (EnemyObj*)msg[0];
     float t = lbl_804D31B4 * fn_80017084(0.04f * d->f38);
     t += lbl_804D31B0;
     fn_8016D68C(&o->pitch, &other->pitch);
@@ -652,7 +653,9 @@ extern "C" int fn_801AEA0C(void* oArg) {
     FollowOffsetUpdate(other);
     Vec3 turn;
     fn_8016D614(&turn, &other->follow.rot, &o->follow.rot);
-    Vec3Scale(&turn, t);
+    turn.z *= t;
+    turn.x *= t;
+    turn.y *= t;
     fn_8016D648(&o->follow.rot, &o->follow.rot, &turn);
     o->follow.rot.x *= 0.1f;
     Vec3Scale(&other->follow.offset, t);
@@ -866,10 +869,10 @@ extern "C" int fn_801AEEF0(void* oArg) {
     if (d->f3C >= 1.0f) {
         EnemySendRelease(d->f10, o->handle);
     }
-    float absX = __fabsf(pos.x);
-    float absY = __fabsf(pos.y);
-    float absZ = __fabsf(pos.z);
-    if ((absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) + (absZ > 1.1920929e-07f)) {
+    float az = __fabsf(pos.z);
+    float ay = __fabsf(pos.y);
+    float ax = __fabsf(pos.x);
+    if ((ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f)) {
         pos.x -= o->x;
         pos.y -= o->y;
         pos.z -= o->z;

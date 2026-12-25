@@ -383,14 +383,8 @@ inline LightInst* LightSubToInst(void* sub) {
 // Starts a timed flash effect on a light (kinds 1..3); ignored if one is running unless forced.
 void LightFxSetFlash(int sub, int kind, int frames, int amount, int force) {
     LightInst* inst;
-    if (frames == 0)
-        return;
-    if (kind <= 0)
-        return;
-    if (kind >= 4)
-        return;
     void* p = (void*)sub;
-    if (p == NULL)
+    if (frames == 0 || kind <= 0 || kind >= 4 || p == NULL)
         return;
     inst = LightSubToInst(p);
     if (inst->fxKind != 0 && force == 0)
