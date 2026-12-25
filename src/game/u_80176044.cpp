@@ -1118,13 +1118,13 @@ void GunAimStateCheck801778F0(Owner* owner, Beh* beh) {
     }
     b = ((GunFlagOwner80176CF4*)beh)->flags;
     o = (GunAimOwner80176D4C*)owner;
-    result = Fn800F7DEC(o->field8EC, o->field8F0, 0xf829db93, OwnerId(owner), 0);
+    result = Fn800F7DEC(o->field8EC, o->field8F0, 0xf829db93, OwnerId((Owner*)o), 0);
     if (result == (int)0xc0becf7e ||
-        Fn800F7DEC(o->field8EC, o->field8F0, 0xf829db93, OwnerId(owner), 0) == 0x11d2c025) {
+        Fn800F7DEC(o->field8EC, o->field8F0, 0xf829db93, OwnerId((Owner*)o), 0) == 0x11d2c025) {
         b->field04 = 7;
     }
     if ((b->flags & 0x40) != 0 && (b->flags & 0x10) != 0) {
-        result = Fn800F7DEC(o->field8EC, o->field8F0, 0xf829db93, OwnerId(owner), 0);
+        result = Fn800F7DEC(o->field8EC, o->field8F0, 0xf829db93, OwnerId((Owner*)o), 0);
         switch (result) {
         case 0xc0becf7e:
             b->field04 = 7;
