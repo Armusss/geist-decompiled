@@ -1565,11 +1565,12 @@ game/Cube, 66/112 -> 67/112:
 - 2026-12-25 opus (p94), argument lists and near misses. main.dol unchanged.
   - Argument lists corrected (0 diffs with the new one unless noted): ActorFn8002378C (pointers; 23 files), ParticleStep and FxListUpdate (float), FollowLineCheck,
     PlayerUpdateHeldSlots/Stun/MotionInput/Seek/Brake/Path/GunSway (Player*), PlayerGunFxUpdate(void*, float), DebugDrawSphere (floats first), OwnerExpireAnimActors(void*),
-    HazardTargetAimDir(void*, Vec3*), HazardSplineZoneCheck (int before the float; 96.4 %). Not changed: LightFxSetFlash (22 either way), PlayerModelAnimUpdate (matches as is),
-    HazardTrackTarget (old, integer and pointer lists give identical code: no evidence in the code).
+    HazardTargetAimDir(void*, Vec3*), HazardSplineZoneCheck (int before the float; 96.4 %), HazardTrackTarget(ulong, ulong, float, int): measured with the FastSqrt asm (scratch only)
+    the typed pointers give 23, integers 0 and (float, int, void*, void*) also 0, so the code rules out the typed pointers only; integers come from ZoneWalkNodes' callback type.
+    With the C square root all lists give the same code. Not changed: LightFxSetFlash (22 either way), PlayerModelAnimUpdate (matches as is).
   - u_800448D0 Matching (172nd file). Its counter lbl_804D4004 stays extern: it is in the first file's .sbss block. u_801D8134 8/8, u_801E5B3C 10/10 (BeamVertex inline taking the
     colour pointer), u_8018B31C 3/3 (RandUnit, arguments written in the calls): need data splits / a test link before a flip.
-  - u_800B5028 29 -> 32/45 (fn_800B969C, fn_800B9528, GroupMessageHandler; GroupCreate inline); fn_800B98F8 29 (registers).
+  - u_800B5028 31/45, three new (fn_800B969C, fn_800B9528, GroupMessageHandler; GroupCreate inline); fn_800B98F8 29 (registers).
   - FearActor fn_80050894 matches (GhostMaxMeter returns the value: ascending query slots), fn_8004FDE0 24 -> 6 (node/bone registers), fn_8004C710 11 -> 4 (abs r0 / limit r6).
   - RandUnit instead of the division in place: RideEnterIntactType, HydraEnterBehaviourState3, HandleItemStatusEvent, HandleItemDropEvent match.
   - No fix, tried by hand: FearUpdate 39 (pending block as inline, local orders, helpers), RetinalTrigger 33 (scratch form Retinal.62.cpp has the second block right), SAMReadCallback 39,
