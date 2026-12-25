@@ -309,8 +309,8 @@ static inline int TextureBuild(TexEntry* e) {
             u16 h = e->height;
             int n = e->count;
             u32 stride = GXGetTexBufferSize(w, h, fmt, 0, 0);
-            int i;
-            for (i = 0, img = (char*)(obj + n); i < n; i++) {
+            img = (char*)(obj + n);
+            for (int i = 0; i < n; i++) {
                 GXInitTexObj(obj, img, w, h, fmt, wrapS, wrapT, 0);
                 img += stride;
                 obj++;
@@ -431,7 +431,10 @@ void GfxSetTint(int slot, u8* c) {
     if (slot >= 2) {
         return;
     }
-    lbl_804D2614[slot] = *(GXColor*)c;
+    lbl_804D2614[slot].r = c[0];
+    lbl_804D2614[slot].g = c[1];
+    lbl_804D2614[slot].b = c[2];
+    lbl_804D2614[slot].a = c[3];
 }
 
 extern u8 lbl_804D260C[4];
