@@ -54,6 +54,14 @@ struct Msg {
     int arg7;               // 0x1C
 };
 
+// Message 0x414: the same message, seen as a placement (LightFxSetPlace reads these fields).
+struct PlaceMsg {
+    Actor* actor;           // 0x00
+    float dt;               // 0x04
+    int unk08;
+    PlaceF* place;          // 0x0C
+};
+
 // Functions called from other units under their placeholder names.
 struct Particle;
 extern "C" void fn_8007902C(void);
@@ -564,14 +572,6 @@ void DebugDrawAxes(Vec3* pos, void* m, float size);
 void VecSwapXY(IVec3* out, IVec3* in);
 void FixedToRad(Vec3* out, const IVec3* in);
 
-// Message 0x414: places the light, and skips its own update this frame.
-static inline int LightFxPlace(void* data) {
-    Msg* m = (Msg*)data;
-    LightFxSetPlace(m);
-    m->actor->flags4C |= 0x400;
-    return 1;
-}
-
 // Message 0x41E: reads a property.
 static inline int LightFxGetProperty(LightInst* inst, Msg* m) {
     switch (m->arg1) {
@@ -669,8 +669,13 @@ int LightFxMsg(int msg, Msg* m) {
     u32 index = id & 0xFFFFFF;
 
     switch (msg) {
-    case 0x414:
-        return LightFxPlace(m);
+    case 0x414: {
+        // Places the light, and skips its own update this frame.
+        PlaceMsg* place = (PlaceMsg*)m;
+        LightFxSetPlace((Msg*)place);
+        place->actor->flags4C |= 0x400;
+        return 1;
+    }
     }
     if (fn_800C5210(id, msg, m) == 0) {
         char buf[4];
@@ -777,8 +782,9 @@ int LightFxMsg(int msg, Msg* m) {
 
 // Message 0x414: copies a placement into the light and applies it.
 int LightFxSetPlace(Msg* m) {
-    PlaceF* src = (PlaceF*)m->arg3;
-    LightInst* inst = (LightInst*)m->actor;
+    PlaceMsg* msg = (PlaceMsg*)m;
+    PlaceF* src = msg->place;
+    LightInst* inst = (LightInst*)msg->actor;
     Vec3 a;
     Vec3 b;
     if (src != NULL) {
@@ -791,7 +797,7 @@ int LightFxSetPlace(Msg* m) {
         fn_800A02C0(&inst->mtx, &a, 2);
         fn_800A02C0(&inst->mtx, &b, 1);
     }
-    LightFxUpdate(*(float*)&m->arg1, (u8*)inst + 0x50, 0);
+    LightFxUpdate(msg->dt, (u8*)inst + 0x50, 0);
     return 1;
 }
 
