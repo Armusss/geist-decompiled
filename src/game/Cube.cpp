@@ -567,9 +567,15 @@ extern "C" void fn_80008B94(int mode) {
     }
 }
 
-extern "C" void fn_80008BC8(void) { OSPanic("Cube.cpp", 0xCA8, ""); }
-extern "C" void fn_80008C00(void) { OSPanic("Cube.cpp", 0xC7E, ""); }
-void FatalError(const char* msg) { OSPanic("Cube.cpp", 0xC5F, ""); }
+// Disc error messages (.data 0x8034EE78); their literals open this file's string pool at 0x803414AC.
+const char* lbl_8034EE78[5] = {
+    "AN ERROR HAS OCCURRED. TURN THE\nPOWER OFF AND REFER TO THE NINTENDO\nGAMECUBE INSTRUCTION BOOKLET FOR\nFURTHER INSTRUCTIONS.",
+    "            PLEASE INSERT THE\n                    Geist\n                 GAME DISC.",
+    "THE DISC COVER IS OPEN. IF YOU WANT\nTO CONTINUE THE GAME, PLEASE CLOSE\nTHE DISC COVER.",
+    "            PLEASE INSERT THE\n                    Geist\n                 GAME DISC.",
+    "THE GAME DISC COULD NOT BE READ.\nPLEASE READ THE NINTENDO GAMECUBE\nINSTRUCTION BOOKLET FOR MORE\nINFORMATION.",
+};
+
 
 extern "C" float fn_80008C70(void) { return lbl_804D2540; }
 
@@ -905,8 +911,6 @@ extern "C" void fn_8000C354(int a, int b, int c, int d, int doExtra) {
     }
 }
 
-extern "C" void* fn_8000D024(int size) { return MemAlloc(size, "Cube.cpp", 0x24A); }
-extern "C" void fn_8000D054(void* p) { MemFree(p, "Cube.cpp", 0x243); }
 
 extern "C" void fn_80006558(int on) {
     if (on != 0) {
@@ -1411,7 +1415,6 @@ int FileReadSync(void* file, void* dst, int size, int offset) {
 
 // Polls the drive while idle: runs the disc-error handler when the cover is open and no disc is in.
 void SystemIdle(void) { SystemDiscCheck(); }
-extern const char* lbl_8034EE78[];   // disc error messages
 extern int lbl_804D4108;
 extern "C" {
 void fn_800EBED8(int style, int height);
@@ -1602,6 +1605,26 @@ extern "C" {
 int fn_801D89A4(int mode);
 void fn_8003DCBC(int value);
 }
+
+// Assert screen texts of code that is not in the DOL (unreferenced); they hold their slots in this file's string
+// pool between the reset messages and the texts of GfxFrameSwap.
+static const char* sAssertText[] = {
+    "Hang at token %d\n",
+    "Cube.cpp",
+    "Idle timed out\n",
+    "ASSERT %s(%d): %s, %s\n",
+    "ASSERT Failed inside of scene render:  %s (%d) %s %s\n",
+    "ASSERT Failed: %s (%d)\n\n",
+    "%s\n\n",
+    "Press Start to Ignore, A to Continue,\n",
+    "B to Debug, ",
+    "Z to Ignore All",
+    "",
+};
+
+extern "C" void fn_80008BC8(void) { OSPanic("Cube.cpp", 0xCA8, ""); }
+extern "C" void fn_80008C00(void) { OSPanic("Cube.cpp", 0xC7E, ""); }
+void FatalError(const char* msg) { OSPanic("Cube.cpp", 0xC5F, ""); }
 
 // Loads the current fog settings into GX. Retail has this same block in fn_800094D8 and fn_800098B8.
 static inline void FogLoad() {
@@ -2844,3 +2867,6 @@ extern "C" int fn_8000D084(int y) {
     }
     return y;
 }
+
+extern "C" void* fn_8000D024(int size) { return MemAlloc(size, "Cube.cpp", 0x24A); }
+extern "C" void fn_8000D054(void* p) { MemFree(p, "Cube.cpp", 0x243); }
