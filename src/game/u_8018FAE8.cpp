@@ -31,22 +31,25 @@ struct ModelBone {
     float scale;
 };
 
-// Draw parameters handed to the model draw helper (field names are guesses).
-struct GhostHintDrawParams {
-    int flags;                  // 0x00
-    unsigned char colorTop[4];  // 0x04
-    int blend;                  // 0x08
-    int mode;                   // 0x0c
-    unsigned char colorBot[4];  // 0x10
-    Vec3 offset;                // 0x14
-    int unk20;                  // 0x20
-    float scale;                // 0x24
-    int unk28;                  // 0x28
-    int unk2c;                  // 0x2c
-    float colorA[4];            // 0x30
-    float colorB[3];            // 0x40
-    Vec3 offsetEnd;             // 0x4c
-    int priority;               // 0x58
+// A model light, and the light set a model is drawn with (as in u_8003CC90 and u_800E48A0).
+struct ModelLight {
+    int type;                   // 0x00
+    float range;                // 0x04
+    float angle;                // 0x08
+    int applyAlpha;             // 0x0C
+    float color[4];             // 0x10
+    Vec3 origin;                // 0x20
+    Vec3 dir;                   // 0x2C
+    int unk38;                  // 0x38
+};
+struct ModelLights {
+    int applyAmbient;           // 0x000
+    unsigned char ambient[4];   // 0x004
+    int count;                  // 0x008
+    int applySpecular;          // 0x00C
+    unsigned char specular[4];  // 0x010
+    Vec3 specDir;               // 0x014
+    ModelLight light[8];        // 0x020
 };
 
 extern "C" {
@@ -55,9 +58,9 @@ void fn_800C6900(int handle);
 int fn_800C6AE8(void* obj, int a, int b, int c);
 void fn_8016D6A8(Vec3* angle);
 void fn_80190018(int modelId, unsigned int frame = 0);
-int fn_8003A1F0(int modelId, void* bones, int anim);
-void fn_8003F15C(int modelId, int node, int boneCount, void* params, int flags,
-                 float time);
+void* fn_8003A1F0(int modelId, void* bones, char* anim);
+void fn_8003F15C(int modelId, void* bones, int count, ModelLights* lights, void* params,
+                 float alpha);
 void fn_800C6834(int handle);
 void fn_800C5E9C(int arg);
 void fn_800C6664(int handle);
@@ -70,7 +73,7 @@ void ModelFreeIds(short* ids, int count);
 // Model interface (definitions live in the model unit).
 int ModelBoneCount(int modelId);
 void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
-int ModelAnimate(int modelId, char* bones, int arg);
+char* ModelAnimate(int modelId, char* bones, int arg);
 void ModelSetMatrix(int modelId, Mtx34* mtx, char* bones);
 void ModelLoadIds(short* ids, int count);
 int PadPressed(int pad, int a, int b);
@@ -271,57 +274,62 @@ extern "C" void fn_80190018(int modelId, unsigned int frame)
 {
     Vec3 offset = lbl_80347104;
     int boneCount;
-    int node;
+    void* node;
 
     boneCount = ModelBoneCount(modelId);
     lbl_804D50FC = boneCount;
-    if (boneCount < 0) {
-        node = 0;
-    } else {
-        ModelBone bones[16];
+    if (boneCount > -1) {
+        ModelBone* bones = (ModelBone*)__alloca(boneCount * sizeof(ModelBone));
         Mtx34 mtx;
-        int anim;
+        char* anim;
 
         MtxSetEuler(&mtx, &lbl_80495B40);
-        mtx.m[3][0] = 0.0f;
-        mtx.m[3][1] = -lbl_80495AA0[lbl_804D50F8];
-        mtx.m[3][2] = 0.0f;
+        mtx.m[2][1] = 0.0f;
+        mtx.m[2][2] = 0.0f;
+        mtx.m[2][3] = 0.0f;
+        mtx.m[2][2] = -lbl_80495AA0[lbl_804D50F8];
         anim = ModelAnimate(modelId, (char*)bones, 1);
         ModelSetMatrix(modelId, &mtx, (char*)bones);
         node = fn_8003A1F0(modelId, bones, anim);
+    } else {
+        node = 0;
     }
     if (node != 0) {
-        GhostHintDrawParams params;
+        ModelLights lights;
 
-        params.flags = 1;
-        params.colorTop[0] = 0x20;
-        params.colorTop[1] = 0x20;
-        params.colorTop[2] = 0x20;
-        params.colorTop[3] = 0xff;
-        params.blend = 1;
-        params.mode = 1;
-        params.colorBot[0] = 0xff;
-        params.colorBot[1] = 0xff;
-        params.colorBot[2] = 0xff;
-        params.colorBot[3] = 0xff;
-        params.offset = offset;
-        params.unk20 = 0;
-        params.scale = 16384.0f;
-        params.unk2c = 0;
-        params.colorA[0] = 1.0f;
-        params.colorA[1] = 1.0f;
-        params.colorA[2] = 1.0f;
-        params.colorA[3] = 1.0f;
-        params.colorB[0] = 0.0f;
-        params.colorB[1] = 0.0f;
-        params.colorB[2] = 0.0f;
-        params.offsetEnd = offset;
-        params.priority = -0x20;
+        lights.applyAmbient = 1;
+        lights.ambient[0] = 0x20;
+        lights.ambient[1] = 0x20;
+        lights.ambient[2] = 0x20;
+        lights.ambient[3] = 0xff;
+        lights.count = 1;
+        lights.applySpecular = 1;
+        lights.specular[0] = 0xff;
+        lights.specular[1] = 0xff;
+        lights.specular[2] = 0xff;
+        lights.specular[3] = 0xff;
+        lights.specDir.x = offset.x;
+        lights.specDir.y = offset.y;
+        lights.specDir.z = offset.z;
+        lights.light[0].type = 0;
+        lights.light[0].range = 16384.0f;
+        lights.light[0].applyAlpha = 0;
+        lights.light[0].color[0] = 1.0f;
+        lights.light[0].color[1] = 1.0f;
+        lights.light[0].color[2] = 1.0f;
+        lights.light[0].color[3] = 1.0f;
+        lights.light[0].origin.x = 0.0f;
+        lights.light[0].origin.y = 0.0f;
+        lights.light[0].origin.z = 0.0f;
+        lights.light[0].dir.x = offset.x;
+        lights.light[0].dir.y = offset.y;
+        lights.light[0].dir.z = offset.z;
+        lights.light[0].unk38 = -0x20;
 
         fn_800C6834(lbl_804D5100);
         fn_800C5E9C(0);
-        fn_8003F15C(modelId, node, lbl_804D50FC, &params, 0,
-                    (float)frame / 255.0f);
+        fn_8003F15C(modelId, node, lbl_804D50FC, &lights, 0,
+                    (float)(int)frame / 255.0f);
         DeferFlush3();
         fn_80009E10();
         fn_80008F64();
