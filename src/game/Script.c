@@ -38,6 +38,26 @@ extern void* memset(void* dst, int val, u32 n);
 #endif
 
 #ifdef __cplusplus
+// Disassembler and native call names (unreferenced in the DOL; kept for their slots at the start of this file's
+// string pool, 0x803438F8-0x80343D46).
+static const char* sScriptDebugText[] = {
+    "Nothing, Honey!", "Invalid Instruction", "Invalid Function", "Read Error", "Write Error", "zero", "sp", "gp",
+    "r0", "r1", "r2", "r3", "r4", "AT", "STR$", "t0", "t1", "t2", "t3", "t4", "t5", "f0", "f1", "f2", "f3", "f4",
+    "f5", "f6", "f7", "stack_push", "stack_pop", "%d", "func_return", "funccall", "ObjMsgSend",
+    "ScriptRegisterTypeHandler", "ScriptRegisterObjectHandlder", "Random", "_assert", "_syscall", "printf",
+    "VNSDebugInit", "VNSDebugRegisterObj", "VNSDebugRegisterObjVar", "VNSDebugInitFinished", "VNSDebugRegisterEvent",
+    "PopUp", "ScriptLoadAnimResources", "ScriptUnloadAnimResources", "ScriptRegisterVNSHandler", "funccal_ptr",
+    "%08X", "(invalid)", "beq_f", "bne_f", "blt_f", "bgt_f", "ble_f", "bge_f", "*CMP_UNK*", "%s, %s, PC + $%04X",
+    "bequ", "bneu", "bltu", "bgtu", "bleu", "bgeu", "*CMP_UNS_UNK*", "beq", "bne", "blt", "bgt", "ble", "bge", "itof",
+    "%s, %s", "ftoi", "*CNV_UNK*", "jr", "%s", "j", "PC + $%04X", "mul_f", "div_f", "MULF_UNKNOWN", "%s, %s, %s",
+    "mult", "div", "mod", "multu", "divu", "modu", "add_f", "sub_f", "ADD_FL_UNKNOWN", "add", "addu", "addi",
+    "%s, %s, $%04X", "sub", "subu", "ADD_INT_UNKNOWN", "lui", "%s, $%04X", "sb", "sh", "sw", "sf", "%s, $%04X(%s)",
+    "lb", "lbu", "lh", "lhu", "lw", "lf", "seq", "sneq", "slt", "sgt", "BAD INSTRUCTION", "sll", "srl", "sra",
+    "%s, %s, %d", "sllv", "srlv", "slav", "andi", "ori", "xori", "%s, %s, $%04x", "and", "or", "xor", "not",
+    "logical_and", "logical_or", "move", "negu", "mov_f", "neg_f", "*UNK_MOVE*", "nop", "[$%04X] : %-15s %s",
+    "[$%04X] : ??????????", "PC",
+};
+
 extern "C" {
 #endif
 
