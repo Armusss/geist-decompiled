@@ -2604,7 +2604,6 @@ static inline AgentTemplate* AgentFindDef(unsigned long key)
         }
     }
     return 0;
-    return 0;
 }
 
 static inline void AgentSpawnCopy(AgentSpawn* dst, const AgentSpawn* src)
