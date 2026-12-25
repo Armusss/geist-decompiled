@@ -113,7 +113,7 @@ extern "C" int fn_800A3990(u32 id);
 int GameEvent(int a, int b);
 void StatRegister(int hash, int a, int b, float v, void (*cb)(void*), void* arg);
 void StatSet(int hash, int a, int b, float v);
-extern "C" void sprintf(void* out, int a, int b, int c, int d);
+extern "C" int sprintf(char* out, const char* format, ...);
 
 // Quaternion helpers from the SDK and neighbours.
 extern "C" void PSQUATMultiply(const Quat* p, const Quat* q, Quat* out);
@@ -1172,68 +1172,53 @@ int SplineEntryLink(int owner, int a, int b) {
 // Attaches one player to the running spline race and awards the collected score.
 int SplineEntryAttach(int owner, int a, int b) {
     int h;
+    int add = 0;
     int team;
-    int add;
     int cur;
     float* color;
-    SplineQueryMsg q;
     char buf[0x100];
     int i;
 
     h = HandleToPlayer(b);
     fn_8012E5A8(b);
     team = PlayerTeam(h);
-    if (lbl_8039F6B0[4] == 0 || lbl_8039F6B0[7] == 0 ||
-        StatGet(0x7bfb940d, 0, h) != 0.0f) {
-        add = (lbl_8039F6B0[8] != 0);
-        if (h == -1) {
-            fn_80120C80((float)add, 0xe2d6a9c0, 1, team);
-            q.hash = 0x372c8784;
-            q.unk8 = 0;
-            *(int*)&q.result = 1;
-            SendMsg(owner, 0x41d, &q);
-        } else {
-            if (lbl_8039F6B0[4] != 0) {
-                add = add + (int)StatGet(0x7bfb940d, 0, h);
-            }
-            if (team != PlayerTeam(h) && lbl_8039F6B0[3] == 0) {
-                return 0;
-            }
-            cur = (int)StatGet(0xe2d6a9c0, 1, team);
-            if (lbl_8039F6B0[0] < cur + add) {
-                add = lbl_8039F6B0[0] - cur;
-            }
-            fn_80120C80((float)add, 0xe2d6a9c0, 0, h);
-            StatSet(0x7bfb940d, 0, h, 0.0f);
-            fn_80120C80((float)add, 0xe2d6a9c0, 1, team);
-            q.hash = 0x372c8784;
-            q.unk8 = 0;
-            *(int*)&q.result = 1;
-            SendMsg(owner, 0x41d, &q);
-            if (add > 0) {
-                int fl;
-                int key;
-                int ent;
-                int text;
-                int mag = add < 0 ? -add : add;
-
-                color = fn_800FD424(team);
-                key = StrFindKeySkip(0x2c49feb0);
-                ent = fn_800FD334(h);
-                fl = mag > 1 ? 0x73 : 0;
-                sprintf(buf, key, ent, add, fl);
-                text = FxFind("multi_score");
-                FxStart(text, 0, 0);
-                for (i = 0; i < ((SplineGroup*)owner)->count; i++) {
-                    if (fn_800FD6EC(i) >> 24 == 2) {
-                        HudMessagePush(i, buf, color[0], color[1], color[2], 22.0f);
-                    }
-                }
-                text = AssetFind(0x92234d44, 0xbbd48fcc);
-                FxStart(text, 0, 0);
-            }
-        }
-        return 1;
+    if (lbl_8039F6B0[4] != 0 && lbl_8039F6B0[7] != 0 && StatGet(0x7bfb940d, 0, h) == 0.0f) {
+        return 0;
     }
-    return 0;
+    if (lbl_8039F6B0[8] != 0) {
+        add = 1;
+    }
+    if (h != -1) {
+        if (lbl_8039F6B0[4] != 0) {
+            add += (int)StatGet(0x7bfb940d, 0, h);
+        }
+        if (team != PlayerTeam(h) && lbl_8039F6B0[3] == 0) {
+            return 0;
+        }
+        cur = (int)StatGet(0xe2d6a9c0, 1, team);
+        if (cur + add > lbl_8039F6B0[0]) {
+            add = lbl_8039F6B0[0] - cur;
+        }
+        fn_80120C80((float)add, 0xe2d6a9c0, 0, h);
+        StatSet(0x7bfb940d, 0, h, 0.0f);
+        fn_80120C80((float)add, 0xe2d6a9c0, 1, team);
+        SplineSetVar(a, 0x372c8784, 1, 0);
+        if (add > 0) {
+            color = fn_800FD424(team);
+            const char* format = (const char*)StrFindKeySkip(0x2c49feb0);
+            char plural = SplineAbs(add) > 1 ? 's' : 0;
+            sprintf(buf, format, fn_800FD334(h), add, plural);
+            FxStart(FxFind("multi_score"), 0, 0);
+            for (i = 0; i < ((SplineGroup*)owner)->count; i++) {
+                if ((int)(fn_800FD6EC(i) >> 24) == 2) {
+                    HudMessagePush(i, buf, color[0], color[1], color[2], 22.0f);
+                }
+            }
+            FxStart(AssetFind(0x92234d44, 0xbbd48fcc), 0, 0);
+        }
+    } else {
+        fn_80120C80((float)add, 0xe2d6a9c0, 1, team);
+        SplineSetVar(a, 0x372c8784, 1, 0);
+    }
+    return 1;
 }
