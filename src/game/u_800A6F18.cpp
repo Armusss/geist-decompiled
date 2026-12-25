@@ -819,8 +819,11 @@ int ZoneFindNearestVisit(void* self, void* node, void* ctx)
 // True when every component of a vector is inside the zero tolerance.
 static inline int Vec3IsZero(const Vec3* v)
 {
-    return ((fabsf(v->x) > 1.1920929e-07f) + (fabsf(v->y) > 1.1920929e-07f) +
-            (fabsf(v->z) > 1.1920929e-07f)) == 0;
+    float z = fabsf(v->z);
+    float y = fabsf(v->y);
+    float x = fabsf(v->x);
+
+    return (x > 1.1920929e-07f) + (y > 1.1920929e-07f) + (z > 1.1920929e-07f) == 0;
 }
 
 // Scale a vector to unit length; a near-zero vector stays zero.  Returns the
@@ -842,18 +845,22 @@ static inline float Vec3Normalize(Vec3* out, const Vec3* v)
     return len;
 }
 
+static inline float Vec3Dot(const Vec3* a, const Vec3* b)
+{
+    return a->x * b->x + a->y * b->y + a->z * b->z;
+}
+
 // Classify a direction against the actor's facing frame: 0 when it points
 // forward, 3 when it points backward and 1/2 for the two sides.
 int ZoneClassifyDirection(void* self, Vec3* dir)
 {
-    Vec3 forward;
-    Vec3 right;
-    Vec3 normal;
     Mtx34 mtx;
+    Vec3 normal;
+    Vec3 forward = { 0.0f, 1.0f, 0.0f };
+    Vec3 right = { 1.0f, 0.0f, 0.0f };
     float dot;
+    float amount;
 
-    forward = lbl_803445A0;
-    right = lbl_803445AC;
     ActorGetMatrix(&mtx, (Actor*)self);
     fn_800A0168(&mtx, &mtx);
     fn_800A0030(&forward, &mtx, &forward);
@@ -861,12 +868,12 @@ int ZoneClassifyDirection(void* self, Vec3* dir)
         return 0;
     }
     Vec3Normalize(&normal, dir);
-    dot = forward.y * normal.y + forward.x * normal.x + forward.z * normal.z;
-    if (fabsf(dot) < 0.807f) {
+    dot = Vec3Dot(&forward, &normal);
+    amount = fabsf(dot);
+    if (amount < 0.807f) {
         // Nearly perpendicular: fall back to the sideways axis.
         fn_800A0030(&right, &mtx, &right);
-        if (right.y * normal.y + right.x * normal.x + right.z * normal.z >
-            0.0f) {
+        if (Vec3Dot(&right, &normal) > 0.0f) {
             return 2;
         }
         return 1;
@@ -1641,107 +1648,68 @@ float ZoneCastVertical(void* self, int* pos, int mask, Vec3* outPos,
 // Game math helper: angle of the vector (x, y), declared in another unit.
 extern "C" float fn_800A1128(float y, float x);
 
-// Whether two points are the same within the zero tolerance.
-static inline int Vec3IsNear(const Vec3* a, const Vec3* b)
-{
-    float z = fabsf(a->z - b->z);
-    float y = fabsf(a->y - b->y);
-    float x = fabsf(a->x - b->x);
-
-    return (x > 1.1920929e-07f) + (y > 1.1920929e-07f) + (z > 1.1920929e-07f) == 0;
-}
-
 static inline void Vec3Sub(Vec3* out, const Vec3* a, const Vec3* b)
 {
-    float x = a->x - b->x;
-    float y = a->y - b->y;
     float z = a->z - b->z;
+    float y = a->y - b->y;
+    float x = a->x - b->x;
 
     out->x = x;
     out->y = y;
     out->z = z;
 }
 
+// Whether two points are the same within the zero tolerance.
+static inline int Vec3IsNear(const Vec3* a, const Vec3* b)
+{
+    Vec3 d;
+
+    Vec3Sub(&d, a, b);
+    return Vec3IsZero(&d);
+}
+
 // Brings an angle that is at most one turn off back into [-180, 180).
-static inline float WrapAngle(float angle)
+static inline void WrapAngle(float& angle)
 {
     if (angle < -180.0f) {
         angle += 360.0f;
     } else if (angle >= 180.0f) {
         angle -= 360.0f;
     }
-    return angle;
 }
 
-// Bearing from an actor's aim direction to a world position.  The actor keeps
-// integer coordinates at +0x24..+0x2c; the aim direction comes from the engine
-// and is reduced to its Z euler term before being subtracted.  Returns zero for
-// a null actor or a position already inside the tolerance.
+// Bearing from an actor to a world position, relative to the direction it aims in, in [-180, 180).  Zero without an
+// actor, or when it stands there.
 float ActorAimAngleToPos(void* self, Vec3* pos)
 {
-    Vec3  dir;
-    Vec3  aimVec;
-    int   aim[3];
-    Vec3  euler;
+    Vec3 dir;
+    Vec3 from;
+    Vec3 aim;
+    int aimQ12[3];
+    Vec3 euler;
     float angle;
-    float inv;
 
     if (self == 0) {
         return 0.0f;
     }
-
-    dir.x = (float)*(int*)((char*)self + 0x24);
-    dir.y = (float)*(int*)((char*)self + 0x28);
-    dir.z = (float)*(int*)((char*)self + 0x2c);
-    if (((fabsf(dir.x - pos->x) > 1.1920929e-07f) +
-         (fabsf(dir.y - pos->y) > 1.1920929e-07f) +
-         (fabsf(dir.z - pos->z) > 1.1920929e-07f)) == 0) {
+    from.x = (float)((Actor*)self)->pos.x;
+    from.y = (float)((Actor*)self)->pos.y;
+    from.z = (float)((Actor*)self)->pos.z;
+    if (Vec3IsNear(&from, pos)) {
         return 0.0f;
     }
-
-    dir.x = pos->x - dir.x;
-    dir.y = pos->y - dir.y;
-    dir.z = pos->z - dir.z;
-    if (((fabsf(dir.x) > 1.1920929e-07f) + (fabsf(dir.y) > 1.1920929e-07f) +
-         (fabsf(dir.z) > 1.1920929e-07f)) == 0) {
-        dir.x = 0.0f;
-        dir.y = 0.0f;
-        dir.z = 0.0f;
-    } else {
-        inv = 1.0f / sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-        dir.x *= inv;
-        dir.y *= inv;
-        dir.z *= inv;
-    }
-
+    Vec3Sub(&dir, pos, &from);
+    Vec3Normalize(&dir, &dir);
     angle = fn_800A1128(dir.y, dir.x) - 90.0f;
 
-    ActorAim(aim, (Actor*)self, 1);
-    aimVec.x = (float)aim[0];
-    aimVec.y = (float)aim[1];
-    aimVec.z = (float)aim[2];
-    if (((fabsf(aimVec.x) > 1.1920929e-07f) +
-         (fabsf(aimVec.y) > 1.1920929e-07f) +
-         (fabsf(aimVec.z) > 1.1920929e-07f)) == 0) {
-        aimVec.x = 0.0f;
-        aimVec.y = 0.0f;
-        aimVec.z = 0.0f;
-    } else {
-        inv = 1.0f / sqrtf(aimVec.x * aimVec.x + aimVec.y * aimVec.y +
-                          aimVec.z * aimVec.z);
-        aimVec.x *= inv;
-        aimVec.y *= inv;
-        aimVec.z *= inv;
-    }
-
-    fn_8016D440(&euler, &aimVec);
+    ActorAim(aimQ12, (Actor*)self, 1);
+    aim.x = (float)aimQ12[0];
+    aim.y = (float)aimQ12[1];
+    aim.z = (float)aimQ12[2];
+    Vec3Normalize(&aim, &aim);
+    fn_8016D440(&euler, &aim);
     angle -= euler.z;
-
-    if (angle < -180.0f) {
-        angle += 360.0f;
-    } else if (angle >= 180.0f) {
-        angle -= 360.0f;
-    }
+    WrapAngle(angle);
     return angle;
 }
 
@@ -1761,7 +1729,9 @@ float ActorAngleToPos(void* self, Vec3* pos)
     Vec3Sub(&dir, pos, &from);
     Vec3Normalize(&dir, &dir);
     angle = fn_800A1128(dir.y, dir.x) - 90.0f;
-    return WrapAngle(angle - ((Actor*)self)->angles.z);
+    angle -= ((Actor*)self)->angles.z;
+    WrapAngle(angle);
+    return angle;
 }
 
 // Distance between two 2D points.
