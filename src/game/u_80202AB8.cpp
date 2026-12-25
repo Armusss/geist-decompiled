@@ -648,36 +648,42 @@ u32 HostActorStateQueryMsg(int* data)
 {
     Actor* actor = (Actor*)data[0];
     HostBehaviour* beh = actor->behaviour;
-    u32 query = (u32)data[1];
+    s32 query = data[1];
 
     switch (query) {
+    case 0x4707BB10:
+        data[3] = beh->unk10;
+        return 1;
+    case 0x8629270A:
+        if (beh->flags & 4)
+            data[3] = 1;
+        else
+            data[3] = 0;
+        return 1;
+    case 0x251E4A: {
+        s32 state = beh->state;
+
+        if (state == 2 || (u32)(state - 3) <= 1 || (u32)(state - 10) <= 1 || state == 12)
+            data[3] = 1;
+        else
+            data[3] = 0;
+        return 1;
+    }
+    case 0x8AB5B526:
+        if (beh->flags & 0x20)
+            data[3] = 1;
+        else
+            data[3] = 0;
+        return 1;
+    case 0x914B98A8:
+        data[3] = (s32)actor->model->unk40;
+        return 1;
     case 0xAD8576FA: {
         String stateName(lbl_803BA130[beh->state]);
         String separator("\n");
         const String& joined = stateName + separator;
 
         fn_8028C188(&data[3], joined.mData, joined.mLength);
-        return 1;
-    }
-    case 0x8AB5B526:
-        data[3] = (beh->flags & 0x20) != 0;
-        return 1;
-    case 0x8629270A:
-        data[3] = (beh->flags & 4) != 0;
-        return 1;
-    case 0x914B98A8:
-        data[3] = (s32)actor->model->unk40;
-        return 1;
-    case 0x4707BB10:
-        data[3] = beh->unk10;
-        return 1;
-    case 0x251E4A: {
-        s32 state = beh->state;
-
-        if (state == 2 || (u32)(state - 3) < 2 || (u32)(state - 10) < 2 || state == 12)
-            data[3] = 1;
-        else
-            data[3] = 0;
         return 1;
     }
     default:
