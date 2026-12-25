@@ -314,8 +314,8 @@ extern "C" void fn_800EF19C(SlipOwner* o, float dt) {
         }
     }
     host = fn_80212730(o->handle);
-    if (host != -1 && ((u32)host >> 24) == 1) {
-        int info[11];
+    if (host != -1 && (int)((u32)host >> 24) == 1) {
+        int info[7];
         if (SendMsg(host, 0x400, info) != 0) {
             int found;
             int state;
