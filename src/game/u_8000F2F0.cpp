@@ -543,10 +543,10 @@ u32 fn_80010000(int id) {
 }
 
 void TextureReleaseAll() {
-    int i;
     lbl_804D4144 = 1;
-    for (i = 0; i < lbl_804D413C; i++) {
-        GunStateFinish8017BC5C(&lbl_804D4138[i].state);
+    for (int i = 0; i < lbl_804D413C; i++) {
+        TexSlot* slot = &lbl_804D4138[i];
+        GunStateFinish8017BC5C(&slot->state);
     }
     TextureFlushReleases();
 }
@@ -684,10 +684,7 @@ int fn_80010448(int id, int alpha) {
     if (lbl_804D4158 != 0) {
         id = -3;
     }
-    int idx = id;
-    if ((id & 0xFFF) != 0xFFF) {
-        idx = id & 0xFFF;
-    }
+    int idx = TextureIndex(id);
     if (lbl_804D414C != 0) {
         if ((lbl_804D414C & 0x10) != 0) {
             if (idx > -1 && idx < lbl_804D4134 && (lbl_804D4130[idx].flags & 0x8E00) != 0) {
