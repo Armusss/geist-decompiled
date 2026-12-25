@@ -154,7 +154,6 @@ extern "C" int fn_802A1D04();
 extern "C" int fn_80007138();
 extern "C" void fn_80090974(int a, int b, int d, f32 c, int e, int f, int g);
 extern "C" void fn_80090390(int handle, int value);
-extern "C" u32 fn_800e4c64(int from, int msg, int* data, int arg);
 extern "C" u8* fn_80049948();
 extern "C" u32 fn_8003A1F0(u32 handle, u32 unk, u32 asset);
 extern "C" void fn_8016D864(void* out, void* src);
@@ -172,6 +171,7 @@ extern "C" int fn_80019F88(int* data, Actor* actor);
 extern "C" void fn_800E48A0(f32 value, Actor* actor);
 
 extern void ActorUpdate(Actor* actor, float dt);
+extern int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);
 extern int ActorPlayAnim(int id, u32 anim, int flag);
 extern void ActorAim(int* out, const Actor* actor, int angle);
 extern Actor* GetPlayer();
@@ -490,155 +490,159 @@ int HostActorTimerDone(Actor* host, Actor* actor)
     return 1;
 }
 
-// Folds the upper-cased name into the running hash used by the message system.
-static inline u32 HostNameHash(const char* name, u32 hash)
+static inline int HostToUpper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+// Folds the upper-cased name into the running hash used by the message system (the StrHash of CollectionGhost).
+static inline u32 HostNameHash(const char* s, u32 hash)
 {
-    if (name == 0)
+    if (s == 0)
         return 0;
 
-    const char* p = name;
-
-    while (*p != 0) {
-        u32 c = (*p == (char)0xff) ? 0xffffffff : __upper_map[(u8)*p];
-
+    for (int i = 0; s[i] != 0; i++) {
         hash *= 31;
-        hash += c & 0xff;
-        p++;
+        hash += HostToUpper(s[i]) & 0xff;
     }
-    return hash;
+    return hash % 0xffffffff;
+}
+
+// Shows the host's link effect only while it is past state 0. Retail repeats this in messages 0xC00 and 0x3001.
+static inline void HostShowLinkByState(HostBehaviour* beh)
+{
+    if (beh->state == 0)
+        fn_8001BA30(beh->unk14, 0);
+    else
+        fn_8001BA30(beh->unk14, 1);
+}
+
+// The helpers below are inline in retail: each leaves its result in a scratch register that is then copied into
+// the handler's result.
+
+// Message 0x40A.
+static inline int HostActorPlayQuery(int* data)
+{
+    Actor* actor = (Actor*)data[0];
+    int target = data[1];
+    HostBehaviour* beh = actor->behaviour;
+    int answer;
+
+    HostNameQuery(target, 0x947E97, 0, &answer);
+
+    if (ActorPlayAnim((int)actor->unk38, HostNameHash("QUERY", (u32)data[2]), data[1]) != 0)
+        return 1;
+
+    if (beh->state == 0 && (beh->flags & 0x20) == 0 && data[2] == 0x7C44EC3D && answer == 1) {
+        HostQueryAnimMsg animMsg;
+
+        animMsg.unk04 = 0;
+        animMsg.asset = -1;
+        data[3] = (s32)0xF21581DE;
+        animMsg.unk08 = data[3];
+        if (beh->flags & 4)
+            animMsg.asset = AssetFind(0xC0A77187, 0x8629270A);
+        else
+            animMsg.asset = AssetFind(0xC0A77187, 0x251E4A);
+        SendMsg(data[1], 0x40b, &animMsg);
+    }
+    return 1;
+}
+
+// Message 0x409.
+static inline int HostActorGrabAnim(int* data)
+{
+    Actor* actor = (Actor*)data[0];
+    HostBehaviour* beh = actor->behaviour;
+
+    if ((int)((u32)data[2] >> 24) == 2 && (beh->flags & 4) != 0) {
+        ActorPlayAnim((int)actor->unk38, 0xB2CC0DA9, data[2]);
+        return 1;
+    }
+    fn_80204A6C(actor, (u32)data[2]);
+    beh->flags |= 0x10;
+    return 1;
+}
+
+// Message 0xC14.
+static inline int HostActorNamedGrab(int* data)
+{
+    Actor* actor = (Actor*)data[0];
+    HostBehaviour* beh = actor->behaviour;
+
+    switch (data[3]) {
+    case 0x2072074C:
+        fn_80204A6C(actor, (u32)data[2]);
+        beh->flags |= 0x10;
+        return 1;
+    }
+    return 0;
 }
 
 // Actor message handler of the host behaviour: dispatches the ids the host owns and
 // hands everything else to the shared actor message handler.
 u32 HostActorMessage(int from, int msg, int* data, int arg)
 {
-    u32 result = 0;
+    int result = 0;
 
-    if (msg == 0x41e) {
-        result = HostActorStateQueryMsg(data);
-    } else if (msg < 0x41e) {
-        if (msg == 0x409) {
-            Actor* actor = (Actor*)data[0];
-            HostBehaviour* beh = actor->behaviour;
+    switch (msg) {
+    case 0xc00: {
+        HostBehaviour* beh = ((Actor*)data[0])->behaviour;
 
-            if (((u32)data[2] >> 24) == 2 && (beh->flags & 4) != 0) {
-                ActorPlayAnim((int)actor->unk38, 0xB2CC0DA9, data[2]);
-            } else {
-                fn_80204A6C(actor, (u32)data[2]);
-                beh->flags |= 0x10;
-            }
-            result = 1;
-        } else if (msg < 0x409) {
-            if (msg == 4) {
-                u8* state;
-
-                if (fn_802A1D04() == 0) {
-                    state = fn_80049948();
-                    if (*(s32*)(state + 0x2740) != 0) {
-                        Actor* actor = (Actor*)data[0];
-                        u32 flags = (u32)data[6];
-
-                        if ((actor->unkAC & 0x20000000) != 0)
-                            return 0;
-                        {
-                            u32 handle = actor->unk90;
-                            u8 mat[24];
-                            u8 info[60];
-                            u32 asset = ModelAnimate(handle, 0, 0);
-
-                            asset = fn_8003A1F0(handle, actor->unk9c, asset);
-                            fn_8016D864(mat, actor->unk50);
-                            fn_8009ed70(info, actor);
-                            return fn_8002D4E0(handle, mat, info, asset, data[1], data[2],
-                                              data[3], data[4], data[5],
-                                              (flags & 0xEFFFFFFF) | 0x20000000, data[0xb],
-                                              data[0xc]);
-                        }
-                    }
-                }
-            } else if (msg == 1) {
-                result = HostActorHitTest(data);
-            }
-        } else if (msg < 0x41d) {
-            if (msg < 0x40b) {
-                Actor* actor = (Actor*)data[0];
-                int target = data[1];
-                HostBehaviour* beh = actor->behaviour;
-                int answer;
-
-                HostNameQuery(target, 0x947E97, 0, &answer);
-
-                if (ActorPlayAnim((int)actor->unk38, HostNameHash("QUERY", (u32)data[2]),
-                                  target) != 0) {
-                    result = 1;
-                } else if (beh->state == 0 && (beh->flags & 0x20) == 0 &&
-                           data[2] == 0x7C44EC3D && answer == 1) {
-                    HostQueryAnimMsg animMsg;
-                    s32 asset;
-
-                    animMsg.unk04 = 0;
-                    data[3] = (s32)0xF21581DE;
-                    animMsg.unk08 = data[3];
-                    animMsg.asset = -1;
-                    if ((beh->flags & 4) == 0)
-                        asset = AssetFind(0xC0A77187, 0x251E4A);
-                    else
-                        asset = AssetFind(0xC0A77187, 0x8629270A);
-                    animMsg.asset = asset;
-                    SendMsg(target, 0x40b, &animMsg);
-                    result = 1;
-                } else {
-                    result = 1;
-                }
-            }
-        } else {
-            result = HostActorStateSetMsg(data);
-        }
-    } else if (msg == 0x3000) {
-        Actor* actor = (Actor*)data[0];
-
-        fn_8001BA30(actor->behaviour->unk14, 1);
-        result = 0;
-    } else if (msg < 0x3000) {
-        if (msg == 0xc14) {
-            Actor* actor = (Actor*)data[0];
-            HostBehaviour* beh = actor->behaviour;
-            s32 id = data[3];
-
-            if (id == 0x2072074C) {
-                fn_80204A6C(actor, (u32)data[2]);
-                beh->flags |= 0x10;
-            }
-            result = (id == 0x2072074C);
-        } else if (msg < 0xc14) {
-            if (msg == 0xc00) {
-                Actor* actor = (Actor*)data[0];
-                HostBehaviour* beh = actor->behaviour;
-
-                if (data[1] == 0) {
-                    fn_8001BA30(beh->unk14, 1);
-                } else if (beh->state == 0) {
-                    fn_8001BA30(beh->unk14, 0);
-                } else {
-                    fn_8001BA30(beh->unk14, 1);
-                }
-                result = 0;
-            }
-        }
-    } else if (msg == 0x3001 || msg == 0x300b) {
-        Actor* actor = (Actor*)data[0];
-        HostBehaviour* beh = actor->behaviour;
-
-        if (beh->state == 0)
-            fn_8001BA30(beh->unk14, 0);
+        if (data[1] != 0)
+            HostShowLinkByState(beh);
         else
             fn_8001BA30(beh->unk14, 1);
         result = 0;
+        break;
+    }
+    case 0x40a:
+        result = HostActorPlayQuery(data);
+        break;
+    case 0x409:
+        result = HostActorGrabAnim(data);
+        break;
+    case 1:
+        result = HostActorHitTest(data);
+        break;
+    case 0x41d:
+        result = HostActorStateSetMsg(data);
+        break;
+    case 0x41e:
+        result = HostActorStateQueryMsg(data);
+        break;
+    case 0xc14:
+        result = HostActorNamedGrab(data);
+        break;
+    case 0x3000:
+        fn_8001BA30(((Actor*)data[0])->behaviour->unk14, 1);
+        result = 0;
+        break;
+    case 0x3001:
+    case 0x300b:
+        HostShowLinkByState(((Actor*)data[0])->behaviour);
+        result = 0;
+        break;
+    case 4:
+        if (fn_802A1D04() == 0 && *(s32*)((u8*)GetPlayer() + 0x2740) != 0) {
+            Actor* actor = (Actor*)data[0];
+            u32 flags = (u32)data[6] | 0x20000000;
+
+            if ((actor->unkAC & 0x20000000) != 0)
+                return 0;
+
+            u8 mat[24];
+            Mtx34 info;
+            u32 asset = fn_8003A1F0(actor->unk90, actor->unk9c, ModelAnimate(actor->unk90, 0, 0));
+
+            fn_8016D864(mat, actor->unk50);
+            ActorGetMatrix(&info, actor);
+            return fn_8002D4E0(actor->unk90, mat, &info, asset, data[1], data[2], data[3], data[4], data[5],
+                               flags & 0xEFFFFFFF, data[0xb], data[0xc]);
+        }
+        break;
     }
 
     if (result == 0)
-        result = fn_800e4c64(from, msg, data, arg);
-    return result;
+        return ActorDefaultMsg((Actor*)from, msg, data, arg);
+    return (result == (int)0xFFF0BDC1) ? 0 : result;
 }
 
 // 0x80203f00: the 0x41e "state query" handler of the host behaviour. The caller
