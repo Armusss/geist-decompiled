@@ -3358,7 +3358,7 @@ struct GunTrailEntry8017AFA4 {
     int next;                           // 0x04
     unsigned char unk08[0x0c - 0x08];   // 0x08
     GunTrailData8017AFA4 data;          // 0x0c
-    TrailBuffer* trail;                 // 0x3c
+    unsigned char trail[4];             // 0x3c: embedded TrailBuffer (size unknown)
 };
 
 
@@ -3400,7 +3400,7 @@ void GunTrailEntryInit8017AFA4(void* block, void* sample, float dt) {
     data = (GunTrailData8017AFA4*)sample;
     entry->data = *data;
     entry->data.vec3.z -= 100.0f;
-    TrailBufferPush(entry->trail, &entry->data.vec3.x);
+    TrailBufferPush((TrailBuffer*)entry->trail, &entry->data.vec3.x);
 }
 
 // Effect preset (0x3c bytes each) of the trail effects below: two line-fan
