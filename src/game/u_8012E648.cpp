@@ -216,14 +216,22 @@ struct FoeQuery {
     int pad08[6];
 };
 
-// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res), which may only be used once the whole
-// unit matches.
-inline float FoeSqrt(float x) {
+// The approved FastSqrt asm block (as in u_800E0CB8): square root from the paired-single estimates, which C
+// cannot produce. With it every function of the unit matches.
+inline float FastSqrt(float x) {
     float r;
     if (x <= 0.0f) {
         r = 0.0f;
     } else {
-        r = (float)__fres((float)__frsqrte(x));
+        float y;
+        register float t;
+        asm {
+            lfs t, x
+            ps_rsqrte t, t
+            ps_res t, t
+            stfs t, y
+        }
+        r = y;
     }
     return r;
 }
@@ -288,10 +296,10 @@ extern "C" int fn_8012E9C0(u32 kind, u32 node, float distSq, int arg) {
         QueryNameOut(&name, q.handle, 0x5C8F66F9);
         if (q.obj != 0 && name == 0xBE8E7AFD) {
             if (!FoeHasId(o, b, q.handle)) {
-                if (FoeSqrt(distSq) < 5500.0f && FollowLineCheck((Actor*)o, (Actor*)q.obj) != 0) {
+                if (FastSqrt(distSq) < 5500.0f && FollowLineCheck((Actor*)o, (Actor*)q.obj) != 0) {
                     FoeAddId(b->data, q.handle);
                 }
-            } else if (FoeSqrt(distSq) > 5500.0f) {
+            } else if (FastSqrt(distSq) > 5500.0f) {
                 FoeRemoveId(b->data, q.handle);
             }
         }
