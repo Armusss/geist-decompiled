@@ -838,11 +838,13 @@ struct ActorReply {
 // Age the four animation entries: each entry's timer counts down with the
 // owner frame time and, once it expires, the entry's actor reference is
 // dropped unless the actor is still alive.
-int OwnerExpireAnimActors(Owner* owner)
+int OwnerExpireAnimActors(void* actor)
 {
-    if (owner == 0) {
+    if (actor == 0) {
         return 0;
     }
+
+    Owner* owner = (Owner*)actor;
 
     for (int i = 0; i < 4; i++) {
         if (owner->anims[i].time > 0.0f) {

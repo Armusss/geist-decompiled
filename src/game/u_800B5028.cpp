@@ -446,7 +446,7 @@ extern "C" int fn_800B26B8(Owner* owner);
 // Age the four animation entries: each entry's timer counts down with the
 // owner frame time and, once it expires, the entry's actor reference is
 // dropped unless the actor is still alive.
-int OwnerExpireAnimActors(Owner* owner);
+int OwnerExpireAnimActors(void* actor);
 
 // Query the actor behind `handle` and report whether it is still active.
 extern "C" int fn_800B2D00(void* unused, u32 handle);
