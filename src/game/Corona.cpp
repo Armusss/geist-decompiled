@@ -225,8 +225,10 @@ extern "C" void fn_80234BE0(float* pos, int texture) {
                 float dx = pos[0] - j->pos[0];
                 float dy = pos[1] - j->pos[1];
                 float dz = pos[2] - j->pos[2];
-                if ((__fabsf(dx) > 1.1920929e-07f) + (__fabsf(dy) > 1.1920929e-07f) +
-                        (__fabsf(dz) > 1.1920929e-07f) == 0) {
+                float az = __fabsf(dz);
+                float ay = __fabsf(dy);
+                float ax = __fabsf(dx);
+                if ((ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f) == 0) {
                     j->active = 1;
                     fn_80008AD8(j->state);
                     return;
