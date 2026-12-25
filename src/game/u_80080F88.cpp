@@ -346,16 +346,19 @@ void AnimTrackSelect(int id, int offset) {
         }
     }
     if (lbl_804D4644 != 0) {
-        AnimTrackGroup* group = lbl_804D4644;
-        char* walk = (char*)group;
-        int count = lbl_804D4640->count;
         int i;
+        char* walk;
+        AnimTrackGroup* group;
+        int count;
 
+        group = lbl_804D4644;
+        walk = (char*)group;
+        count = lbl_804D4640->count;
         for (i = 0; i < count; i++) {
+            walk += 8;
             if (group->id == id) {
                 break;
             }
-            walk += 8;
             walk += group->count * 16;
             group = (AnimTrackGroup*)walk;
         }
@@ -365,8 +368,8 @@ void AnimTrackSelect(int id, int offset) {
             lbl_804D464C = 0;
         } else {
             lbl_804D4648 = group;
-            lbl_804D464C = group->entries;
-            lbl_804D4650 = group->entries;
+            lbl_804D464C = (AnimTrackEntry*)walk;
+            lbl_804D4650 = (AnimTrackEntry*)walk;
         }
     }
     lbl_804D4654 = offset;
@@ -374,7 +377,6 @@ void AnimTrackSelect(int id, int offset) {
 
 // Play every queued track entry whose timestamp has been reached.
 void AnimTrackUpdate(void) {
-    AnimTrackEntry* entry;
     AnimTrackEvent ev;
     u32 asset;
 
@@ -385,15 +387,14 @@ void AnimTrackUpdate(void) {
         return;
     }
     while ((int)(lbl_804D4650 - lbl_804D464C) < lbl_804D4648->count) {
-        entry = lbl_804D4650;
-        if (entry->time + lbl_804D4654 > lbl_804D461C) {
+        if (lbl_804D4650->time + lbl_804D4654 > lbl_804D461C) {
             return;
         }
-        ev.time = entry->time + lbl_804D4654;
+        ev.time = lbl_804D4650->time + lbl_804D4654;
         ev.limit = lbl_804D461C;
-        ev.anim = entry->anim;
-        asset = AssetFind((u32)-1, entry->asset);
-        if (ActorPlayAnim(asset, entry->anim, 0x2C000000) == 0) {
+        ev.anim = lbl_804D4650->anim;
+        asset = AssetFind((u32)-1, lbl_804D4650->asset);
+        if (ActorPlayAnim(asset, lbl_804D4650->anim, 0x2C000000) == 0) {
             SendMsg(asset, 0x3002, &ev);
         }
         lbl_804D4650++;
