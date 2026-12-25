@@ -808,7 +808,7 @@ int AnimTrackQueryCallback(void* obj, int* args) {
             VFree(lbl_804D4628);                                       \
             lbl_804D4628 = 0;                                          \
         }                                                              \
-        if (flag) {                                                    \
+        if (flags) {                                                   \
             CreditsTipClear();                                         \
         }                                                              \
         lbl_804D29C8 = -1;                                             \
@@ -818,7 +818,6 @@ int AnimTrackQueryCallback(void* obj, int* args) {
 // pending track entries and free the slot pool.
 void AnimTrackStop(char* level, int handle, int arg, int flags) {
     AnimTrackEvent data;
-    int flag;
     int i;
 
     if (lbl_804D29C0 != -1) {
@@ -834,10 +833,10 @@ void AnimTrackStop(char* level, int handle, int arg, int flags) {
         return;
     }
     fn_8001BAA8(1);
-    flag = flags & 1;
     lbl_804D4624 &= ~2;
     lbl_804D4624 &= ~8;
-    if (flag) {
+    flags &= 1;
+    if (flags) {
         ActorPlayAnim(0x4E000000, 0xDC649061, 0x4E000000);
     }
     fn_80080714(lbl_804D29C4);
