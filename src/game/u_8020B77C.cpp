@@ -486,8 +486,10 @@ void FxEmitterDrawText(FxActor* actor)
         float progress = actor->cfg.unk93C / lbl_804D33F4;
 
         if (progress > 0.0f) {
+            float fill;
             float bar = 480.0f - (float)lbl_804D33EC * progress;
-            float fill = (float)lbl_804D33F0 * progress;
+
+            fill = (float)lbl_804D33F0 * progress;
 
             Draw2DBegin();
             DrawTexQuad(-3, 0.0f, 480.0f, 640.0f, bar, 0, 0, 0, 0xff);
@@ -496,12 +498,15 @@ void FxEmitterDrawText(FxActor* actor)
         }
     }
 
-    if ((actor->cfg.flags & 1) && (actor->cfg.flags & 2) && actor->cfg.handle != 0 &&
+    if ((actor->cfg.flags & 1) && (actor->cfg.flags & 2) && (const char*)actor->cfg.handle != 0 &&
         (actor->cfg.flags & 0x60) == 0) {
+        int left;
+        int right;
         int height = gFxTextBottom - gFxTextTop;
         int half = gFxTextWidth / 2;
-        int left = (0x140 - half) + gFxTextOffsetX;
-        int right = half + gFxTextOffsetX + 0x140;
+
+        left = (0x140 - half) + gFxTextOffsetX;
+        right = half + gFxTextOffsetX + 0x140;
 
         TextSetRect(left, right, height, gFxTextBottom, actor->cfg.unk958, actor->cfg.unk95A,
                     (int)FxTextRectUpdate, (int)actor);
