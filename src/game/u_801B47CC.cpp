@@ -458,16 +458,9 @@ void AiState801B4FD0(Actor* a) {
     a->flags &= ~0x40000;
 }
 
-void AiState801B4FE0(Actor* a, float dt) {
-    int d1;
-    int d2;
-    QueryGet(&d1, a->handle, 0x2DA8293C);
-    QueryGet(&d2, a->handle, 0xDFF3097A);
-    PlayerSetValue4(&a->state, 0x11);
-    a->unk638 = 1;
-    a->flags7B4 &= ~1;
-    fn_800769A0(a, dt);
-    PlayerDispatchMotionUpdate(a, 0, dt);
+// Re-queries the two linked names; when the gun is free it settles the state and starts the follow-up action
+// (inline: the same block closes several states; twin of GunFollowCheck in u_80136884).
+static inline void AiFollowCheck(Actor* a) {
     int id1;
     int id2;
     QueryGet(&id1, a->handle, 0x2DA8293C);
@@ -482,6 +475,19 @@ void AiState801B4FE0(Actor* a, float dt) {
     } else {
         PlayerResetGunTimer(a);
     }
+}
+
+void AiState801B4FE0(Actor* a, float dt) {
+    int d1;
+    int d2;
+    QueryGet(&d1, a->handle, 0x2DA8293C);
+    QueryGet(&d2, a->handle, 0xDFF3097A);
+    PlayerSetValue4(&a->state, 0x11);
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerDispatchMotionUpdate(a, 0, dt);
+    AiFollowCheck(a);
 }
 
 void AiState801B5264(Actor* a) {
@@ -526,20 +532,7 @@ void AiState801B5468(Actor* a, float dt) {
     a->flags7B4 &= ~1;
     fn_800769A0(a, dt);
     PlayerDispatchMotionUpdate(a, 0, dt);
-    int id1;
-    int id2;
-    QueryGet(&id1, a->handle, 0x2DA8293C);
-    QueryGet(&id2, a->handle, 0xDFF3097A);
-    if (a->unk318 == 0) {
-        PlayerSetValue4(&a->state, 3);
-        if (a->state.cur == 0x11 || a->state.cur == 0x10) {
-            fn_80048BA8(a, a->unk1D04, 1);
-            Fn800F7F5C(id1, id2, 0x9791AF51, fn_800498D0(a), a->unk1D04, a->unk14FC);
-            PlayerSetHeldSlotMode(a, 8);
-        }
-    } else {
-        PlayerResetGunTimer(a);
-    }
+    AiFollowCheck(a);
 }
 
 void AiState801B56EC(Actor* a) {
