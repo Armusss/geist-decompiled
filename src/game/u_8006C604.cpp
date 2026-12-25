@@ -2721,7 +2721,7 @@ u32 PlayerCollisionCallback(int* contactData, float* outData)
     return 1;
 }
 
-int PlayerUpdateGunSway(void*, int, float dt);
+int PlayerUpdateGunSway(Player*, int, float dt);
 int PlayerUpdateMotionBrake(Player*, int, float dt);
 int PlayerUpdateMotionPath(Player*, float);
 extern "C" void fn_80074018(u8* p, int mode, float dt);
@@ -2740,7 +2740,7 @@ void PlayerSelectCollisionUpdate(void* owner, float dt)
     {
         *(int*)(p + 0x634) = 0;
         *(u32*)(p + 0x7B4) |= 8;
-        PlayerUpdateGunSway(p, 1, dt);
+        PlayerUpdateGunSway((Player*)p, 1, dt);
     }
     else if (flags & 0x4000000)
     {
@@ -2773,7 +2773,7 @@ void PlayerDispatchMotionUpdate(void* owner, int mode, float dt)
     {
         *(int*)(p + 0x634) = 0;
         *(u32*)(p + 0x7B4) |= 8;
-        PlayerUpdateGunSway(p, mode, dt);
+        PlayerUpdateGunSway((Player*)p, mode, dt);
     }
     else if (flags & 0x4000000)
     {
@@ -3461,9 +3461,8 @@ extern "C" float fn_80221100(void*);
 // collision helpers on the hand position and applies the resulting aim sway.
 // Message ids, hashes, offsets and constants are transcribed from retail; the
 // name and the field meanings are guesses.
-int PlayerUpdateGunSway(void* owner, int useInput, float dt)
+int PlayerUpdateGunSway(Player* p, int useInput, float dt)
 {
-    Player* p = (Player*)owner;
     Mtx34 inv;
     Mtx34 mtx;
     int name;
