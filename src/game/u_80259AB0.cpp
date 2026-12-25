@@ -369,8 +369,8 @@ extern int lbl_804A2970[6][3];
 extern int lbl_804A29B8[18];
 extern int lbl_804D3634;
 extern int lbl_804D3638;
-extern int lbl_804D363C;
-extern int lbl_804D54D8;
+extern u32 lbl_804D363C[1];
+extern int lbl_804D54D8[1];
 extern int lbl_804D54E4;
 extern int lbl_804D54E8;
 extern int lbl_804D54EC;
@@ -926,6 +926,7 @@ extern "C" int fn_8025AD90(void* p) {
 
 // Init: allocates the AI data block, resets every field, caches asset ids and spawns the helper object.
 void RicoInit(Rico* a) {
+    int i;
     a->update = (ActorFn)fn_8025AD90;
     RicoData* d = (RicoData*)VAlloc(0xAC);
     if (d == 0) {
@@ -1003,7 +1004,7 @@ void RicoInit(Rico* a) {
         obj->unk88 = &lbl_803BFA18;
         obj->unkA8 = a->id;
     }
-    for (int i = 0; i < 18; i++) {
+    for (i = 0; i < 18; i++) {
         lbl_804A2970[i / 3][i % 3] = AssetFind(0xF1754BF2, lbl_803BF920[i]);
     }
     lbl_804D54E8 = AssetFind(0xF1754BF2, 0x751D97E5);
@@ -1011,9 +1012,11 @@ void RicoInit(Rico* a) {
     lbl_804D54E4 = AssetFind(0xF1754BF2, 0x751D97C9);
     lbl_804D54F0 = AssetFind(0xF1754BF2, 0x751D97C8);
     lbl_804D54F4 = AssetFind(0xF1754BF2, 0x751D97CA);
-    lbl_804D54D8 = AssetFind(0xF1754BF2, lbl_804D363C);
-    for (int j = 0; j < 18; j++) {
-        lbl_804A29B8[j] = AssetFind(0xF1754BF2, lbl_803BF8D8[j]);
+    for (i = 0; i < 1; i++) {
+        lbl_804D54D8[i] = AssetFind(0xF1754BF2, lbl_804D363C[i]);
+    }
+    for (i = 0; i < 18; i++) {
+        lbl_804A29B8[i] = AssetFind(0xF1754BF2, lbl_803BF8D8[i]);
     }
     fn_80037EC0(a->unkCC, d->unk24, 1, 0xFF, 0xFF, 0xFF, 0);
 }
@@ -2056,7 +2059,7 @@ extern "C" int fn_8025E7F4(SpawnedObj* obj, int msg, void* data, int arg) {
         }
         RicoData* d = host->data;
 
-        if (e->key == lbl_804D54D8 && (d->flags & 4)) {
+        if (e->key == lbl_804D54D8[0] && (d->flags & 4)) {
             DamageMsg hit;
 
             if (!(d->flags & 0x20)) {
