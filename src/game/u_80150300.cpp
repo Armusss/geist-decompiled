@@ -242,7 +242,7 @@ void SendMsg(int to, int msg, void* data);              // 0x800265D4
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);  // 0x800A1BC8
 void fn_80090974(int id, int a, int b, float t, int c,
                  HostMsgFunc cb, Actor* actor);         // 0x80090974
-void fn_80120AC0(float t, u32 hash, int n, int id);    // 0x80120AC0
+void StatSet(int stat, int kind, int index, float value); // 0x80120AC0
 void fn_800FC764(int actor, int flag);                  // 0x800FC764
 int fn_802A1D04(void);                                  // 0x802A1D04
 void fn_800CDD10(void);                                 // 0x800CDD10
@@ -896,28 +896,26 @@ int HostTypeUpdateJ(Actor* a) {
     return slotIdx;
 }
 
-int HostTypeUpdateK(Actor* a) {
-    HostState* s;
+// Keyed query with an integer reply (as in Credits.cpp).
+static inline int Query(int target, int msg, u32 hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, msg, &m);
+    return *(int*)&m.result;
+}
 
+int HostTypeUpdateK(Actor* a) {
     if (a == 0) {
         return 0;
     }
-    s = a->state;
+    HostState* s = a->state;
     if ((s->f24 = s->f24 - a->dt) <= 0.0f) {
-        int text;
+        int text = Query(0x4B000000, 0x41E, 0x1512C7);
 
-        {
-            MsgTextQuery msg;
-
-            msg.text.mData = 0;
-            msg.hash = 0x1512C7;
-            msg.unk08 = 0;
-            SendMsg(0x4B000000, 0x41E, &msg);
-            text = (int)msg.text.mData;
-        }
         if (text != 0) {
-            int id = OwnerId(a);
-            fn_80120AC0(0.0f, 0x7BFB940D, 3, id & 0xFFFFFF);
+            StatSet(0x7BFB940D, 3, OwnerId(a) & 0xFFFFFF, 0.0f);
         }
         if (fn_80116E08(a) != 0) {
             Actor* o = fn_80116DC4(a);
@@ -1364,16 +1362,6 @@ int HostTypeEnter00(Actor* a) {
 // Turn step for this frame (as TurnRate2 in u_802BF114.cpp).
 static inline float TurnRate(Actor* a) {
     return ((HostParams*)a->iC4)->turnRate * a->dt / 1000.0f;
-}
-
-// Keyed query with an integer reply (as in Credits.cpp).
-static inline int Query(int target, int msg, u32 hash) {
-    QueryMsg m;
-    m.hash = hash;
-    *(int*)&m.result = 0;
-    m.unk8 = 0;
-    SendMsg(target, msg, &m);
-    return *(int*)&m.result;
 }
 
 // Height of the ground under a host: first the actors the rules object lists (bone hit spheres),
