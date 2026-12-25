@@ -1395,33 +1395,51 @@ extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* w
     return 0;
 }
 
+// a x b; `out` may be one of the operands.
+static inline void VecCross(Vec3* out, const Vec3* a, const Vec3* b) {
+    float x = a->y * b->z - a->z * b->y;
+    float y = a->z * b->x - a->x * b->z;
+    float z = a->x * b->y - a->y * b->x;
+
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
+
 // 0x8002F108: the frame of a plane: columns 0..2 are a tangent, the normal and another tangent; the position is the
 // point of the plane closest to the origin. Returns 0 for a zero normal.
 extern "C" int fn_8002F108(PlaceF* out, Plane* plane) {
     Vec3 v;
+    float x;
+    float offset;
 
     if (VecIsZero(&plane->n))
         return 0;
     fn_800A02C0((Vec3*)out, &plane->n, 1);
-    if (__fabsf(plane->n.x) < 1.1920929e-7f && __fabsf(plane->n.y) < 1.1920929e-7f) {
+    x = plane->n.x;
+    if (__fabsf(x) < 1.1920929e-7f && __fabsf(plane->n.y) < 1.1920929e-7f) {
         VecSet(&v, 0.0f, plane->n.z, 0.0f);
-    } else if (__fabsf(plane->n.x) > __fabsf(plane->n.y)) {
-        float len = FastSqrt(plane->n.x * plane->n.x + plane->n.z * plane->n.z);
-        v.y = 0.0f;
-        v.x = plane->n.z / len;
-        v.z = -plane->n.x / len;
     } else {
-        float len = FastSqrt(plane->n.y * plane->n.y + plane->n.z * plane->n.z);
-        v.x = 0.0f;
-        v.y = plane->n.z / len;
-        v.z = -plane->n.y / len;
+        float y = plane->n.y;
+
+        if (__fabsf(x) > __fabsf(y)) {
+            float len = FastSqrt(x * x + plane->n.z * plane->n.z);
+
+            VecSet(&v, plane->n.z / len, 0.0f, -plane->n.x / len);
+        } else {
+            float len = FastSqrt(y * y + plane->n.z * plane->n.z);
+
+            VecSet(&v, 0.0f, plane->n.z / len, -plane->n.y / len);
+        }
     }
     VecNormalize(&v, &v);
     fn_800A02C0((Vec3*)out, &v, 2);
-    VecSet(&v, plane->n.y * v.z - plane->n.z * v.y, plane->n.z * v.x - plane->n.x * v.z,
-           plane->n.x * v.y - plane->n.y * v.x);
+    VecCross(&v, &plane->n, &v);
     fn_800A02C0((Vec3*)out, &v, 0);
-    VecSet(&out->pos, plane->n.x * -plane->d, plane->n.y * -plane->d, plane->n.z * -plane->d);
+    offset = -plane->d;
+    out->pos.x = plane->n.x * offset;
+    out->pos.y = plane->n.y * offset;
+    out->pos.z = plane->n.z * offset;
     return 1;
 }
 
