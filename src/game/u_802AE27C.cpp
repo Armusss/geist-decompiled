@@ -1705,6 +1705,16 @@ int MemFlagIsSet(void* cond, int bit);
 extern "C" float fn_800A1394(float x);
 extern "C" float fn_800A1418(float x);
 
+// Clears the translation the animation step left in the node.
+static inline void GhostNodeClearOffset(void* node)
+{
+    Vec3* offset = (Vec3*)((unsigned char*)node + 0x10);
+
+    offset->x = 0.0f;
+    offset->y = 0.0f;
+    offset->z = 0.0f;
+}
+
 // Builds the actor's placement matrix for the current euler angles (the roll
 // stored in angles.z) and pushes it to the model node.
 static inline void GhostPlaceMatrix(BehActor* a, Mtx34* mtx)
@@ -1752,6 +1762,7 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
         float rate;
         float spd;
         float accel;
+        float step;
         Vec3 axis;
         Vec3 dir;
         Mtx34 mtxRot;
@@ -1772,9 +1783,7 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
             }
         }
         a->unk2c = (int)a->unk8c;
-        *(float*)((unsigned char*)a->unk0f0 + 0x10) = 0.0f;
-        *(float*)((unsigned char*)a->unk0f0 + 0x14) = 0.0f;
-        *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
+        GhostNodeClearOffset(a->unk0f0);
         if (HasCondition(a->cond, 0) != 0) {
             Mtx34 inv;
 
@@ -1796,21 +1805,27 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
             beh->unk5c = 0.0f;
             if (rate > 1.1920929e-07f) {
                 accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
-                a->angles.z = a->angles.z + (accel < rate ? accel : rate);
-                spd = 5.0f * rate < 3e+01f ? 5.0f * rate : 3e+01f;
+                step = accel < rate ? accel : rate;
+                a->angles.z = a->angles.z + step;
+                step = 5.0f * rate;
+                spd = step < 3e+01f ? step : 3e+01f;
             } else if (rate < -1.1920929e-07f) {
                 accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
-                a->angles.z = a->angles.z + (-accel > rate ? -accel : rate);
-                spd = 5.0f * rate > -3e+01f ? 5.0f * rate : -3e+01f;
+                step = -accel > rate ? -accel : rate;
+                a->angles.z = a->angles.z + step;
+                step = 5.0f * rate;
+                spd = step > -3e+01f ? step : -3e+01f;
             } else {
                 spd = 0.0f;
             }
             if (yawRate > 1.1920929e-07f) {
                 accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
-                a->angles.x = a->angles.x + (accel < yawRate ? accel : yawRate);
+                step = accel < yawRate ? accel : yawRate;
+                a->angles.x = a->angles.x + step;
             } else if (yawRate < -1.1920929e-07f) {
                 accel = 0.001f * (*(float*)((unsigned char*)a->msgCtx + 0xc0) * a->unk138);
-                a->angles.x = a->angles.x + (-accel > yawRate ? -accel : yawRate);
+                step = -accel > yawRate ? -accel : yawRate;
+                a->angles.x = a->angles.x + step;
             }
             if (a->unk26c != 0) {
                 beh->unk5c = 57.29578f
@@ -1824,11 +1839,15 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
                                   * fn_800A1418(lbl_804D5778 * lbl_804D38F0)))
                               / 1e+03f);
                 if (beh->unk58 < spd) {
+                    float diff = spd - beh->unk58;
+
                     accel = 0.001f * (45.0f * a->unk138);
-                    beh->unk58 = beh->unk58 + (accel < spd - beh->unk58 ? accel : spd - beh->unk58);
+                    beh->unk58 = beh->unk58 + (accel < diff ? accel : diff);
                 } else if (beh->unk58 > spd) {
+                    float diff = spd - beh->unk58;
+
                     accel = 0.001f * (45.0f * a->unk138);
-                    beh->unk58 = beh->unk58 + (-accel > spd - beh->unk58 ? -accel : spd - beh->unk58);
+                    beh->unk58 = beh->unk58 + (-accel > diff ? -accel : diff);
                 }
             }
         }
@@ -1853,12 +1872,14 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
                 BoneGetMatrix(&mtx, a->unk0f0);
                 MtxGetEuler(&a->angles, &mtx);
                 PlacementToMatrix((Place*)a, &mtx);
-                a->unk84 = *(float*)((unsigned char*)a->unk0f0 + 0x10);
-                a->unk88 = *(float*)((unsigned char*)a->unk0f0 + 0x14);
-                a->unk8c = *(float*)((unsigned char*)a->unk0f0 + 0x18);
-                a->unk24 = (int)*(float*)((unsigned char*)a->unk0f0 + 0x10);
-                a->unk28 = (int)*(float*)((unsigned char*)a->unk0f0 + 0x14);
-                a->unk2c = (int)*(float*)((unsigned char*)a->unk0f0 + 0x18);
+                Vec3* offset = (Vec3*)((unsigned char*)a->unk0f0 + 0x10);
+                a->unk84 = offset->x;
+                a->unk88 = offset->y;
+                a->unk8c = offset->z;
+                offset = (Vec3*)((unsigned char*)a->unk0f0 + 0x10);
+                a->unk24 = (int)offset->x;
+                a->unk28 = (int)offset->y;
+                a->unk2c = (int)offset->z;
             } else {
                 GhostPlaceMatrix(a, &mtx);
             }
@@ -1873,9 +1894,7 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
             *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
         }
         a->unk2c = (int)a->unk8c;
-        *(float*)((unsigned char*)a->unk0f0 + 0x10) = 0.0f;
-        *(float*)((unsigned char*)a->unk0f0 + 0x14) = 0.0f;
-        *(float*)((unsigned char*)a->unk0f0 + 0x18) = 0.0f;
+        GhostNodeClearOffset(a->unk0f0);
         ActorGetMatrix(&inv, a);
         fn_800A0168(&inv, &inv);
         fn_800A0030(&move, &inv, &move);
