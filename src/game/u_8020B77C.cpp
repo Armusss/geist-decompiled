@@ -192,6 +192,13 @@ int StrGetIndex(int asset, unsigned long* out);
 extern "C" void FxStart(void* name, int arg1, int arg2);
 extern "C" void fn_8016F120(void* name, void* data);
 
+// Message 0x400: asks the owner which object the emitter sits on (the handler
+// may replace the pointer).
+struct FxObjectMsg {
+    void* object;
+    char unk04[0x1C];
+};
+
 // Asks the owner for the effect's sound name; returns the message result.
 static inline int FxQuerySound(int target, unsigned long hash, int* name)
 {
@@ -209,12 +216,12 @@ static inline int FxQuerySound(int target, unsigned long hash, int* name)
 // Starts the owner's effect sound, attached to the owner's position when it has one.
 static inline void FxPlayOwnerSound(FxActor* actor)
 {
-    void* out;
+    FxObjectMsg reply;
     int name;
 
     if (FxQuerySound(actor->cfg.unk08, 0x17F428F8, &name) != 0 && name != -1) {
-        if (SendMsg(actor->cfg.unk08, 0x400, &out) != 0 && out != 0) {
-            fn_8016F120((void*)name, (char*)out + 0x24);
+        if (SendMsg(actor->cfg.unk08, 0x400, &reply) != 0 && reply.object != 0) {
+            fn_8016F120((void*)name, (char*)reply.object + 0x24);
         } else {
             FxStart((void*)name, 0, 0);
         }
@@ -354,6 +361,45 @@ struct FxViewRec {
     int unk1C;
 };
 
+// Moves the emitter actor onto its owner. (The same block is used by the setup
+// and by the per-frame update.)
+static inline void FxPlaceOnOwner(FxActor* actor, int owner)
+{
+    FxMsg msg;
+    FxObjectMsg reply;
+    float x;
+    float y;
+    float z;
+    int kind;
+
+    if (!(actor->cfg.flags & 0x2000)) {
+        reply.object = actor;
+        SendMsg(owner, 0x400, &reply);
+        kind = (unsigned int)owner >> 24;
+        if (kind == 2 || kind == 4 || kind == 0x13 || kind == 1) {
+            msg.asset = AssetFind(0xF1754BF2, 0x21C5E0);
+            SendMsg(owner, 0x411, &msg);
+            x = (float)((int)(actor->posZ - (float)actor->unk2c) - (msg.z - ((FxMsgSrc*)msg.unk00)->unk2C));
+            y = (float)msg.y;
+            z = (float)msg.z + lbl_804D33C0 * (float)msg.x;
+        } else {
+            FxActor* object = (FxActor*)reply.object;
+
+            x = (float)object->unk24;
+            y = (float)object->unk28;
+            z = (float)object->unk2c;
+        }
+        actor->cfg.x = x;
+        actor->cfg.y = y;
+        actor->cfg.z = z;
+        actor->flags |= 2;
+        actor->flags |= 0x1000000;
+        actor->flags |= 0x800000;
+        actor->unk260 = 0.0f;
+        PlayerResetGunMotion(actor);
+    }
+}
+
 // Full emitter setup: resets the effect state, asks the owner for the asset
 // name and places the spawn points. (fn_8020BBF8)
 void FxEmitterSetup(FxActor* actor, int owner)
@@ -468,28 +514,7 @@ void FxEmitterSetup(FxActor* actor, int owner)
         }
     }
 
-    if ((actor->cfg.flags & 0x2000) == 0) {
-        SendMsg(owner, 0x400, &actor);
-        if (((unsigned int)owner >> 24) == 2 || ((unsigned int)owner >> 24) == 4 ||
-            ((unsigned int)owner >> 24) == 0x13 || ((unsigned int)owner >> 24) == 1) {
-            msg.asset = AssetFind(0xF1754BF2, 0x21C5E0);
-            SendMsg(owner, 0x411, &msg);
-            srcZ = ((FxMsgSrc*)msg.unk00)->unk2C;
-            z = (int)(actor->posZ - (float)actor->unk2c);
-            actor->cfg.x = (float)(z - (msg.z - srcZ));
-            actor->cfg.y = (float)msg.y;
-            actor->cfg.z = (float)msg.z + lbl_804D33C0 * (float)msg.x;
-        } else {
-            actor->cfg.x = (float)actor->unk24;
-            actor->cfg.y = (float)actor->unk28;
-            actor->cfg.z = (float)actor->unk2c;
-        }
-        actor->flags |= 2;
-        actor->flags |= 0x1000000;
-        actor->flags |= 0x800000;
-        actor->unk260 = 0.0f;
-        PlayerResetGunMotion(actor);
-    }
+    FxPlaceOnOwner(actor, owner);
 }
 
 // Draws the emitter's timing bar and the pop-up text that goes with it.
@@ -552,186 +577,138 @@ void FxEmitterDrawText(FxActor* actor)
 // lifetime phases (spawn placement, fade-out, text roll-out and restart).
 // (fn_8020C424)
 // ---------------------------------------------------------------------------
-extern "C" void fn_800F95A0(float value, int handle);
+void CameraSetFov(int camera, float fov);
 extern "C" float fn_800A1418(float value);
 void FxEmitterRollText(float dt, FxActor* actor);
 extern "C" int lbl_804D33C4;
 extern "C" int lbl_804D33C8;
 
+// Ends the effect and plays the owner's closing animation. (The same block ends
+// both the interrupted and the faded-out emitter.)
+static inline void FxStop(FxActor* actor)
+{
+    actor->flags &= ~2;
+    actor->flags &= ~0x1000000;
+    actor->flags &= ~0x800000;
+    actor->cfg.flags &= ~1;
+    ActorPlayAnim(actor->cfg.unk08, 0x60096007, actor->unk38);
+}
+
+// Runs the bar timer up; true when it is full.
+static inline int FxTimerUp(FxActor* actor, float dt)
+{
+    actor->cfg.unk93C = actor->cfg.unk93C + dt < lbl_804D33F4 ? actor->cfg.unk93C + dt : lbl_804D33F4;
+    return actor->cfg.unk93C < lbl_804D33F4 ? 0 : 1;
+}
+
+// Runs the bar timer down; true when it is empty.
+static inline int FxTimerDown(FxActor* actor, float dt)
+{
+    actor->cfg.unk93C = actor->cfg.unk93C - dt > 0.0f ? actor->cfg.unk93C - dt : 0.0f;
+    return actor->cfg.unk93C != 0.0f ? 0 : 1;
+}
+
+// Sets the camera to the eased position between the two effect fields of view.
+static inline void FxZoomBlend(FxActor* actor)
+{
+    float t = -(0.5f * fn_800A1418(180.0f * (actor->cfg.unk938 / lbl_804D33F4)) - 0.5f);
+    int fov = (int)((float)actor->cfg.state * (1.0f - t) + (float)actor->cfg.state2 * t);
+
+    CameraSetFov(actor->unk184, (float)fov);
+}
+
+// Zooms towards the effect field of view; true when it has arrived.
+static inline int FxZoomIn(FxActor* actor, float dt)
+{
+    if (!(actor->cfg.flags & 0x80)) {
+        actor->cfg.unk938 = actor->cfg.unk938 + dt < lbl_804D33F4 ? actor->cfg.unk938 + dt : lbl_804D33F4;
+        if (actor->cfg.unk938 < lbl_804D33F4) {
+            FxZoomBlend(actor);
+            return 0;
+        }
+        CameraSetFov(actor->unk184, (float)actor->cfg.state2);
+    }
+    return 1;
+}
+
+// Zooms back to the normal field of view; true when it has arrived.
+static inline int FxZoomOut(FxActor* actor, float dt)
+{
+    if (actor->cfg.flags & 0x2000) {
+        actor->cfg.unk938 = 0.0f;
+        return 1;
+    }
+    actor->cfg.unk938 = actor->cfg.unk938 - dt > 0.0f ? actor->cfg.unk938 - dt : 0.0f;
+    if (actor->cfg.unk938 != 0.0f) {
+        FxZoomBlend(actor);
+        return 0;
+    }
+    CameraSetFov(actor->unk184, (float)actor->cfg.state);
+    return 1;
+}
+
 int FxEmitterStateUpdate(FxActor* actor)
 {
-    FxMsg msg;
-    unsigned short state;
-    int owner;
-    unsigned int kind;
-    int srcZ;
-    int z;
-
-    state = actor->cfg.flags;
-    if (!(state & 1)) {
+    if (!(actor->cfg.flags & 1)) {
         return 0;
     }
     if (actor->unk9E4 != 0 || actor->unk960 != 0 || actor->unk964 != 0) {
-        actor->flags &= ~2;
-        actor->flags &= ~0x1000000;
-        actor->flags &= ~0x800000;
-        actor->cfg.flags &= ~1;
-        ActorPlayAnim(actor->cfg.unk08, 0x60096007, actor->unk38);
+        FxStop(actor);
         return 1;
     }
 
-    if ((state & 0x100) && !(state & 0x2000)) {
-        owner = actor->cfg.unk08;
-        SendMsg(owner, 0x400, &actor);
-        kind = (unsigned int)owner >> 24;
-        if (kind == 2 || kind == 4 || kind == 0x13 || kind == 1) {
-            msg.asset = AssetFind(0xF1754BF2, 0x21C5E0);
-            SendMsg(owner, 0x411, &msg);
-            srcZ = ((FxMsgSrc*)msg.unk00)->unk2C;
-            z = (int)(actor->posZ - (float)actor->unk2c);
-            actor->cfg.x = (float)(z - (msg.z - srcZ));
-            actor->cfg.y = (float)msg.y;
-            actor->cfg.z = (float)msg.z + lbl_804D33C0 * (float)msg.x;
+    if (actor->cfg.flags & 0x100) {
+        FxPlaceOnOwner(actor, actor->cfg.unk08);
+    }
+
+    if (actor->cfg.flags & 0x20) {
+        int done = 1;
+
+        done &= FxEmitterAimUpdate(actor->unk14FC, actor);
+        done &= FxTimerUp(actor, actor->unk14FC);
+        if (actor->cfg.unk94C < 10.0f) {
+            done &= FxZoomIn(actor, actor->unk14FC);
         } else {
-            actor->cfg.x = (float)actor->unk24;
-            actor->cfg.y = (float)actor->unk28;
-            actor->cfg.z = (float)actor->unk2c;
-        }
-        actor->flags |= 2;
-        actor->flags |= 0x1000000;
-        actor->flags |= 0x800000;
-        actor->unk260 = 0.0f;
-        PlayerResetGunMotion(actor);
-    }
-
-    state = actor->cfg.flags;
-    if ((state & 0x20) == 0) {
-        if (state & 0x40) {
-            int done1;
-            int done2;
-
-            actor->cfg.unk93C -= actor->unk14FC;
-            if (actor->cfg.unk93C < 0.0f) {
-                actor->cfg.unk93C = 0.0f;
-            }
-            done1 = actor->cfg.unk93C == 0.0f;
-            if (!(actor->cfg.flags & 0x2000)) {
-                actor->cfg.unk938 -= actor->unk14FC;
-                if (actor->cfg.unk938 < 0.0f) {
-                    actor->cfg.unk938 = 0.0f;
-                }
-                if (actor->cfg.unk938 == 0.0f) {
-                    fn_800F95A0((float)actor->cfg.state, actor->unk184);
-                    done2 = 1;
-                } else {
-                    float t = -(0.5f *
-                                fn_800A1418(180.0f *
-                                            (actor->cfg.unk938 / lbl_804D33F4)) -
-                                0.5f);
-                    int v = (int)((float)actor->cfg.state * (1.0f - t) +
-                                  (float)actor->cfg.state2 * t);
-
-                    fn_800F95A0((float)v, actor->unk184);
-                    done2 = 0;
-                }
-            } else {
-                done2 = 1;
-                actor->cfg.unk938 = 0.0f;
-            }
-            if (!(done1 && done2)) {
-                return 1;
-            }
-            actor->flags &= ~2;
-            actor->flags &= ~0x1000000;
-            actor->flags &= ~0x800000;
-            actor->cfg.flags &= ~1;
-            ActorPlayAnim(actor->cfg.unk08, 0x60096007, actor->unk38);
-            return 1;
-        }
-
-        if (state & 2) {
-            int inc;
-
-            fn_800F95A0((float)actor->cfg.state2, actor->unk184);
-            inc = (int)(255.0f * 0.001f * actor->unk14FC *
-                        (float)lbl_804D33C8);
-            if (inc == 0) {
-                inc = lbl_804D33C8;
-            }
-            lbl_804D33C4 += inc;
-            if (lbl_804D33C4 < 0xFF) {
-                if (lbl_804D33C4 < 0x9C) {
-                    lbl_804D33C4 = 0x9B;
-                    lbl_804D33C8 = 1;
-                }
-            } else {
-                lbl_804D33C4 = 0xFF;
-                lbl_804D33C8 = -1;
-            }
-            FxEmitterRollText(actor->unk14FC, actor);
-            FxEmitterAimUpdate(actor->unk14FC, actor);
-            return 1;
-        }
-
-        actor->cfg.unk2A += (short)(int)actor->unk14FC;
-        fn_800F95A0((float)actor->cfg.state2, actor->unk184);
-        FxEmitterAimUpdate(actor->unk14FC, actor);
-        if (actor->cfg.unk2A < 0x2711) {
-            return 1;
-        }
-        actor->cfg.unk2A = 0;
-        actor->cfg.handle = 0;
-        if ((const char*)actor->cfg.handle == 0) {
-            actor->cfg.handle =
-                StrGetIndex((int)AssetFind(0xBAA22E62, 0x1A347905), &actor->cfg.nameIdx);
-        }
-        FxPlayOwnerSound(actor);
-        actor->cfg.flags |= 2;
-        return 1;
-    }
-
-    {
-        int alive = FxEmitterAimUpdate(actor->unk14FC, actor);
-        int full;
-        int done;
-
-        actor->cfg.unk93C += actor->unk14FC;
-        if (actor->cfg.unk93C > lbl_804D33F4) {
-            actor->cfg.unk93C = lbl_804D33F4;
-        }
-        full = lbl_804D33F4 <= actor->cfg.unk93C;
-        if (10.0f <= actor->cfg.unk94C) {
             done = 0;
-        } else {
-            if (!(actor->cfg.flags & 0x80)) {
-                actor->cfg.unk938 += actor->unk14FC;
-                if (actor->cfg.unk938 > lbl_804D33F4) {
-                    actor->cfg.unk938 = lbl_804D33F4;
-                }
-                if (lbl_804D33F4 <= actor->cfg.unk938) {
-                    fn_800F95A0((float)actor->cfg.state2, actor->unk184);
-                    done = 1;
-                } else {
-                    float t = -(0.5f *
-                                fn_800A1418(180.0f *
-                                            (actor->cfg.unk938 / lbl_804D33F4)) -
-                                0.5f);
-                    int v = (int)((float)actor->cfg.state * (1.0f - t) +
-                                  (float)actor->cfg.state2 * t);
-
-                    fn_800F95A0((float)v, actor->unk184);
-                    done = 0;
-                }
-            } else {
-                done = 1;
-            }
-            done = alive & 1 & full & done;
         }
-        if (done != 0) {
+        if (done) {
             actor->cfg.flags &= ~0x20;
         }
-        return 1;
+    } else if (actor->cfg.flags & 0x40) {
+        int done = 1;
+
+        done &= FxTimerDown(actor, actor->unk14FC);
+        done &= FxZoomOut(actor, actor->unk14FC);
+        if (done) {
+            FxStop(actor);
+        }
+    } else if (!(actor->cfg.flags & 2)) {
+        actor->cfg.unk2A += (int)actor->unk14FC;
+        CameraSetFov(actor->unk184, (float)actor->cfg.state2);
+        FxEmitterAimUpdate(actor->unk14FC, actor);
+        if (actor->cfg.unk2A > 10000) {
+            FxEmitterSetAsset(actor, 0);
+        }
+    } else {
+        int step;
+
+        CameraSetFov(actor->unk184, (float)actor->cfg.state2);
+        step = (int)(255.0f * (0.001f * actor->unk14FC) * (float)lbl_804D33C8);
+        if (step == 0) {
+            step = lbl_804D33C8;
+        }
+        lbl_804D33C4 += step;
+        if (lbl_804D33C4 >= 0xFF) {
+            lbl_804D33C4 = 0xFF;
+            lbl_804D33C8 = -1;
+        } else if (lbl_804D33C4 <= 0x9B) {
+            lbl_804D33C4 = 0x9B;
+            lbl_804D33C8 = 1;
+        }
+        FxEmitterRollText(actor->unk14FC, actor);
+        FxEmitterAimUpdate(actor->unk14FC, actor);
     }
+    return 1;
 }
 
 // Empty effect callback, stored in a state table as a no-op. (fn_8020CC14)
