@@ -6,6 +6,7 @@
 
 #include "game/types.h"
 #include "game/string.h"
+#include "game/vecnorm.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -27,6 +28,8 @@ int SendMsg(int to, int msg, void* data);
 
 struct FoeBeh;
 struct Actor;
+struct ExtraHolder;
+struct ExtraMsg;
 
 struct ActorInfo {
     char pad0[0x30];
@@ -87,7 +90,7 @@ struct Actor {
     char pad28C[0x2C4 - 0x28C];
     int unk2C4;             // 0x2C4
     char pad2C8[0x5F0 - 0x2C8];
-    int unk5F0;             // 0x5F0
+    ExtraHolder* extra;     // 0x5F0
     char pad5F4[4];
     void* unk5F8;           // 0x5F8
     void* unk5FC;           // 0x5FC
@@ -136,7 +139,7 @@ int FoeEnterFire(Actor* a);
 int FoeLeaveFire(Actor* a);
 int FoeLeaveOk(void);
 int FoeEnterGuard(Actor* a);
-int FoeUpdateChase(Actor* a);
+int FoeUpdateChase(void* owner);
 int FoeEnterLook(Actor* a);
 int FoeEnterState2(Actor* a);
 int FoeUpdateState1(void* owner);
@@ -149,7 +152,7 @@ int FoeEnterState0(void* p);
 StateDef gFoeStates[6] = {
     { (StateFn)FoeEnterState0, (StateFn)FoeLeaveAlways, FoeUpdateState0, "" },
     { FoeEnterPlain, FoeEnterState1, (StateFn)FoeUpdateState1, "" },
-    { FoeEnterState2, FoeEnterLook, FoeUpdateChase, "" },
+    { FoeEnterState2, FoeEnterLook, (StateFn)FoeUpdateChase, "" },
     { FoeEnterGuard, (StateFn)FoeLeaveOk, FoeLeaveFire, "" },
     { FoeEnterFire, FoeLeaveAttack, (StateFn)FoeUpdateAttack, "" },
     { FoeEnterStun, FoeLeaveStun, (StateFn)FoeUpdateStunCheck, "" },
@@ -160,7 +163,10 @@ struct Msg {
     Actor* actor;           // 0x00
     int key;                // 0x04
     int arg08;              // 0x08
-    int arg0C;              // 0x0C
+    union {
+        int arg0C;          // 0x0C
+        float damage;       // of a hit
+    };
     int arg10;              // 0x10
     int arg14;              // 0x14
     int arg18;              // 0x18
@@ -228,15 +234,16 @@ float __fabsf(float x);
 int fn_8020B97C(void* p);
 int fn_8001F928(Actor* a, void* seg, u32 mask, int (*cb)(void), int n);
 void fn_8016D440(float* dst, float* src);
-void fn_80230FA8(int p);
-void fn_80230504(int p, Msg* m);
-int fn_80230450(void);
+void fn_80090390(int h, int n);
 }
 void TextSetSize(int a);
 void TextSetColor(int a, int b, int c, int d);
 void TextSetAlign(int a);
 void TextBegin(void);
 void Fn800901AC(int h, int n);
+int ExtraGetId(ExtraHolder* h);
+void ExtraTrailAttach(ExtraHolder* h);
+void ExtraTrailApply(ExtraHolder* h, ExtraMsg* m);
 void DebugTextPos(int a, int b, int c);
 void ActorGetMatrix(Mtx34* m, const Actor* a);
 struct Player;
@@ -246,7 +253,7 @@ void GhostShotDrawSprite(int a, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8
                          float t);                  // 0x8018F880
 void DebugText(const char* format, ...);            // 0x801EB188
 struct Skin;
-void* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
 float ActorAngleToPos(void* a, Vec3* pos);          // 0x800AA9FC
 
 // The player, as far as it is read here.
@@ -326,6 +333,8 @@ inline u32 StrHashSeed(const char* s, u32 h) {
 
 inline float Min(float a, float b) { return a < b ? a : b; }
 
+inline int Min(int a, int b) { return a < b ? a : b; }
+
 inline float Max(float a, float b) { return a > b ? a : b; }
 
 inline float Clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
@@ -370,11 +379,12 @@ static inline int FoeDraw(FoeBeh* b, Msg* m) {
     a->unk13C = 0.0f;
     int model = fn_800AFD20(a);
     int bone = fn_8003A1F0(model, a->pose, ModelAnimate(a->model, 0, 0));
-    void* skin = &m->arg10;
+    int* draw = &m->arg10;          // the message's colour block
+    Skin* tint = (Skin*)draw;
     if (b->stunTimer < 1000.0f) {
-        skin = SkinBlendTint((Skin*)skin, 0xFF, 0, 0, Clamp01((1000.0f - b->stunTimer) / 1000.0f));
+        tint = SkinBlendTint((Skin*)draw, 0xFF, 0, 0, Clamp01((1000.0f - b->stunTimer) / 1000.0f));
     }
-    fn_8003F15C(model, bone, a->unkD0, skin, 0, 1.0f);
+    fn_8003F15C(model, bone, a->unkD0, tint, 0, 1.0f);
     return 1;
 }
 
@@ -637,161 +647,147 @@ int FoeStunDraw(Actor* a, Msg* m) {
     return 0;
 }
 
+// Order to walk to a path point (fn_800C725C).
+struct FoePathOrder {
+    int unk0;               // 0x00
+    int target;             // 0x04
+    int flags;              // 0x08
+    char pad0C[0x20 - 0x0C];
+};
+
+// Picks the next path point of the foe's group: another one than the last, or -1 without a group. Inline: retail
+// repeats the block in both branches of the chase update that start a new path.
+inline int FoeFindTarget(Actor* a) {
+    FoeBeh* b = a->beh;
+    int found = -1;
+    if (b->unk18 == -1) {
+        return found;
+    }
+    if (b->targetId == -1 || (float)rand() / 32767.0f < 0.33f) {
+        found = fn_800B8D68(b->unk18, 0, 0);
+    }
+    if (found == -1 || found == b->targetId) {
+        struct {
+            int unk0;
+            int id;
+        } q;
+        SendMsg(b->targetId, 0x41A, &q);
+        found = q.id;
+        if (found == -1 || (u32)b->unk18 != fn_800B7020(found)) {
+            found = fn_800B8D68(b->unk18, 0, 0);
+        }
+    }
+    return found;
+}
+
 // 0x8024543C: hit handler (damage, stagger and retargeting).
 int FoeSaveHit(Actor* a, Msg* m) {
     FoeBeh* b = a->beh;
     if (a->unk8F8 == 6) {
         return 1;
     }
-    if (m->arg14 == -0x5CB699B6) {
+    if (m->arg14 == (int)0xA349664A || m->arg14 == 0x11A6B || (int)((u32)m->arg08 >> 24) != 2) {
         return 1;
     }
-    if (m->arg14 == 0x11A6B) {
-        return 1;
-    }
-    if (((u32)m->arg08 >> 24) != 2) {
-        return 1;
-    }
-    {
-        int rnd = fn_800BA84C(6);
-        *(float*)&m->arg0C = *(float*)&m->arg0C * 0.01f * (float)rnd;
-    }
+    m->damage *= 0.01f * (float)fn_800BA84C(6);
     a->unk214 = m->arg44;
-    if (b->state == 4 || m->arg14 == -0x4603BD0B) {
-        if (m->arg14 != -0x4603BD0B) {
-            return 1;
-        }
-        if (MemFlagIsSet(a->flags, 10) != 0) {
-            float lim = a->health - 1.0f;
-            if (*(float*)&m->arg0C < lim) {
-                lim = *(float*)&m->arg0C;
-            }
-            *(float*)&m->arg0C = lim;
-        }
-        a->health = -(*(float*)&m->arg0C * lbl_804D3580 - a->health);
-        {
-            int hp = (int)a->health;
-            int max = a->info->maxHealth;
-            if (hp < max) {
-                max = hp;
-            }
-            a->health = (float)max;
-        }
-        b->hp = b->maxHp;
-        ConditionSetBit(a->flags, 4, 1);
-        ConditionSetBit(a->flags, 5, 0);
-        ActorPlayAnim(a->handle, 0xA464660E, m->arg08);
-        if (a->health <= 0.0f) {
-            if (a->unk5F0 != 0 && fn_80230450() == 0) {
-                fn_80230FA8(a->unk5F0);
-            }
-            if (a->unk8F8 != 4 && a->unk8F8 != 6 && HasCondition(a->flags, 9) == 0 &&
-                HasCondition(a->flags, 10) == 0) {
-                if (HasCondition(a->flags, 0xC) != 0) {
-                    ConditionSetBit(a->flags, 0xC, 0);
-                    Fn800901AC(a->unkD4, 0);
+    if (b->state != 4 && m->arg14 != (int)0xB9FC42F5) {
+        if (b->hp > 0.0f && lbl_804D356C != ModelBoneName(a->model, m->arg44)) {
+            int i;
+            if (HasCondition(a->flags, 0x3B) != 0 && b->link == -1) {
+                for (i = 0; i < 10; i++) {
+                    if (b->bones[i] == ModelBoneName(a->model, m->arg44)) {
+                        break;
+                    }
                 }
-                ConditionSetBit(a->flags, 9, 1);
-                if (m->arg14 == 0x6CA5F172) {
-                    ConditionSetBit(a->flags, 0xF, 1);
+                if (i < 10) {
+                    b->hp -= 0.34f * b->maxHp;
+                    a->health -= m->damage * lbl_804D3578;
+                    ConditionSetBit(a->flags, 4, 1);
+                    ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
+                } else {
+                    a->health -= m->damage * lbl_804D3574;
+                    ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
+                }
+                if (b->hp <= 0.0f) {
+                    b->stunTimer = 0.0f;
+                    ActorPlayAnim(a->handle, 0x2288A7B4, m->arg08);
+                }
+            } else {
+                if (b->link == -1 && b->unk30 == 1) {
+                    b->unk20 += lbl_804D357C;
+                }
+                for (i = 0; i < 10; i++) {
+                    if (b->bones[i] == ModelBoneName(a->model, m->arg44)) {
+                        break;
+                    }
+                }
+                if (i < 10) {
+                    a->health -= m->damage * lbl_804D3578;
+                    ConditionSetBit(a->flags, 4, 1);
+                    ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
+                } else {
+                    a->health -= m->damage * lbl_804D3574;
+                    ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
+                }
+                if (b->hp <= 0.0f) {
+                    ActorPlayAnim(a->handle, 0x2288A7B4, m->arg08);
+                } else {
+                    void* target = FollowGetTargetObj(a->flags);
+                    if (a->unk220 == 0 && b->unk20 < 1.0f - lbl_804D3570 && b->link == -1) {
+                        FoePathOrder order;
+                        memset(&order, 0, 0x20);
+                        order.target = FoeFindTarget(a);
+                        if (a->health < 0.6f * (float)a->info->maxHealth) {
+                            order.flags = 0x13E6B;
+                        } else {
+                            order.flags = 0x2889C9;
+                        }
+                        fn_800C725C(a, &order);
+                        FollowSetTargetObj(a->flags, target);
+                        b->targetId = order.target;
+                        if ((float)rand() / 32767.0f < 0.33f && fn_8008EA9C(a->unkD4, 1) == 0) {
+                            RangeResetPending(a->flags);
+                        }
+                    }
                 }
             }
+        } else {
+            m->arg58 = 1;
         }
-        if (m->arg14 == 0x6CA5F172) {
-            return 1;
+        return 1;
+    }
+    if (m->arg14 != (int)0xB9FC42F5) {
+        return 1;
+    }
+    if (MemFlagIsSet(a->flags, 10) != 0) {
+        m->damage = Min(m->damage, a->health - 1.0f);
+    }
+    a->health -= m->damage * lbl_804D3580;
+    a->health = (float)Min((int)a->health, a->info->maxHealth);
+    b->hp = b->maxHp;
+    ConditionSetBit(a->flags, 4, 1);
+    ConditionSetBit(a->flags, 5, 0);
+    ActorPlayAnim(a->handle, 0xA464660E, m->arg08);
+    if (a->health <= 0.0f) {
+        if (a->extra != 0 && ExtraGetId(a->extra) == 0) {
+            ExtraTrailAttach(a->extra);
         }
+        if (a->unk8F8 != 4 && a->unk8F8 != 6 && HasCondition(a->flags, 9) == 0 && HasCondition(a->flags, 10) == 0) {
+            if (HasCondition(a->flags, 0xC) != 0) {
+                ConditionSetBit(a->flags, 0xC, 0);
+                fn_80090390(a->unkD4, 0);
+            }
+            ConditionSetBit(a->flags, 9, 1);
+            if (m->arg14 == 0x6CA5F172) {
+                ConditionSetBit(a->flags, 0xF, 1);
+            }
+        }
+    }
+    if (m->arg14 != 0x6CA5F172) {
         fn_800B20B8(a, m->arg08);
-        if (a->unk5F0 == 0) {
-            return 1;
-        }
-        fn_80230504(a->unk5F0, m);
-        return 1;
-    }
-    if (b->hp <= 0.0f || lbl_804D356C == ModelBoneName(a->model, m->arg44)) {
-        m->arg58 = 1;
-        return 1;
-    }
-    if (HasCondition(a->flags, 0x3B) != 0 && b->link == -1) {
-        int i = 0;
-        int* bone = b->bones;
-        do {
-            if (*bone == ModelBoneName(a->model, m->arg44)) {
-                break;
-            }
-            i++;
-            bone++;
-        } while (i < 10);
-        if (i < 10) {
-            b->hp = -(0.34f * b->maxHp - b->hp);
-            a->health = -(*(float*)&m->arg0C * lbl_804D3578 - a->health);
-            ConditionSetBit(a->flags, 4, 1);
-            ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
-        } else {
-            a->health = -(*(float*)&m->arg0C * lbl_804D3574 - a->health);
-            ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
-        }
-        if (b->hp > 0.0f) {
-            return 1;
-        }
-        b->stunTimer = 0.0f;
-        ActorPlayAnim(a->handle, 0x2288A7B4, m->arg08);
-        return 1;
-    }
-    if (b->link == -1 && b->unk30 == 1) {
-        b->unk20 = b->unk20 + lbl_804D357C;
-    }
-    {
-        int i = 0;
-        int* bone = b->bones;
-        do {
-            if (*bone == ModelBoneName(a->model, m->arg44)) {
-                break;
-            }
-            i++;
-            bone++;
-        } while (i < 10);
-        if (i < 10) {
-            a->health = -(*(float*)&m->arg0C * lbl_804D3578 - a->health);
-            ConditionSetBit(a->flags, 4, 1);
-            ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
-        } else {
-            a->health = -(*(float*)&m->arg0C * lbl_804D3574 - a->health);
-            ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
-        }
-    }
-    if (b->hp <= 0.0f) {
-        ActorPlayAnim(a->handle, 0x2288A7B4, m->arg08);
-        return 1;
-    }
-    {
-        void* target = FollowGetTargetObj(a->flags);
-        int found;
-        char msg[0x20];
-        if (a->unk220 != 0) {
-            return 1;
-        }
-        if (1.0f - lbl_804D3570 <= b->unk20) {
-            return 1;
-        }
-        if (b->link != -1) {
-            return 1;
-        }
-        memset(msg, 0, 0x20);
-        found = -1;
-        if (b->unk18 != -1) {
-            if (b->targetId == -1) {
-                found = fn_800B8D68(b->unk18, 0, 0);
-            } else if ((float)rand() / 32767.0f < 0.33f) {
-                found = fn_800B8D68(b->unk18, 0, 0);
-            }
-        }
-        *(int*)(msg + 0x8) = found;
-        *(int*)(msg + 0x14) = (0.6f * (float)a->info->maxHealth <= a->health) ? 0x2889C9 : 0x13E6B;
-        fn_800C725C(a, msg);
-        FollowSetTargetObj(a->flags, target);
-        b->targetId = found;
-        if ((float)rand() / 32767.0f < 0.33f && fn_8008EA9C(a->unkD4, 1) == 0) {
-            RangeResetPending(a->flags);
+        if (a->extra != 0) {
+            ExtraTrailApply(a->extra, (ExtraMsg*)m);
         }
     }
     return 1;
@@ -1123,59 +1119,6 @@ int FoeEnterGuard(Actor* a) {
     return 1;
 }
 
-extern "C" double __frsqrte(double);
-extern "C" float __fres(float);
-
-// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
-// whole unit matches: retail does the length math with ps_rsqrte/ps_res here. Returns the old length.
-static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
-    float len;
-    float az = __fabsf(src->z);
-    float ay = __fabsf(src->y);
-    float ax = __fabsf(src->x);
-    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-        len = 0.0f;
-    } else {
-        double x = src->x;
-        double y = src->y;
-        double z = src->z;
-        double r = __frsqrte(x * x + y * y + z * z);
-        dst->x = x * r;
-        dst->y = y * r;
-        dst->z = z * r;
-        len = __fres(r);
-    }
-    return len;
-}
-
-// Picks the next path point of the foe's group: another one than the last, or -1 without a group. Inline: retail
-// repeats the block in both branches of the chase update that start a new path.
-inline int FoeFindTarget(Actor* a) {
-    FoeBeh* b = a->beh;
-    int found = -1;
-    if (b->unk18 == -1) {
-        return found;
-    }
-    if (b->targetId == -1 || (float)rand() / 32767.0f < 0.33f) {
-        found = fn_800B8D68(b->unk18, 0, 0);
-    }
-    if (found == -1 || found == b->targetId) {
-        struct {
-            int unk0;
-            int id;
-        } q;
-        SendMsg(b->targetId, 0x41A, &q);
-        found = q.id;
-        if (found == -1 || (u32)b->unk18 != fn_800B7020(found)) {
-            found = fn_800B8D68(b->unk18, 0, 0);
-        }
-    }
-    return found;
-}
-
 // Reply to message 0x400.
 struct TargetReply {
     Target* actor;          // 0x00
@@ -1188,13 +1131,11 @@ struct TargetReply {
     int unk1C;              // 0x1C
 };
 
-// Order to walk to a path point (fn_800C725C).
-struct FoePathOrder {
-    int unk0;               // 0x00
-    int target;             // 0x04
-    int flags;              // 0x08
-    char pad0C[0x20 - 0x0C];
-};
+// Squared length. Inline: retail gives the result the rank of an inline's local (f31, before VecNormalize's own).
+static inline float LengthSq(float x, float y, float z) {
+    float sum = x * x + y * y + z * z;
+    return sum;
+}
 
 // Start and end of a visibility test, in world units.
 struct FoeSegment {
@@ -1203,18 +1144,24 @@ struct FoeSegment {
 };
 
 // 0x802468E4: update for the chase state (target tracking, shooting decisions).
-int FoeUpdateChase(Actor* a) {
+int FoeUpdateChase(void* owner) {
+    Actor* a;
     FoeBeh* b;
     int idx;
     Target* target;
-    TargetReply link;
     TargetReply reply;
     FoeSegment seg;
+    TargetReply link;
+    float dx;
+    float dy;
+    float dz;
+    float distSq;
     int canShoot = 1;
     int retarget = 0;
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     b = a->beh;
     if (MemFlagIsSet(a->flags, 5) != 0) {
         return 1;
@@ -1256,34 +1203,43 @@ int FoeUpdateChase(Actor* a) {
         if (old == 0) {
             b->link = -1;
         } else if (a->unk220 == 0) {
-            float dx = (float)old->pos[0] - a->p84[0];
-            float dy = (float)old->pos[1] - a->p84[1];
-            float dz = (float)old->pos[2] - a->p84[2];
-            float distSq = dx * dx + dy * dy + dz * dz;
+            dx = (float)old->pos[0];
+            dy = (float)old->pos[1];
+            dz = (float)old->pos[2];
             float gapSq;
             float along;
+            dx -= a->p84[0];
+            dy -= a->p84[1];
+            dz -= a->p84[2];
+            distSq = LengthSq(dx, dy, dz);
             int next = FoeFindTarget(a);
             SendMsg(next, 0x400, &link);
-            if (link.actor == 0) {
+            Target* point = link.actor;
+            if (point == 0) {
                 gapSq = 0.0f;
                 along = 10000.0f;
             } else {
                 Vec3 dir;
-                int gx = link.actor->pos[0] - old->pos[0];
-                int gy = link.actor->pos[1] - old->pos[1];
-                int gz = link.actor->pos[2] - old->pos[2];
-                gapSq = (float)(gx * gx + (gy * gy + gz * gz));
-                dir.x = (float)link.actor->pos[0];
-                dir.y = (float)link.actor->pos[1];
-                dir.z = (float)link.actor->pos[2];
+                int gx = point->pos[0] - old->pos[0];
+                int gy = point->pos[1] - old->pos[1];
+                int gz = point->pos[2] - old->pos[2];
+                gapSq = (float)(gx * gx + gy * gy + gz * gz);
+                dir.x = (float)point->pos[0];
+                dir.y = (float)point->pos[1];
+                dir.z = (float)point->pos[2];
                 dir.x -= a->p84[0];
                 dir.y -= a->p84[1];
                 dir.z -= a->p84[2];
                 dir.z = 0.0f;
-                VecNormalizeC(&dir, &dir);
+                VecNormalize(&dir, &dir);
+                dx = (float)old->pos[0];
+                dy = (float)old->pos[1];
+                dz = (float)old->pos[2];
+                dx -= a->p84[0];
+                dy -= a->p84[1];
+                dz -= a->p84[2];
                 dir.z = 0.0f;
-                along = ((float)old->pos[0] - a->p84[0]) * dir.x + ((float)old->pos[1] - a->p84[1]) * dir.y +
-                        ((float)old->pos[2] - a->p84[2]) * dir.z;
+                along = dx * dir.x + dy * dir.y + dz * dir.z;
             }
             // near the linked point, and the next one is far from it and not behind it: walk on
             if (distSq < 2890000.0f && gapSq > 2890000.0f && along < 384.0f && old->pos[2] < a->pos[2] + 0x80) {
@@ -1325,16 +1281,15 @@ int FoeUpdateChase(Actor* a) {
     } else {
         int wantMelee = 0;
         int wantBurst = 0;
-        float dx;
-        float dy;
-        float dz;
-        float distSq;
         b->timerA -= a->dt;
         b->timerB -= a->dt;
-        dx = (float)target->pos[0] - a->p84[0];
-        dy = (float)target->pos[1] - a->p84[1];
-        dz = (float)target->pos[2] - a->p84[2];
-        distSq = dx * dx + dy * dy + dz * dz;
+        dx = (float)target->pos[0];
+        dy = (float)target->pos[1];
+        dz = (float)target->pos[2];
+        dx -= a->p84[0];
+        dy -= a->p84[1];
+        dz -= a->p84[2];
+        distSq = LengthSq(dx, dy, dz);
         if (HasCondition(a->flags, 0x10) == 0) {
             if (fn_80162940(a->sm, 2) != 0 && fn_80162940(a->sm, 8) != 0 && a->unk288 == 0 && canShoot != 0 &&
                 fn_8008EA9C(a->unkD4, 1) == 0) {
@@ -1414,7 +1369,7 @@ int FoeUpdateChase(Actor* a) {
                 fn_800BC56C(a, (int)a->unk22C);
             }
         }
-        if (fn_800BAF40(a) == -1 && a->unk21C != 0) {
+        if (fn_800BAF40(owner) == -1 && a->unk21C != 0) {
             a->unk288 = 0;
         }
     } else if (a->unk220 == 0) {
