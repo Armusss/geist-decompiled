@@ -184,11 +184,11 @@ extern "C" void fn_8028C188(void* dst, char* data, int length);
 extern "C" void fn_8028C258(void* dst, const char* str);
 int FSHSVEVisualUpdate(int* args);
 int FSHSVETargetFollowCheck(int* args);
-int FSHSVEPickNextState(Actor* actor);
+int FSHSVEPickNextState(void* owner);
 extern "C" void fn_800C9B68(void);
 extern "C" void fn_800C9C68(Actor* actor);
 extern "C" void fn_801AB4BC(void);
-int FSHSVEFrameUpdate(Actor* actor);
+int FSHSVEFrameUpdate(void* owner);
 int FSHSVEZoneNodeProbe(int node, Owner* owner, int* out);
 bool FSHSVETargetBlocksFollow(Actor* actor, u32 targetId);
 
@@ -685,8 +685,9 @@ static inline void FshStartLoop(Actor* actor)
 }
 
 // Name is a descriptive guess: follow-target update of the "[FSHSVE]" actor state.
-int FSHSVEFollowUpdate(Actor* actor)
+int FSHSVEFollowUpdate(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     if (actor == 0) {
         return 0;
     }
@@ -813,8 +814,9 @@ static inline void FshTalkUpdate(Actor* actor)
 
 // Name is a descriptive guess: second per-frame follow update of the "[FSHSVE]"
 // actor state (target re-acquisition, approach start, aim and talk triggers).
-int FSHSVEFollowProcess(Actor* actor)
+int FSHSVEFollowProcess(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     int msg[8];
     Vec3 aim;
     Vec3 delta;
@@ -1001,8 +1003,9 @@ bool FSHSVEFollowReset(void* actorArg)
 
 // Name is a descriptive guess: starts the "[FSHSVE]" follow state (state 5) and
 // re-acquires the current follow target.
-int FSHSVEFollowBegin(Actor* actor)
+int FSHSVEFollowBegin(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     if (actor == 0) {
         return 0;
     }
@@ -1094,8 +1097,9 @@ static inline int FshPickBound(Actor* actor) {
 
 // Name is a descriptive guess: re-validates the follow target of the "[FSHSVE]"
 // follow state and picks the next follow sub-state.
-int FSHSVEFollowTargetUpdate(Actor* actor)
+int FSHSVEFollowTargetUpdate(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     if (actor == 0) {
         return 0;
     }
@@ -1179,8 +1183,9 @@ int FSHSVEStateTwoEnter(Actor* actor)
 
 // Name is a descriptive guess: per-frame refresh of the "[FSHSVE]" follow
 // target; it re-validates the queued follow target and picks the state index.
-int FSHSVEFollowRetargetUpdate(Actor* actor)
+int FSHSVEFollowRetargetUpdate(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     if (actor == 0) {
         return 0;
     }
@@ -1254,8 +1259,9 @@ int FollowStateStart(Actor* actor)
 // Decide whether the follow-offset behaviour may engage this frame: it is
 // blocked while condition bit 5 is set, then the follow target info is
 // refreshed and accepted when the target's kind tag is the engaged value.
-int FSHSVEFollowCheckTarget(Actor* actor)
+int FSHSVEFollowCheckTarget(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     FSHSVE* st;
     int kind;
     u32 r;
@@ -1308,8 +1314,9 @@ int FSHSVEClearStateAndAbort(Actor* actor)
 
 // Name is a descriptive guess: picks the next state index of the "[FSHSVE]"
 // actor from the follow target, the follow mode and the state flags.
-int FSHSVEPickNextState(Actor* actor)
+int FSHSVEPickNextState(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     int mode;
     int kind;
     FSHSVE* st;
@@ -1412,8 +1419,9 @@ extern void OwnerUpdateSlots(Owner* owner);
 // Name is a descriptive guess: per-frame behaviour callback of the "[FSHSVE]"
 // actor; it refreshes the owner slots and blends the state block out for each
 // of the four follow slots that is in the flagged state.
-int FSHSVEFrameUpdate(Actor* actor)
+int FSHSVEFrameUpdate(void* owner)
 {
+    Actor* actor = (Actor*)owner;
     FSHSVE* st = actor->unk130;
 
     if (MemFlagIsSet(actor->unk270, 5) == 0) {
