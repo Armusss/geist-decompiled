@@ -863,8 +863,28 @@ extern "C" void fn_800C6834(int slot)
 // 0x800C6900: frees a slot
 extern "C" void fn_800C6900(int slot)
 {
+    int view;
+    int cur;
+
     if (slot > -1) {
-        SlotUnlink(slot, lbl_8044FE00[slot].view);
+        view = lbl_8044FE00[slot].view;
+        cur = lbl_8039B760[view];
+        if (cur != -1) {
+            if (slot == cur) {
+                lbl_8039B760[view] = lbl_8044FE00[slot].next[view];
+            } else {
+                int prev;
+
+                do {
+                    prev = cur;
+                    cur = lbl_8044FE00[prev].next[view];
+                    if (slot == cur) {
+                        lbl_8044FE00[prev].next[view] = lbl_8044FE00[slot].next[view];
+                        break;
+                    }
+                } while (cur != -1);
+            }
+        }
         lbl_8044FE00[slot].next[0] = lbl_804D2BA0;
         lbl_804D2BA0 = slot;
         lbl_8044FE00[slot].next[1] = -1;
