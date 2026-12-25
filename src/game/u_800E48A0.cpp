@@ -89,7 +89,8 @@ void* fn_801D93F4(Actor* a, u32 kind);
 void fn_8016D6BC(Vec3* out, Vec3* in);
 }
 void MtxSetEuler(Mtx34* m, const Vec3* angles);
-void ActorFn8002378C(Actor* a, int id, int placement, int cb, int p1, int p2, int p3);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 int ActorFn80022FD8(Actor* a);
 void ActorFn800231A8(Actor* a);
 int ActorCollide(int msg, void** data);
@@ -1261,7 +1262,7 @@ int ActorInitBase(Actor* a) {
     place.pos.y = ((ActorAssetDef*)a->def)->pos.y;
     place.pos.z = ((ActorAssetDef*)a->def)->pos.z;
     PlacementToMatrix(&m, &place);
-    ActorFn8002378C(a, a->id, (int)&m, (int)ActorCollide, (int)a->unk68, (int)a->unk50,
+    ActorFn8002378C(a, a->id, &m, (ActorHandler)ActorCollide, a->unk68, a->unk50,
                     ((ActorAssetDef*)a->def)->flags);
     ActorFn800C7B5C(a, a->unkA0);
     if (ActorFn80022FD8(a) == 0) {

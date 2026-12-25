@@ -63,7 +63,8 @@ unsigned long AssetFind(unsigned long type, unsigned long id);
 void TextureLoad(short* ids, int n);
 void MtxSetEuler(Mtx34* m, const Vec3* rot);
 void PlacementToMatrix(Mtx34* m, const PlaceF* place);
-int ActorFn8002378C(Actor* a, int id, int a2, int a3, int a4, int a5, int a6);
+typedef int (*ActorHandler)(int msg, void* msgData);
+int ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 int ActorFn80022D98(Actor* a, int arg);
 
 static PropRec* sRecs;                         // 0x804D51D0
@@ -114,7 +115,7 @@ static inline void PropSpawn(int i) {
     o->place.pos.x = (int)r->pos.x;
     o->place.pos.y = (int)r->pos.y;
     o->place.pos.z = (int)r->pos.z;
-    ActorFn8002378C((Actor*)o, (i & 0xFFFFFF) | 0x8000000, (int)o, (int)fn_801D85F8, 0, 0, 0);
+    ActorFn8002378C((Actor*)o, (i & 0xFFFFFF) | 0x8000000, o, fn_801D85F8, 0, 0, 0);
     ActorFn80022D98((Actor*)o, 0);
 }
 

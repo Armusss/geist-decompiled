@@ -122,7 +122,8 @@ void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, floa
 void BoneGetMatrix(Mtx34* out, void* bone);
 void PlacementToMatrix(Mtx34* out, const PlaceF* in);
 void ActorFn800231A8(Actor* actor);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorRefreshHostState(Actor* actor, int state);
 void ObjSendC00(void* object, int value);
 int  SelectionSetTest(u32 id);

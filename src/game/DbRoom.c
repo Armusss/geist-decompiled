@@ -4126,17 +4126,17 @@ void DebugDrawBoneBox(Vec3*, void*, int, int, int);
 extern "C" void* fn_80037B6C(int);
 extern "C" u32 fn_80037230(int, u16);
 
-int ActorFn8002378C(Actor* a, int id, int mtx, int msgFn, int model,
-                               int ptr40, int p6) {
+int ActorFn8002378C(Actor* a, int id, void* placement, int (*handler)(int, void*), void* boxA, void* boxB,
+                    int flags) {
     memset(a, 0, 0x50);
-    if ((u32)mtx != 0)
-        *(Mtx34*)a = *(Mtx34*)mtx;
+    if (placement != 0)
+        *(Mtx34*)a = *(Mtx34*)placement;
     else
         fn_8009F76C(a);
-    a->msgFn = (int (*)(int, void*))msgFn;
+    a->msgFn = handler;
     a->id = (u32)id;
-    a->ptr40 = (void*)ptr40;
-    a->model = (void*)model;
+    a->ptr40 = boxB;
+    a->model = boxA;
     a->objIndex = -1;
     a->objIndex2 = -1;
     a->flags = 0;

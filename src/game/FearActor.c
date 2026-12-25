@@ -5057,7 +5057,8 @@ struct ZoneList;
 struct PlayerMsgArgs;
 extern "C" int fn_800541C0(int msg, PlayerMsgArgs* args);
 extern "C" int fn_8006353C(int kind, Actor* obj, Actor* p, float distSq);
-void ActorFn8002378C(Actor* actor, int id, int placement, int handler, int boxA, int boxB, int flags);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ZoneActorSetup(Actor* actor);
 extern "C" void fn_801656E4(Actor* p, HudElem* elem);
 extern "C" void fn_8016523C(Actor* p, HudElem* elem);
@@ -5146,7 +5147,7 @@ extern "C" void fn_80051ADC(int index, int pad)
         start->mUnk38[1] = 0;
         start->mUnk38[0] = 0;
         p->mFlags4C = start->mUnk1C;
-        ActorFn8002378C(p, fn_800498D0(p), (int)p, (int)fn_800541C0, (int)&p->mUnkA24, (int)&p->mUnkA0C, p->mFlags4C);
+        ActorFn8002378C(p, fn_800498D0(p), p, (ActorHandler)fn_800541C0, &p->mUnkA24, &p->mUnkA0C, p->mFlags4C);
         ZoneActorSetup(p);
         ZoneDashInit((ZoneDash*)&p->mUnk1D64);
         fn_801656E4(p, (HudElem*)&p->mUnk1508);

@@ -5,10 +5,16 @@
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
+typedef signed short  s16;
 typedef signed int    s32;
 
 #include "game/string.h"
 #include "game/bufarray.h"
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
 
 extern "C" int fn_800B4F98(u8* object);
 extern "C" void fn_800B5004(float* dst, float* src);
@@ -131,12 +137,17 @@ public:
     float basis[9];  // 0x00
 };
 
+class IVec3 {
+public:
+    s32 x;  // 0x00
+    s32 y;  // 0x04
+    s32 z;  // 0x08
+};
+
 // Bone transform: rotation basis plus integer cell coordinates (0x30 bytes).
 class Mtx34 : public PlaceF {
 public:
-    s32 cellX;       // 0x24
-    s32 cellY;       // 0x28
-    s32 cellZ;       // 0x2c
+    IVec3 cell;      // 0x24
 };
 
 class Actor;
@@ -144,7 +155,8 @@ class Actor;
 void BoneGetMatrix(Mtx34* out, void* bone);
 void PlacementToMatrix(Mtx34* out, const PlaceF* in);
 void ActorFn800231A8(Actor* actor);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorRefreshHostState(Actor* actor, int state);
 void ObjSendC00(void* object, int value);
 int  SelectionSetTest(u32 id);
@@ -688,7 +700,7 @@ extern "C" void   fn_800BB8B8(int owner, float* out);
 extern "C" float  fn_800E1020(float* v);
 extern "C" void   fn_800A7CB4(int owner, void* pos, float* target, float* frac,
                               int* hitActor, float* offset, int flags);
-extern "C" u32    fn_800BA7FC(int index);
+extern "C" int    fn_800BA7FC(int index);
 extern "C" void   fn_800090BC(void* from, void* to, int r, int g, int b);
 extern "C" float  fn_800AA9FC(int owner, float* pos);
 extern "C" float  fn_800A109C(void);
@@ -2152,15 +2164,7 @@ extern "C" int fn_800B9528(float value)
                 if (!ActorIsActive((Actor*)q.actor) ||
                     dx * dx + dy * dy >= entry->data->field00 * entry->data->field00 ||
                     q.unk0C == 0) {
-                    u32 handle = entry->field38;
-                    if ((handle >> 24) == 3 && (int)(handle & 0xffffff) < lbl_804D4838) {
-                        GroupEntry* slot = &((GroupEntry*)lbl_804D4830)[handle & 0xffffff];
-                        slot->flags &= ~1;
-                        if (slot->data->flag != 0)
-                            slot->asset = AssetFind(0xffffffff, slot->data->flag);
-                        else
-                            slot->asset = 0xffffffff;
-                    }
+                    fn_800B6F40(entry->field38, 0);
                 }
             }
         }
@@ -2172,52 +2176,50 @@ extern "C" int fn_800B9528(float value)
     return 1;
 }
 
+// Creates the actor of group `index` from its data. Inline: retail repeats this block in fn_800B969C, in
+// fn_800B98F8 and in the 0xC14 case of GroupMessageHandler.
+static inline void GroupCreate(GroupData* data, int index)
+{
+    GroupEntry* slot = &((GroupEntry*)lbl_804D4830)[index];
+
+    slot->data = data;
+
+    Mtx34 matrix;
+    Mtx34 place;
+    BoneGetMatrix(&matrix, (u8*)data + 0x1c);
+    PlacementToMatrix(&place, &matrix);
+    place.cell.x = (s32)data->x;
+    place.cell.y = (s32)data->y;
+    place.cell.z = (s32)data->z;
+
+    s32* box = &slot->field50;
+    box[2] = box[1] = box[0] = -data->field00;
+    box[5] = box[4] = box[3] = data->field00;
+
+    ActorFn8002378C((Actor*)slot, (index & 0xffffff) | 0x3000000, &place, GroupMessageHandler, box, box, 0);
+    ActorFn800231A8((Actor*)slot);
+
+    if (data->flag != 0)
+        slot->asset = AssetFind(0xffffffff, data->flag);
+    else
+        slot->asset = 0xffffffff;
+
+    slot->flags = 4;
+    slot->field74 = fn_800BF2D0(&data->x);
+
+    if (SelectionSetTest(data->field2C) == 0) {
+        ActorRefreshHostState((Actor*)slot, 0);
+        ObjSendC00(slot, 0);
+    }
+}
+
 // Rebuild every group slot from its group data: bone matrix, placement and the
 // actor used to display it.  Address-based name (0x800B969C).
 extern "C" void fn_800B969C(void)
 {
-    int offset = 0;
-
-    for (int i = 0; i < lbl_804D4838; i++, offset += 0x78) {
-        GroupEntry* entry = (GroupEntry*)((u8*)lbl_804D4830 + offset);
-        GroupData*  data  = entry->data;
-        u32        index  = (u32)((u8*)entry - (u8*)lbl_804D4830) / 0x78;
-        GroupEntry* slot  = (GroupEntry*)((u8*)lbl_804D4830 + index * 0x78);
-
-        slot->data = data;
-
-        Mtx34 matrix;
-        Mtx34 place;
-        BoneGetMatrix(&matrix, (u8*)data + 0x1c);
-        PlacementToMatrix(&place, &matrix);
-        place.cellX = (s32)data->x;
-        place.cellY = (s32)data->y;
-        place.cellZ = (s32)data->z;
-
-        slot->field50 = -data->field00;
-        slot->field54 = -data->field00;
-        slot->field58 = -data->field00;
-        slot->field5C = data->field00;
-        slot->field60 = data->field00;
-        slot->field64 = data->field00;
-
-        ActorFn8002378C((Actor*)slot, (int)(index & 0xffffff) | 0x3000000,
-                        (int)&place, (int)GroupMessageHandler, (int)&slot->field50,
-                        (int)&slot->field50, 0);
-        ActorFn800231A8((Actor*)slot);
-
-        if (data->flag != 0)
-            slot->asset = AssetFind(0xffffffff, data->flag);
-        else
-            slot->asset = 0xffffffff;
-
-        slot->flags = 4;
-        slot->field74 = fn_800BF2D0(&data->x);
-
-        if (SelectionSetTest(data->field2C) == 0) {
-            ActorRefreshHostState((Actor*)slot, 0);
-            ObjSendC00(slot, 0);
-        }
+    for (int i = 0; i < lbl_804D4838; i++) {
+        GroupEntry* entry = &((GroupEntry*)lbl_804D4830)[i];
+        GroupCreate(entry->data, entry - (GroupEntry*)lbl_804D4830);
     }
 }
 
@@ -2276,37 +2278,7 @@ extern "C" void fn_800B98F8(void)
 
         for (int i = 0; i < lbl_804D4838; i++) {
             GroupData* data = &((GroupData*)lbl_804D4834)[i];
-            GroupEntry* slot = &((GroupEntry*)lbl_804D4830)[i];
-
-            slot->data = data;
-
-            Mtx34 matrix;
-            Mtx34 place;
-            BoneGetMatrix(&matrix, (u8*)data + 0x1c);
-            PlacementToMatrix(&place, &matrix);
-            place.cellX = (s32)data->x;
-            place.cellY = (s32)data->y;
-            place.cellZ = (s32)data->z;
-
-            slot->field50 = slot->field54 = slot->field58 = -data->field00;
-            slot->field5C = slot->field60 = slot->field64 = data->field00;
-
-            ActorFn8002378C((Actor*)slot, (i & 0xffffff) | 0x3000000, (int)&place,
-                            (int)GroupMessageHandler, (int)&slot->field50, (int)&slot->field50, 0);
-            ActorFn800231A8((Actor*)slot);
-
-            if (data->flag != 0)
-                slot->asset = AssetFind(0xffffffff, data->flag);
-            else
-                slot->asset = 0xffffffff;
-
-            slot->flags = 4;
-            slot->field74 = fn_800BF2D0(&data->x);
-
-            if (SelectionSetTest(data->field2C) == 0) {
-                ActorRefreshHostState((Actor*)slot, 0);
-                ObjSendC00(slot, 0);
-            }
+            GroupCreate(data, i);
         }
     }
 }
@@ -2354,21 +2326,13 @@ extern "C" void fn_800B9B8C(int index, int msg, GroupEntry** out)
 }
 
 // ---- message handler 0x800B9BC4 -------------------------------------------
-// Integer vector used by the placement swap helpers.
-class IVec3 {
-public:
-    s32 x;  // 0x00
-    s32 y;  // 0x04
-    s32 z;  // 0x08
-};
-
 // Payload of every group message.  `value`, `pos` and `rest` are one
 // contiguous block that the 0x402/0x403 query copies a group record into.
 struct GroupMsg {
     GroupEntry* actor;  // 0x00
-    u32         arg1;   // 0x04
-    u32         arg2;   // 0x08
-    u32         arg3;   // 0x0c
+    s32         arg1;   // 0x04
+    s32         arg2;   // 0x08
+    s32         arg3;   // 0x0c
     union {
         float f[3];
         s32   i[3];
@@ -2380,7 +2344,7 @@ struct GroupMsg {
 // Reply buffer of the 0x402 placement query.
 struct GroupPlaceQuery {
     u32 field00;      // 0x00
-    u16 field04;      // 0x04
+    s16 field04;      // 0x04
     u8  pad06[0x0a];  // 0x06
     u8  place[0x24];  // 0x10
     s32 cellX;        // 0x34
@@ -2392,7 +2356,7 @@ extern float lbl_804D6E04;
 
 extern "C" int  fn_800C5210(u32 entity, int msg, void* data);
 extern "C" int  fn_80084540(u32 entity, int msg, void* data, void* out);
-extern "C" void fn_8028BF80(void* string, const char* format);
+extern "C" void fn_8028BF80(void* string, const char* format, ...);
 extern "C" void fn_8028C188(void* out, char* data, int len);
 extern "C" void fn_8009F190(void* out, void* src);
 extern "C" void fn_8009F028(void* actor, void* src);
@@ -2403,17 +2367,6 @@ void VecSwapXY(IVec3* a, IVec3* b);
 void VecSwapXY2(IVec3* a, IVec3* b);
 void ActorRelinkOwners(Actor* actor);
 
-// Group entry named by the packed actor handle in field38 (0x03xxxxxx).
-static inline GroupEntry* GroupFromPackedId(u32 id)
-{
-    if ((id >> 24) == 3) {
-        u32 index = id & 0xffffff;
-        if ((s32)index < lbl_804D4838)
-            return (GroupEntry*)((u8*)lbl_804D4830 + index * 0x78);
-    }
-    return 0;
-}
-
 int GroupDrawDebugOverlay(void* actorPtr, void* data);
 
 // Group message handler: dispatch, then the per-message group bookkeeping.
@@ -2422,29 +2375,26 @@ int GroupMessageHandler(int msg, void* data)
     GroupMsg*   message = (GroupMsg*)data;
     GroupEntry* actor   = message->actor;
     int         result;
+    u8          dispatchOut[4];
 
     result = fn_800C5210(actor->field38, msg, data);
     if (result != 0)
         return result;
 
-    u8 dispatchOut[4];
     result = fn_80084540(actor->field38, msg, data, dispatchOut);
     if (result != 0)
         return result;
 
     switch (msg) {
-    case 0x000:
-        return GroupDrawDebugOverlay(actor, data);
-
     case 0x400: {
-        if (actor == 0 || data == 0)
+        if (actor == 0 || message == 0)
             return 0;
-        u32 index = (u32)((s32)((u8*)actor - (u8*)lbl_804D4830) / 0x78);
+        int index = actor - (GroupEntry*)lbl_804D4830;
         message->arg1 = (index & 0xffffff) | 0x3000000;
         message->pos[0] = 0;
         message->arg3 = (actor->flags >> 2) & 1;
-        message->value.f[0] = lbl_804D6E04;
-        message->value.f[1] = lbl_804D6E04;
+        message->value.f[0] = 0.0f;
+        message->value.f[1] = 0.0f;
         message->value.i[2] = 3;
         return 1;
     }
@@ -2452,180 +2402,117 @@ int GroupMessageHandler(int msg, void* data)
     case 0x402:
     case 0x403:
     case 0x411:
-    case 0x412: {
-        if (actor == 0 || data == 0)
+    case 0x412:
+        if (actor == 0 || message == 0)
             return 0;
-        u32*       dst = (u32*)&message->value;
-        const u32* src = (const u32*)actor;
         message->arg2 = 0;
-        for (int i = 0; i < 12; i++)
-            dst[i] = src[i];
+        *(Mtx34*)&message->value = *(Mtx34*)actor;
         return 1;
-    }
 
-    case 0x404: {
-        if (actor == 0 || data == 0 || message->arg1 == 0)
+    case 0x404:
+        if (actor == 0 || message == 0 || (Mtx34*)message->arg1 == 0)
             return 0;
-        const u32* src = (const u32*)message->arg1;
-        u32*       dst = (u32*)actor;
-        for (int i = 0; i < 12; i++)
-            dst[i] = src[i];
+        *(Mtx34*)actor = *(Mtx34*)message->arg1;
         return 1;
-    }
+
+    case 0x41e:
+        switch (message->arg1) {
+        case 0x7c18fe9e:
+            if ((int)actor->asset != -1) {
+                message->arg3 = actor->asset;
+                return 1;
+            }
+            break;
+        case 0x3d3b158:
+            message->arg3 = fn_800B705C(actor->field38);
+            return 1;
+        case 0x33032fa9:
+            message->arg3 = fn_800B6FE4(actor->field38);
+            return 1;
+        case 0x40efe5f:
+            message->arg3 = fn_800B7020(actor->field38);
+            break;
+        case 0xad8576fa: {
+            String text;
+            if (actor->data->id != 0) {
+                fn_8028BF80(&text, "Class: 0x%08x\n", actor->data->id);
+                fn_8028C188(&message->arg3, text.mData, text.mLength);
+            }
+            if (actor->data->field0C != 0) {
+                fn_8028BF80(&text, "Group: 0x%08x\n", actor->data->field0C);
+                fn_8028C188(&message->arg3, text.mData, text.mLength);
+            }
+            return 1;
+        }
+        }
+        return 0;
+
+    case 0x41d:
+        switch (message->arg1) {
+        case 0x7c18fe9e:
+            actor->asset = message->arg3;
+            return 1;
+        case 0x33032fa9:
+            fn_800B6F40(actor->field38, message->arg3);
+            return 1;
+        case 0x2ccf78b9:
+            fn_800BADAC(actor->field38, message->arg3);
+            return 1;
+        }
+        return 0;
+
+    case 0xc14:
+        switch (message->arg3) {
+        case 0x6c345908:
+            GroupCreate(actor->data, actor - (GroupEntry*)lbl_804D4830);
+            return 1;
+        }
+        return 0;
 
     case 0x41a:
         message->arg1 = actor->asset;
         return 1;
 
-    case 0x41d: {
-        u32 hash = message->arg1;
-        if (hash == 0x33032fa9) {
-            GroupEntry* entry = GroupFromPackedId(actor->field38);
-            if (entry != 0) {
-                if (message->arg3 == 0) {
-                    entry->flags &= ~1u;
-                    if (entry->data->flag == 0)
-                        entry->asset = 0xffffffff;
-                    else
-                        entry->asset = AssetFind(0xffffffff, entry->data->flag);
-                } else {
-                    entry->flags |= 1;
-                }
+    case 0xc07:
+        if (actor != 0 && message != 0) {
+            IVec3 vec;
+            IVec3 facing;
+            if ((message->arg1 & 4) != 0) {
+                GroupPlaceQuery query;
+                query.field04 = -1;
+                if (SendMsg(message->arg2, 0x402, &query) == 0)
+                    return 0;
+                fn_8009F190(&facing, query.place);
+                VecSwapXY2((IVec3*)message->pos, &facing);
+                message->value.i[0] = query.cellX;
+                message->value.i[1] = query.cellY;
+                message->value.i[2] = query.cellZ;
             }
-            return 1;
-        }
-        if (hash == 0x2ccf78b9) {
-            fn_800BADAC(actor->field38, message->arg3);
-            return 1;
-        }
-        if (hash == 0x7c18fe9e) {
-            actor->asset = message->arg3;
+            if ((message->arg1 & 2) != 0) {
+                VecSwapXY(&vec, (IVec3*)message->pos);
+                fn_8009F028(actor, &vec);
+            }
+            if ((message->arg1 & 1) != 0) {
+                actor->cellX = message->value.i[0];
+                actor->cellY = message->value.i[1];
+                actor->cellZ = message->value.i[2];
+            }
+            ActorRelinkOwners((Actor*)actor);
             return 1;
         }
         return 0;
-    }
 
-    case 0x41e: {
-        u32 hash = message->arg1;
-        if (hash == 0x40efe5f) {
-            GroupEntry* entry = GroupFromPackedId(actor->field38);
-            message->arg3 = entry ? entry->data->field0C : 0;
-            return 0;
-        }
-        if (hash == 0x3d3b158) {
-            GroupEntry* entry = GroupFromPackedId(actor->field38);
-            message->arg3 = entry ? entry->data->id : 0;
-            return 1;
-        }
-        if (hash == 0xad8576fa) {
-            String text;
-            if (actor->data->id != 0) {
-                fn_8028BF80(&text, "Class: 0x%08x  ");
-                fn_8028C188(&message->arg3, text.mData, text.mLength);
-            }
-            if (actor->data->field0C != 0) {
-                fn_8028BF80(&text, "Group: 0x%08x  ");
-                fn_8028C188(&message->arg3, text.mData, text.mLength);
-            }
-            return 1;
-        }
-        if (hash == 0x7c18fe9e) {
-            if (actor->asset == 0xffffffff)
-                return 0;
-            message->arg3 = actor->asset;
-            return 1;
-        }
-        if (hash == 0x33032fa9) {
-            GroupEntry* entry = GroupFromPackedId(actor->field38);
-            message->arg3 = entry ? (entry->flags & 1) : 0;
-            return 1;
-        }
-        return 0;
-    }
+    case 0:
+        return GroupDrawDebugOverlay(actor, data);
 
     case 0xc00:
-        if (message->arg1 == 0)
-            actor->flags &= ~4u;
-        else
+        if (message->arg1 != 0)
             actor->flags |= 4;
-        return 1;
-
-    case 0xc07: {
-        if (actor == 0 || data == 0)
-            return 0;
-        if ((message->arg1 & 4) != 0) {
-            GroupPlaceQuery query;
-            IVec3           vec;
-            query.field04 = 0xffff;
-            if (SendMsg(message->arg2, 0x402, &query) == 0)
-                return 0;
-            fn_8009F190(&vec, query.place);
-            VecSwapXY2((IVec3*)message->pos, &vec);
-            message->value.i[0] = query.cellX;
-            message->value.i[1] = query.cellY;
-            message->value.i[2] = query.cellZ;
-        }
-        if ((message->arg1 & 2) != 0) {
-            IVec3 vec;
-            VecSwapXY(&vec, (IVec3*)message->pos);
-            fn_8009F028(actor, &vec);
-        }
-        if ((message->arg1 & 1) != 0) {
-            actor->field50 = message->value.i[0];
-            actor->field54 = message->value.i[1];
-            actor->field58 = message->value.i[2];
-        }
-        ActorRelinkOwners((Actor*)actor);
-        return 1;
-    }
-
-    case 0xc14: {
-        if (message->arg3 != 0x6c345908)
-            return 0;
-        GroupData*  gdata = actor->data;
-        u32         index = (u32)((s32)((u8*)actor - (u8*)lbl_804D4830) / 0x78);
-        GroupEntry* slot  = (GroupEntry*)((u8*)lbl_804D4830 + index * 0x78);
-
-        slot->data = gdata;
-
-        Mtx34 matrix;
-        Mtx34 place;
-        BoneGetMatrix(&matrix, (u8*)gdata + 0x1c);
-        PlacementToMatrix(&place, &matrix);
-        place.cellX = (s32)gdata->x;
-        place.cellY = (s32)gdata->y;
-        place.cellZ = (s32)gdata->z;
-
-        slot->field50 = -gdata->field00;
-        slot->field54 = -gdata->field00;
-        slot->field58 = -gdata->field00;
-        slot->field5C = gdata->field00;
-        slot->field60 = gdata->field00;
-        slot->field64 = gdata->field00;
-
-        ActorFn8002378C((Actor*)slot, (int)(index & 0xffffff) | 0x3000000,
-                        (int)&place, (int)GroupMessageHandler, (int)&slot->field50,
-                        (int)&slot->field50, 0);
-        ActorFn800231A8((Actor*)slot);
-
-        if (gdata->flag != 0)
-            slot->asset = AssetFind(0xffffffff, gdata->flag);
         else
-            slot->asset = 0xffffffff;
-
-        slot->flags = 4;
-        slot->field74 = fn_800BF2D0(&gdata->x);
-
-        if (SelectionSetTest(gdata->field2C) == 0) {
-            ActorRefreshHostState((Actor*)slot, 0);
-            ObjSendC00(slot, 0);
-        }
+            actor->flags &= ~4;
         return 1;
     }
-
-    default:
-        return 1;
-    }
+    return 0;
 }
 
 void ActorGetMatrix(Mtx34* out, const Actor* actor);
@@ -2639,84 +2526,79 @@ extern float lbl_804D6E40;
 extern float lbl_804D6E44;
 extern u32   lbl_804D6E00;
 
+struct Rgba8 {
+    u8 r, g, b, a;
+};
+
 // Debug overlay for a group message target: axes from the actor matrix, a
 // colour-coded sphere at the actor position, and the line to the actor the
 // group is currently talking to.  Address-based name (0x800BA3CC).
 int GroupDrawDebugOverlay(void* actorPtr, void* data)
 {
-    u8* actor = (u8*)actorPtr;
+    GroupEntry* actor = (GroupEntry*)actorPtr;
 
     if (fn_800BA7FC(0x15) != 0) {
         Mtx34 matrix;
         ActorGetMatrix(&matrix, (Actor*)actor);
-        DebugDrawAxes((Vec3*)&matrix.cellX, &matrix, lbl_804D6E38);
+        DebugDrawAxes((Vec3*)&matrix.cell, &matrix, 128.0f);
     }
 
     if (fn_800BA7FC(0x16) != 0) {
-        u32 flags = *(u32*)(actor + 0x6c);
-        u32 color = lbl_804D6E00;
-        u8* colorBytes = (u8*)&color;
+        u32   flags = actor->flags;
+        Rgba8 color = {255, 255, 255, 64};
 
         if (flags & 1) {
-            colorBytes[0] = 0xff;
-            colorBytes[1] = 0xff;
-            colorBytes[2] = 0x00;
-            colorBytes[3] = 0x40;
+            color.r = 255;
+            color.g = 255;
+            color.b = 0;
+            color.a = 64;
         } else if (flags & 2) {
-            colorBytes[0] = 0x00;
-            colorBytes[1] = 0xff;
-            colorBytes[2] = 0xff;
-            colorBytes[3] = 0x40;
-        } else if (*(s32*)(actor + 0x70) != -1) {
-            colorBytes[0] = 0xff;
-            colorBytes[1] = 0x64;
-            colorBytes[2] = 0x64;
-            colorBytes[3] = 0x40;
+            color.r = 0;
+            color.g = 255;
+            color.b = 255;
+            color.a = 64;
+        } else if ((s32)actor->asset != -1) {
+            color.r = 255;
+            color.g = 100;
+            color.b = 100;
+            color.a = 64;
         }
         if ((flags & 4) == 0)
-            colorBytes[3] = 0x10;
+            color.a = 16;
 
-        DebugDrawSphere(colorBytes[0], colorBytes[1], colorBytes[2], colorBytes[3],
-                        (float)*(u32*)(actor + 0x24),
-                        (float)*(u32*)(actor + 0x28),
-                        (float)*(u32*)(actor + 0x2c),
-                        (float)*(u32*)*(void**)(actor + 0x68));
+        DebugDrawSphere(color.r, color.g, color.b, color.a, (float)actor->cellX, (float)actor->cellY,
+                        (float)actor->cellZ, (float)actor->data->field00);
     }
 
-    if (fn_800BA7FC(0x17) != 0 && *(s32*)(actor + 0x70) != -1) {
-        int target[8];
+    if (fn_800BA7FC(0x17) != 0 && (s32)actor->asset != -1) {
+        OwnerQuery q;
 
-        if (SendMsg(*(s32*)(actor + 0x70), 0x400, target) != 0 && target[0] != 0) {
-            u8* targetActor = (u8*)target[0];
-
+        if (SendMsg(actor->asset, 0x400, &q) != 0 && q.actor != 0) {
+            GroupEntry* target = (GroupEntry*)q.actor;
             Vec3 pos;
-            pos.x = (float)*(u32*)(actor + 0x24);
-            pos.y = (float)*(u32*)(actor + 0x28);
-            pos.z = (float)*(u32*)(actor + 0x2c);
-
             Vec3 targetPos;
-            targetPos.x = (float)*(u32*)(targetActor + 0x24);
-            targetPos.y = (float)*(u32*)(targetActor + 0x28);
-            targetPos.z = (float)*(u32*)(targetActor + 0x2c);
-
             Vec3 dir;
+            Vec3 end;
+
+            pos.x = (float)actor->cellX;
+            pos.y = (float)actor->cellY;
+            pos.z = (float)actor->cellZ;
+            targetPos.x = (float)target->cellX;
+            targetPos.y = (float)target->cellY;
+            targetPos.z = (float)target->cellZ;
             dir.x = pos.x - targetPos.x;
             dir.y = pos.y - targetPos.y;
             dir.z = pos.z - targetPos.z;
-
-            fn_800E1098(lbl_804D6E3C, &dir.x, &dir.x);
-
-            Vec3 end;
-            dir.z = dir.z + lbl_804D6E40 + targetPos.z;
-            end.x = dir.x + targetPos.x;
-            end.y = dir.y + targetPos.y;
-            end.z = dir.z - lbl_804D6E44;
-            dir.x = end.x;
-            dir.y = end.y;
-
-            fn_800090BC(&targetPos, &pos, 0xff, 0xff, 0);
-            fn_800090BC(&targetPos, &dir, 0xff, 0xff, 0);
-            fn_800090BC(&targetPos, &end, 0xff, 0xff, 0);
+            fn_800E1098(100.0f, &dir.x, &dir.x);
+            dir.z += 80.0f;
+            dir.x += targetPos.x;
+            dir.y += targetPos.y;
+            dir.z += targetPos.z;
+            end = dir;
+            end.z -= 160.0f;
+            fn_800090BC(&targetPos, &pos, 255, 255, 0);
+            fn_800090BC(&targetPos, &dir, 255, 255, 0);
+            fn_800090BC(&targetPos, &end, 255, 255, 0);
         }
     }
 

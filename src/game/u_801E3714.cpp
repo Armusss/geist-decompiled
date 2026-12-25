@@ -15,7 +15,8 @@
 struct Actor;
 void ActorGetMatrix(Mtx34* m, const Actor* a);
 void ActorFn800231A8(Actor* a);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
@@ -105,7 +106,7 @@ int fn_801E3738(int owner, int unused, int arg) {
     p->bounds[3] = 0x200;
     p->bounds[4] = 0x200;
     p->bounds[5] = 0x200;
-    ActorFn8002378C((Actor*)p, handle, arg, (int)fn_801E3EA4, (int)p->bounds, 0, 0);
+    ActorFn8002378C((Actor*)p, handle, (void*)arg, (ActorHandler)fn_801E3EA4, p->bounds, 0, 0);
     ActorFn800231A8((Actor*)p);
     ActorGetMatrix((Mtx34*)&m, (Actor*)p);
     fn_800A025C(&fwd.x, (Mtx34*)&m, 1);

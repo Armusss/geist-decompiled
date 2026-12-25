@@ -202,7 +202,8 @@ int rand(void);
 void ViewPlaneFromNormal(float* plane, const Vec3* n, const Vec3* p);                    // 0x8001734C
 int HazardCreateSpline(Actor* actor, int id, Vec3* pos, int hash, float a, float b, float c, float d, float e,
                        float f, float g);                                                 // 0x80121D60
-void ActorFn8002378C(Actor* actor, int id, int place, int handler, int a, int b, int c); // 0x8002378C
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags); // 0x8002378C
 void PlacementToMatrix(Mtx34* out, const PlaceF* place);                                       // 0x8009EF04
 float DistPointLineSq(const float* p, const float* a, const float* b, float* t, float* u); // 0x8002388C
 void LinkInfoInit(void* m);
@@ -461,7 +462,7 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
     } else {
         pool->unk74 = -1;
     }
-    ActorFn8002378C((Actor*)pool, handle, (int)&place, (int)ShotMsg, 0, 0, 0);
+    ActorFn8002378C((Actor*)pool, handle, &place, (ActorHandler)ShotMsg, 0, 0, 0);
     PlacementToMatrix((Mtx34*)pool, (PlaceF*)mtx);
     pool->flags |= attached;
     pool->flags &= ~0x20000;

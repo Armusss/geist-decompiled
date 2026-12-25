@@ -140,7 +140,8 @@ void GfxSetMaterial(void* material);
 void GfxSetCullMode(GXCullMode mode);
 void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
 void ActorFn800231A8(Actor* a);
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorUnlinkOwnerObjects(Actor* a);
 void ActorRelinkOwners(Actor* a);
 
@@ -287,7 +288,7 @@ extern "C" int fn_801DE990(TrailDesc* d) {
 
         int handle = TrailNewHandle();
 
-        ActorFn8002378C((Actor*)t, handle, 0, (int)fn_801DF840, (int)t->boundsMin, 0, 0x20000);
+        ActorFn8002378C((Actor*)t, handle, 0, fn_801DF840, t->boundsMin, 0, 0x20000);
         t->flags |= 0x20000;
         ActorFn800231A8((Actor*)t);
         return handle;

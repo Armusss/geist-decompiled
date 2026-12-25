@@ -50,7 +50,8 @@ struct TriggerMsg {
 extern "C" int SendMsg(int target, int msg, void* data);            // 0x800265D4
 int AssetFind(u32 bank, u32 name);                        // 0x8007EB34
 void MtxSetEuler(Mtx34* m, const Vec3* rot);                    // 0x8009FAC0
-void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f); // 0x8002378C
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags); // 0x8002378C
 void PlacementToMatrix(Mtx34* m, const PlaceF* p);           // 0x8009EF04
 void ActorFn800C7B5C(Actor* a, void* p);                  // 0x800C7B5C
 int ActorFn80022FD8(Actor* a);                            // 0x80022FD8
@@ -95,7 +96,7 @@ int EvacInit(Actor* a) {
     MtxSetEuler((Mtx34*)&pl.rot, &((EvacDef*)a->def)->rot);
     pl.pos = ((EvacDef*)a->def)->pos;
     PlacementToMatrix(&m, &pl);
-    ActorFn8002378C(a, a->id, (int)&m, (int)ActorCollide, (int)a->unk68, (int)a->unk50, ((EvacDef*)a->def)->unk18);
+    ActorFn8002378C(a, a->id, &m, (ActorHandler)ActorCollide, a->unk68, a->unk50, ((EvacDef*)a->def)->unk18);
     ActorFn800C7B5C(a, a->unkA0);
     if (!ActorFn80022FD8(a)) {
         ActorFn800231A8(a);

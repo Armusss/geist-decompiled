@@ -251,7 +251,8 @@ void ActorGetMatrix(Mtx34* m, const Actor* a);
 void ActorUnlinkOwnerObjects(Actor* a);
 float GfxLuma(float* color);
 void ActorAim(int* out, const Actor* a, int n);
-void ActorFn8002378C(Actor* a, int id, int placement, int msgFn, int boundsMin, int boundsMax, int flags);
+typedef int (*ActorHandler)(int msg, void* msgData);
+void ActorFn8002378C(Actor* actor, int id, void* placement, ActorHandler handler, void* boxA, void* boxB, int flags);
 void ActorFn800231A8(Actor* a);
 void ActorRelinkOwners(Actor* a);
 void ActorRefreshHostState(Actor* a, int b);
@@ -1016,8 +1017,8 @@ extern "C" void fn_80028A98(int index) {
     {
         Actor* b = &lbl_804D4280[index];
         Placement placement = *(Placement*)b;
-        ActorFn8002378C(b, (index & 0xFFFFFF) | 0xC000000, (int)&placement, (int)fn_80029080, (int)b->boundsMin,
-                        (int)b->boundsMin, 0);
+        ActorFn8002378C(b, (index & 0xFFFFFF) | 0xC000000, &placement, fn_80029080, b->boundsMin,
+                        b->boundsMin, 0);
     }
     if ((a->flags & 2) && a->owner != 0) {
         ActorFn800231A8(a);
