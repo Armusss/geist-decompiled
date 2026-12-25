@@ -530,7 +530,7 @@ float fn_800699B8(Player* p) {
 }
 
 // Charge-up meter: grows while a hostile possessed target is near, and fires the ready effect.
-void PlayerChargeTick(double dt, Player* p) {
+void PlayerChargeTick(float dt, Player* p) {
     int near = 0;
     if (p->possessed != NULL && (int)(p->possessed->id >> 24) == 2) {
         near = 1;
@@ -544,7 +544,7 @@ void PlayerChargeTick(double dt, Player* p) {
     }
     if (near) {
         if (p->aim.charge < lbl_804D28A8) {
-            p->aim.charge = (float)(p->aim.charge + dt);
+            p->aim.charge += dt;
             if (p->aim.charge >= lbl_804D28A8) {
                 p->aim.charge = lbl_804D28A8;
                 if ((p->flags50 & 0x100000) == 0)

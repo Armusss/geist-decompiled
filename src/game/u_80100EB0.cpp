@@ -572,9 +572,8 @@ int SplineMsg(int owner, int msg, void* p) {
 
     switch (msg) {
     case 0xc14: {
-        int b;
         int a = m->a;
-        b = m->b;
+        int b = m->b;
         switch (m->c) {
         case 0x53d74347: {
             int p1 = HandleToPlayer(a);
