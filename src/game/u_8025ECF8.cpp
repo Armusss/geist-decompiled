@@ -387,6 +387,8 @@ inline float FLimit(float v, float lo, float hi) {
     }
     return v;
 }
+// Evidence: fn_80265ACC converts the clamped argument in the stack slot below the one of the result.
+inline int IClamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 inline float FClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // A player, as the ground shake reads it.
@@ -3229,20 +3231,11 @@ extern "C" void fn_80265ACC(Actor* a, int flags) {
         } else if (b->state == 3 || b->state == 4 || b->state == 5 || b->state == 0xC || b->state == 0xD ||
                    b->state == 9 || b->state == 10 || b->state == 0xB) {
             float pos;
-            int n;
             int pose;
 
             b->flags |= 0x10;
             pos = (108.0f + a->f258) / 108.0f;
-            n = (int)pos;
-            if (n < 0) {
-                pose = 0;
-            } else {
-                pose = 1;
-                if (n <= 1) {
-                    pose = n;
-                }
-            }
+            pose = IClamp((int)pos, 0, 1);
             blend = pos - (float)pose;
             if (blend < 0.0f) {
                 blend = 0.0f;
