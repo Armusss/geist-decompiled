@@ -626,4 +626,18 @@ retail files put the array destructor right after the last file function, where 
 - `RandUnit() - 0.5f` belongs at the call site, not in a wrapper that returns the difference.
 - Pool position: a small const array sits in .sdata2 where it is defined, a plain `static const float` where it is used. An unused division by a constant leaves nothing in the pool.
 - Two files are one when they share a .sbss slot and a string pool (u_80125B38 + u_80125DE4). An extern "C" on the definition changes the order in which functions are emitted (u_801C02FC).
-- PENDING APPROVAL, do not use: float abs as an inline with an asm body (STATUS section 3).
+- Float abs as an inline with an asm body: approved 2026-12-26 (include/game/fabs.h), only in units that are then matched and linked.
+
+## Constant pools, reused variables and helper forms (p116, 2026-12-26)
+- **Constants at the head of a pool that no function uses there** can come from an ordinary (non-`inline`) function that the compiler inlined by itself into its callers. Its own copy is stripped at link
+  time, but its constants stay in .sdata2 at the place of its definition. An `inline` function pools its constants only where it is inlined. So first try dropping the word `inline` from an
+  existing helper that uses exactly these constants, or moving it to that place (u_80237690, u_80248FC8, u_801B8FC0). Nothing is invented.
+- **A value worked out over several statements in one reused variable is not folded into its use**; a new variable with one use is. The pool order shows how the statements were split
+  (HermitSpitAmmoFire: 7800, 3800, 1, 4 = first the fraction, then the angle).
+- A named local for part of an expression (`float angle = FAbs(z) + FAbs(x);`) moves the temporaries of that part in front (fn_802D3090).
+- With FAbs, zero tests read x, y, z in source order. The z, y, x order was only needed by the `__fabsf` stand-ins.
+- Clamp to +-limit: ClampMotion (`float lo = -limit;`) keeps -limit in the register of the result (BossRefreshStates).
+- A `void*` field: `void* p = o->field; if (p != 0) { T* t = (T*)p; ... }` gives one null test and a late `mr r31,r4` (fn_802D35B8, RailFireloopDestroy).
+- `for (i = 0, p = table; i < N; i++, p++)`: a named walker ranks by its declaration; an indexed one is a temporary and ranks above the locals (fn_80234FC8).
+- Stores to different named globals do not alias, so the scheduler moves them past each other; the source order of the calls between them decides (TweenMsg).
+- `for (word = 0; word < 1; word++)` around a 32-bit loop gives an index `word * 32 + bit` with two induction variables (fn_802376BC).

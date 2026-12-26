@@ -429,10 +429,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     fn_800C748C 90.5 (a and &a->memFlags swap r30/r31), fn_800C7E80 89.8 (ours also keeps record+0x130 in a
     register across memcpy).
 - 2026-12-09 sonnet-4 (p3): u_80150300 HostTypeMsgB matched (switch case labels were attached to the wrong bodies: retail 0x20EE36 is the 4/5 branch, 0x239807 joins the fn_800CB8BC group; bodies in order 0x1B83833F, 0x20EE36, group). HostTypeUpdateK 79 -> 22 (the String lives in an inner block with its dtor before the `if (text != 0)` use; fn_80120AC0 is StatSet(float, ...) so 0.0f not 0.0; fn_80116DC4 returns Actor*; `if ((s->f24 = s->f24 - a->dt) <= 0.0f)`). Left: retail's object at r1+20 is both the 0x41E message's 4th word (stored 0 at offset 0, read back) and the ctor/dtor object (8028C500 / 8028B9C0), i.e. its first word is a plain field, not String::mData (+4); plus the doubled dtor null check (known). HostTypeEnter0B (15) is only r30/r31 numbering (a vs id swapped; two declaration orders tried). Not touched: u_801CC6D0 (frame 176 vs 112, retail saves f30/f31: inlined VecNormalize, blocked on the asm helper), u_8020A650 TriggerModeSounds (retail loads Vec3 as f2=x,f1=y,f0=z then stores; `local = *vec`, brace init, pointer helper all worse than the current Vec3Init(x,y,z), which loads z first), BuildModel (frame 7808 vs 7728, retail keeps delta/axis Vec3 in stack temporaries at 204..224(r1); same VecNormalize dependency), u_8018D2D4 DrawSprite (retail computes all four x0/y0/x1/y1 before Draw2DBegin; ours defers three of them past the call, declaration/assignment forms tried), DrawAll (FPR numbering; `0.0f < f478` fixes the load order but flips the compare), DrawBeam (retail has one more live FPR, f15). u_801B8FC0 not retried (recorded failures above).
-- u_801B8FC0 (33/35): besides the two shapes in section 4, `.sdata2` pool order (retail 0.0, 1.0, 255.0, 0x4330 double, 150.0; ours puts 150.0 before 1.0). Data splits are in place.
-- u_8013A3D4 (28/28 NonMatching): `.sdata2` pool order needs a dead-stripped function (1.0f, 0.0f, int->float before DrawWorldQuad); body unknown, so invented code. Rejected 2026-11-21.
+- u_801B8FC0 (33/35): besides the two shapes in section 4, `.sdata2` pool order (retail 0.0, 1.0, 255.0, 0x4330 double, 150.0; ours puts 150.0 before 1.0). Data splits are in place. [p116: pool now exact, 34/35, only the doubled null check is left]
+- u_8013A3D4 (28/28 NonMatching): `.sdata2` pool order needs a dead-stripped function (1.0f, 0.0f, int->float before DrawWorldQuad); body unknown, so invented code. Rejected 2026-11-21. [p116: try dropping `inline` from the helper that uses these constants, see docs/matching-tricks.md p116]
   (`DrawUpdateScreenScale__Fv` is really `__sinit_u_8013A3D4_cpp`.)
-- u_800F9458 cameras (19/19 NonMatching): `.sdata2` 0x4330 double order needs a dead-stripped earlier function. Rejected 2026-11-26.
+- u_800F9458 cameras (19/19 NonMatching): `.sdata2` 0x4330 double order needs a dead-stripped earlier function. Rejected 2026-11-26. [p116: same idea]
 - u_8007EE68 (14/14 NonMatching): the font glyph bitmaps (lbl_80395278..lbl_80397DE4, ~11 KB) are game data (user rule 2026-11-29); `.data` is 8-aligned so sFontDefs lands at 0x80397E90 instead of 0x80397E8C.
 - u_8028A8D4 (u_8028A77C family): `~ScreenEffectSlot` placement at 0x8028B258 (see open decisions); on GC/2.0.
 - 2026-12-09 sonnet-3 one-or-two-left sweep (no source change, all five units stay NonMatching):
@@ -446,7 +446,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     Not committed (asm helper only allowed once the unit fully matches).
   - u_802D8C7C: FollowStateEnterClear/UpdateActorState are exactly the recorded `li r4,N` before `addi r3,rA,624` shape; nothing new.
   - u_802B9088: RideInit/RideUpdate are the recorded switch-tree shape (retail: beq 1 / bge / cmpwi 3); opus-full-A9 forms exhausted, nothing new.
-  - u_802D3090: fn_802D35B8 retail loads the trail pointer into r4 and copies to r31 after the dtor-argument load (single null test);
+  - u_802D3090: fn_802D35B8 retail loads the trail pointer into r4 and copies to r31 after the dtor-argument load (single null test); [p116: solved, unit linked]
     ours has an extra `beq` from the dtor's own `if (this)`. `delete` via a local, assignment in condition, explicit dtor/operator
     delete and spelled-out TrailDestroy+VFree all stay at 4 or get worse. fn_802D3090 (16): only FPR numbering around the
     Clamp01 turn-rate block (tz/tx f5/f6 vs retail f6/f7); 6 declaration orders and 5 expression-order forms give 15-16.
@@ -500,7 +500,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_80180868 fn_80180868 (4 diffs, 0.3f const in f2/m00 in f1 vs retail f1/f3; 2026-12-06 sonnet-3): not flipped. Tried s expression order/local/decl order, s before h or MtxSetEuler (65), Mtx33Scale/Scaled inlines, `m = m * s`, loops, pos copy forms, split AssetFind, const k. All 4 (or worse).
 - u_800448D0 MeshDeferPrim (211 -> 198 diffs, 2026-12-09 sonnet-3): vertex copy is a struct assignment (`dv[i] = verts[...]`, word `lwz/stw` for the colour; the old per-field inline gave byte copies, a u32 union only a workaround). Left: retail keeps the triangle loop as a `mtctr` loop with the destination recomputed per iteration (`mr r4,r8; mulli r0,r4,24`, only the two s16 index arrays strength-reduced) and hoists four `li 0` before the second switch; ours fully unrolls the triangle loop. Tried: for/while/do-while/!=/<=, s16 and unsigned counter, per-vertex inline taking `i`, inline run-copy helper for strip/fan/linestrip, byte-offset and `copy + 1` destination forms, local pointers (all 198 or worse; do-while 176 but not a ctr loop). [p89: solved, 0 diffs, see the p89 entry]
 - u_80210D80 PerturbDirectionRandom (170 -> 108 with asm helper, NOT committed: asm_guard rejects VecNormalize in a NonMatching unit, 2026-12-09 sonnet-3): retail is two VecNormalize sites (`Vec3 r; VecNormalize(&r, &r)` and the in-place one on `out`), not a C sqrtf/1/x normalize. With the helper: size is right (0x2d4 vs 0x2d0) and left diffs are float register numbers in the third rand expression/fabs block plus the `out` parameter: retail keeps `out` only in its stack slot (`stw r3,8(r1)` at entry, reloaded into r5 after the first site, one extra pointer copy at 0x18, slots ascending 8,0xc,0x10,0x14,0x18,0x1c) while ours keeps it in r30/r31 and allocates the second site's slots first. `Vec3* o = (Vec3*)out` used for the stores makes `o` memory-resident (matches the entry store) but at slot 0x1c, and the float colouring is still shifted (128). Scratch copy of the 108-diff source: ~/geist-work/ds/sonnet-3-scratch/u_80210D80.vecnorm.cpp, re-derive with `Vec3 r; r.x/y/z = RandomComponent(); VecNormalize(&r,&r); ...; VecNormalize((Vec3*)out,(Vec3*)out);` and `#include "game/vecnorm.h"`.
-- u_802690C8 HermitSpitAmmoFire (475 -> 45 diffs with the asm helper, NOT committed: asm_guard rejects it in a NonMatching unit, 2026-12-09 sonnet-3): the old local C VecNormalize (`__frsqrte/__fres`) was wrong; retail uses the shared asm VecNormalize (copy the body from include/game/vecnorm.h, this file's own Mtx34 clashes with game/types.h). Other findings: delete the unused `sActionNames` array (it shifted the type descriptor to lbl_803C0238+0xfc instead of +0xd8); `ang.z += 5.0f*(rand()/32767.0f) - 2.5f;` must come before `ang.x = yaw;`; `AmmoType* type = &sHermitSpitAmmoType; AmmoTypeHash(type);` fixes the h/s register swap in the name hash but makes the name load go through r8 instead of `216(r31)` (1 diff; the global form has the load right and h/s swapped, 10 diffs). Left (all float register numbering, same instruction stream, size 0x774 = retail): ang.z/jitter constants (retail magic double f2, 5.0 f1), the cone expression constants (7800/3800 f0/f3, sub f4), the facing-normalize 0.0f/fabs registers (f1 vs f3), and the hit-message field/constant order. Expression rewrites of these (operand order, temps, split statements) all gave the identical 45. Scratch copy: ~/geist-work/ds/sonnet-3-scratch/u_802690C8.asm45.cpp.
+- u_802690C8 HermitSpitAmmoFire (475 -> 45 diffs with the asm helper, NOT committed: asm_guard rejects it in a NonMatching unit, 2026-12-09 sonnet-3): the old local C VecNormalize (`__frsqrte/__fres`) was wrong; retail uses the shared asm VecNormalize (copy the body from include/game/vecnorm.h, this file's own Mtx34 clashes with game/types.h). Other findings: delete the unused `sActionNames` array (it shifted the type descriptor to lbl_803C0238+0xfc instead of +0xd8); `ang.z += 5.0f*(rand()/32767.0f) - 2.5f;` must come before `ang.x = yaw;`; `AmmoType* type = &sHermitSpitAmmoType; AmmoTypeHash(type);` fixes the h/s register swap in the name hash but makes the name load go through r8 instead of `216(r31)` (1 diff; the global form has the load right and h/s swapped, 10 diffs). Left (all float register numbering, same instruction stream, size 0x774 = retail): ang.z/jitter constants (retail magic double f2, 5.0 f1), the cone expression constants (7800/3800 f0/f3, sub f4), the facing-normalize 0.0f/fabs registers (f1 vs f3), and the hit-message field/constant order. Expression rewrites of these (operand order, temps, split statements) all gave the identical 45. Scratch copy: ~/geist-work/ds/sonnet-3-scratch/u_802690C8.asm45.cpp. [p116: solved, unit linked]
   2026-12-09 opus-1: committed (0501a89b, C normalize still, so main stays 475) sActionNames removal, the jitter order,
   `inline float RandUnit() { return rand() / 32767.0f; }` (as in u_802CED5C) for all three rand() uses (fixes the jitter
   float regs, -7), and hit stores `source, damage, kind, unk4C` (fixes the whole hit block, -13). With the asm helper:
@@ -761,7 +761,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     175 -> 30 only by swapping the two QueryGet calls plus pointer temps (not portable).
   - GunHostState13Enter 21: all 24 decl orders of hd/host/weapon/chain (21), no hd (25), hd once (53), ternary run/walk (51),
     chain if-forms (58-59), `chain << 1` (21).
-  - fn_802D3090 16: Clamp01 if-form (25), local result (16), sum/rate locals (16), t assigned then clamped (16), no tz/tx (188).
+  - fn_802D3090 16: Clamp01 if-form (25), local result (16), sum/rate locals (16), t assigned then clamped (16), no tz/tx (188). [p116: solved, unit linked]
   - u_8018424C fn_80184BCC 7: `normal->x * d` operand order 6 (not committed, only one of three mullw), IDot(&n, normal) 14,
     `int d =` at use / in condition (7), no v copy (65).
   - Not reached: u_801E47D0 (fn_801E4BBC still unwritten), Shadow2, fn_80184A70.
@@ -978,7 +978,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     x/y/z locals, Vec3 temp: loads/products reorder but FPR colouring stays), NeoAgentSaveNotify (35 -> 29 only with an
     invented 16-byte msg pad + broadcast inline; retail copies `type` and `0` through registers; not committed),
     fn_800A0030 / fn_800A1394 / fn_800A1418 (paired-single hand asm) skipped; all listed in blocked.txt.
-  - u_802D3090 fn_802D35B8 (4): retail = one null test + `mr r31,r4` after `lwz r3,0(r4)`. operator delete doing the
+  - u_802D3090 fn_802D35B8 (4): retail = one null test + `mr r31,r4` after `lwz r3,0(r4)`. operator delete doing the [p116: solved, unit linked]
     TrailDestroy, local t, a TrailRefFree inline: single test but the pointer lands straight in r31; permone 300s junk.
   - u_8025ECF8: ShellLeaveHurt matches (`if (next == 0x30) return true;` then the two ConditionSetBit). ShellTablesInit
     24 (divisors are the .sdata floats lbl_804D36C8/CC, now extern; retail keeps the four Vec3 addresses as pointer
@@ -1146,7 +1146,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - u_8022A180 fn_8022A180: the asm-helper draft (19, ~/geist-work/ds/opus-full-C37-tools/u_8022A180.asm19.cpp) has two
     shapes left: FastSqrt x/y slots of the second site swapped (60/56), and FPR numbering of the `dir.z = 0.0f`
     VecNormalize site (retail constant f1). Giving the second site a `sq` local 25, removing the first site's `sq` 21.
-  - u_80237690 TweenMsg 5: shared BitSet inline (5), direct `lbl_804A24E0[idx].f` indexing (14), a TweenStart inline
+  - u_80237690 TweenMsg 5: shared BitSet inline (5), direct `lbl_804A24E0[idx].f` indexing (14), a TweenStart inline [p116: solved, unit linked]
     for the `&req->start && &req->end` null tests, with or without caller locals (23-24): retail's ranking needs the
     caller locals, so no inline.
   - Corona fn_80235114 12: retail ranks px/py above the two table SR pointers; writing `(int)sx` in the loop (to make it
@@ -1441,7 +1441,7 @@ All were undrafted before. Nothing flipped; no function got worse (report.json).
   FSHSVEFollowUpdate 90->98, FSHSVEFrameUpdate 86->96, FSHSVEPickNextState 80->98, FSHSVETargetFollowCheck 88->97,
   UpdateFSHSVE 91->94.
 - u_801D4738: fn_801D72F8 70->100, fn_801D77C4 84->85.
-- u_80237690: fn_802376BC 89->90.
+- u_80237690: fn_802376BC 89->90. [p116: solved, unit linked]
 - u_8023FA5C: HydraOnBehaviourStateMessage 85->99, SkinnedActorOnHitEvent 90->100, WalkChildNodes 75->100.
 - u_80290C58: HostCarrierDropUpdate 92->94, HostEngageTargetUpdate 85->98, HostFollowLineCarryUpdate 78->97,
   HostFollowLineUpdate 84->100, HostLungeUpdate 86->94, HostUpdateBehaviour 80->95.
@@ -1530,11 +1530,11 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
   x, y, z and returns 0.0f for a zero vector. With it linkObjSys, u_801CC6D0, u_8022A180, u_801C02FC, u_801EDE74, u_8022ED88 and u_80210D80 match completely and link
   (main.dol identical). Nothing of it is in the tree. Patch: ~/geist-work/ds/sonnet-1-scratch/fabs/link7.patch. It also solves the SpeedApproach riddle of p110.
 - With the same helper, scratch only: fn_800EF334 0, fn_800CDD10 14->0, fn_800CADE0 25->14, TweenApply 29->0 (lerp inline), AllyUpdateState1 17->0, AllyTargetFilter 66->34,
-  fn_8017DF34 17->0, fn_80264D5C 19->9, CordAdvance 0 (u_80248FC8 52/52, but its constant pool holds constants of stripped functions, so it cannot link).
+  fn_8017DF34 17->0, fn_80264D5C 19->9, CordAdvance 0 (u_80248FC8 52/52, but its constant pool holds constants of stripped functions, so it cannot link). [p116: pool explained except 150.0f]
 - u_800EEFAC: fn_800EF334 82.6->85.5, fn_800EFF88 83->21 (registers). u_801AE50C: fn_801B3DE8 97.9->99.2 (0 with the two-register FastSqrt), fn_801AF7EC 10 in scratch, fn_801AEEF0 open.
 - u_80181644 40.0f: a dead local leaves no constant; a one-element const array at the trail constants gives the exact pool, but the array is a guess. Decision open.
 - First-member riddle (fn_801AEEF0, fn_800CCA88, fn_800CCFE8): only x is loaded again before `v.x += ..`. Tried: direct, VecSub with const / plain pointers, in-place inline, float[3].
-- u_80237690 fn_802376BC 107: word loop, second counter, inlines, slot by index, pool struct, Get() are all worse (176-179). TweenMsg stays 5.
+- u_80237690 fn_802376BC 107: word loop, second counter, inlines, slot by index, pool struct, Get() are all worse (176-179). TweenMsg stays 5. [p116: solved, unit linked]
 
 ## 6. Archive
 
@@ -1881,3 +1881,23 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   lbl_804D2EDC in r23, a plain local is folded); fn_800B93DC (emit helper with u32*& out: 47); Msx fn_8016F818 (i=0 is
   li in retail), fn_801719BC; FearActor register-only near matches; u_8008DCDC fn_800925C8 iv/name swap; NavItemMsg
   trailing cmpwi 0xC00; u_800A6F18 Distance2D/3D and OwnerValue need the asm square root (file not finished).
+
+### 2026-12-26 sonnet-1 p116 (Phase 2; linked: u_80237690, u_802D3090, u_802690C8)
+- "helpers" = measured with the shared VecNormalize / FAbs / FastSqrt; the C stand-ins stay committed in units that are not finished.
+- u_80237690 7/7 linked: TweenStart is an ordinary function in front of fn_802376BC (explains the pool), one-word search loop around the bit loop, BitSet before the slot is filled.
+- u_802D3090 4/4 linked: angle sum as a local before the division; the trail field is a `void*` (form of RailFireloopDestroy).
+- u_802690C8 3/3 linked: shared types and normalize; hash through EffectTypeHash; the cone in two steps in one variable; Msg in front of Fire.
+- u_80248FC8 50/52 (52/52 helpers): pool explained by CordBlendLayers, CordPlayLook and CordPlayTaunt as ordinary functions. Left: 150.0f between CordHandlerAttack's 16.0 and
+  CordUpdateRecover's epsilon (only user CordPlayAnim). A one-entry array there makes the unit link; it needs the user's decision and is not committed.
+- u_801B8FC0 34/35: pool exact (HostFadeMsg, FassveKeyMsg are ordinary functions), fn_801BBE28 7 -> 5 (SendHitToGround). Left: the doubled null check of message 0x717E6E02.
+- u_80221100 14/14 with helpers (VecNonZero with a plain Vec3*, x y z order). Not linked: ~BufferArray<Bee*> comes after BeesInit, retail has it in the end block.
+  Tried: explicit empty BeesState constructor/destructor, BufferPtrArray with implicit members.
+- Corona 8/10 (9/10 helpers): fn_80234FC8 0 (job pointer in the for header), fn_80234BE0 0 with FAbs. fn_80235114 12: px/py rank above the table pointers, 42.5f is loaded before the texture.
+  Tried: depth helper with values / pointer / whole check, named table pointers (retail's registers, two extra `mr`), hoisted conversions, a point helper, 42.5 as double.
+- u_802C30A4: BossRefreshStates 0 with helpers (ClampMotion). BossHitFeedback 6 and BossUpdateParts 16: declaration orders, named boss, named remainder, early returns, fade helper; BossPartInit 30:
+  state declared first 33.
+- u_800EEFAC fn_800EFF88 21: Actor cast, one-line ActorGet helper, declaration order. u_8018424C 7 + 7 with helpers: dot in place 13/12, reflect as inline 7, swapped factors 6 (wrong muls).
+- u_801AE50C fn_801AF7EC 10: pointer helper, int locals, direct conversion, second vector (26-54), copy then subtract (order right, the block before breaks). fn_801AEEF0: zero test in x y z order, same.
+- u_8025ECF8 fn_80261480 29 / fn_80261D58 23: retail converts `time` first; LerpInt, rumble helper, direct expressions, locals on top, float amounts: no change.
+- u_80254F54 GunHostState13Enter 21 (family with fn_800E8760, fn_80193350, fn_8022DD5C): bone index helper 21, slot pointer helper gives `addi`.
+- u_800776FC FxListSpawnAll: with FxCreate(i, inst, def) only the hoisted FxMsg address ranks differently (r24, retail r31), as in PropsSpawn.
