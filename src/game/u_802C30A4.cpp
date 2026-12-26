@@ -416,9 +416,10 @@ static inline int BossDraw(BossMsg* m) {
     b->lastDamage = 0.0f;
     int model = fn_800AFD20(b);
     Mtx34* a = fn_8003A1F0(model, b->bone, ModelAnimate(b->model, 0, 0));
-    Skin* skin = (Skin*)((u8*)m + 0x10);
+    int* draw = &m->hitIndex;       // the message's colour block
+    Skin* skin = (Skin*)draw;
     if (s->mode % 2 != 0) {
-        skin = SkinBlendTint(skin, 0, 0, 0, 1.0f);
+        skin = SkinBlendTint((Skin*)draw, 0, 0, 0, 1.0f);
     }
     if (b->phase == 6) {
         float total = (float)fn_800BA84C(9);
