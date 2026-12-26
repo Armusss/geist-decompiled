@@ -530,6 +530,7 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         } else {
             o->aimYawGoal = euler.z;
         }
+        float dist;
         float goal = o->aimYawGoal;
         float yaw = euler.z;
         float turn = goal - yaw;
@@ -538,7 +539,7 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         } else if (turn < -180.0f) {
             turn += 360.0f;
         }
-        float dist = __fabsf(turn);
+        dist = __fabsf(turn);
         if (dist < 5.0f) {
             if (target == 0) {
                 o->aimYaw = yaw;
