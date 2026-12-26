@@ -239,6 +239,17 @@ inline int QueryGet(int* out, int target, u32 hash) {
     return r;
 }
 
+// Asks an asset for its target object (hash 0x040EFE5F, answer kind 2).
+inline int QueryGetTarget(int asset) {
+    QueryMsg q;
+
+    q.hash = 0x040EFE5F;
+    *(int*)&q.result = 0;
+    q.unk8 = 2;
+    SendMsg(asset, 0x41E, &q);
+    return *(int*)&q.result;
+}
+
 //@@800CF2E0
 extern "C" void fn_800CF2E0(void) {
 }
@@ -557,15 +568,7 @@ int fn_800CFD84(void* owner) {
     if ((u32)c->unkC8[3] >> 24) {
         int to = AssetFind(-1, c->unkC8[3]);
 
-        {
-            QueryMsg q;
-
-            q.hash = 0x040EFE5F;
-            *(int*)&q.result = 0;
-            q.unk8 = 2;
-            SendMsg(to, 0x41E, &q);
-            to = *(int*)&q.result;
-        }
+        to = QueryGetTarget(to);
         SendMsg(fn_800B8D68(to, 0, 0), 0x416, reply);
         fn_800BC56C(c, (void*)reply[0]);
         fn_801BE9FC(c);
