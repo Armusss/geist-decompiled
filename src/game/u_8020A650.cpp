@@ -735,8 +735,8 @@ void QuatRotateVecNorm(Vec3* out, const float* q, const Vec3* in);
 
 // Actor-part helpers, still only known by address.
 extern "C" void* fn_801D54E8(void);
-extern "C" void* fn_801D5B38(int handle, unsigned long asset, int id, unsigned long hash, void* ctx,
-                              Vec3* offset, int flag, float x, float y, float z);
+extern "C" void* fn_801D5B38(float x, float y, float z, int handle, unsigned long asset,
+                              int id, unsigned long hash, void* ctx, Vec3* offset, int flag);
 extern "C" void fn_801D52E0(void* cb, Mtx34* mtx);
 extern "C" void fn_801D5298(void* cb, Vec3* v);
 extern "C" void fn_801D5260(void* cb, Vec3* v);
@@ -861,11 +861,11 @@ int u8020A650BuildModel(ActiveNode* owner, int setIndex, u8* map,
             continue;
 
         if (lbl_804D33B8 == 0)
-            owner->entries[slot].source = fn_801D5B38(0, part->asset, part->id, StrHash("RED OAK"), ctx,
-                                                      &axis, 0, size.x, size.y, size.z);
+            owner->entries[slot].source = fn_801D5B38(size.x, size.y, size.z, 0, part->asset,
+                                                      part->id, StrHash("RED OAK"), ctx, &axis, 0);
         else
-            owner->entries[slot].source = fn_801D5B38(0, part->asset, part->id, 0xBF4C00C0, ctx,
-                                                      &axis, 0, size.x, size.y, size.z);
+            owner->entries[slot].source = fn_801D5B38(size.x, size.y, size.z, 0, part->asset,
+                                                      part->id, 0xBF4C00C0, ctx, &axis, 0);
 
         if (owner->entries[slot].source != 0) {
             float s;
