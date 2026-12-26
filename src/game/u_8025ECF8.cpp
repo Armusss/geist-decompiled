@@ -1677,8 +1677,9 @@ extern "C" int fn_80261480(Actor* a) {
     fn_80264D5C(a);
     BoneGetMatrix((Mtx34*)&place, a->bones);
     fn_800A025C(&after, (Mtx34*)&place, 1);
-    if ((after.y * before.z - after.z * before.y) * d.x + (after.z * before.x - after.x * before.z) * d.y +
-            (after.x * before.y - after.y * before.x) * d.z > 0.0f) {
+    Vec3 turn;
+    VecCross(&turn, &after, &before);
+    if (VecDot(&turn, &d) > 0.0f) {
         if (left.z > 0.0f) {
             left.z -= 360.0f;
         }
@@ -1695,7 +1696,8 @@ extern "C" int fn_80261480(Actor* a) {
             turns += 7539.8228f;
         }
         b->f70 = arc / turns;
-        float stretch = arc / (turns - 7539.8228f);
+        turns -= 7539.8228f;
+        float stretch = arc / turns;
         if (1.0f - b->f70 > stretch - 1.0f) {
             b->f70 = stretch;
         }
@@ -1711,13 +1713,15 @@ extern "C" int fn_80261480(Actor* a) {
     }
     if (step > 0.0f) {
         FollowGetTargetObj(a->conditions);
-        float diff = FLimit(b->dist, lbl_804D36D0, lbl_804D36D4) - len;
+        float dist = b->dist;
+        dist = FLimit(dist, lbl_804D36D0, lbl_804D36D4);
+        float diff = dist - len;
         float time = arc / (step / (0.001f * a->dt));
         SpeedApproach(a, &b->f6C, diff, 1000.0f, 5000.0f);
         b->f6C = diff / time;
-        len += 0.001f * (b->f6C * a->dt);
+        float radius = len + 0.001f * (b->f6C * a->dt);
         if (done) {
-            len = b->dist;
+            radius = b->dist;
         }
 
         float angle = 360.0f * (step / (6.2831855f * b->dist));
@@ -1733,7 +1737,7 @@ extern "C" int fn_80261480(Actor* a) {
             angles.z = b->fB8;
         }
         fn_8016D4EC(&d, &angles);
-        fn_800E1098(len, &d, &d);
+        fn_800E1098(radius, &d, &d);
         a->eye.x = d.x + b->posX;
         a->eye.y = d.y + b->posY;
         a->eye.z = d.z + b->posZ;
