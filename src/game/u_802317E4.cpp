@@ -911,7 +911,7 @@ int ShardMsg(u32 id, int msg, int* m) {
 extern float lbl_803BDA28[3];      // gShardGravity
 extern float lbl_804D34CC;          // gShardSpread
 extern "C" {
-void C_QUATSlerp(float* a, float* b, float t, float* out);          // 0x8030D4D0
+void C_QUATSlerp(float* a, float* b, float* out, float t);          // 0x8030D4D0
 void PSQUATMultiply(float* a, float* b, float* out);                // 0x8030D420
 void fn_800A0030(float* out, void* m, float* v);
 void fn_800A025C(float* out, void* m, int col);
@@ -979,7 +979,7 @@ int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, voi
                         }
                         if ((sh[0xD7] & 2) != 0) {
                             float q[4];
-                            C_QUATSlerp(&f[0x2A], &f[0x2E], f[0x32], q);
+                            C_QUATSlerp(&f[0x2A], &f[0x2E], q, f[0x32]);
                             f[0x32] += dt / 1000.0f;
                             fn_800A0EF0(f, q);
                             if (lbl_804D9838 <= f[0x32]) {

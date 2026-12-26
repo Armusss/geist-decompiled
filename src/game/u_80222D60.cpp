@@ -123,7 +123,7 @@ void ActorUpdate(void* a, float dt);
 void fn_800A0AC4(float* q, void* m);
 void fn_800A0EF0(void* m, float* q);
 void MtxGetEuler(float* e, const void* m);
-void C_QUATSlerp(float* a, float* b, float t, float* out);
+void C_QUATSlerp(float* a, float* b, float* out, float t);
 void fn_8009FAC0(void* m, float* e);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 int FxStart(int a, int b, int c);
@@ -198,7 +198,7 @@ static inline int RivetEasePlayer(RivetData* d, float dt) {
             inv = 1.0f - k;
             fn_800A0AC4(qa, d->saved);
             fn_800A0AC4(qb, d->euler);
-            C_QUATSlerp(qa, qb, k, qc);
+            C_QUATSlerp(qa, qb, qc, k);
             *(float*)(pl + 0x67C) = d->saved[9] * inv + d->vec[0] * k;
             *(float*)(pl + 0x680) = d->saved[10] * inv + d->vec[1] * k;
             *(float*)(pl + 0x684) = d->saved[11] * inv + d->vec[2] * k;
