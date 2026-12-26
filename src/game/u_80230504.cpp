@@ -195,6 +195,15 @@ inline void ExtraTrailStart(ExtraHolder* e) {
     }
 }
 
+inline float Max(float a, float b) { return a > b ? a : b; }
+
+inline void ExtraRecordsReset(ExtraRecord* recs) {
+    recs[0].time = -1;
+    recs[1].time = -1;
+    recs[2].time = -1;
+    recs[3].time = -1;
+}
+
 void ExtraTrailApply(ExtraHolder* e, ExtraMsg* m) {
     ExtraRecord* recs;
     ExtraRecord* r;
@@ -202,9 +211,9 @@ void ExtraTrailApply(ExtraHolder* e, ExtraMsg* m) {
     Vec3 vel;
     int i;
     int kind;
-    float scale;
     float life;
-    bool bright = false;
+    float scale;
+    int bright = 0;
 
     if (!e) {
         return;
@@ -222,7 +231,7 @@ void ExtraTrailApply(ExtraHolder* e, ExtraMsg* m) {
     case 0xB9FC42F5:
     case 0x6A5089FD:
         life = lbl_804D3488;
-        bright = true;
+        bright = 1;
         kind = lbl_804D348C;
         scale = 48.0f;
         break;
@@ -233,25 +242,19 @@ void ExtraTrailApply(ExtraHolder* e, ExtraMsg* m) {
         scale = 18.0f;
         break;
     }
-    if ((e->handle >> 24) == 0x13) {
+    if ((int)(e->handle >> 24) == 0x13) {
         OwnerInfo* o = (OwnerInfo*)OwnerGetInfo(e->handle);
-        if (o == 0) {
-            return;
-        }
-        if (o->f8FC >= 1000.0f) {
-            return;
-        }
-        if (o->f8F8 == 6) {
+        if (o == 0 || o->f8FC >= 1000.0f || o->f8F8 == 6) {
             return;
         }
     }
+    life *= m->dt;
     pos.x = (float)m->pos.x;
     pos.y = (float)m->pos.y;
     pos.z = (float)m->pos.z;
     vel.x = (float)m->vel.x;
     vel.y = (float)m->vel.y;
     vel.z = (float)m->vel.z;
-    life *= m->dt;
     if (fabsf(vel.x) > 1.1920929e-7f || fabsf(vel.y) > 1.1920929e-7f || fabsf(vel.z) > 1.1920929e-7f) {
         float d = 1.0f / sqrtf(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
         vel.x *= d;
@@ -264,7 +267,7 @@ void ExtraTrailApply(ExtraHolder* e, ExtraMsg* m) {
     }
     if (m->scale > 1.1920929e-7f) {
         fn_800E1098(&vel, &vel, 1.0f);
-        vel.z = vel.z > m->scale ? vel.z : m->scale;
+        vel.z = Max(vel.z, m->scale);
     }
     fn_800E1098(&vel, &vel, life);
     if (e->actor) {
@@ -273,21 +276,18 @@ void ExtraTrailApply(ExtraHolder* e, ExtraMsg* m) {
         }
         fn_801E0EDC(e->actor, &pos, &vel, kind, scale);
     } else {
-        recs = e->recs;
-        if (!recs) {
+        i = -1;
+        if (!e->recs) {
             e->recs = (ExtraRecord*)VAlloc(0x70);
-            recs = e->recs;
-            if (!recs) {
+            if (!e->recs) {
                 return;
             }
-            recs[0].time = -1;
-            recs[1].time = -1;
-            recs[2].time = -1;
-            recs[3].time = -1;
+            ExtraRecordsReset(recs = e->recs);
+        } else {
+            recs = e->recs;
         }
-        i = -1;
         {
-            s16 last = 0;
+            int last = 0;
             int j;
             for (j = 0; j < 4; j++) {
                 s16 t = recs[j].time;

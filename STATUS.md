@@ -188,6 +188,14 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-25 opus-1 p105 (close-the-gaps round; +9 matched functions, none worse, no unit flipped):
+  - Matched: u_80093BF0 fn_80097CDC; u_80100EB0 SplineSceneUnload; u_80125DE4 PickupKeyUpdate; Corona fn_80234900/
+    fn_80234EE0; u_802B4600 CrabRender/CrabSetAnim; u_802C30A4 BossInit; u_802D4D18 RideUpdatePartVisuals.
+  - Improved: u_802B4600 CrabAnimate 7 diffs (99.9), CrabUpdateStrafe 95.3 (registers, 16 bytes of frame);
+    u_802D4D18 RideInitBehaviour 5; u_802C30A4 BossUpdateParts 131, BossSetupHit 87; u_80230504 ExtraTrailApply 83.9;
+    u_802CED5C fn_802D02EC 140; u_80125DE4 PickupKeyMessage 2.
+  - Recurring shape: retail addressing many tables from one base (lis/addi, then addi r,base,NNN) means the unit
+    defines those .data/.bss objects itself as separate objects, not extern lbl_ symbols.
 - 2026-12-25 opus-1 p104 (close-the-gaps round; no unit reached 100%, none flipped):
   - Matched: u_80248FC8 CordUpdateRecover/CordHitCallback/CordHandlerAttack/CordUpdate/CordUpdateWalk/CordUpdateCrouch/
     CordPlayAnim/CordMsg; u_8023B96C RulesShutdown/Init/End/Update (unit data defined); u_802317E4 ShotMsg/ShardMsg;

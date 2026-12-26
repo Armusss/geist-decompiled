@@ -26,18 +26,7 @@ extern float lbl_8039EA48;
 extern float lbl_8039EA54;
 extern int lbl_8039EA60[5];
 extern int lbl_804D2DA0;
-extern int lbl_8039EB70[32];
 
-// Spline module globals: a large state block starting at 0x8039EA78 whose tail holds four
-// 8-word flag arrays (0xF8..0x178); the sub-block at 0xF8 is lbl_8039EB70.
-struct SplineFlagBlock {
-    unsigned char unk00[0xF8];
-    int unkF8[8];
-    int unk118[8];
-    int unk138[8];
-    int unk158[8];
-};
-extern SplineFlagBlock lbl_8039EA78;
 extern int lbl_8039F6B0[25];
 extern int lbl_804D4C08;
 
@@ -49,7 +38,6 @@ struct SplineState {
     int entries[16];
     int unk50;
 };
-extern SplineState lbl_8045E768;
 
 int BitsetFirstClear(u32* bits, int words, int n);
 extern "C" void* memset(void* dst, int c, u32 n);
@@ -497,15 +485,13 @@ struct SplineCmdMsg {
     int c;
 };
 
-extern int lbl_8045E7BC[8];
-extern int lbl_8045E7DC[8];
 int OwnerGetInfo(u32 id);
 void HudSlotFlagSet(int a);
 
 // Variable query (0x41E) and set (0x41D) messages: retail constructs and releases the String reply word
 // around every send, so these are inlines.
 static inline void SplineGetVar(int target, u32 hash) {
-    SplineQueryMsg q;
+    QueryMsg q;
 
     *(int*)&q.result = 0;
     q.hash = hash;
@@ -541,8 +527,25 @@ void SplineModeUpdate(SplineGroup* g, int msg);
 int SplineMsg(int owner, int msg, void* p);
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+struct SplineActionEntry {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
+};
+
+static SplineActionEntry sActions[9] = {
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
 };
 
 // Spline subsystem descriptor (0x8039EB50): name plus the seven entry points.
@@ -561,6 +564,15 @@ SplineSystemType gSplineSystemType = {
     "CTH Bot",    SplineResetState, SplineSetup,   SplineShutdown,
     SplineTick,   SplineModeUpdate, SplineMsg,     SplineSceneUnload,
 };
+
+// Per-player HUD flags (0x8039EB70) and the scores and ranks shown with them (0x8045E7BC, 0x8045E7DC).
+static int sHudDirty[8] = {0};
+static int sTimerState[8] = {0};
+static int sScoreState[8] = {0};
+static int sRankState[8] = {0};
+SplineState lbl_8045E768;
+static int sScores[8];
+static int sRanks[9];
 
 void SplineEntryUpdate(SplineGroup* g, int index);
 int SplineEntryLink(int owner, int a, int b);
@@ -811,7 +823,6 @@ void SplineTick(float time, SplineGroup* g) {
 
 // Frees the spline slot flags and resets the sub-state flags.
 void SplineShutdown(void) {
-    SplineFlagBlock* flags = &lbl_8039EA78;
     int* p138;
     int* p118;
     int* p158;
@@ -821,9 +832,9 @@ void SplineShutdown(void) {
         return;
     }
     lbl_804D4C08 = 0;
-    p138 = flags->unk138;
-    p118 = flags->unk118;
-    p158 = flags->unk158;
+    p138 = sScoreState;
+    p118 = sTimerState;
+    p158 = sRankState;
     for (i = 0; i < 8; i++) {
         if (*p138 == 1) {
             *p138 = 0;
@@ -968,7 +979,7 @@ void SplineResetState(void) {
     lbl_8045E768.unk50 = -1;
     lbl_8045E768.unk04 = 1000.0f * (float)lbl_8039F6B0[2];
     for (i = 0; i < 8; i++) {
-        lbl_8039EB70[i] = 0;
+        sHudDirty[i] = 0;
     }
 }
 
@@ -990,35 +1001,37 @@ void SplineSceneUnload(SplineGroup* g) {
     for (i = 0; i < g->count; i++) {
         StatSet(0x7bfb940d, 0, i, 0.0f);
         StatSet(0xe2d6a9c0, 0, i, 0.0f);
-        if ((u32)g->ids[i] >> 24 == 0x13) {
-            cmd.a = 1;
-            SendMsg(g->ids[i], 0xc00, &cmd);
-        } else {
+        if ((int)((u32)g->ids[i] >> 24) != 0x13) {
             int a = ActorGet(g->ids[i] & 0xffffff);
             fn_800FC764(g->ids[i], 0);
             fn_8010FE64(a, 0x2d3432c);
             fn_8010FE38(a, 1);
+        } else {
+            cmd.a = 1;
+            SendMsg(g->ids[i], 0xc00, &cmd);
         }
         SplineGetVar(g->ids[i], 0x7c18fe9e);
         SplineSetVar(g->ids[i], 0x0c343772, g->unk108[i], 0);
     }
     SplineSetVar(0x4b000000, 0xf90653ca, g->unkC4, 0);
-    if (lbl_8045E768.count < g->unkC4 && lbl_8039F6B0[3] == 0) {
+    if (g->unkC4 > lbl_8045E768.count && lbl_8039F6B0[3] == 0) {
         SplineSetVar(0x4b000000, 0xe90b5145, 1, 0);
     }
     for (i = 0; i < 8; i++) {
-        lbl_8039EA78.unkF8[i] = 0;
-        if (lbl_8039EA78.unk138[i] == 1) {
-            lbl_8039EA78.unk138[i] = 0;
+        sHudDirty[i] = 0;
+    }
+    for (i = 0; i < 8; i++) {
+        if (sScoreState[i] == 1) {
+            sScoreState[i] = 0;
         }
-        if (lbl_8039EA78.unk118[i] == 1) {
-            lbl_8039EA78.unk118[i] = 0;
+        if (sTimerState[i] == 1) {
+            sTimerState[i] = 0;
         }
-        if (lbl_8039EA78.unk158[i] == 1) {
-            lbl_8039EA78.unk158[i] = 0;
+        if (sRankState[i] == 1) {
+            sRankState[i] = 0;
         }
-        lbl_8045E7BC[i] = 0;
-        lbl_8045E7DC[i] = 0;
+        sScores[i] = 0;
+        sRanks[i] = 0;
     }
     if (lbl_804D4C10 == 1) {
         lbl_804D4C10 = 0;
@@ -1036,14 +1049,13 @@ void SplineSceneUnload(SplineGroup* g) {
 
 // Draws the per-player spline HUD entry: timer, position and score.
 void SplineEntryUpdate(SplineGroup* g, int index) {
-    int team;
     int score;
+    int team;
     HudLayout layout;
     float* color;
-    SplineFlagBlock* flags = &lbl_8039EA78;
 
-    if (flags->unkF8[index] != 0) {
-        flags->unkF8[index] = 0;
+    if (sHudDirty[index] != 0) {
+        sHudDirty[index] = 0;
     }
     team = PlayerTeam(index);
     color = fn_800FD424(team);
@@ -1062,9 +1074,9 @@ void SplineEntryUpdate(SplineGroup* g, int index) {
         fn_8013E998(0x8546f9cb, &layout);
         break;
     }
-    if (flags->unk138[index] == 0) {
-        flags->unk138[index] = 1;
-        lbl_8045E7BC[index] = score;
+    if (sScoreState[index] == 0) {
+        sScoreState[index] = 1;
+        sScores[index] = score;
     }
     TextBegin();
     TextSetColor((int)(255.0f * color[0]) & 0xff, (int)(255.0f * color[1]) & 0xff,
@@ -1072,21 +1084,21 @@ void SplineEntryUpdate(SplineGroup* g, int index) {
     TextSizeScaled(layout.h);
     DebugTextPos(layout.x, layout.y, 2);
     DebugText(" %02d", score);
-    if (score != lbl_8045E7BC[index]) {
-        lbl_8045E7BC[index] = score;
+    if (score != sScores[index]) {
+        sScores[index] = score;
     }
-    if (flags->unk118[index] == 0) {
-        flags->unk118[index] = 1;
+    if (sTimerState[index] == 0) {
+        sTimerState[index] = 1;
     }
     if (lbl_8039F6B0[4] != 0) {
         int s = (int)StatGet(0x7bfb940d, 0, index);
         if (s > 0) {
-            if (flags->unk158[index] == 0) {
-                flags->unk158[index] = 1;
-                lbl_8045E7DC[index] = s;
+            if (sRankState[index] == 0) {
+                sRankState[index] = 1;
+                sRanks[index] = s;
             }
-            if (s != lbl_8045E7DC[index]) {
-                lbl_8045E7DC[index] = s;
+            if (s != sRanks[index]) {
+                sRanks[index] = s;
             }
             TextSetColor((int)(255.0f * color[0]) & 0xff,
                        (int)(255.0f * color[1]) & 0xff,
@@ -1094,14 +1106,14 @@ void SplineEntryUpdate(SplineGroup* g, int index) {
             DebugText("+%d", s);
         }
         if (s == 0) {
-            lbl_8045E7DC[index] = 0;
+            sRanks[index] = 0;
         }
     }
 }
 
 // Marks slot `index` of the spline slot table as used.
 void SplineSlotSetUsed(int index) {
-    lbl_8039EB70[index] = 1;
+    sHudDirty[index] = 1;
 }
 
 extern "C" int fn_80153B28();

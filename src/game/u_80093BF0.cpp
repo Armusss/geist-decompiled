@@ -65,17 +65,14 @@ int CreditsTipVisible();
 
 extern int lbl_804D4154;
 // The exposure history of fn_8009775C.
-struct GlareHistory {   // lbl_80448340 (0x420 bytes)
-    float samples[256];   // 0x000: ring of the last brightness samples
-    GXTexObj tex;         // 0x400: the 16 x 16 shrunk copy as a texture
-};
-extern GlareHistory lbl_80448340;
-extern u8 lbl_80448760[];
+static float sGlareSamples[256];   // ring of the last brightness samples (0x80448340)
+static GXTexObj sGlareTex;         // the 16 x 16 shrunk copy as a texture
+static u8 sGlareImage[0x400];
 extern int lbl_804D4744;
 extern float lbl_804D4748;
 extern int lbl_804D2568;    // screen width
 extern int lbl_804D256C;    // screen height
-extern u8 lbl_80448B60[12][2];   // copy filter sample pattern
+static u8 sCopyPattern[12][2];   // copy filter sample pattern
 extern u8 lbl_804D474C[7];       // copy filter vertical weights
 
 extern void* lbl_804D475C;
@@ -1192,7 +1189,7 @@ extern "C" void fn_80096C74(float gamma, float scale);
 void fn_80096C74(float gamma, float scale) {
     fn_80007254(lbl_804D474C, gamma, scale);
     GfxFbCommit();
-    GXSetCopyFilter(GX_FALSE, lbl_80448B60, GX_TRUE, lbl_804D474C);
+    GXSetCopyFilter(GX_FALSE, sCopyPattern, GX_TRUE, lbl_804D474C);
     GXTexObj* tex = (GXTexObj*)fn_80115A34(0, 1, 0);
     if (tex != 0) {
         GfxLoadTexObj(tex, 0);
@@ -1414,7 +1411,7 @@ void fn_8009775C(float threshold, float gain, float colour, int rise, int fall) 
         fn_8009C4A4(&rect, 0xFF, 0xFF, 0xFF, 0xFF);
         GXSetTexCopySrc(0, 0, 16, 16);
         GXSetTexCopyDst(16, 16, GX_CTF_A8, GX_FALSE);
-        GXCopyTex(lbl_80448760, GX_FALSE);
+        GXCopyTex(sGlareImage, GX_FALSE);
         GXPixModeSync();
 
         float average = lbl_804D4748 / 256.0f;
@@ -1422,16 +1419,16 @@ void fn_8009775C(float threshold, float gain, float colour, int rise, int fall) 
         int max = 0;
         float sum = 0.0f;
         for (i = 0; i < 256; i++) {
-            sum += lbl_804D2A60 * (lbl_80448760[i] * lbl_804D2A60);
-            if (max < lbl_80448760[i]) {
-                max = lbl_80448760[i];
+            sum += lbl_804D2A60 * (sGlareImage[i] * lbl_804D2A60);
+            if (max < sGlareImage[i]) {
+                max = sGlareImage[i];
             }
         }
         float value = 0.25f * sum + 0.75f * (max * lbl_804D2A60);
         int count = value > average ? rise : fall;
         for (int j = 0; j < count; j++) {
-            lbl_804D4748 += value - lbl_80448340.samples[lbl_804D4744];
-            lbl_80448340.samples[lbl_804D4744] = value;
+            lbl_804D4748 += value - sGlareSamples[lbl_804D4744];
+            sGlareSamples[lbl_804D4744] = value;
             lbl_804D4744 = (lbl_804D4744 + 1) % 256;
         }
 
@@ -1457,11 +1454,11 @@ void fn_8009775C(float threshold, float gain, float colour, int rise, int fall) 
 extern "C" void fn_80097CDC(float level);
 void fn_80097CDC(float level) {
     for (int i = 0; i < 256; i++) {
-        lbl_80448340.samples[i] = 0.5f;
+        sGlareSamples[i] = 0.5f;
     }
     lbl_804D4744 = 0;
     lbl_804D4748 = 256.0f * level;
-    GXInitTexObj(&lbl_80448340.tex, lbl_80448760, 16, 16, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObj(&sGlareTex, sGlareImage, 16, 16, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 }
 // Adds texture texArg (or a frame-buffer copy) over the screen with the given alpha.
 extern "C" void fn_80097DD0(int texArg, float alpha);

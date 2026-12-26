@@ -14,8 +14,25 @@ typedef unsigned long u32;
 typedef unsigned char u8;
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+struct CrabActionEntry {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
+};
+
+static CrabActionEntry sActions[9] = {
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
 };
 
 extern "C" {
@@ -213,7 +230,7 @@ void fn_800D17D0(void* zones, int a, int b);
 void fn_800D1534(void* zones, void* fn, Actor* a);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
-void fn_800913EC(float dt, int anim, float* out);
+void fn_800913EC(int anim, float dt, float* out);
 void fn_8008F630(int anim, Node* n, int a, int b);
 void fn_800A0168(Mtx34* in, Mtx34* out);
 void fn_800A0030(float* v, Mtx34* m, float* out);
@@ -247,14 +264,35 @@ int ActorCount();
 Actor* ActorGet(int i);
 Actor* GetPlayer();
 
-// Data owned by other files.
-extern StateRec lbl_803C43A8[5];
-// Spark and debris particle parameter tables: this unit's own .data (retail reaches them from the unit data
-// base lbl_803C42D0 + 0x168/0x17C/0x1B4/0x1C8).
-extern float lbl_803C4438[5];
-extern float lbl_803C444C[14];
-extern float lbl_803C4484[5];
-extern float lbl_803C4498[14];
+int CrabEnter0(Actor* a);
+int CrabEnter1(Actor* a);
+int CrabEnter2(Actor* a);
+int CrabEnter3(Actor* a);
+int CrabEnter4(Actor* a);
+int CrabEnter5(Actor* a);
+int CrabLeaveA(Actor* a, int next);
+int CrabLeaveB(Actor* a, int next);
+int CrabUpdateIdle(Actor* a);
+int CrabUpdateStrafe(Actor* a);
+int CrabUpdateHold(Actor* a);
+int CrabAnimEventA(int key, void* p);
+int CrabAnimEventB(int key, void* p);
+
+// Behaviour states (0x803C43A8): animation key, enter, leave check, update, animation event, name.
+static StateRec sStates[6] = {
+    { 0x3333CFE5, CrabEnter0, CrabLeaveB, CrabUpdateIdle, (StateLeaveFn)CrabAnimEventB, "" },
+    { 0x7CDFDBA8, CrabEnter1, CrabLeaveA, CrabUpdateStrafe, (StateLeaveFn)CrabAnimEventB, "" },
+    { 0x0026787D, CrabEnter2, CrabLeaveA, CrabUpdateStrafe, (StateLeaveFn)CrabAnimEventB, "" },
+    { 0x1F1BB10B, CrabEnter3, CrabLeaveA, CrabUpdateStrafe, (StateLeaveFn)CrabAnimEventB, "" },
+    { 0x73B1E248, CrabEnter4, CrabLeaveA, CrabUpdateHold, (StateLeaveFn)CrabAnimEventA, "" },
+    { 0x045D9554, CrabEnter5, CrabLeaveA, CrabUpdateHold, (StateLeaveFn)CrabAnimEventA, "" },
+};
+
+// Spark and debris particle parameter tables.
+static float sSparkRange[5] = { 0.0f, 500.0f, 1500.0f, 1500.0f, 4000.0f };
+static float sSparkParams[14] = { 500.0f, 5000.0f, 0.8f, 0.8f, 0.8f, 0.0f, 0.8f, 0.8f, 0.8f, 1.0f, 0.3f, 0.3f, 0.3f, 0.2f };
+static float sDebrisRange[5] = { 0.0f, 4000.0f, 1000.0f, 1000.0f, 5000.0f };
+static float sDebrisParams[14] = { 3500.0f, 2500.0f, 0.2f, 0.9f, 0.8f, 0.9f, 0.2f, 0.9f, 0.8f, 0.8f, 0.0f, 0.4f, 0.2f, 0.2f };
 extern int lbl_804D3910;
 extern int lbl_804D3914;
 extern int lbl_804D3918;
@@ -274,10 +312,7 @@ void CrabAnimate(Actor* a);
 static inline float Scatter(float range) {
     int r = (int)__fabsf(range);
 
-    if (r != 0) {
-        return (float)(Rand() % r - r / 2);
-    }
-    return 0.0f;
+    return r != 0 ? (float)(Rand() % r - r / 2) : 0.0f;
 }
 
 static inline float ClampF(float v, float lo, float hi) {
@@ -328,7 +363,7 @@ int CrabMsg(int msg, int* data) {
         case 0xAD8576FA: {
             Msg41E* m = (Msg41E*)data;
 
-            CrabStateName(&m->result, lbl_803C43A8[b->state].name);
+            CrabStateName(&m->result, sStates[b->state].name);
             return 0;
         }
         }
@@ -392,8 +427,8 @@ int CrabMsg(int msg, int* data) {
 
 // 0x802B4950: per-frame update.
 int CrabUpdate(Actor* a) {
-    int next = -1;
     CrabBeh* b = a->beh;
+    int next = -1;
     int i;
 
     if (HasCondition(a->st, 4) != 0 && HasCondition(a->st, 9) == 0 && HasCondition(a->st, 10) == 0) {
@@ -403,10 +438,10 @@ int CrabUpdate(Actor* a) {
         next = b->state;
     }
     if (next < 0 || next == b->state) {
-        next = lbl_803C43A8[b->state].update(a);
+        next = sStates[b->state].update(a);
     }
-    if (next >= 0 && next != b->state && lbl_803C43A8[b->state].leave(a, next) != 0) {
-        lbl_803C43A8[next].enter(a);
+    if (next >= 0 && next != b->state && sStates[b->state].leave(a, next) != 0) {
+        sStates[next].enter(a);
     }
     fn_80211470(a->dt, b->sparks, 0x44, 0x20);
     fn_800A8500(a);
@@ -503,8 +538,8 @@ void CrabInit(int owner, Actor* a) {
 void CrabRender(Actor* a) {
     CrabBeh* b = a->beh;
 
-    fn_80210D80(b->sparks, 0x44, 0x20, lbl_804D3918, 0, lbl_803C4438, lbl_803C444C);
-    fn_80210D80(b->debris, 0x44, 0x40, lbl_804D391C, 0, lbl_803C4484, lbl_803C4498);
+    fn_80210D80(b->sparks, 0x44, 0x20, lbl_804D3918, 0, sSparkRange, sSparkParams);
+    fn_80210D80(b->debris, 0x44, 0x40, lbl_804D391C, 0, sDebrisRange, sDebrisParams);
 }
 
 // 0x802B4EDC: animation-event callback for the charge states.
@@ -517,8 +552,8 @@ int CrabAnimEventA(int key, void* p) {
         if (b->state == 5) {
             ConditionSetBit(a->st, 0x30, 0);
         }
-        lbl_803C43A8[b->state].leave(a, b->next);
-        lbl_803C43A8[b->next].enter(a);
+        sStates[b->state].leave(a, b->next);
+        sStates[b->next].enter(a);
         fn_80162610(a, a->animState, key);
         break;
     }
@@ -533,8 +568,8 @@ int CrabAnimEventB(int key, void* p) {
     switch (key) {
     case 0x1B83833F:
         fn_80162610(a, a->animState, 0x1B83833F);
-        lbl_803C43A8[b->state].leave(a, b->next);
-        lbl_803C43A8[b->next].enter(a);
+        sStates[b->state].leave(a, b->next);
+        sStates[b->next].enter(a);
         break;
     }
     return 1;
@@ -553,38 +588,55 @@ int CrabLeaveB(Actor* a, int next) {
 }
 
 // Ease the strafe amount toward its goal and blend the two strafe animations.
+static inline float MinF(float a, float b) {
+    return a < b ? a : b;
+}
+
+static inline float MaxF(float a, float b) {
+    return a > b ? a : b;
+}
+
 static inline void CrabStrafeBlend(Actor* a) {
     CrabBeh* b = a->beh;
 
     if (b->state == 2) {
-        float cur = b->strafe;
-
-        if (b->strafeGoal > cur) {
-            b->strafe = 100.0f * (0.001f * a->dt) + cur;
-            b->strafe = (b->strafe < b->strafeGoal) ? b->strafe : b->strafeGoal;
-        } else if (b->strafeGoal < cur) {
-            b->strafe = -(100.0f * (0.001f * a->dt) - cur);
-            b->strafe = (b->strafe > b->strafeGoal) ? b->strafe : b->strafeGoal;
+        if (b->strafeGoal > b->strafe) {
+            b->strafe = 100.0f * (0.001f * a->dt) + b->strafe;
+            b->strafe = MinF(b->strafe, b->strafeGoal);
+        } else if (b->strafeGoal < b->strafe) {
+            b->strafe = -(100.0f * (0.001f * a->dt) - b->strafe);
+            b->strafe = MaxF(b->strafe, b->strafeGoal);
         }
         {
             float k = ClampF(b->strafe / 40.0f + b->lean / 20.0f, -1.0f, 1.0f);
 
-            fn_8008F4F0(a->anim, 1, ClampF(k, 0.0f, 1.0f));
-            fn_8008F4F0(a->anim, 2, ClampF(-k, 0.0f, 1.0f));
+            fn_8008F4F0(a->anim, 1, k < 0.0f ? 0.0f : (k > 1.0f ? 1.0f : k));
+            float n = -k;
+            fn_8008F4F0(a->anim, 2, n < 0.0f ? 0.0f : (n > 1.0f ? 1.0f : n));
         }
     }
+}
+
+// right . (b x a): negative when the crab turned the other way during this frame.
+static inline float CrabTriple(const float* b, const float* a, const float* right) {
+    float x = b[1] * a[2] - b[2] * a[1];
+    float y = b[2] * a[0] - b[0] * a[2];
+    float z = b[0] * a[1] - b[1] * a[0];
+
+    return right[0] * x + right[1] * y + right[2] * z;
 }
 
 // 0x802B5070: update of the strafing state (movement, sparks, debris, rocks).
 int CrabUpdateStrafe(Actor* a) {
     CrabBeh* b = a->beh;
     Mtx34 mtx;
-    float axisA[3];
     float axisB[3];
-    float axisC[3];
+    float axisA[3];
+    float delta[3];
     float dirA[3];
     float dirB[3];
-    float delta[3];
+    float right[3];
+    int flip = 0;
     int i;
 
     fn_800A0EF0(&mtx, a->node);
@@ -597,7 +649,7 @@ int CrabUpdateStrafe(Actor* a) {
         if ((b->flags & 1) == 0) {
             b->rage += a->dt / 3500.0f;
         }
-        if (1.0f <= b->rage) {
+        if (b->rage >= 1.0f) {
             b->rage = 1.0f;
             ConditionUpdateBit(a->st, 10, 0);
         }
@@ -615,7 +667,10 @@ int CrabUpdateStrafe(Actor* a) {
     }
     fn_800E1098(1200.0f, dirA, axisA);
     fn_800E1098(1200.0f, dirB, axisB);
-    fn_800A025C(delta, &mtx, 0);
+    fn_800A025C(right, &mtx, 0);
+    if (CrabTriple(axisB, axisA, right) < 0.0f) {
+        flip = 1;
+    }
     delta[0] = dirB[0] - dirA[0];
     delta[1] = dirB[1] - dirA[1];
     delta[2] = dirB[2] - dirA[2];
@@ -627,6 +682,11 @@ int CrabUpdateStrafe(Actor* a) {
             speed *= 1.2000000476837158f * b->rage;
         }
         fn_8016D4EC(&a->vx, &a->lean);
+        if (flip) {
+            a->vx = -a->vx;
+            a->vy = -a->vy;
+            a->vz = -a->vz;
+        }
         if (b->strafe != 0.0f) {
             float side[3];
 
@@ -641,7 +701,7 @@ int CrabUpdateStrafe(Actor* a) {
     if (b->fx != -1) {
         fn_8016EDD8(b->fx, &a->x);
     }
-    if (0.0f < b->hitDelay) {
+    if (b->hitDelay > 0.0f) {
         b->hitDelay -= a->dt;
     }
     if (b->hitDelay <= 0.0f) {
@@ -653,25 +713,31 @@ int CrabUpdateStrafe(Actor* a) {
     if (b->state == 2) {
         b->sparkTimer -= a->dt;
         if (b->sparkTimer <= 0.0f) {
-            float pos[3];
-            float vel[3];
-            float seed;
 
             b->sparkIdx++;
-            if (b->sparkIdx > 0x1F) {
+            if (b->sparkIdx >= 0x20) {
                 b->sparkIdx = 0;
             }
-            seed = 4095.0f * ((float)rand() / 32767.0f);
-            pos[0] = Scatter(50.0f);
-            pos[1] = Scatter(50.0f);
-            pos[2] = 0.0f + Scatter(0.0f);
+            float seed = 4095.0f * ((float)rand() / 32767.0f);
+            float pos[3];
+            float vel[3];
+            float x = Scatter(50.0f);
+            float y = Scatter(50.0f);
+            float z = 0.0f + Scatter(0.0f);
+
+            pos[0] = x;
+            pos[1] = y;
+            pos[2] = z;
             fn_800A0094(pos, pos);
             pos[0] += a->fx;
             pos[1] += a->fy;
             pos[2] += a->fz;
-            vel[0] = Scatter(100.0f);
-            vel[1] = Scatter(100.0f);
-            vel[2] = -50.0f + Scatter(100.0f);
+            x = Scatter(100.0f);
+            y = Scatter(100.0f);
+            z = -50.0f + Scatter(100.0f);
+            vel[0] = x;
+            vel[1] = y;
+            vel[2] = z;
             fn_800A0094(vel, vel);
             vel[0] *= 0.0010000000474974513f;
             vel[1] *= 0.0010000000474974513f;
@@ -685,25 +751,31 @@ int CrabUpdateStrafe(Actor* a) {
             }
             b->debrisTimer -= a->dt;
             if (b->debrisTimer <= 0.0f) {
-                float pos[3];
-                float vel[3];
-                float seed;
 
                 b->debrisIdx++;
-                if (b->debrisIdx > 0x3F) {
+                if (b->debrisIdx >= 0x40) {
                     b->debrisIdx = 0;
                 }
-                seed = 4095.0f * ((float)rand() / 32767.0f);
-                pos[0] = Scatter(50.0f);
-                pos[1] = Scatter(50.0f);
-                pos[2] = 0.0f + Scatter(0.0f);
+                float seed = 4095.0f * ((float)rand() / 32767.0f);
+                float pos[3];
+                float vel[3];
+                float x = Scatter(50.0f);
+                float y = Scatter(50.0f);
+                float z = 0.0f + Scatter(0.0f);
+
+                pos[0] = x;
+                pos[1] = y;
+                pos[2] = z;
                 fn_800A0094(pos, pos);
                 pos[0] += a->fx;
                 pos[1] += a->fy;
                 pos[2] += a->fz + -600.0f;
-                vel[0] = Scatter(100.0f);
-                vel[1] = Scatter(100.0f);
-                vel[2] = -50.0f + Scatter(100.0f);
+                x = Scatter(100.0f);
+                y = Scatter(100.0f);
+                z = -50.0f + Scatter(100.0f);
+                vel[0] = x;
+                vel[1] = y;
+                vel[2] = z;
                 fn_800A0094(vel, vel);
                 vel[0] *= 0.0010000000474974513f;
                 vel[1] *= 0.0010000000474974513f;
@@ -724,17 +796,18 @@ int CrabUpdateStrafe(Actor* a) {
             to[2] = *(float*)((char*)p + 0x684) - a->fz;
             d = fn_800E1020(to);
             k = ClampF(1.0f - (d - 2000.0f) / 5000.0f, 0.0f, 1.0f);
-            if (0.0f < k) {
+            if (k > 0.0f) {
                 int strength = (int)(190.0f * k + 10.0f);
 
-                if (a->i288 != 2) {
-                    if (a->i288 < 2) {
-                        if (0 < a->i288) {
-                            strength = (int)((float)strength * 0.8999999761581421f);
-                        }
-                    } else if (a->i288 < 4) {
-                        strength = (int)((float)strength * 1.5f);
-                    }
+                switch (a->i288) {
+                case 1:
+                    strength = (int)((float)strength * 0.8999999761581421f);
+                    break;
+                case 2:
+                    break;
+                case 3:
+                    strength = (int)((float)strength * 1.5f);
+                    break;
                 }
                 fn_800C5E00(*(int*)((char*)p + 0x248), 1, 100, strength, 0);
                 fn_800E1C04(*(int*)((char*)p + 0x58C), 3, 300, (int)(4.0f * k + 1.0f), (int)(4.0f * k + 1.0f),
@@ -752,6 +825,7 @@ int CrabUpdateStrafe(Actor* a) {
                 side = fn_800AA9FC(a, player);
                 player[0] -= a->fx;
                 player[1] -= a->fy;
+                player[2] -= a->fz;
                 player[2] = 0.0f;
                 dist = fn_800E1020(player);
             }
@@ -767,17 +841,19 @@ int CrabUpdateStrafe(Actor* a) {
                 pp[1] = (float)pl->y;
                 pp[2] = (float)pl->z;
                 fn_800AACF4(a, pp, &off, dummy);
-                if (60.0f <= __fabsf(off)) {
-                    b->strafeGoal = 0.0f;
-                } else {
+                if (__fabsf(off) < 60.0f) {
                     float sa = (off < 0.0f) ? -1.0f : 1.0f;
                     float sb = (side < 0.0f) ? -1.0f : 1.0f;
-                    float m = 0.0f;
+                    float m;
 
                     if (sa == sb) {
                         m = ClampF(1.0f - dist / 500.0f, 0.0f, 1.0f);
+                    } else {
+                        m = 1.0f;
                     }
                     b->strafeGoal = m * 40.0f * -((off < 0.0f) ? -1.0f : 1.0f);
+                } else {
+                    b->strafeGoal = 0.0f;
                 }
             }
         }
@@ -905,18 +981,53 @@ int CrabEnter0(Actor* a) {
     return 1;
 }
 
+static inline void CrabSetFloatPos(Actor* a, const Node* n) {
+    a->fx = n->x;
+    a->fy = n->y;
+    a->fz = n->z;
+}
+
+static inline void CrabSetPos(Actor* a, const Node* n) {
+    a->x = (int)n->x;
+    a->y = (int)n->y;
+    a->z = (int)n->z;
+}
+
+static inline void CrabClearNode(Node* n) {
+    n->x = 0.0f;
+    n->y = 0.0f;
+    n->z = 0.0f;
+}
+
+// Velocity from a frame's root movement; retail repeats this block in two branches of CrabAnimate.
+static inline void CrabSetVelocity(Actor* a, const float* root) {
+    if (a->dt > 0.0f) {
+        float inv;
+
+        a->vx = root[0];
+        a->vy = root[1];
+        a->vz = root[2];
+        a->vz = 0.0f;
+        inv = 1000.0f / a->dt;
+        a->vx *= inv;
+        a->vy *= inv;
+        a->vz *= inv;
+    } else {
+        a->vx = 0.0f;
+        a->vy = 0.0f;
+        a->vz = 0.0f;
+    }
+}
+
 // 0x802B64D8: advance the animation and apply root motion.
 void CrabAnimate(Actor* a) {
     CrabBeh* b = a->beh;
     float root[3];
-    Mtx34 mtx;
     Mtx34 rot;
-    float euler[3];
-    float lean[3];
 
     if (HasCondition(a->st, 0x1C) != 0 || fn_8008EA9C(a->anim, 0) == 0 || fn_8008EA9C(a->anim, 0) == 2) {
         if (HasCondition(a->st, 0xD) == 0) {
-            lbl_803C43A8[b->state].enter(a);
+            sStates[b->state].enter(a);
         }
         if (HasCondition(a->st, 0x1C) != 0 && HasCondition(a->st, 0xD) != 0 && fn_8008E964(a->anim) != 0) {
             ActorPlayAnim(a->id, 0xB2CB0AA4, a->id);
@@ -927,133 +1038,100 @@ void CrabAnimate(Actor* a) {
             return;
         }
     }
-    fn_800913EC(a->dt, a->anim, root);
-    fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
-    if (HasCondition(a->st, 0xC) == 0) {
-        if (HasCondition(a->st, 0xD) == 0) {
-            float h = fn_800CC2D0(a, 0, 0, 0);
+    fn_800913EC(a->anim, a->dt, root);
+    {
+        int pose = ModelAnimate(a->model, (char*)a->node, 1);
 
-            if (h != -999999.0f) {
-                a->fz = h + a->node->z;
-            }
-            a->z = (int)a->fz;
-            a->node->x = 0.0f;
-            a->node->y = 0.0f;
+        fn_8008F630(a->anim, a->node, pose, a->unkD0);
+    }
+    if (HasCondition(a->st, 0xC) != 0) {
+        if (fn_8008EA9C(a->anim, 0) != 0 && HasCondition(a->st, 0xC) != 0) {
+            fn_800A0EF0(&rot, a->node);
+            fn_8009FB94(&a->lean, &rot);
+            fn_8009EF04(a, &rot);
+            CrabSetFloatPos(a, a->node);
+            CrabSetPos(a, a->node);
+        }
+        fn_8003A66C(a->model, 0, a->node);
+    } else if (HasCondition(a->st, 0xD) != 0) {
+        float h = fn_800CC2D0(a, 0, 0, 0);
+
+        if (h != -999999.0f) {
+            a->fz = h + a->node->z;
             a->node->z = 0.0f;
-            {
-                float rate = 3.0f * a->type->f_C0;
+        }
+        {
+            Mtx34 mtx;
 
-                if (b->state == 2) {
-                    float steer = a->steer;
+            ActorGetMatrix(&mtx, a);
+            fn_800A0168(&mtx, &mtx);
+            fn_800A0030(root, &mtx, root);
+        }
+        CrabSetVelocity(a, root);
+        fn_8009FAC0(&rot, &a->lean);
+        rot.m[2][1] = (float)a->x;
+        rot.m[2][2] = (float)a->y;
+        rot.m[2][3] = (float)a->z;
+        fn_8009EF04(a, &rot);
+        CrabClearNode(a->node);
+        fn_8003A66C(a->model, &rot, a->node);
+    } else {
+        float h = fn_800CC2D0(a, 0, 0, 0);
+        float rate;
 
-                    if (steer > 1.1920928955078125e-07f) {
-                        float d = 0.0010000000474974513f * rate * a->dt;
-
-                        a->spin += (d < steer) ? d : steer;
-                    } else if (steer < -1.1920928955078125e-07f) {
-                        float d = -(0.0010000000474974513f * rate * a->dt);
-
-                        a->spin += (steer < d) ? d : steer;
-                    }
-                }
+        if (h != -999999.0f) {
+            a->fz = h + a->node->z;
+        }
+        a->z = (int)a->fz;
+        CrabClearNode(a->node);
+        rate = 3.0f * a->type->f_C0;
+        if (b->state == 2) {
+            if (a->steer > 1.1920928955078125e-07f) {
+                a->spin += MinF(0.0010000000474974513f * (rate * a->dt), a->steer);
+            } else if (a->steer < -1.1920928955078125e-07f) {
+                a->spin += MaxF(-(0.0010000000474974513f * (rate * a->dt)), a->steer);
             }
-            if (HasCondition(a->st, 0) != 0) {
-                ActorGetMatrix(&mtx, a);
-                fn_800A0168(&mtx, &mtx);
-                fn_800A0030(root, &mtx, root);
-                if (a->dt <= 0.0f) {
-                    a->vx = 0.0f;
-                    a->vy = 0.0f;
-                    a->vz = 0.0f;
-                } else {
-                    float inv;
+        }
+        if (HasCondition(a->st, 0) != 0) {
+            Mtx34 mtx;
 
-                    a->vx = root[0];
-                    a->vy = root[1];
-                    a->vz = root[2];
-                    a->vz = 0.0f;
-                    inv = 1000.0f / a->dt;
-                    a->vx *= inv;
-                    a->vy *= inv;
-                    a->vz *= inv;
-                }
-            }
+            ActorGetMatrix(&mtx, a);
+            fn_800A0168(&mtx, &mtx);
+            fn_800A0030(root, &mtx, root);
+            CrabSetVelocity(a, root);
+        }
+        {
+            float euler[3];
+            float lean[3];
+
             fn_8016D55C(&a->lean, &a->lean);
             fn_8016D67C(a->spin, 0.0f, 0.0f, euler);
             fn_8016D55C(euler, euler);
             fn_8016D440(lean, a->st);
             fn_8016D614(lean, lean, &a->lean);
             fn_8016D55C(lean, lean);
-            if (b->lean != lean[1]) {
-                float rate;
-                float d;
+            if (b->lean != lean[2]) {
+                float step;
+                float d = lean[2] - b->lean;
+                float from = __fabsf(b->lean);
+                float to = __fabsf(lean[2]);
 
-                if (__fabsf(b->lean) <= __fabsf(lean[1])) {
-                    rate = 80.0f * a->dt;
+                if (from > to) {
+                    step = 0.0010000000474974513f * (80.0f * a->dt);
                 } else {
-                    rate = 60.0f * a->dt;
+                    step = 0.0010000000474974513f * (60.0f * a->dt);
                 }
-                d = __fabsf(lean[1] - b->lean);
-                if (0.0010000000474974513f * rate < d) {
-                    d = 0.0010000000474974513f * rate;
-                }
-                b->lean += d * ((lean[1] - b->lean < 0.0f) ? -1.0f : 1.0f);
+                step = MinF(step, __fabsf(d));
+                step *= (d < 0.0f) ? -1.0f : 1.0f;
+                b->lean += step;
             }
             fn_8009FAC0(&rot, euler);
-            rot.m[2][1] = (float)a->x;
-            rot.m[2][2] = (float)a->y;
-            rot.m[2][3] = (float)a->z;
-            fn_8009EF04(a, &rot);
-            fn_8003A66C(a->model, &rot, a->node);
-        } else {
-            float h = fn_800CC2D0(a, 0, 0, 0);
-
-            if (h != -999999.0f) {
-                a->fz = h + a->node->z;
-                a->node->z = 0.0f;
-            }
-            ActorGetMatrix(&mtx, a);
-            fn_800A0168(&mtx, &mtx);
-            fn_800A0030(root, &mtx, root);
-            if (a->dt <= 0.0f) {
-                a->vx = 0.0f;
-                a->vy = 0.0f;
-                a->vz = 0.0f;
-            } else {
-                float inv;
-
-                a->vx = root[0];
-                a->vy = root[1];
-                a->vz = root[2];
-                a->vz = 0.0f;
-                inv = 1000.0f / a->dt;
-                a->vx *= inv;
-                a->vy *= inv;
-                a->vz *= inv;
-            }
-            fn_8009FAC0(&rot, &a->lean);
-            rot.m[2][1] = (float)a->x;
-            rot.m[2][2] = (float)a->y;
-            rot.m[2][3] = (float)a->z;
-            fn_8009EF04(a, &rot);
-            a->node->x = 0.0f;
-            a->node->y = 0.0f;
-            a->node->z = 0.0f;
-            fn_8003A66C(a->model, &rot, a->node);
         }
-    } else {
-        if (fn_8008EA9C(a->anim, 0) != 0 && HasCondition(a->st, 0xC) != 0) {
-            fn_800A0EF0(&rot, a->node);
-            fn_8009FB94(&a->lean, &rot);
-            fn_8009EF04(a, &rot);
-            a->fx = a->node->x;
-            a->fy = a->node->y;
-            a->fz = a->node->z;
-            a->x = (int)a->node->x;
-            a->y = (int)a->node->y;
-            a->z = (int)a->node->z;
-        }
-        fn_8003A66C(a->model, 0, a->node);
+        rot.m[2][1] = (float)a->x;
+        rot.m[2][2] = (float)a->y;
+        rot.m[2][3] = (float)a->z;
+        fn_8009EF04(a, &rot);
+        fn_8003A66C(a->model, &rot, a->node);
     }
 }
 
@@ -1074,7 +1152,7 @@ void CrabSetAnim(Actor* a, int flags) {
     if ((b->state == 2 || b->state == 3) && a->f28C > 0.0f) {
         speed = a->f28C / 7539.82275390625f;
     }
-    anim = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[b->state].key,
+    anim = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), sStates[b->state].key,
                        b->flag, 0);
     if (fn_8008E7D0(anim) != 0) {
         ConditionSetBit(a->st, 0x1C, 0);
@@ -1088,13 +1166,13 @@ void CrabSetAnim(Actor* a, int flags) {
         fn_8008F230(a->anim, 0, 1, 150.0f);
     }
     b->anim = anim;
-    fn_80090974(a->anim, 0, anim, speed, flags, (void*)lbl_803C43A8[b->state].onAnim, a);
+    fn_80090974(a->anim, 0, anim, speed, flags, (void*)sStates[b->state].onAnim, a);
     if (b->state == 2) {
-        int a1 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[2].key, 2, 0);
+        int a1 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), sStates[b->state].key, 2, 0);
         int a2;
 
         fn_80090974(a->anim, 1, a1, speed, flags, 0, 0);
-        a2 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[b->state].key,
+        a2 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), sStates[b->state].key,
                          3, 0);
         fn_80090974(a->anim, 2, a2, speed, flags, 0, 0);
         CrabStrafeBlend(a);

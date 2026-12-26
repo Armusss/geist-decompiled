@@ -4,6 +4,7 @@
 
 #include "game/types.h"
 #include "game/string.h"
+#include "game/bufarray.h"
 #include "game/msg.h"
 
 typedef unsigned long u32;
@@ -15,20 +16,37 @@ typedef short s16;
 
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
 // file's string pool at 0x8034BE98; "\n" (0x8034BEE0) and "Blur Hit" follow.
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+struct BossActionEntry {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
+};
+
+static BossActionEntry sActions[9] = {
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
 };
 
 struct Boss;
 
-class BossBuf : public Buffer {
+// The pointer list of a shared header (vtable 0x803BA0E0, destructor 0x80201FC0, both emitted by FearMap2.c);
+// its base is BufferArray<void*> (vtable 0x8039B708).
+class ObjList : public BufferArray<void*> {
 public:
-    BossBuf() {}
-    virtual ~BossBuf() {}
-    virtual void Release(char* p);
+    ObjList() {}
+    virtual ~ObjList();
 };
 
-inline void* operator new(unsigned long, void* p) { return p; }
 
 // Per-boss behaviour state (reached through Boss::state).
 struct BossState {
@@ -47,7 +65,7 @@ struct BossState {
     int mode;               // 0x44
     int slots[4];           // 0x48
     int phaseAngle;         // 0x58
-    BossBuf list;           // 0x5C
+    ObjList list;           // 0x5C
     float maxFloat70;       // 0x70
     float shotDelay;        // 0x74
     int shotState;          // 0x78
@@ -120,8 +138,11 @@ struct BossMsg {
     int hitNode;            // 0x40
 };
 
-extern int lbl_803C4DF0[28];   // node / bone ids: 0x803C4DF0 .. 0x803C4E5C
-extern int lbl_803C4E10[4];    // part nodes of the second part set (inside the table above)
+// Model node and animation ids of the boss parts (0x803C4DF0), filled by BossInit.
+static int sPartNodesA[4] = {-1};
+static int sPartNodesB[4] = {-1};
+static int sPartNodesC[4] = {-1};     // the second part set
+static int sPartNodesD[16] = {-1};
 extern int lbl_804D3AB4;
 extern int lbl_804D3AC0;
 extern int lbl_804D3ACC;
@@ -245,15 +266,19 @@ void BossUpdateParts(Boss* b, BossState* s);
 void BossPartInit(Boss* b);
 
 extern "C" {
-double fn_800A127C(double a);
-double fn_800A1418(double a);
+float fn_800A127C(float a);
+float fn_800A1418(float a);
 }
 int ModelFindBone(int model, int node);
 extern float lbl_804D3A04;
 extern float lbl_804D3A18;
 
+static inline int MinByte(int v) {
+    return (v > 0xFF) ? 0xFF : v;
+}
+
 static inline int ClampByte(int v) {
-    return (v < 0) ? 0 : ((v > 0xFF) ? 0xFF : v);
+    return (v < 0) ? 0 : MinByte(v);
 }
 
 // Retail repeats this clamp in both fade branches of BossFadeTick.
@@ -263,15 +288,8 @@ static inline float Clamp01(float v) {
 
 // Flash fraction for a hit-flash timer (0 = no flash, 1 = full).
 static inline float FlashFrac(float t) {
-    float f;
-    if (lbl_804D3A18 <= t) {
-        f = 1.0f;
-        if (lbl_804D3A14 - lbl_804D3A18 < t)
-            f = (lbl_804D3A14 - t) / lbl_804D3A18;
-    } else {
-        f = t / lbl_804D3A18;
-    }
-    return f;
+    return t < lbl_804D3A18 ? t / lbl_804D3A18
+                            : (t > lbl_804D3A14 - lbl_804D3A18 ? (lbl_804D3A14 - t) / lbl_804D3A18 : 1.0f);
 }
 
 extern "C" {
@@ -371,8 +389,9 @@ int AnimApply(int anim, char* bone, int a, int b);
 extern float lbl_804DAEC0;
 
 // Message handler of the final boss actor.
-static inline void CopyLine(Buffer* out, const String& name)
+static inline void CopyLine(Buffer* out, const char* text)
 {
+    String name(text);
     String separator("\n");
     const String& line = name + separator;
 
@@ -385,7 +404,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
         BossState* s = m->boss->state;
         switch ((int)m->arg1) {
         case (int)0xAD8576FA: {
-            CopyLine((Buffer*)((int*)m + 3), String(lbl_803C4E60[s->type].name));
+            CopyLine((Buffer*)((int*)m + 3), lbl_803C4E60[s->type].name);
             return 0;
         }
         default:
@@ -396,18 +415,21 @@ int BossMsgHandler(int msg, BossMsg* m) {
         BossState* s = m->boss->state;
         switch ((int)m->arg1) {
         case 0x42E653B:
-            if (m->dmg == -1) {
+        {
+            int node = m->dmg;
+            if (node == -1) {
                 memset(s->slots, -1, 0x10);
             } else {
                 int i;
                 for (i = 0; i < 4; i++) {
                     if (s->slots[i] == -1) {
-                        s->slots[i] = m->dmg;
+                        s->slots[i] = node;
                         s->phaseAngle = 0;
                         break;
                     }
                 }
             }
+        }
             return 1;
         default:
             return 0;
@@ -471,7 +493,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
         if (b->phase == 6) {
             float total = (float)fn_800BA84C(9);
             float t = (total - b->phaseTimer) / total;
-            v = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+            v = Clamp01(t);
             if (v == 0.0f)
                 return 1;
         }
@@ -487,7 +509,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
             return 0;
         }
     case 0xC00:
-        if (m->arg1 != 0)
+        if ((int)m->arg1 != 0)
             BossPartInit(m->boss);
         return 0;
     case 6: {
@@ -496,7 +518,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
         ids[0] = AssetFind(0xF2E2BEB8, 0x415E24EA);
         ids[1] = AssetFind(0xF2E2BEB8, 0x929869B8);
         one[0] = (s16)lbl_804D3AC0;
-        if (m->arg1 != 0) {
+        if ((int)m->arg1 != 0) {
             TextureLoad(ids, 2);
             ModelLoadIds(one, 1);
         } else {
@@ -560,7 +582,7 @@ int BossSetupHit(BossMsg* m) {
             } else {
                 int i;
                 for (i = 0; i < 4; i++) {
-                    if (node == lbl_803C4E10[i]) {
+                    if (node == sPartNodesC[i]) {
                         if (s->partHp[i] <= 0.0f)
                             return 1;
                         FxStart(FxFind("finalboss_parthit"), 0, 0);
@@ -577,7 +599,13 @@ int BossSetupHit(BossMsg* m) {
                         if (s->partHp[i] <= 0.0f) {
                             int any = 0;
                             ConditionSetBit(&b->flags270, 4, 1);
-                            if (s->partHp[0] > 0.0f || s->partHp[1] > 0.0f || s->partHp[2] > 0.0f || s->partHp[3] > 0.0f)
+                            if (s->partHp[0] > 0.0f)
+                                any = 1;
+                            else if (s->partHp[1] > 0.0f)
+                                any = 1;
+                            else if (s->partHp[2] > 0.0f)
+                                any = 1;
+                            else if (s->partHp[3] > 0.0f)
                                 any = 1;
                             if (!any) {
                                 ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CE60), 0, 1);
@@ -920,11 +948,10 @@ void BossInit(int unused, void* bArg) {
     Boss* b = (Boss*)bArg;
     *(void**)((u8*)b + 0x110) = (void*)BossUpdate;
     *(void**)((u8*)b + 0x118) = (void*)fn_800CDD10;
-    s = (BossState*)VAlloc(sizeof(BossState));
+    s = new (VAlloc(sizeof(BossState))) BossState;
     if (s == NULL) {
         b->state = NULL;
     } else {
-        ::new (&s->list) BossBuf;
         s->type = 0;
         s->next = 0;
         s->shotDelay = lbl_804D3A64 + (lbl_804D3A68 - lbl_804D3A64) * RandUnit();
@@ -932,7 +959,7 @@ void BossInit(int unused, void* bArg) {
         s->attackA = 0;
         s->attackC = 0.0f;
         s->attackB = 0.0f;
-        s->heartFlash = 0.0f;
+        s->mode = 0;
         s->hitIds[0] = -1;
         s->hitTimers[0] = -1.0f;
         s->hitIds[1] = -1;
@@ -947,36 +974,36 @@ void BossInit(int unused, void* bArg) {
         lbl_804D3AA4 = AssetFind(0xF1754BF2, 0x930D5E58);
         lbl_804D3AA8 = AssetFind(0xF1754BF2, 0x8C73DFA9);
         lbl_804D3AAC = AssetFind(0xD9044CBB, 0xBF47ABB4);
-        lbl_803C4DF0[0] = AssetFind(0xD9044CBB, 0x25357BEE);
-        lbl_803C4DF0[1] = AssetFind(0xD9044CBB, 0x7E9E82);
-        lbl_803C4DF0[2] = AssetFind(0xD9044CBB, 0xB49CC4C1);
-        lbl_803C4DF0[3] = AssetFind(0xD9044CBB, 0x824BB112);
-        lbl_803C4DF0[4] = AssetFind(0xF1754BF2, 0x25357BEE);
-        lbl_803C4DF0[5] = AssetFind(0xF1754BF2, 0x7E9E82);
-        lbl_803C4DF0[6] = AssetFind(0xF1754BF2, 0xB49CC4C1);
-        lbl_803C4DF0[7] = AssetFind(0xF1754BF2, 0x824BB112);
-        lbl_803C4DF0[8] = AssetFind(0xD9044CBB, 0x25357BEE);
-        lbl_803C4DF0[9] = AssetFind(0xD9044CBB, 0x7E9E82);
-        lbl_803C4DF0[10] = AssetFind(0xD9044CBB, 0xB49CC4C1);
-        lbl_803C4DF0[11] = AssetFind(0xD9044CBB, 0xB6135425);
+        sPartNodesA[0] = AssetFind(0xD9044CBB, 0x25357BEE);
+        sPartNodesA[1] = AssetFind(0xD9044CBB, 0x7E9E82);
+        sPartNodesA[2] = AssetFind(0xD9044CBB, 0xB49CC4C1);
+        sPartNodesA[3] = AssetFind(0xD9044CBB, 0x824BB112);
+        sPartNodesB[0] = AssetFind(0xF1754BF2, 0x25357BEE);
+        sPartNodesB[1] = AssetFind(0xF1754BF2, 0x7E9E82);
+        sPartNodesB[2] = AssetFind(0xF1754BF2, 0xB49CC4C1);
+        sPartNodesB[3] = AssetFind(0xF1754BF2, 0x824BB112);
+        sPartNodesC[0] = AssetFind(0xD9044CBB, 0x25357BEE);
+        sPartNodesC[1] = AssetFind(0xD9044CBB, 0x7E9E82);
+        sPartNodesC[2] = AssetFind(0xD9044CBB, 0xB49CC4C1);
+        sPartNodesC[3] = AssetFind(0xD9044CBB, 0xB6135425);
         lbl_804D3AB0 = AssetFind(0xD9044CBB, 0x8FAF0157);
         lbl_804D3AB4 = AssetFind(0xD9044CBB, 0x3D36D22A);
-        lbl_803C4DF0[12] = AssetFind(0xD9044CBB, 0x81F567);
-        lbl_803C4DF0[13] = AssetFind(0xD9044CBB, 0x81F568);
-        lbl_803C4DF0[14] = AssetFind(0xD9044CBB, 0x81F569);
-        lbl_803C4DF0[15] = AssetFind(0xD9044CBB, 0x81F56A);
-        lbl_803C4DF0[16] = AssetFind(0xD9044CBB, 0x81F56B);
-        lbl_803C4DF0[17] = AssetFind(0xD9044CBB, 0x81F56C);
-        lbl_803C4DF0[18] = AssetFind(0xD9044CBB, 0x81F56D);
-        lbl_803C4DF0[19] = AssetFind(0xD9044CBB, 0x81F56E);
-        lbl_803C4DF0[20] = AssetFind(0xD9044CBB, 0x81F56F);
-        lbl_803C4DF0[21] = AssetFind(0xD9044CBB, 0x81F585);
-        lbl_803C4DF0[22] = AssetFind(0xD9044CBB, 0x81F586);
-        lbl_803C4DF0[23] = AssetFind(0xD9044CBB, 0x81F587);
-        lbl_803C4DF0[24] = AssetFind(0xD9044CBB, 0x81F588);
-        lbl_803C4DF0[25] = AssetFind(0xD9044CBB, 0x81F589);
-        lbl_803C4DF0[26] = AssetFind(0xD9044CBB, 0x81F58A);
-        lbl_803C4DF0[27] = AssetFind(0xD9044CBB, 0x81F58B);
+        sPartNodesD[0] = AssetFind(0xD9044CBB, 0x81F567);
+        sPartNodesD[1] = AssetFind(0xD9044CBB, 0x81F568);
+        sPartNodesD[2] = AssetFind(0xD9044CBB, 0x81F569);
+        sPartNodesD[3] = AssetFind(0xD9044CBB, 0x81F56A);
+        sPartNodesD[4] = AssetFind(0xD9044CBB, 0x81F56B);
+        sPartNodesD[5] = AssetFind(0xD9044CBB, 0x81F56C);
+        sPartNodesD[6] = AssetFind(0xD9044CBB, 0x81F56D);
+        sPartNodesD[7] = AssetFind(0xD9044CBB, 0x81F56E);
+        sPartNodesD[8] = AssetFind(0xD9044CBB, 0x81F56F);
+        sPartNodesD[9] = AssetFind(0xD9044CBB, 0x81F585);
+        sPartNodesD[10] = AssetFind(0xD9044CBB, 0x81F586);
+        sPartNodesD[11] = AssetFind(0xD9044CBB, 0x81F587);
+        sPartNodesD[12] = AssetFind(0xD9044CBB, 0x81F588);
+        sPartNodesD[13] = AssetFind(0xD9044CBB, 0x81F589);
+        sPartNodesD[14] = AssetFind(0xD9044CBB, 0x81F58A);
+        sPartNodesD[15] = AssetFind(0xD9044CBB, 0x81F58B);
         lbl_804D3AC4 = AssetFind(0xD9044CBB, 0x2DF40732);
         lbl_804D3AC0 = AssetFind(0x87DE5E6A, 0x1159B855);
         lbl_804D3AB8 = FxFind("demon_fire");
@@ -1068,7 +1095,7 @@ int BossFadeTick(Boss* b) {
             s->fade = 1.0f - Clamp01(5.0f * (t - 0.8f));
             int a = ClampByte((int)(255.0f * s->fade));
             for (int i = 0; i < 4; i++)
-                fn_80037EC0(b->model, lbl_803C4DF0[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
+                fn_80037EC0(b->model, sPartNodesA[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
             fn_80037EC0(b->model, lbl_804D3AB0, 0, 0xFF, 0xFF, 0xFF, 0xFF);
             fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
             fn_800381F8(b->model, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
@@ -1164,77 +1191,70 @@ int BossHitTick(Boss* b) {
 
 // Tints the four parts and the heart: pulsing while armoured, red flash when hit.
 void BossUpdateParts(Boss* b, BossState* s) {
-    bool anyPart = false;
-    float pulseScale = 1.0f;
-    int pulse;
+    int anyPart = 0;
     int i;
-    if (s->hitTimer < lbl_804D3A04) {
-        double w = fn_800A127C(45.0f * ((lbl_804D3A04 - s->hitTimer) / lbl_804D3A04));
-        pulseScale = (float)(14.0 * w + 1.0);
-    }
-    s->fade2 = 360.0f * 0.001f * *(float*)((u8*)b + 0x138) * pulseScale + s->fade2;
-    pulse = ClampByte((int)(127.0f * (float)(1.0 + fn_800A1418(s->fade2))));
-    s->phaseAngle = (int)(10.0f * 360.0f * 0.001f * *(float*)((u8*)b + 0x138) + (float)s->phaseAngle);
+    float pulseScale = s->hitTimer < lbl_804D3A04
+        ? 14.0f * fn_800A127C(45.0f * ((lbl_804D3A04 - s->hitTimer) / lbl_804D3A04)) + 1.0f
+        : 1.0f;
+    s->fade2 = 360.0f * (0.001f * *(float*)((u8*)b + 0x138)) * pulseScale + s->fade2;
+    int pulse = ClampByte((int)(127.0f * (1.0f + fn_800A1418(s->fade2))));
+    s->phaseAngle = (int)(10.0f * (360.0f * (0.001f * *(float*)((u8*)b + 0x138))) + (float)s->phaseAngle);
     for (i = 0; i < 4; i++) {
-        int node = ModelFindBone(b->model, lbl_803C4DF0[4 + i]);
-        bool active = false;
+        int node = ModelFindBone(b->model, sPartNodesB[i]);
         int r;
         int g;
         int bl;
+        int active = 0;
         if (s->slots[0] == node)
-            active = true;
+            active = 1;
         else if (s->slots[1] == node)
-            active = true;
+            active = 1;
         else if (s->slots[2] == node)
-            active = true;
+            active = 1;
         else if (s->slots[3] == node)
-            active = true;
+            active = 1;
         if (active) {
-            r = ClampByte((int)(127.0f * (float)(1.0 + fn_800A1418((float)s->phaseAngle))));
+            r = ClampByte((int)(127.0f * (1.0f + fn_800A1418((float)s->phaseAngle))));
             g = 0;
             bl = 0;
         } else {
-            int base;
             float t;
-            if (s->partHp[i] <= 0.0f) {
-                base = 0;
+            if (s->partHp[i] > 0.0f) {
+                r = g = bl = pulse;
+                anyPart = 1;
             } else {
-                anyPart = true;
-                base = pulse;
+                r = g = bl = 0;
             }
-            r = base;
-            g = base;
-            bl = base;
             t = s->partFlash[i];
-            if (0.0f <= t) {
+            if (t >= 0.0f) {
                 float f = FlashFrac(t);
                 float inv = 1.0f - f;
-                r = ClampByte((int)(255.0f * f + (float)base * inv));
-                g = ClampByte((int)((float)base * inv));
-                bl = ClampByte((int)((float)base * inv));
+                r = ClampByte((int)(255.0f * f + (float)r * inv));
+                g = ClampByte((int)((float)g * inv));
+                bl = ClampByte((int)((float)bl * inv));
             }
         }
-        fn_80037EC0(b->model, lbl_803C4DF0[i], 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
+        fn_80037EC0(b->model, sPartNodesA[i], 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
     }
     if (anyPart) {
         fn_80037EC0(b->model, lbl_804D3AB0, 1, 200, 200, 200, 0xFF);
     } else {
-        int base = pulse;
         int r;
         int g;
         int bl;
-        float t = s->heartFlash;
-        if (s->heartHp <= 0.0f)
-            base = 0;
-        r = base;
-        g = base;
-        bl = base;
-        if (0.0f <= t) {
+        float t;
+        if (s->heartHp > 0.0f) {
+            r = g = bl = pulse;
+        } else {
+            r = g = bl = 0;
+        }
+        t = s->heartFlash;
+        if (t >= 0.0f) {
             float f = FlashFrac(t);
             float inv = 1.0f - f;
-            r = ClampByte((int)(255.0f * f + (float)base * inv));
-            g = ClampByte((int)((float)base * inv));
-            bl = ClampByte((int)((float)base * inv));
+            r = ClampByte((int)(255.0f * f + (float)r * inv));
+            g = ClampByte((int)((float)g * inv));
+            bl = ClampByte((int)((float)bl * inv));
         }
         fn_80037EC0(b->model, lbl_804D3AB0, 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
     }
@@ -1476,8 +1496,8 @@ int BossEnterIdleBase(Boss* b) {
 
 // Rebuilds the boss's ring of orbiting effects (one set per heart segment).
 void BossPartInit(Boss* b) {
-    BossState* s = b->state;
     int i;
+    BossState* s = b->state;
     while ((u32)s->list.mLength >> 2 != 0) {
         BossSendSetting(*(int*)s->list.mUnk0C, 0x1FF464, 1);
         s->list.Erase(s->list.mUnk0C, 4);

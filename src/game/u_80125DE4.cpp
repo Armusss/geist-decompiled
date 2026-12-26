@@ -10,6 +10,19 @@
 typedef unsigned long u32;
 typedef unsigned char u8;
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool at 0x80345990).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// Key names, in retail pool order after the action names (the tables that use them are in .data).
+static const char* sKeyNames[] = {
+    "HOST_KEY_BLUE",   "HOST_KEY_RED",    "HOST_KEY_GREEN", "HOST_KEY_YELLOW", "HOST_KEY_BROWN",
+    "HOST_KEY_ORNAGE", "HOST_KEY_PURPLE", "HOST_KEY_PINK",  "HOST_KEY_GRAY",   "Base Shield Key",
+    "Shield Key",
+};
+
 extern "C" {
 int SendMsg(int to, int msg, void* data);            // 0x800265D4
 void FxStart(void* fx, int a, int b);                // 0x8016F390
