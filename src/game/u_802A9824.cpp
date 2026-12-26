@@ -5,6 +5,7 @@
 // variable messages 0x41E (read) / 0x41D (set) and walk, aim or interact with it.
 // Names are descriptive guesses; unmatched against retail so far.
 
+#include "game/bufarray.h"
 #include "game/string.h"
 #include "game/msg.h"
 #include "game/types.h"
@@ -115,15 +116,7 @@ struct AllySkinEntry {
     int id;
     int unk04;
 };
-struct AllySkin {
-    int unk00;
-    int unk04;
-    u32 count;              // 0x08 (count << 3)
-    AllySkinEntry* entries; // 0x0C
-
-    u32 Count() const { return count >> 3; }
-    AllySkinEntry& Entry(u32 i) { return entries[i]; }
-};
+typedef BufferArray<AllySkinEntry> AllySkin;
 
 // The actor the companion rides or follows: placement, attach matrix and eye position.
 struct AllySource {
@@ -174,7 +167,7 @@ struct Actor {
     u8 pad2C8[0x5EC - 0x2C8];
     OwnerRec* owner;        // 0x5EC
     u8 pad5F0[0x5F8 - 0x5F0];
-    struct AllySkin* skin;  // 0x5F8
+    AllySkin* skin;  // 0x5F8
     u8 pad5FC[0x8FC - 0x5FC];
     float unk8FC;           // 0x8FC
     float unk900;           // 0x900
@@ -1132,7 +1125,7 @@ static inline void AllyDrawSkin(Actor* a, Skin* tint) {
     anim = ModelAnimate(a->model, NULL, 0);
     for (i = 0; i < a->skin->Count(); i++) {
         float glow = 1.0f;
-        bone = fn_8003A1F0(skin, a->skin->Entry(i).id, anim);
+        bone = fn_8003A1F0(skin, (*a->skin)[i].id, anim);
         if (HasCondition(a->conds, 10) != 0) {
             return;
         }
