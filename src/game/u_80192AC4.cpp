@@ -155,7 +155,7 @@ int Fn800F7DEC(int a, int b, int msg, int who, void* data);
 void WeatherSetByTypeId(int id, int a, int type);
 void PlayerApplyFrameOffset(Player* p);
 void PlayerStartGunCharge(void* p);
-void Fn800F7F5C(int a, int b, int msg, int who, void* data, float f);
+int Fn800F7F5C(int a, int b, int msg, int who, void* data, float f);
 int Fn800F8A98(unsigned long hash);
 
 extern "C" {
