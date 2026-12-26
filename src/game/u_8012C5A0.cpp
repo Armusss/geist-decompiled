@@ -741,16 +741,10 @@ struct MineStickData {
     int pos[3];      // 0x24
 };
 
-struct MineStickMsg {
+struct MineStickMsg {       // 0x10 bytes by the retail frame; the mine fills only `data`
     int unk0;
     MineStickData* data;
-};
-
-// Message 0x415 as sent when a mine changes hands: new owner and the bone it hangs on.
-struct MineOwnerMsg {
-    int unk0;
-    int owner;       // 0x04
-    int asset;       // 0x08
+    int unk8;
     int unkC;
 };
 
@@ -806,7 +800,7 @@ extern "C" int fn_8012DC68(MineHit* hit, Actor* mine) {
 
     if (hit->actor != 0) {
         Msg400 q;
-        MineOwnerMsg m;
+        Msg415 m;
         int type;
         int owner;
 
