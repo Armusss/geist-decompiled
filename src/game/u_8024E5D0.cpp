@@ -1649,8 +1649,8 @@ extern const float lbl_804D9DBC;
 extern const float lbl_804D9DC0;
 extern "C" int fn_800AFD20(void* actor);
 extern "C" int fn_8003A1F0(int anim, void* bone, int index);
-extern "C" void fn_8003F15C(float value, int anim, int blend, int handle,
-                             void* skin, int arg);
+extern "C" void fn_8003F15C(int anim, int blend, int handle, void* skin,
+                             int arg, float value);
 extern "C" int fn_800BA84C(int id);
 int SkinBlendTint(Skin* skin, int a, int b, int c, float tint);
 
@@ -1879,6 +1879,6 @@ int HostRideSkinUpdate(void* msgArg, int arg)
             SendMsg(beh->stream, 0xc15, &glow);
         }
     }
-    fn_8003F15C(alpha, anim, blend, actor->unk0d0, skin, 0);
+    fn_8003F15C(anim, blend, actor->unk0d0, skin, 0, alpha);
     return 1;
 }

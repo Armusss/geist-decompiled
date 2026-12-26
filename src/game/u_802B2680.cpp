@@ -142,7 +142,7 @@ int fn_800CDD10();
 int fn_80158AFC(int owner, void* data);
 int fn_800AFD20(Actor* a);
 int fn_8003A1F0(int a, void* bones, int b);
-void fn_8003F15C(int a, int b, int c, float f, void* d, int e);
+void fn_8003F15C(int a, int b, int c, void* d, int e, float f);
 String operator+(const String& a, const String& b);
 void fn_8028C188(Buffer* b, char* data, int len);
 }
@@ -168,7 +168,7 @@ inline void HostPose(Actor* actor, HostMsg* d) {
     int owner = fn_800AFD20(actor);
     int anim = ModelAnimate(actor->model, 0, 0);
     anim = fn_8003A1F0(owner, actor->bones, anim);
-    fn_8003F15C(owner, anim, actor->boneCount, 1.0f, &d->result.mData, 0);
+    fn_8003F15C(owner, anim, actor->boneCount, &d->result.mData, 0, 1.0f);
     actor->f13C = 0.0f;
 }
 
