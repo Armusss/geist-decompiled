@@ -179,7 +179,7 @@ void fn_801D2634();
 void fn_801D25D8();
 void fn_801D25CC();
 void fn_801D25D4();
-void fn_801D8FD4(float strength, int a, int b, int kind, int surface, Vec3* normal, int material);
+void fn_801D8FD4(int a, int b, int kind, float strength, int surface, Vec3* normal, int material);
 void fn_801E1354();
 void fn_801E13A0(float dt);
 void fn_801E1400();
@@ -1331,7 +1331,7 @@ void fn_801D77C4(PhysObj* o, const float* vel) {
             float c = s < 1.0f ? 1.0f : (s > 40.0f ? 40.0f : s);
             float d = 0.1010101f * c - 0.01010101f;
             float t = d < 0.0f ? 0.0f : (d > 1.0f ? 1.0f : d);
-            fn_801D8FD4(t, o->owner, GeomOwnerId(o->other), 4, o->surface, &o->normal, o->material);
+            fn_801D8FD4(o->owner, GeomOwnerId(o->other), 4, t, o->surface, &o->normal, o->material);
         }
     } else {
         if (hits >= 16) {
@@ -1344,12 +1344,12 @@ void fn_801D77C4(PhysObj* o, const float* vel) {
             }
             if (LenSq(vel) < 1.0f || bits <= 2) {
                 id = GeomOwnerId(o->other);
-                fn_801D8FD4(o->strength, o->owner, id, 1, o->surface, &o->normal, o->material);
+                fn_801D8FD4(o->owner, id, 1, o->strength, o->surface, &o->normal, o->material);
                 o->flags &= ~6;
                 o->hits = 0;
             } else {
                 id = GeomOwnerId(o->other);
-                fn_801D8FD4(o->strength, o->owner, id, 2, o->surface, &o->normal, o->material);
+                fn_801D8FD4(o->owner, id, 2, o->strength, o->surface, &o->normal, o->material);
                 o->flags |= 4;
             }
             if (id != 0 && GeomGetBody(o->other) == 0) {
@@ -1372,7 +1372,7 @@ void fn_801D77C4(PhysObj* o, const float* vel) {
                 n.x = -o->normal.x;
                 n.y = -o->normal.y;
                 n.z = -o->normal.z;
-                fn_801D8FD4(0.0f, id, o->owner, 1, 0, &n, mat);
+                fn_801D8FD4(id, o->owner, 1, 0.0f, 0, &n, mat);
             }
         }
     }
