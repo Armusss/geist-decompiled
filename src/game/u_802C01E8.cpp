@@ -384,8 +384,9 @@ extern "C" int fn_800B2454(Owner* owner, int kind);
 
 // Per-frame follow/anim tick: pushes the actor position to the anim target,
 // advances the follow range and stores a newly found follow target.
-int PossessedStatusFollowTick(Owner* owner)
+int PossessedStatusFollowTick(void* p)
 {
+    Owner* owner = (Owner*)p;
     BehaviorState* st = owner->state;
     int kind = fn_800B26B8(owner);
     MsgTarget* target = (MsgTarget*)FollowGetTargetObj(owner->conditions);
@@ -416,7 +417,10 @@ int PossessedStatusFollowTick(Owner* owner)
     } else {
         RangeResetPending(owner->conditions);
     }
-    return owner->mode == 0;
+    if (owner->mode == 0) {
+        return 1;
+    }
+    return 0;
 }
 
 // Enters state 1 of the possession state machine and arms the three-frame
