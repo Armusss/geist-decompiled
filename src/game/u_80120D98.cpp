@@ -105,7 +105,7 @@ SplineNameEntry lbl_8039F408[9] = {
 };
 
 struct HazardMsgData;
-s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data);
+s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data, s32 arg);
 void HazardUpdate(Actor* self, f32 dt);
 s32 HazardActorInit(Actor* self);
 void HazardSplineReset(Actor* self);
@@ -114,7 +114,7 @@ void HazardSplineReset(Actor* self);
 struct HazardActorType {
     s32 unk0;
     const char* name;
-    s32 (*msg)(Actor*, s32, HazardMsgData*);
+    s32 (*msg)(Actor*, s32, HazardMsgData*, s32);
     void (*update)(Actor*, f32);
     s32 (*init)(Actor*);
     void* unk14;
@@ -198,18 +198,18 @@ struct HazardMsgData {
     s32 state;     // 0x18
 };
 
-void ZoneObjectSetSlot18(ZoneObject*, f32);
+f32 ZoneObjectSetSlot18(ZoneObject*, f32);
 void ZoneObjectSetSlot14(ZoneObject*, u32);
-void ZoneListInit(ZoneList*);
+s32 ZoneListInit(ZoneList*);
 void ZoneInit(void*, Actor*, IVec3*, void*, int, f32);
 void* SplineSlotAlloc(void*, int, u32*, int);
-s32 AssetFind(u32, u32);
+u32 AssetFind(u32, u32);
 void ModelNodeSetup(s32, s32, s32, s32);
-s32 ActorDefaultMsg(Actor*, s32, void*);
+int ActorDefaultMsg(Actor*, int, void*, int);
 s32 ActorInitBase(Actor*);
 extern "C" s32 fn_80019F88(void*, Actor*);
 extern "C" s32 fn_800FC3B8(s32);
-extern "C" float* fn_800FD3FC(s32);
+extern "C" char* fn_800FD3FC(s32);
 extern "C" void fn_80037EC0(s32 model, s32 texture, s32 set, u8 r, u8 g, u8 b, u8 a);
 extern s32 lbl_804D4CB0;
 extern s8 lbl_804D4CB4;
@@ -227,7 +227,7 @@ static inline void HazardSetSprite(Actor* self, s32 index) {
     if (ready == 0) {
         fn_80037EC0(self->model, asset, 1, 0x80, 0x80, 0x80, 0xff);
     } else {
-        f32* rgba = fn_800FD3FC(index);
+        f32* rgba = (float*)fn_800FD3FC(index);
 
         fn_80037EC0(self->model, asset, 1,
                     (s32)(f32)(255.0 * rgba[0]),
@@ -240,7 +240,7 @@ static inline void HazardSetSprite(Actor* self, s32 index) {
 }
 
 // Message handler of the hazard actor.
-s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data) {
+s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data, s32 arg) {
     Actor* owner = data->owner;
 
     switch (msg) {
@@ -276,12 +276,12 @@ s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data) {
         }
         return 0;
     case 0x400:
-        ActorDefaultMsg(self, msg, data);
+        ActorDefaultMsg(self, msg, data, arg);
         data->state = 2;
         return 1;
     case 0xc14:
     default:
-        return ActorDefaultMsg(self, msg, data);
+        return ActorDefaultMsg(self, msg, data, arg);
     }
 }
 
