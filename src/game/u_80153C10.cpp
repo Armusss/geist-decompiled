@@ -1759,23 +1759,38 @@ struct FlashSpotActor {
 struct FlashSpotLargeActor : FlashSpotActor {};
 
 
+// The 0xC07 position message with the size the twin DashAim (u_80243B0C) uses; the frame here needs it.
+struct PosMsg {
+    int unk0;
+    int type;   // 0x04
+    int unk8;
+    int unkC;
+    int x;      // 0x10
+    int y;
+    int z;
+    int unk1C;
+    int unk20;
+    int unk24;
+};
+
 // 0x801572A0: iterator callback of the flash-spot search.  Asks the candidate
 // occupant for its aim index, projects it onto the ghost's aim ray and, when
 // the projection falls inside the ghost's reach, moves the flash to the
 // ghost's offset and sends the 0xC07 position message.
 int GhostFlashSpotPlace(FlashSpotActor* other, FlashSpotActor* owner) {
-    if (other != 0 && (int)(owner->id >> 24) == 2) {
+    if (other != 0) {
         FlashSpotLargeActor* actor = (FlashSpotLargeActor*)other;
-        unsigned long h = actor->id;
 
-        if ((int)(h >> 24) == 1) {
-            MsgC07 msg;
+        unsigned long h;
+
+        if ((int)(owner->id >> 24) == 2 && (int)((h = actor->id) >> 24) == 1) {
+            PosMsg msg;
             int index;
             int sent;
             {
                 QueryMsg m;
-                *(int*)&m.result = 0;
                 m.hash = 0x914B98A8;
+                *(int*)&m.result = 0;
                 m.unk8 = 0;
                 sent = SendMsg(h, 0x41E, &m);
                 index = *(int*)&m.result;
@@ -1818,7 +1833,7 @@ int GhostFlashSpotPlace(FlashSpotActor* other, FlashSpotActor* owner) {
                     vec.y += py;
                     vec.z += pz;
 
-                    msg.unk4 = 1;
+                    msg.type = 1;
                     msg.x = (int)vec.x;
                     msg.y = (int)vec.y;
                     msg.z = (int)vec.z;
