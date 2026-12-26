@@ -966,11 +966,11 @@ extern "C" void fn_802D02EC(void* arg) {
                         float w = 1.0f - ((float)n0 - 1.0f) / 2.0f;
                         float iw = 1.0f - w;
                         float w2 = 1.0f - ((float)n1 - 1.0f) / 2.0f;
-                        float iw2 = 1.0f - w2;
                         a0 = (int)((float)lbl_804D3C34 * w + (float)lbl_804D3C24 * iw);
                         a1 = (int)((float)lbl_804D57F0 * w + (float)lbl_804D3C28 * iw);
                         a2 = (int)((float)lbl_804D57F4 * w + (float)lbl_804D3C2C * iw);
                         a3 = (int)((float)lbl_804D3C38 * w + (float)lbl_804D3C30 * iw);
+                        float iw2 = 1.0f - w2;
                         b0 = (int)((float)lbl_804D3C34 * w2 + (float)lbl_804D3C24 * iw2);
                         b1 = (int)((float)lbl_804D57F0 * w2 + (float)lbl_804D3C28 * iw2);
                         b2 = (int)((float)lbl_804D57F4 * w2 + (float)lbl_804D3C2C * iw2);
@@ -986,11 +986,11 @@ extern "C" void fn_802D02EC(void* arg) {
                         float w = 1.0f - ((float)n0 - 1.0f) / 2.0f;
                         float iw = 1.0f - w;
                         float w2 = 1.0f - ((float)n1 - 1.0f) / 2.0f;
-                        float iw2 = 1.0f - w2;
                         a0 = (int)((float)lbl_804D3C1C * w + (float)lbl_804D3C0C * iw);
                         a1 = (int)((float)lbl_804D57E8 * w + (float)lbl_804D3C10 * iw);
                         a2 = (int)((float)lbl_804D57EC * w + (float)lbl_804D3C14 * iw);
                         a3 = (int)((float)lbl_804D3C20 * w + (float)lbl_804D3C18 * iw);
+                        float iw2 = 1.0f - w2;
                         b0 = (int)((float)lbl_804D3C1C * w2 + (float)lbl_804D3C0C * iw2);
                         b1 = (int)((float)lbl_804D57E8 * w2 + (float)lbl_804D3C10 * iw2);
                         b2 = (int)((float)lbl_804D57EC * w2 + (float)lbl_804D3C14 * iw2);
