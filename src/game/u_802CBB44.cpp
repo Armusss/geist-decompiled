@@ -668,7 +668,7 @@ int StoneMenStateMessage(int msg, void* owner)
     ctrl = self->control;
 
     switch (msg) {
-    case 0x1B84833F:
+    case 0x1B83833F:
         lbl_803C51F8[ctrl->state].fn08((Actor*)owner, ctrl->pending);
         lbl_803C51F8[ctrl->pending].fn04((Actor*)owner);
         break;
@@ -727,11 +727,11 @@ int StoneMenStateMessage(int msg, void* owner)
                         -1.0f);
         }
         player = GetPlayer();
+        float near = lbl_804D3B94;
         rel.x = player->x - vec.x;
         rel.y = player->y - vec.y;
         rel.z = player->z - vec.z;
-        t = fn_800E1020(&rel);
-        t = 1.0f - (t - lbl_804D3B94) / (lbl_804D3B98 - lbl_804D3B94);
+        t = 1.0f - (fn_800E1020(&rel) - near) / (lbl_804D3B98 - near);
         t = Clamp(t, 0.0f, 1.0f);
         a1 = (int)(t * (lbl_804D3BA0 - lbl_804D3B9C) + lbl_804D3B9C);
         a2 = (int)(t * (lbl_804D3BA8 - lbl_804D3BA4) + lbl_804D3BA4);
