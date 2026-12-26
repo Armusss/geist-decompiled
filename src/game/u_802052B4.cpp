@@ -323,6 +323,7 @@ struct EmitterDesc {
     s32   fdc;        // 0xdc
     s32   fe0;        // 0xe0
     s32   fe4;        // 0xe4
+    s32   fe8;        // 0xe8
 };
 
 
@@ -975,11 +976,16 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
     Actor* self = m->self;
     TurretBeh* beh = self->beh;
 
-    if (m->id == 0x403548d0) {
+    switch (m->id) {
+    case 0x403548D0:
         beh->flags |= 2;
         m->timer = 0.0f;
-    } else if (m->id == -0x4603bd0b) {
+        break;
+    case (int)0xB9FC42F5:
         m->timer = 1e+06f;
+        break;
+    case 0x6CA5F172:
+        break;
     }
 
     if (beh->f10 > 0.0f && (beh->flags & 8) == 0) {
@@ -989,11 +995,9 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
             SendMsg(self->id, 0xc05, msgbuf);
             beh->mode = 3;
             beh->f40 = 0.0f;
-            if (self != 0 && self->beh != 0) {
-                self->beh->unk44 = 1;
-            }
+            TurretSetFlag44(self);
             ActorPlayAnim(self->id, 0xdc04e3d5, m->anim);
-            if (0 < self->cls->data[10]) {
+            if (self->cls->data[10] > 0) {
                 TurretMuzzleFx(self);
                 fn_800E69C0(self, self->cls->data[10]);
 
@@ -1026,12 +1030,12 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.f9c = 0;
                 desc.fa4 = 0;
                 desc.fac = 0.0f;
-                desc.fb0 = 0.0f;
                 desc.fb4 = 0.0f;
+                desc.fb0 = 0.0f;
                 desc.fb8 = 0.333333f;
                 desc.fbc = 0.0f;
-                desc.fc0 = 0.0f;
                 desc.fc4 = 0.0f;
+                desc.fc0 = 0.0f;
                 desc.fc8 = 1.33333f;
                 desc.fcc[0] = 0xff;
                 desc.fcc[1] = 0xff;
@@ -1048,17 +1052,6 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.fe4 = 0;
                 beh->emitter1 = (s32)EmitterCreate(&desc);
                 EmitterSetEnabled((u32)beh->emitter1, 1);
-
-                beh->beaconPos.x = (float)self->mat[9];
-                beh->beaconPos.y = (float)self->mat[10];
-                beh->beaconPos.z = (float)self->mat[11];
-                beh->beaconRot.x = 0.0f;
-                beh->beaconRot.y = 0.0f;
-                beh->beaconRot.z = 0.0f;
-                beh->beaconF = 1.0f;
-                beh->beaconI = 0;
-                beh->beaconG = 0.9f;
-                beh->beaconH = 0.0f;
 
                 desc.pos.x = (float)self->mat[9];
                 desc.pos.y = (float)self->mat[10];
@@ -1087,13 +1080,22 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.f98 = 1;
                 desc.f9c = 1;
                 desc.fa0 = (s32)&beh->beaconPos;
+                beh->beaconPos = desc.pos;
+                beh->beaconRot.x = 0.0f;
+                beh->beaconRot.y = 0.0f;
+                beh->beaconRot.z = 0.0f;
+                beh->beaconF = 1.0f;
+                beh->beaconI = 0;
+                beh->beaconG = 0.9f;
+                beh->beaconH = 0.0f;
                 desc.fa4 = 0;
-                desc.fb0 = 1e+01f;
+                desc.fac = 0.0f;
                 desc.fb4 = 0.0f;
+                desc.fb0 = 1e+01f;
                 desc.fb8 = 2.333333f;
                 desc.fbc = 0.0f;
-                desc.fc0 = 0.0f;
                 desc.fc4 = 0.5f;
+                desc.fc0 = 0.0f;
                 desc.fc8 = 2.0f;
                 desc.fcc[0] = 0x19;
                 desc.fcc[1] = 0x19;
@@ -1112,17 +1114,7 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 EmitterSetEnabled((u32)beh->emitter2, 1);
             }
         }
-        float t = beh->f10;
-        float maxv = self->cls->f30;
-        float r;
-        if (t < 0.0f) {
-            r = 0.0f;
-        } else if (t > maxv) {
-            r = maxv;
-        } else {
-            r = t;
-        }
-        beh->f10 = r;
+        beh->f10 = Clamp(beh->f10, 0.0f, self->cls->f30);
         beh->f14 = 0.0f;
     }
     return 1;
