@@ -2463,8 +2463,12 @@ typedef struct HitInfo {
 static inline void HitInfoFill(HitInfo* h, Actor* actor, IBox* line, int query, const IVec3* pos,
                                const IVec3* normal, int flags) {
     h->actor = actor;
-    *(IVec3*)&h->data[0] = *pos;
-    *(IVec3*)&h->data[3] = *normal;
+    h->data[0] = pos->x;
+    h->data[1] = pos->y;
+    h->data[2] = pos->z;
+    h->data[3] = normal->x;
+    h->data[4] = normal->y;
+    h->data[5] = normal->z;
     h->query = query;
     h->line = line;
     h->kind = flags;
