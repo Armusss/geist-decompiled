@@ -375,7 +375,7 @@ extern "C" int fn_8000FECC(int id);
 extern "C" void fn_80112D84(void* record, int mode, void* out, float scale);
 extern "C" void fn_8016D864(float* out, int* in);
 extern "C" void fn_800147C0(TurfItem* item);
-extern "C" void fn_80013FBC(TurfDrawObj* obj);
+extern "C" void fn_80013FBC(void* arg);
 extern int lbl_804D4000;        // primitives drawn
 extern int lbl_804D4190;
 extern u32 lbl_804D2628;
@@ -423,7 +423,7 @@ static inline void TurfDeferItem(TurfItem* item, GfxMaterial* material, int para
     Vec center;
     PSVECAdd(&item->max, &item->min, &center);
     PSVECScale(&center, &center, 0.5f);
-    DeferAdd(priority, &center, (void (*)(void*))fn_80013FBC, obj);
+    DeferAdd(priority, &center, fn_80013FBC, obj);
 }
 
 // 0x800137DC draws the items of a region; translucent ones are deferred.
@@ -585,7 +585,8 @@ TurfItem* TurfRegionItems(TurfRegion* region) {
     return 0;
 }
 // 0x80013FBC draws one turf item of an object.
-extern "C" void fn_80013FBC(TurfDrawObj* obj) {
+extern "C" void fn_80013FBC(void* arg) {
+    TurfDrawObj* obj = (TurfDrawObj*)arg;
     TurfItem* item = obj->item;
     if (item != 0) {
         GfxSetVtxDesc(6);
