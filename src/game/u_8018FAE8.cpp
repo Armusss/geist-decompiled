@@ -389,7 +389,7 @@ extern "C" int SendMsg(int to, int msg, void* data);
 void* ActorGet(int index);
 extern "C" int fn_800F81EC(const char* list);
 extern "C" int fn_800F8130(const char* list, int index);
-extern "C" int fn_800F7A90(void);
+extern "C" int fn_800F7A90(int entry);
 extern "C" unsigned int fn_800F8AF4(int entry);
 extern "C" int fn_800F7994(int entry, unsigned long key);
 int VarEventInt(int entry, unsigned long key);
@@ -424,7 +424,7 @@ extern "C" void GhostHintInit(int index)
     if (pageCount > 0) {
         do {
             int entry = fn_800F8130(list, i);
-            int type = fn_800F7A90();
+            int type = fn_800F7A90(entry);
 
             if (fn_800F8AF4(entry) != 0xAA5212D1u) {
                 if (type == 0x8CA7FE7Cu) {

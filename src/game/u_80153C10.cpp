@@ -1030,8 +1030,8 @@ void HudSlotFlagSet(int a);
 extern "C" void fn_80090390(int a, int b);
 void PlayerResetHeldSlots(void* owner);
 extern "C" void fn_8008F230(int a, int b, int c, double value);
-extern "C" void fn_800C64E4(void);
-extern "C" int fn_800C6510(void);
+extern "C" int fn_800C64E4(void);
+extern "C" int fn_800C6510(int id);
 extern "C" int fn_80176044(double a, double b, double c, int d, unsigned long e,
                            int f, void* callback, int g);
 extern "C" void fn_80176000(int a, int b);
@@ -1238,8 +1238,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                 target = owner->unk1D68;
                 int kind3 = target->id >> 24;
                 if (kind3 == 1) {
-                    fn_800C64E4();
-                    int basis = fn_800C6510();
+                    int basis = fn_800C6510(fn_800C64E4());
                     owner->unk279C = fn_80176044(
                         (double)lbl_804D7CBC, (double)lbl_804D7CC0,
                         (double)*(float*)((char*)target->unk84 + 0x50),
@@ -1257,16 +1256,14 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                         if (key == 0x4624485 || key == 0x13C05 || key == 0xE0AB9B4F ||
                             key == 0x1091C || key == 0xA7F71344 || key == 0x11BAC ||
                             key == 0xFFF5 || key == 0x4A86D09) {
-                            fn_800C64E4();
-                            int basis = fn_800C6510();
+                            int basis = fn_800C6510(fn_800C64E4());
                             owner->unk279C = fn_80176044(
                                 (double)lbl_804D7CC4, (double)lbl_804D7CA0,
                                 (double)*(float*)&sub[0x42], owner->unk248,
                                 owner->unk1D68->id, basis + 0x24,
                                 (void*)GhostAimTargetFilter, (int)owner);
                         } else {
-                            fn_800C64E4();
-                            int basis = fn_800C6510();
+                            int basis = fn_800C6510(fn_800C64E4());
                             owner->unk279C = fn_80176044(
                                 (double)lbl_804D7CC4, (double)lbl_804D7CC0,
                                 (double)*(float*)&sub[0x42], owner->unk248,

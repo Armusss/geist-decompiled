@@ -1831,3 +1831,20 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - Tried, no result: fn_801C7D78 (abs/rate registers, SpeedApproach inline), fn_80060B7C/CF0 (model result takes
   r27, retail r28), MineDetonate (param/slot registers; changes move fn_8012CB60), AnimBankGetSetCount,
   BitsetToIndices, LightsSort, Crc32Compute (`li r0,-1; xor`), fn_802846F0 (bytes register).
+
+### 2026-12-26 opus-1 p113 (Phase 2, close the gaps)
+- Matched: u_8023824C FollowProximityMessageCheck (one HitMsg, `d -= msg->x`), ExtraMsgStateChange (state table
+  lbl_803BE260 defined in source; its "" names sit before "\n" in the pool), FollowMarkerUpdate (LookupQuery returns
+  int); u_80142E88 fn_8014CC10; u_800A6F18 fn_800AFD48 (unreferenced "MISSING (%d)" string); Msx fn_80171D00
+  (version passed to the printf).
+- Lead: stack frame size differing from retail points to wrong local sizes or one local per branch (found
+  FollowProximityMessageCheck, fn_8012DC68, fn_800BDF24).
+- u_8012C5A0 fn_8012DC68 frame now retail (35 diffs: retail's `m` lies below the first MineStick locals).
+  u_800BAA14 fn_800BDF24 25->5 (MsgResult). u_800FC2F4 SysCheckMemory 89.9->97.1% (one extra saved register).
+  u_801E47D0 fn_801E58BC 3->2.
+- Arguments added from retail registers: fn_800C5210, fn_800460CC, fn_800B1AB8, fn_8008E7D0, fn_800FD424,
+  fn_800F7A90, fn_80116DC4, fn_80153B28, fn_800C6510, fn_80019F88.
+- Not renamed (argument list not proven enough): EmitterMsgHandler probably takes a 4th int (__FUliPii; EmitterSubLookup
+  10 diffs with it); ShardUpdate's floorZ comes after `count` (matches fn_80233A20, but its exact position is open).
+- Tried, unchanged: RulesPlayerMsg frame (ternary worse), HostActorMessage frame, FollowPickRandomTargetState r28/r31,
+  HostDriveAnimEvent 2, fn_8008910C, MenuEnter, FxListSpawnAll, u_800D32E8 EmitterResolveHandle.

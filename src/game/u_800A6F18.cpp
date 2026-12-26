@@ -4004,6 +4004,9 @@ int fn_80049940(void);
 void ScreenPrintf(const char* format, ...);
 float Vec3DistSq(float* a, float* b);
 
+// Unreferenced in the DOL (its function was stripped); the string keeps its place in the unit's string pool.
+static const char* const sMissingFormat = "MISSING (%d)";
+
 // Picks the level of detail of a character from its distance to the camera, switches the model to it and
 // returns the model.
 extern "C" int fn_800AFD48(Actor* actor, int* out, int coarser) {

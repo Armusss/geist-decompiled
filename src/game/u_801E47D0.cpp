@@ -304,7 +304,8 @@ void fn_801E58BC(int a, int pos, int len) {
         break;
     case 4: {
         float h = lbl_804D32CC;
-        float lim = h * (1.0f - lbl_804D5240 / lbl_804D32B0);
+        float lim = 1.0f - lbl_804D5240 / lbl_804D32B0;
+        lim *= h;
         float v = lbl_804D526C;
         bool hit = v <= lim;
 
@@ -323,7 +324,7 @@ void fn_801E58BC(int a, int pos, int len) {
     }
     case 5: {
         float h = lbl_804D32CC;
-        float lim = h * (lbl_804D5240 / lbl_804D32B4);
+        float lim = lbl_804D5240 / lbl_804D32B4 * h;
         float v = lbl_804D526C;
         bool hit = v >= lim;
 

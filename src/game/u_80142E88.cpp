@@ -3487,8 +3487,8 @@ extern "C" int fn_8014CC10(void* self, int msg, QueryMsg* m)
     case 0x41D:
         switch (m->hash) {
         case 0x99488D00:
-            lbl_804D4DA8 = 0;
             lbl_804D2EBC = lbl_804D2EC0;
+            lbl_804D4DA8 = 0;
             return 1;
         case 0x3ED25761:
             if (*(int*)&m->result == 0) {

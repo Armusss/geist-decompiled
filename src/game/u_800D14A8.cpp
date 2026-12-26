@@ -650,9 +650,9 @@ extern "C" int fn_8001F928(Actor* actor, int* data, u32 flags, void (*cb)(),
                            void** ctx);                               // 0x8001F928
 extern "C" void fn_800F94C8(void* p);                                 // 0x800F94C8
 extern "C" void* fn_800C6510(void);                                   // 0x800C6510
-extern "C" void fn_800460CC(Actor* actor);                            // 0x800460CC
+extern "C" void fn_800460CC(Actor* actor, u32 set);                   // 0x800460CC
 extern "C" void fn_800462C8(Actor* actor);                            // 0x800462C8
-extern "C" int fn_8008E7D0(void);                                     // 0x8008E7D0
+extern "C" int fn_8008E7D0(int i);                                    // 0x8008E7D0
 struct ZoneHitEntry;
 struct ZoneDistQuery;
 struct ZoneLineEntry;
@@ -839,9 +839,9 @@ void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
     }
 
     if (dash->state != 0 && dash->anim != 0) {
-        fn_800460CC(actor);
+        fn_800460CC(actor, dash->anim);
         id = DashSendAnim(actor, dash->anim);
-        if (fn_8008E7D0() == 0 && id != -1) {
+        if (fn_8008E7D0(id) == 0 && id != -1) {
             dash->state = 0;
         }
     } else {
@@ -871,7 +871,7 @@ extern "C" int fn_800F7C64(const char* text, u32 hash);  // 0x800F7C64
 extern "C" int fn_800FC3B8(int arg);                     // 0x800FC3B8
 extern "C" int fn_802A1D04(void);                        // 0x802A1D04
 int MemFlagIsSet(void* bits, int index);  // 0x800A7B78
-extern "C" void fn_800B1AB8(Actor* actor, int a, int b, int c, int d, float e);  // 0x800B1AB8
+extern "C" void fn_800B1AB8(float time, Actor* actor, int slot, int anim);  // 0x800B1AB8
 
 // Resolves the asset every zone queries for bone positions, once.
 void ZoneLoadAsset(void) {
@@ -1111,7 +1111,7 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
             actor->unk16C |= 2;
             actor->unk16C |= 1;
             actor->unk178 = 1;
-            fn_800B1AB8(actor, 1, 1, 0, owner->unk38, lbl_804D7044);
+            fn_800B1AB8(lbl_804D7044, actor, 1, 1);
         }
     }
     return 1;

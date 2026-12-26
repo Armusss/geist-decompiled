@@ -46,7 +46,7 @@ void ConditionSetBit(void* mem, int bit, int value);
 void ConditionUpdateBit(void* mem, int bit, int value);
 extern "C" void fn_800BBCA8(int actor);
 
-extern "C" int fn_80019F88(int* p);
+extern "C" int fn_80019F88(int* p, void* actor);
 extern "C" u32 fn_800A3A40(int actor);
 extern "C" int fn_800C5654(u32, u32, int);
 extern "C" int fn_800A7B78(int, int);
@@ -102,7 +102,7 @@ int u801A28A4MsgHandler(int msg, int* p)
     }
     case 0x41D: {
         u8* state = (u8*)*(int*)(p[0] + 0x130);
-        if (fn_80019F88(p) != 0)
+        if (fn_80019F88(p, (void*)p[0]) != 0)
             return 1;
         switch (p[1]) {
         case 0x1EFEB8:

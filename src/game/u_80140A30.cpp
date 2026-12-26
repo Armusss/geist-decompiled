@@ -44,7 +44,7 @@ extern "C" void fn_800B969C(void);                                       // 0x80
 extern "C" void fn_800F8ED0(void);                                       // 0x800F8ED0
 extern "C" void fn_800FC764(int a, int b);                    // 0x800FC764
 extern "C" int fn_800FD3EC(void);                             // 0x800FD3EC
-extern "C" void* fn_800FD424(void);                                      // 0x800FD424
+extern "C" void* fn_800FD424(int team);                                  // 0x800FD424
 extern "C" u32 fn_800FD6EC(int i);                                       // 0x800FD6EC
 void fn_800FD424_alt(void);                                   // unused placeholder
 void HudSlotFlagSet(int a);                                      // 0x800FF4E4
@@ -341,7 +341,7 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
                 u32 h = fn_800FD6EC(i);
                 if ((int)(h >> 24) == 2) {
                     int team = PlayerTeam(i);
-                    void* pos = fn_800FD424();
+                    void* pos = fn_800FD424(team);
                     int score = (int)StatGet(0xE2D6A9C0, 1, team);
                     Vec3 color;
                     switch (i) {
@@ -389,7 +389,7 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
                 int cs = total / 10;
                 int secRem = sec - min * 60;
                 int frac = cs - (cs / 100) * 100;
-                void* pos = fn_800FD424();
+                void* pos = fn_800FD424(team);
                 HudAnchor anchor;
                 if (!lbl_804D4D60) {
                     fn_8013EB40(0x1A94D158, &anchor);

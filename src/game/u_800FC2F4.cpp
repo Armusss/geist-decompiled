@@ -250,33 +250,29 @@ void MinigameSaveRules(int* p) {
 
 // Picks the game type from the name of the running level file.
 int SysCheckMemory(void) {
-    char name[0x401];
+    char name[0x400];
     char* path = (char*)fn_802A1FA0();
     int len = strlen(path);
     int slash = -1;
     int i;
-    int start;
     int dot;
-    int n;
     for (i = 0; i < len; i++) {
         if (path[i] == '\\' || path[i] == '/') {
             slash = i;
         }
     }
-    start = slash + 1;
     dot = len;
-    for (i = start; i < len; i++) {
+    for (i = slash + 1; i < len; i++) {
         if (path[i] == '.') {
             dot = i;
             break;
         }
     }
-    n = dot - slash - 1;
+    int n = dot - slash - 1;
     strncpy(name, path + slash + 1, n);
     name[dot - slash - 1] = 0;
     for (i = 0; i < n; i++) {
-        unsigned char c = name[i];
-        name[i] = (c == 0xFF) ? 0xFF : __upper_map[c];
+        name[i] = toupper(name[i]);
     }
     if (strncmp(name, "MAINMENU", 8) == 0) {
         fn_800872BC(0x40000, "Minigame : GameType FEAR_MAIN_MENU");
@@ -294,28 +290,21 @@ int SysCheckMemory(void) {
         fn_800872BC(0x40000, "Minigame : GameType FEAR_HUNT (evac detected)");
         return 3;
     }
-    {
-        int mode = fn_80142E94();
-        if (mode == 2) {
-            fn_800872BC(0x40000, "Default Minigame : GameType FEAR_STORY_MODE");
-        } else {
-            if (mode < 2) {
-                if (mode == 0) {
-                    fn_800872BC(0x40000, "Minigame : GameType FEAR_DM");
-                    return 2;
-                }
-                if (mode >= 0) {
-                    fn_800872BC(0x40000, "Minigame : GameType FEAR_CTH");
-                    return 1;
-                }
-            } else if (mode == 4) {
-                fn_800872BC(0x40000, "Default Minigame : GameType FEAR_STORY_MODE");
-                return 0;
-            }
-            fn_800872BC(0x40000, "Minigame : GameType FEAR_STORY_MODE");
-        }
+    switch (fn_80142E94()) {
+    case 0:
+        fn_800872BC(0x40000, "Minigame : GameType FEAR_DM");
+        return 2;
+    case 1:
+        fn_800872BC(0x40000, "Minigame : GameType FEAR_CTH");
+        return 1;
+    default:
+        fn_800872BC(0x40000, "Minigame : GameType FEAR_STORY_MODE");
+        return 0;
+    case 2:
+    case 4:
+        fn_800872BC(0x40000, "Default Minigame : GameType FEAR_STORY_MODE");
+        return 0;
     }
-    return 0;
 }
 
 static inline int PlayerSlotOf(int handle) {

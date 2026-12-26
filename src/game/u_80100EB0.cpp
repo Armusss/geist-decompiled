@@ -89,7 +89,7 @@ void TextSetColor(int r, int g, int b, int a);
 void TextSetMode(int mode);
 void TextSetBox(int x0, int x1, int y0, int y1);
 void DebugText(const char* fmt, ...);
-extern "C" int fn_80116DC4();
+extern "C" int fn_80116DC4(int owner);
 extern "C" void fn_8012E5A8(int a);
 void StatRank(int a, int b, int* out, int c, int d);
 extern "C" int fn_800FD334(int a);
@@ -1116,7 +1116,7 @@ void SplineSlotSetUsed(int index) {
     sHudDirty[index] = 1;
 }
 
-extern "C" int fn_80153B28();
+extern "C" int fn_80153B28(int id);
 
 // Links two players into the spline race and starts their timers.
 static inline int SplineAbs(int x) {
@@ -1172,15 +1172,14 @@ int SplineEntryLink(int owner, int a, int b) {
     {
         u32 id = fn_800FD6EC(p2);
         if (id >> 24 == 0x13) {
-            OwnerGetInfo(id);
-            int x = fn_80116DC4();
+            int x = fn_80116DC4(OwnerGetInfo(id));
             if (x == 0) {
                 id = 0xffffffff;
             } else {
                 id = *(u32*)(x + 0x38);
             }
         } else {
-            id = fn_80153B28();
+            id = fn_80153B28(id);
         }
         if (id >> 24 == 0x13) {
             fn_80120C80(time, 0x7bfb940d, 0, p2);
