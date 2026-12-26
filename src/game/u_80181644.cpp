@@ -187,8 +187,8 @@ void fn_8016D440(Vec3* out, Vec3* in);                          // 0x8016D440
 void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);                  // 0x8016D648
 void fn_8016D4EC(Vec3* out, Vec3* in);                          // 0x8016D4EC
 void fn_80289CEC(IVec3* pos, IVec3* normal);                    // 0x80289CEC
-void fn_802C2AEC(IVec3* pos, IVec3* normal, unsigned char* color, int asset, int a, int b, int c, float d,
-                 float e, float f, float g);                 // 0x802C2AEC
+void fn_802C2AEC(IVec3* pos, IVec3* normal, float d, float e, float f, float g, unsigned char* color, int asset,
+                 int a, int b, int c);                 // 0x802C2AEC
 extern int lbl_804D4EC4;
 extern int lbl_804D3044;
 void fn_80184194(int material, IVec3* pos, u32 def);
@@ -506,7 +506,7 @@ int fn_80181DDC(const void* behp, Projectile* p, float dt) {
                 color[1] = 0xFF;
                 color[2] = 0xFF;
                 color[3] = 0xFF;
-                fn_802C2AEC(&hit.pos, &hit.normal, color, lbl_804D3044, 200, 0, 1, 50.0f, 256.0f, 200.0f, 8.0f);
+                fn_802C2AEC(&hit.pos, &hit.normal, 50.0f, 256.0f, 200.0f, 8.0f, color, lbl_804D3044, 200, 0, 1);
                 fn_80184194(hit.material, &hit.pos, lbl_804D3018);
                 spread = rand() / 32767.0f;
                 angle = rand() % 360;
@@ -706,7 +706,7 @@ int fn_80182BB0(const void* behp, Projectile* p) {
                 color[1] = 0xFF;
                 color[2] = 0xFF;
                 color[3] = 0xFF;
-                fn_802C2AEC(&hit.pos, &hit.normal, color, lbl_804D3044, 200, 0, 1, 50.0f, 256.0f, 200.0f, 8.0f);
+                fn_802C2AEC(&hit.pos, &hit.normal, 50.0f, 256.0f, 200.0f, 8.0f, color, lbl_804D3044, 200, 0, 1);
                 fn_80184194(hit.material, &hit.pos, lbl_804D3018);
                 spread = rand() / 32767.0f;
                 angle = rand() % 360;

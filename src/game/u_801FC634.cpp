@@ -243,8 +243,8 @@ void fn_80184704(int* pos, int* vec, int a, void* actor);
 float fn_800E1020(Vec3* v);
 void fn_80184A70(Vec3* a, Vec3* b, Vec3* out);
 void fn_80289CEC(int* pos, int* vec);
-void fn_802C2AEC(int* pos, int* vec, void* color, int mgr, int a, int b, int c, float f1,
-                 float f2, float f3, float f4);
+void fn_802C2AEC(int* pos, int* vec, float f1, float f2, float f3, float f4, void* color, int mgr,
+                 int a, int b, int c);
 float fn_800A127C(float);
 float fn_800A1418(float);
 float fn_800A1394(float);
