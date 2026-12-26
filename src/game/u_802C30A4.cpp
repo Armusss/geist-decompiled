@@ -763,11 +763,12 @@ static inline int BossSpawnRing(Boss* b, Vec3* pos) {
 
 // Per-frame boss update: runs the state table callbacks, the burn marks, the quake cycle, the falling rings and the
 // ring attacks, and counts the hit flash timers down.
-int BossUpdate(Boss* b) {
-    if (b == NULL) {
+int BossUpdate(void* owner) {
+    if (owner == NULL) {
         return 0;
     }
 
+    Boss* b = (Boss*)owner;
     BossState* s = b->state;
     int next;
     int i;
