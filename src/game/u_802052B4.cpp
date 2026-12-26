@@ -640,9 +640,10 @@ static inline void TurretSetFlag44(Actor* self)
     }
 }
 
-// Forgets the owner and restores the default range; inlined into TurretInit. Evidence for the ordinary function: 750.0f
-// is used only by TurretInit, but sits in the constant pool between TurretAimUpdate's and TurretFireUpdate's constants,
-// so code of this place used it. Which of TurretInit's statements belonged to it is our guess.
+// RECONSTRUCTION, not read from the retail code: retail has no such function (TurretInit holds its statements inline).
+// Evidence that some small function stood here: 750.0f is used only by TurretInit, but sits in the constant pool between
+// TurretAimUpdate's and TurretFireUpdate's constants. Its name and which of TurretInit's statements it held (clearing
+// the owner, setting the 750 range) are our guess.
 void TurretClearOwner(TurretBeh* beh)
 {
     beh->ownerId = 0;
