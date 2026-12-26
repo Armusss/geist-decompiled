@@ -1134,12 +1134,17 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
 // Behaviour state-machine record: three callbacks followed by the state name.
 // What each callback does is a guess derived from how the unit calls them.
 struct FollowStateRecord {
-    void (*enter)(void*);   // 0x00
+    int (*enter)(void*);    // 0x00
     int (*check)(void*);    // 0x04
     int (*update)(void*);   // 0x08
     const char* name;       // 0x0C
 };
-extern FollowStateRecord lbl_803BE260[];
+// The three states have empty names; the "" sits in the string pool just before the "\n" below.
+FollowStateRecord lbl_803BE260[] = {
+    {FollowTargetValidateTick, FollowClearMsgTargetAlt, FollowSearchStateUpdate, ""},
+    {FollowCheckTargetState, FollowClearMsgTarget, (int (*)(void*))FollowStateRandUpdate, ""},
+    {FollowPickRandomTargetState, (int (*)(void*))FollowSearchStateActive, FollowStateTimerUpdate, ""},
+};
 struct Actor;
 Actor* GetPlayer();
 int PlayerInHost(Actor* actor);
@@ -1149,10 +1154,10 @@ extern "C" void fn_8028C188(void*, u32, u32);
 // the next state hash and returns whether the state handled the message.  Names
 // and ids are guesses derived from the retail code.
 int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
-    if (p == 0) {
+    Owner* owner = (Owner*)p;
+    if (owner == 0) {
         return 0;
     }
-    Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
     switch (msg->id) {
     case 0x5ED5BF20: {
@@ -1237,7 +1242,7 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
         const char* stateName = lbl_803BE260[state->stateKind].name;
         String base(stateName);
         String suffix("\n");
-        String full = base + suffix;
+        const String& full = base + suffix;
         fn_8028C188((char*)msg + 0x0C, (u32)full.mData, full.mLength);
         return 0;
     }
