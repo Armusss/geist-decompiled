@@ -9,18 +9,18 @@
 //
 // Notes from the investigation (scratch-verified with GC/1.3.2):
 // - `lwz s, src` / `lwz d, dst` give retail's pointer stores at 8/12(r1); parameter order must be (dst, src).
-// - the zero test is three __fabsf locals declared z, y, x with the sum compared to 0.
+// - the zero test is three FAbs locals (game/fabs.h) with the sum compared to 0; a zero vector has length 0.0f
+//   (retail fn_8017DF34 uses it).
 // - callers with an untouched source pointer declare it `const Vec3*`; in-place calls pass the same vector twice.
 
+#include "game/fabs.h"
 #include "game/types.h"
-
-float __fabsf(float x);
 
 inline float VecNormalize(Vec3* dst, const Vec3* src) {
     float len;
-    float az = __fabsf(src->z);
-    float ay = __fabsf(src->y);
-    float ax = __fabsf(src->x);
+    float ax = FAbs(src->x);
+    float ay = FAbs(src->y);
+    float az = FAbs(src->z);
     register float x, y, z, sq, t, w;
     register const Vec3* s;
     register Vec3* d;
@@ -28,6 +28,7 @@ inline float VecNormalize(Vec3* dst, const Vec3* src) {
         dst->x = 0.0f;
         dst->y = 0.0f;
         dst->z = 0.0f;
+        return 0.0f;
     } else {
         asm {
             lwz s, src

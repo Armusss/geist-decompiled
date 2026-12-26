@@ -11,6 +11,7 @@
 #include "game/owner.h"
 #include "game/actor.h"
 #include "game/msg.h"
+#include "game/vecnorm.h"
 
 void* VAlloc(int size);
 void VFree(void* p);
@@ -47,7 +48,38 @@ struct BehState {
     BehStateFunc update;
 };
 
-extern BehState gFollowBehStates[8];
+extern "C" {
+void fn_8022AC74(void* owner, void* beh);
+void fn_8022ACA0(void* owner, void* beh);
+void fn_8022ACCC(void* owner, void* beh);
+void fn_8022ADCC(void* owner, void* beh);
+void fn_8022AE18(void* owner, void* beh);
+void fn_8022AF5C(void* owner, void* beh);
+void fn_8022AFA8(void* owner, void* beh);
+void fn_8022AFAC(void* owner, void* beh);
+void fn_8022AFB0(void* owner, void* beh);
+void fn_8022AFF8(void* owner, void* beh);
+void fn_8022B000(void* owner, void* beh);
+void fn_8022B004(void* owner, void* beh);
+void fn_8022B008(void* owner, void* beh);
+void fn_8022B040(void* owner, void* beh);
+void fn_8022B078(void* owner, void* beh);
+void fn_8022B0B0(void* owner, void* beh);
+void fn_8022B0B8(void* owner, void* beh);
+void fn_8022B1E8(void* owner, void* beh);
+}
+
+// State table (0x803BD168): enter, exit, update.
+BehState gFollowBehStates[8] = {
+    {fn_8022B1E8, fn_8022B004, fn_8022AF5C},
+    {fn_8022B0B8, fn_8022B000, fn_8022AE18},
+    {0, 0, 0},
+    {0, 0, 0},
+    {fn_8022B0B0, fn_8022AFF8, fn_8022ADCC},
+    {fn_8022B078, fn_8022AFB0, fn_8022ACCC},
+    {fn_8022B040, fn_8022AFAC, fn_8022ACA0},
+    {fn_8022B008, fn_8022AFA8, fn_8022AC74},
+};
 
 // The attack request filled by fn_8022A180 and passed to Fn800F7F5C: a header pointing at its own data block.
 struct AttackInfo {
@@ -77,43 +109,27 @@ extern "C" int fn_800FC3B8(int condition);               // 0x800FC3B8
 extern int lbl_804D4EC0;  // position query id for characters
 extern int lbl_804D4EC4;  // position query id for other objects
 
-float __fabsf(float x);
 
 // Square root through the reciprocal square root estimate. Retail has the paired-single asm block
-// (lfs/ps_rsqrte/ps_res/stfs); kept in C while the unit does not fully match.
+// (user-approved helper, the same form as in u_800E0CB8.cpp).
 inline float FastSqrt(float x) {
-    float r;
+    register float r;
+    float y;
+
     if (x <= 0.0f) {
-        r = 0.0f;
+        return 0.0f;
     } else {
-        r = __fres(__frsqrte(x));
+        asm {
+            lfs r, x
+            ps_rsqrte r, r
+            ps_res r, r
+            stfs r, y
+        }
+        return y;
     }
-    return r;
 }
 
-// Normalizes src into dst and returns the old length (0 for a near-zero vector). Retail uses the shared
-// asm VecNormalize (include/game/vecnorm.h); kept in C while the unit does not fully match.
-inline float VecNormalize(Vec3* dst, const Vec3* src) {
-    float len;
-    float az = __fabsf(src->z);
-    float ay = __fabsf(src->y);
-    float ax = __fabsf(src->x);
-    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-    } else {
-        float x = src->x;
-        float y = src->y;
-        float z = src->z;
-        float r = __frsqrte(x * x + y * y + z * z);
-        dst->x = x * r;
-        dst->y = y * r;
-        dst->z = z * r;
-        len = __fres(r);
-    }
-    return len;
-}
+inline float VecLenSq(const Vec3* v) { return v->x * v->x + v->y * v->y + v->z * v->z; }
 
 // The 0x60-byte shot block the attack request points at.
 struct AttackShot {
@@ -257,7 +273,7 @@ int fn_8022A180(Owner* o, AttackInfo* info, int alt) {
                 delta.y = (float)dy;
                 delta.z = (float)dz;
             }
-            dist = FastSqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+            dist = FastSqrt(VecLenSq(&delta));
             VecNormalize(&delta, &delta);
             flat.x = delta.x;
             flat.y = delta.y;
@@ -301,7 +317,6 @@ int fn_8022A180(Owner* o, AttackInfo* info, int alt) {
     return 0;
 }
 //@@8022AC74
-extern "C" void fn_8022AC74(void* owner, void* beh);
 void fn_8022AC74(void* owner, void* beh) {
     if (beh) {
         FollowBehData* d = (FollowBehData*)((Beh*)beh)->data;
@@ -312,7 +327,6 @@ void fn_8022AC74(void* owner, void* beh) {
 }
 //@@end
 //@@8022ACA0
-extern "C" void fn_8022ACA0(void* owner, void* beh);
 void fn_8022ACA0(void* owner, void* beh) {
     if (beh) {
         FollowBehData* d = (FollowBehData*)((Beh*)beh)->data;
@@ -323,7 +337,6 @@ void fn_8022ACA0(void* owner, void* beh) {
 }
 //@@end
 //@@8022ACCC
-extern "C" void fn_8022ACCC(void* owner, void* beh);
 void fn_8022ACCC(void* owner, void* beh) {
     if (beh) {
         Owner* o = (Owner*)owner;
@@ -353,7 +366,6 @@ void fn_8022ACCC(void* owner, void* beh) {
 }
 //@@end
 //@@8022ADCC
-extern "C" void fn_8022ADCC(void* owner, void* beh);
 void fn_8022ADCC(void* owner, void* beh) {
     if (beh) {
         Owner* o = (Owner*)owner;
@@ -365,7 +377,6 @@ void fn_8022ADCC(void* owner, void* beh) {
 }
 //@@end
 //@@8022AE18
-extern "C" void fn_8022AE18(void* owner, void* beh);
 void fn_8022AE18(void* owner, void* beh) {
     char buf[0x60];
     AttackInfo info;
@@ -405,7 +416,6 @@ void fn_8022AE18(void* owner, void* beh) {
 }
 //@@end
 //@@8022AF5C
-extern "C" void fn_8022AF5C(void* owner, void* beh);
 void fn_8022AF5C(void* owner, void* beh) {
     if (beh) {
         Owner* o = (Owner*)owner;
@@ -417,15 +427,12 @@ void fn_8022AF5C(void* owner, void* beh) {
 }
 //@@end
 //@@8022AFA8
-extern "C" void fn_8022AFA8(void* owner, void* beh);
 void fn_8022AFA8(void* owner, void* beh) {}
 //@@end
 //@@8022AFAC
-extern "C" void fn_8022AFAC(void* owner, void* beh);
 void fn_8022AFAC(void* owner, void* beh) {}
 //@@end
 //@@8022AFB0
-extern "C" void fn_8022AFB0(void* owner, void* beh);
 void fn_8022AFB0(void* owner, void* beh) {
     if (beh) {
         FollowBehData* d = (FollowBehData*)((Beh*)beh)->data;
@@ -437,7 +444,6 @@ void fn_8022AFB0(void* owner, void* beh) {
 }
 //@@end
 //@@8022AFF8
-extern "C" void fn_8022AFF8(void* owner, void* beh);
 void fn_8022AFF8(void* owner, void* beh) {
     if (!beh) {
         return;
@@ -445,15 +451,12 @@ void fn_8022AFF8(void* owner, void* beh) {
 }
 //@@end
 //@@8022B000
-extern "C" void fn_8022B000(void* owner, void* beh);
 void fn_8022B000(void* owner, void* beh) {}
 //@@end
 //@@8022B004
-extern "C" void fn_8022B004(void* owner, void* beh);
 void fn_8022B004(void* owner, void* beh) {}
 //@@end
 //@@8022B008
-extern "C" void fn_8022B008(void* owner, void* beh);
 void fn_8022B008(void* owner, void* beh) {
     if (beh) {
         Beh* b = (Beh*)beh;
@@ -464,7 +467,6 @@ void fn_8022B008(void* owner, void* beh) {
 }
 //@@end
 //@@8022B040
-extern "C" void fn_8022B040(void* owner, void* beh);
 void fn_8022B040(void* owner, void* beh) {
     if (beh) {
         Beh* b = (Beh*)beh;
@@ -475,7 +477,6 @@ void fn_8022B040(void* owner, void* beh) {
 }
 //@@end
 //@@8022B078
-extern "C" void fn_8022B078(void* owner, void* beh);
 void fn_8022B078(void* owner, void* beh) {
     if (beh) {
         Beh* b = (Beh*)beh;
@@ -486,7 +487,6 @@ void fn_8022B078(void* owner, void* beh) {
 }
 //@@end
 //@@8022B0B0
-extern "C" void fn_8022B0B0(void* owner, void* beh);
 void fn_8022B0B0(void* owner, void* beh) {
     if (!beh) {
         return;
@@ -500,7 +500,6 @@ static inline float FollowRandTime(FollowBehData* d) {
     return (float)(d->unk14 - d->unk10) * RandFrac() + (float)d->unk10;
 }
 //@@8022B0B8
-extern "C" void fn_8022B0B8(void* owner, void* beh);
 void fn_8022B0B8(void* owner, void* beh) {
     char buf[0x60];
     AttackInfo info;
@@ -524,7 +523,6 @@ void fn_8022B0B8(void* owner, void* beh) {
 }
 //@@end
 //@@8022B1E8
-extern "C" void fn_8022B1E8(void* owner, void* beh);
 void fn_8022B1E8(void* owner, void* beh) {
     if (beh) {
         Owner* o = (Owner*)owner;

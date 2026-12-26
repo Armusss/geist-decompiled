@@ -6,7 +6,9 @@
 
 #include <math.h>
 #include "game/types.h"
+#include "game/fabs.h"
 #include "game/string.h"
+#include "game/vecnorm.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -269,44 +271,13 @@ int SpinMsg(Actor* a, int msg, void* data, int arg) {
     return ret == -999999 ? 0 : ret;
 }
 
-float __fabsf(float x);
-
 // Number of components whose magnitude is above the float epsilon.
-inline int VecNonZero(const Vec3* v) {
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
-    float ax = __fabsf(v->x);
+inline int VecNonZero(Vec3* v) {
+    float ax = FAbs(v->x);
+    float ay = FAbs(v->y);
+    float az = FAbs(v->z);
 
     return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f);
-}
-
-// C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res asm block), which may
-// only be used once the whole unit flips to Matching: replace this with the include then. With it SwarmUpdate has 4
-// diffs left. Returns the (approximate) length.
-inline float VecNormalize(Vec3* dst, const Vec3* src) {
-    double x, y, z, len, inv;
-
-    if (VecNonZero(src) == 0) {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-        return 0.0f;
-    }
-    x = (double)src->x;
-    y = (double)src->y;
-    z = (double)src->z;
-    {
-        double xx = x * x;
-        double yy = y * y;
-        double zz = z * z;
-
-        len = xx + yy + zz;
-    }
-    inv = __frsqrte(len);
-    dst->x = (float)(x * inv);
-    dst->y = (float)(y * inv);
-    dst->z = (float)(z * inv);
-    return __fres(len);
 }
 
 // Random float in [0, 1].

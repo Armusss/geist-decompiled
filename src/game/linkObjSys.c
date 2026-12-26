@@ -6,22 +6,12 @@
 // state callbacks of the player that use the host's animation tables.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/fabs.h"
 #include "game/string.h"
 #include "game/msg.h"
 
 typedef unsigned char u8;
 typedef unsigned long u32;
-
-// From MSL's cmath.
-inline double fabs(double f)
-{
-    return __fabs(f);
-}
-
-inline float fabs(float f)
-{
-    return __fabsf(f);
-}
 
 struct Vec3 {
     float x, y, z;
@@ -582,7 +572,7 @@ static inline u8 LinkMatricesAgree(Mtx34* a, Mtx34* b)
     d.x = a->pos.x - b->pos.x;
     d.y = a->pos.y - b->pos.y;
     d.z = a->pos.z - b->pos.z;
-    if (fabs(d.x) > 4.0f || fabs(d.y) > 4.0f || fabs(d.z) > 4.0f) {
+    if (FAbs(d.x) > 4.0f || FAbs(d.y) > 4.0f || FAbs(d.z) > 4.0f) {
         return 0;
     }
     for (i = 0; i != 3; i++) {
@@ -590,7 +580,7 @@ static inline u8 LinkMatricesAgree(Mtx34* a, Mtx34* b)
         Vec3 rowB;
         fn_800A025C(&rowA, a, i);
         fn_800A025C(&rowB, b, i);
-        if (fabs(1.0f - (rowA.x * rowB.x + rowA.y * rowB.y + rowA.z * rowB.z)) > 0.02f) {
+        if (FAbs(1.0f - (rowA.x * rowB.x + rowA.y * rowB.y + rowA.z * rowB.z)) > 0.02f) {
             return 0;
         }
     }

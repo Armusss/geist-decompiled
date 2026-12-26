@@ -806,6 +806,9 @@ int fn_80182BB0(const void* behp, Projectile* p) {
 // trail's own literal, so they are file constants).
 static const Vec3 sBackTrail = {0.0f, -1536.0f, 0.0f};
 static const Vec3 sLongTrail = {0.0f, 2048.0f, 0.0f};
+// Milliseconds until the projectile has its full size (0x804D8324). Retail's constant pool shows that it is defined
+// here, ahead of the code that uses it; that it is an array of one entry is our guess.
+static const float sGrowTime[1] = {40.0f};
 
 void fn_801837FC(BehKind* kind, Projectile* p) {
     Mtx34 m;
@@ -879,7 +882,7 @@ void fn_80183B98(BehKind* kind, Projectile* p) {
     float t = (p->state & 0x10) ? Clamp(1.0f - p->age / 800.0f, 0.0f, 1.0f)
                                 : Clamp(1.0f - p->age / 300.0f, 0.0f, 1.0f);
     {
-        float s = p->age / 40.0f;
+        float s = p->age / sGrowTime[0];
         off.y *= lbl_804D301C < s ? lbl_804D301C : s;
     }
     Vec3* pos;
@@ -956,7 +959,20 @@ struct MaterialFx {
     u32 name;
 };
 
-extern MaterialFx lbl_803A8690[11];
+// Effect name of each floor material (0x803A8690).
+MaterialFx lbl_803A8690[11] = {
+    {129, 0x760F24CB},
+    {130, 0x00200587},
+    {131, 0x7DCA7307},
+    {132, 0x00267765},
+    {133, 0x871F673D},
+    {134, 0x00014479},
+    {135, 0x6CDB0AA0},
+    {136, 0xA97D71EE},
+    {137, 0x0028BEAD},
+    {138, 0x04E8CCF7},
+    {139, 0x040C0F5C},
+};
 
 void fn_80184194(int material, IVec3* pos, u32 def) {
     int fx = -1;

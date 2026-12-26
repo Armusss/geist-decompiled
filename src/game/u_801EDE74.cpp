@@ -12,6 +12,7 @@ static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
 };
 
+#include "game/fabs.h"
 #include "game/msg.h"
 
 class Actor;
@@ -124,7 +125,7 @@ extern "C" void fn_80048BA8(void*, void*, int);
 extern "C" int fn_800498D0(void*);
 void Fn800F7F5C(int, int, int, int, void*, float);
 extern "C" void fn_80050EB0(void*);
-extern "C" int lbl_8049D1C8[];
+int gHeldItemBones[16];                     // 0x8049D1C8, hit bones of the held-item states
 int ModelBoneName(int, int);
 int ModelBoneNodeChain(int, int, int*, int);
 extern "C" void* fn_800A384C(void*);
@@ -140,7 +141,7 @@ static inline void PlayerWeaponDataOf(OwnerObject* h, HostSound** hd, int* cond)
         }
     }
 }
-extern "C" void fn_801F0ED8(void);
+int PlayerItemMessageHandler(int param, void* pv);
 extern "C" void FxStart(void*, int, int);
 extern "C" int SendMsg(int to, int msg, void* data);
 
@@ -185,14 +186,14 @@ struct PlayerSlotEntry {
 };
 extern "C" PlayerSlotEntry lbl_803B9378[];
 extern "C" void fn_8008E824(void* set, int index, float speed);
-extern "C" float fabsf(float);
-float __fabsf(float x);
 int PlayerHeldItemSlotCheck(void*, float);
 int PlayerGunAimStateUpdate(PlayerObj* p, float f);
 extern "C" int rand(void);
 extern "C" float fn_800699B8(void*);
 extern "C" void fn_800699A8(void*);
-extern "C" float lbl_804D52A8;
+void* sZoomTickFx = (void*)-1;               // 0x804D3328
+void* sZoomAnimFx = (void*)-1;               // 0x804D332C
+float sGunAimTime;                          // 0x804D52A8
 extern "C" int fn_802A1D04(void);
 extern "C" int fn_800C5210(int, int, void*);
 
@@ -277,7 +278,7 @@ void PlayerBeginHeldItemState(void* pv)
     p->flags50 &= ~0x20000u;
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                              lbl_803B9378[20].anims[slot], 0, 0);
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 1;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[20].anims[slot], 0, 0);
@@ -328,7 +329,7 @@ void PlayerBeginZoomState(void* pv)
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
     p->field98 = fn_800A1BC8(hd->field14, hd->field18, lbl_803B9378[19].anims[slot], cond, 0);
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 0x19;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[19].anims[slot], 0, 0);
@@ -385,7 +386,7 @@ void PlayerBeginHeldItemStateAlt(void* pv)
     cond = 0;
     PlayerWeaponDataOf((OwnerObject*)p->field26e8, &hd, &cond);
     p->field98 = fn_800A1BC8(hd->field14, hd->field18, lbl_803B9378[18].anims[slot], cond, 0);
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 0x59;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[18].anims[slot], 0, 0);
@@ -445,14 +446,14 @@ void PlayerSetupHeldItemState(void* pv)
         bone = 8;
     } else {
         bone = ModelBoneNodeChain((int)p->field58, ModelBoneName((int)p->field58, p->field26b0),
-                                  lbl_8049D1C8, 0x10);
+                                  gHeldItemBones, 0x10);
         if (bone == -1) {
             bone = 8;
         }
     }
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[13].anims[slot], bone << 1, 0);
-    p->fielde4 = fn_801F0ED8;
+    p->fielde4 = (void (*)(void))PlayerItemMessageHandler;
     p->fieldfc = 0x50;
     p->field7e0 = 0;
     zoom = (ZoomSource*)p->field26c8;
@@ -528,7 +529,7 @@ void PlayerSetupGunItemState(void* pv)
     slot = p->field73c;
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                              lbl_803B9378[11].anims[slot], 0, 0);
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 0x11;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[11].anims[slot], 0, 0);
@@ -614,7 +615,7 @@ void PlayerSetupGunItemStateAlt(void* pv)
     slot = p->field73c;
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                              lbl_803B9378[10].anims[slot], 0, 0);
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 0x11;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[10].anims[slot], 0, 0);
@@ -701,7 +702,6 @@ void PlayerGunZoomAnimUpdate(PlayerObj* p, float f)
 // sounds, installs the 0x801F0ED8 callback, resolves the effect stored in the
 // unit's name slot, resets the zoom mode and applies the current FOV.
 extern "C" void* fn_800F7994(void* name, u32 hash);
-extern "C" void* lbl_804D332C;
 
 void PlayerBeginHeldItemStateAim(void* pv)
 {
@@ -716,14 +716,14 @@ void PlayerBeginHeldItemStateAim(void* pv)
     slot = p->field73c;
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                              lbl_803B9378[9].anims[slot], 0, 0);
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 0x10;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[9].anims[slot], 0, 0);
     p->fieldfc = 0x10;
 
-    lbl_804D332C = fn_800F7994((void*)name, 0x9d1c245c);
-    FxStart(lbl_804D332C, 0, 0);
+    sZoomAnimFx = fn_800F7994((void*)name, 0x9d1c245c);
+    FxStart(sZoomAnimFx, 0, 0);
 
     p->field7e0 = 0;
     {
@@ -791,7 +791,7 @@ void PlayerBeginHeldItemStateId11(void* pv)
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18, lbl_803B9378[8].anims[slot], 0, 0);
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 0x11;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c, lbl_803B9378[8].anims[slot], 0, 0);
     p->fieldfc = 0x11;
@@ -861,7 +861,7 @@ void PlayerBeginHeldItemStateAim1(void* pv)
     slot = p->field73c;
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                              lbl_803B9378[5].anims[slot], 0, 0);
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 1;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[5].anims[slot], 0, 0);
@@ -872,9 +872,11 @@ void PlayerBeginHeldItemStateAim1(void* pv)
 // Queries both item-name hashes, then updates the zoom mode, the FOV and the
 // zoom sounds, and finally runs the follow-up helper unless the held slot was
 // switched. Names are descriptive guesses.
-void PlayerGunZoomItemQueryUpdate(void* pv, float f)
+// The larger of the two (the same helper as in u_800C99E8).
+static inline float MaxF(float a, float b) { return a > b ? a : b; }
+
+void PlayerGunZoomItemQueryUpdate(PlayerObj* p, float f)
 {
-    PlayerObj* p = (PlayerObj*)pv;
     float maxAbs;
     int nameA;
     int nameB;
@@ -888,7 +890,7 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
     PlayerSelectCollisionUpdate(p, f);
     p->field7d0 = 1;
 
-    maxAbs = __fabsf(p->field38c) > __fabsf(p->field394) ? __fabsf(p->field38c) : __fabsf(p->field394);
+    maxAbs = MaxF(FAbs(p->field38c), FAbs(p->field394));
     if (0.0f != maxAbs)
         fn_8008E824(p->field7c, 0, maxAbs);
 
@@ -939,7 +941,7 @@ void PlayerSetupGunItemQueryFollow(void* pv)
     while (p->field98 == -1) {
             p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                                  lbl_803B9378[3].anims[slot], flag, 0);
-        p->field8c = (void*)fn_801F0ED8;
+        p->field8c = (void*)PlayerItemMessageHandler;
         p->fielda4 = 1;
         if (p->field98 == -1 && flag != 0)
             flag = 0;
@@ -958,7 +960,6 @@ void PlayerPlayHeldItemAnim(void* pv)
 }
 
 extern "C" void* fn_800F7994(void* name, u32 hash);
-extern "C" void* lbl_804D3328;
 
 // 0x801EFC00: per-frame gun/zoom state update without the initial timer reset.
 // Keeps the aim factor across the update and the collision call, toggles the
@@ -1025,13 +1026,13 @@ void PlayerBeginZoomHeldItemState(void* pv)
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                              lbl_803B9378[2].anims[slot], 0, 0);
     p->fielda4 = 0x10;
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[2].anims[slot], 0, 0);
     p->fieldfc = 0x10;
 
-    lbl_804D3328 = fn_800F7994((void*)name, 0xafef562b);
-    FxStart(lbl_804D3328, 0, 0);
+    sZoomTickFx = fn_800F7994((void*)name, 0xafef562b);
+    FxStart(sZoomTickFx, 0, 0);
 
     p->field7e0 = 0;
     {
@@ -1088,7 +1089,7 @@ void PlayerStartHeldItemZoom(void* pv)
     p->fielda4 = 1;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[1].anims[slot], 0, 0);
-    p->fielde4 = fn_801F0ED8;
+    p->fielde4 = (void (*)(void))PlayerItemMessageHandler;
     p->fieldfc = 1;
     p->field7d0 = 0;
 }
@@ -1152,7 +1153,7 @@ void PlayerSetupHeldItemRandomState(void* pv)
         p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                                  lbl_803B9378[0].anims[0], p->field7d4, 0);
     }
-    p->field8c = (void*)fn_801F0ED8;
+    p->field8c = (void*)PlayerItemMessageHandler;
     p->fielda4 = 1;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[0].anims[0], p->field7d4, 0);
@@ -1161,7 +1162,7 @@ void PlayerSetupHeldItemRandomState(void* pv)
         p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                                  lbl_803B9378[0].anims[0], p->field7d4, 0);
     }
-    p->fielde4 = fn_801F0ED8;
+    p->fielde4 = (void (*)(void))PlayerItemMessageHandler;
     p->fieldfc = 1;
 }
 
@@ -1246,7 +1247,7 @@ int PlayerGunAimStateUpdate(PlayerObj* p, float f)
     PlayerWeaponQueryName(&nameB, p->field38, 0xdff3097a);
 
     if (p->field314 > 0)
-        lbl_804D52A8 += f;
+        sGunAimTime += f;
 
     if (p->field7e0 == 0) {
         handled = 0;
@@ -1261,7 +1262,7 @@ int PlayerGunAimStateUpdate(PlayerObj* p, float f)
                 PlayerSetHeldSlotMode(p, 2);
                 return 1;
             }
-            lbl_804D52A8 = 0.0f;
+            sGunAimTime = 0.0f;
             PlayerResetGunTimer(p);
             ret = Fn800F7DEC(nameA, nameB, 0x20ee36,
                              fn_800498D0(p), 0);
@@ -1288,15 +1289,15 @@ int PlayerGunAimStateUpdate(PlayerObj* p, float f)
                 break;
             }
         } else if (p->field7a4 == 5) {
-            lbl_804D52A8 = 0.0f;
+            sGunAimTime = 0.0f;
             PlayerSetHeldSlotMode(p, 3);
         }
-    } else if ((p->field314 & 1) != 0 || lbl_804D52A8 > 1000.0f) {
+    } else if ((p->field314 & 1) != 0 || sGunAimTime > 1000.0f) {
         if (p->field7a4 == 1) {
             PlayerSetHeldSlotMode(p, 2);
             return 1;
         }
-        lbl_804D52A8 = 0.0f;
+        sGunAimTime = 0.0f;
         PlayerResetGunTimer(p);
         ret = Fn800F7DEC(nameA, nameB, 0xf829db93,
                          fn_800498D0(p), 0);
@@ -1326,7 +1327,7 @@ int PlayerGunAimStateUpdate(PlayerObj* p, float f)
             break;
         }
     } else if (p->field7a4 == 8) {
-        lbl_804D52A8 = 0.0f;
+        sGunAimTime = 0.0f;
         PlayerSetHeldSlotMode(p, 3);
     }
 
@@ -1499,20 +1500,20 @@ unsigned long AssetFind(unsigned long group, unsigned long hash);
 
 // LoadPlayerGunAssets: fills the global asset-handle table.
 extern "C" void fn_801F157C(void) {
-    lbl_8049D1C8[0]  = AssetFind(0xF1754BF2, 0x0021C5E0);
-    lbl_8049D1C8[1]  = AssetFind(0xF1754BF2, 0x0024805F);
-    lbl_8049D1C8[2]  = AssetFind(0xF1754BF2, 0x101844CC);
-    lbl_8049D1C8[3]  = AssetFind(0xF1754BF2, 0x48874F6E);
-    lbl_8049D1C8[4]  = AssetFind(0xF1754BF2, 0x04A53FC1);
-    lbl_8049D1C8[5]  = AssetFind(0xF1754BF2, 0x967DAAC6);
-    lbl_8049D1C8[6]  = AssetFind(0xF1754BF2, 0xD9404234);
-    lbl_8049D1C8[7]  = AssetFind(0xF1754BF2, 0x0450B2BB);
-    lbl_8049D1C8[8]  = AssetFind(0xF1754BF2, 0x922BF04E);
-    lbl_8049D1C8[9]  = AssetFind(0xF1754BF2, 0x8C73DFA9);
-    lbl_8049D1C8[10] = AssetFind(0xF1754BF2, 0x90AEEEE4);
-    lbl_8049D1C8[11] = AssetFind(0xF1754BF2, 0x04A2F9AA);
-    lbl_8049D1C8[12] = AssetFind(0xF1754BF2, 0x04A48BC0);
-    lbl_8049D1C8[13] = AssetFind(0xF1754BF2, 0x8671DB2A);
-    lbl_8049D1C8[14] = AssetFind(0xF1754BF2, 0x044E6CA4);
-    lbl_8049D1C8[15] = AssetFind(0xF1754BF2, 0x044FFEBA);
+    gHeldItemBones[0]  = AssetFind(0xF1754BF2, 0x0021C5E0);
+    gHeldItemBones[1]  = AssetFind(0xF1754BF2, 0x0024805F);
+    gHeldItemBones[2]  = AssetFind(0xF1754BF2, 0x101844CC);
+    gHeldItemBones[3]  = AssetFind(0xF1754BF2, 0x48874F6E);
+    gHeldItemBones[4]  = AssetFind(0xF1754BF2, 0x04A53FC1);
+    gHeldItemBones[5]  = AssetFind(0xF1754BF2, 0x967DAAC6);
+    gHeldItemBones[6]  = AssetFind(0xF1754BF2, 0xD9404234);
+    gHeldItemBones[7]  = AssetFind(0xF1754BF2, 0x0450B2BB);
+    gHeldItemBones[8]  = AssetFind(0xF1754BF2, 0x922BF04E);
+    gHeldItemBones[9]  = AssetFind(0xF1754BF2, 0x8C73DFA9);
+    gHeldItemBones[10] = AssetFind(0xF1754BF2, 0x90AEEEE4);
+    gHeldItemBones[11] = AssetFind(0xF1754BF2, 0x04A2F9AA);
+    gHeldItemBones[12] = AssetFind(0xF1754BF2, 0x04A48BC0);
+    gHeldItemBones[13] = AssetFind(0xF1754BF2, 0x8671DB2A);
+    gHeldItemBones[14] = AssetFind(0xF1754BF2, 0x044E6CA4);
+    gHeldItemBones[15] = AssetFind(0xF1754BF2, 0x044FFEBA);
 }
