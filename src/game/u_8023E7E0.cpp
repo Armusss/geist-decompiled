@@ -127,7 +127,7 @@ int rand(void);                                              // 0x802F2CFC
 int SendMsg(int to, int msg, void* data);                    // 0x800265D4
 int fn_80019F88(void* data, Actor* actor);                   // 0x80019F88
 String operator+(const String& a, const String& b);        // 0x800225C8
-void fn_800B1AB8(Actor* actor, int kind, float f, int a);    // 0x800B1AB8
+void fn_800B1AB8(float f, Actor* actor, int kind, int a);    // 0x800B1AB8
 int fn_800B1EF4(Actor* actor, int kind);                     // 0x800B1EF4
 void fn_800B1F20(Actor* actor, int kind);                    // 0x800B1F20
 void fn_800B2418(Actor* actor, int kind, float f);           // 0x800B2418
@@ -428,7 +428,7 @@ int HostRideDState3Update(void* owner) {
     if (kind < 4) {
         if (fn_800B1EF4(a, kind) == 0) {
             fn_800B1F20(a, kind);
-            fn_800B1AB8(a, kind, -1.0f, 1);
+            fn_800B1AB8(-1.0f, a, kind, 1);
         }
         if (fn_800B2454(a, kind) == 0) {
             fn_800B2418(a, kind, 8000.0f);
@@ -483,7 +483,7 @@ int HostRideDState3Enter(void* owner) {
 
         if (fn_800B1EF4(a, kind) == 0) {
             fn_800B1F20(a, kind);
-            fn_800B1AB8(a, kind, -1.0f, 1);
+            fn_800B1AB8(-1.0f, a, kind, 1);
         }
         if (fn_800B2454(a, kind) == 0) {
             fn_800B2418(a, kind, 8000.0f);
@@ -513,7 +513,7 @@ int HostRideDState2Update(void* owner) {
     if (kind < 4) {
         if (fn_800B1EF4(a, kind) == 0) {
             fn_800B1F20(a, kind);
-            fn_800B1AB8(a, kind, -1.0f, 1);
+            fn_800B1AB8(-1.0f, a, kind, 1);
         }
         if (fn_800B2454(a, kind) == 0) {
             fn_800B2418(a, kind, 8000.0f);
@@ -569,7 +569,7 @@ int HostRideDState2Enter(void* owner) {
     if (kind != 4) {
         if (fn_800B1EF4(a, kind) == 0) {
             fn_800B1F20(a, kind);
-            fn_800B1AB8(a, kind, -1.0f, 1);
+            fn_800B1AB8(-1.0f, a, kind, 1);
         }
         if (fn_800B2454(a, kind) == 0) {
             fn_800B2418(a, kind, 8000.0f);
@@ -604,7 +604,7 @@ int HostRideDState1Update(void* owner) {
     if (kind < 4) {
         if (fn_800B1EF4(a, kind) == 0) {
             fn_800B1F20(a, kind);
-            fn_800B1AB8(a, kind, -1.0f, 1);
+            fn_800B1AB8(-1.0f, a, kind, 1);
         }
         if (fn_800B2454(a, kind) == 0) {
             fn_800B2418(a, kind, 8000.0f);

@@ -209,7 +209,7 @@ int fn_80019F88(void* data, Actor* actor);                      // 0x80019F88
 String operator+(const String& a, const String& b);           // 0x800225C8
 int fn_80049940();                                              // 0x80049940
 u32 fn_8008DCDC(int a, int b, int c, int d);                    // 0x8008DCDC
-void fn_800B1AB8(Actor* actor, int kind, float f, int a);       // 0x800B1AB8
+void fn_800B1AB8(float f, Actor* actor, int kind, int a);       // 0x800B1AB8
 u32 fn_800B1ED4(Actor* actor, int kind);                        // 0x800B1ED4
 int fn_800B1EF4(Actor* actor, int kind);                        // 0x800B1EF4
 void fn_800B1F20(Actor* actor, int kind);                       // 0x800B1F20
@@ -1228,7 +1228,7 @@ int HostRideJNextState(void* owner) {
         OwnerValue((Owner*)a, t);
         n = fn_800B22F8(a, kind);
         if (flags & 8) {
-            fn_800B1AB8(a, kind, -1.0f, 3);
+            fn_800B1AB8(-1.0f, a, kind, 3);
             return 5;
         }
         if (n <= 1) {

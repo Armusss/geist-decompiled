@@ -192,7 +192,7 @@ void fn_8008F4EC(int anim, int a);                           // 0x8008F4EC
 void fn_8008F4F0(int anim, int a, float f);                  // 0x8008F4F0
 void fn_80090778(int anim, int a, int b, int c, int d, int e, float f); // 0x80090778
 int fn_80090EA4(int owner, int a);                           // 0x80090EA4
-void fn_800B1AB8(Actor* actor, int phase, float f, int a);   // 0x800B1AB8
+void fn_800B1AB8(float f, Actor* actor, int phase, int a);   // 0x800B1AB8
 void fn_800B1ED4(Actor* actor, int phase);                   // 0x800B1ED4
 int fn_800B1EF4(Actor* actor, int phase);                    // 0x800B1EF4
 void fn_800B1F20(Actor* actor, int phase);                   // 0x800B1F20
@@ -591,7 +591,7 @@ int HostRideBState2Update(void* p) {
         if (fn_800B1EF4(a, phase) == 0) {
             fn_800B2418(a, phase, 10000.0f);
             fn_800B1F20(a, phase);
-            fn_800B1AB8(a, phase, -1.0f, 1);
+            fn_800B1AB8(-1.0f, a, phase, 1);
             FollowSetTargetObj(&a->st, target);
         } else {
             if (fn_800B2454(a, phase)) {

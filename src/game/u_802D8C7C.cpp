@@ -165,7 +165,7 @@ void fn_8028C188(void* out, const char* s, int length);
 String operator+(const String& a, const String& b);
 int  SendMsg(int to, int msg, void* data);
 int  rand(void);
-void fn_800B1AB8(Owner* self, int a, f32 delay, int b);
+void fn_800B1AB8(f32 delay, Owner* self, int a, int b);
 int  fn_800B26B8(Owner* self);
 int  fn_800B261C(Owner* self, int value, int* out);
 int  fn_800B1EF4(Owner* self, int index = 0);
@@ -554,7 +554,7 @@ static inline void ScanArm(Owner* a, Owner* b) {
     a->unk16c |= 2;
     a->unk16c |= 1;
     a->unk178 = 1;
-    fn_800B1AB8(a, 1, -1.0f, 1);
+    fn_800B1AB8(-1.0f, a, 1, 1);
 }
 
 // Links the two actors unless they already belong to the same group: arms `a`
@@ -1091,7 +1091,7 @@ int FollowWaitStateEnter(Owner* owner)
     index = fn_800B26B8(self);
     if (index < 4 && fn_800B1EF4(self, index) == 0) {
         fn_800B1F20(self, index);
-        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B1AB8(-1.0f, self, index, 1);
         fn_800B261C(self, index, (int*)&t);
         if (t != 0)
             fn_800C9FC0(self, (void*)t->unk038, 10000.0f);
@@ -1132,7 +1132,7 @@ u32 FollowSearchStateUpdate(Owner* owner)
             if (target != 0 && fn_800B22F8(self, index) <= 1) {
                 fn_800B2418(5000.0f, self, index);
                 fn_800B1F20(self, index);
-                fn_800B1AB8(self, index, -1.0f, 1);
+                fn_800B1AB8(-1.0f, self, index, 1);
                 FollowSetTargetObj(self->unk270, target);
                 if (st->unk10 > 3000.0f)
                     return 1;
@@ -1217,7 +1217,7 @@ u32 FollowSearchTimerArm(Owner* owner)
     index = fn_800B26B8(self);
     if (index < 4 && fn_800B1EF4(self, index) == 0) {
         fn_800B1F20(self, index);
-        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B1AB8(-1.0f, self, index, 1);
         fn_800B261C(self, index, (int*)&target);
         if (target != 0)
             fn_800C9FC0(self, (void*)target->unk38, 10000.0f);
@@ -1264,7 +1264,7 @@ u32 FollowApproachStateUpdate(Owner* owner)
             if (target != 0 && fn_800B22F8(self, index) <= 1) {
                 fn_800B2418(5000.0f, self, index);
                 fn_800B1F20(self, index);
-                fn_800B1AB8(self, index, -1.0f, 1);
+                fn_800B1AB8(-1.0f, self, index, 1);
                 FollowSetTargetObj(self->unk270, target);
                 fn_800C9FC0(self, (void*)target->unk38, 10000.0f);
             }
@@ -1456,7 +1456,7 @@ int FollowIdleStateEnter(Owner* owner)
     index = fn_800B26B8(self);
     if (index < 4 && fn_800B1EF4(self, index) == 0) {
         fn_800B1F20(self, index);
-        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B1AB8(-1.0f, self, index, 1);
         fn_800B261C(self, index, (int*)&t);
         if (t != 0)
             fn_800C9FC0(self, (void*)t->unk038, 10000.0f);
