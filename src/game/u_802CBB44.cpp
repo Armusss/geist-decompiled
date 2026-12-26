@@ -1618,36 +1618,35 @@ void StoneMenApplyStateAnim(void* owner, int variant)
     count = AnimBankGetSetCount(self->field0C4->field14,
                                 self->field0C4->field1C,
                                 lbl_803C51F8[ctrl->state].field00);
-    if (count != 0) {
-        if (variant < count) {
-            if (variant < 0)
-                variant = rand() % count;
+    if (count == 0 || variant >= count)
+        return;
 
-            if (ctrl->field14 == 1 &&
-                (ctrl->state == 1 || ctrl->state == 2 || ctrl->state == 3)) {
-                Msg400Reply reply;
-                int result = SendMsg(self->field608, 0x400, &reply);
+    if (variant < 0)
+        variant = rand() % count;
 
-                if (result != 0 && reply.hit != 0)
-                    scale = 5.0f;
-                else
-                    scale = 6.5f;
-            }
+    if (ctrl->field14 == 1 &&
+        (ctrl->state == 1 || ctrl->state == 2 || ctrl->state == 3)) {
+        Msg400Reply reply;
+        int result = SendMsg(self->field608, 0x400, &reply);
 
-            handle = fn_800A1BC8(self->field0C4->field14, self->field0C4->field1C,
-                                 lbl_803C51F8[ctrl->state].field00, variant, 0);
-            if (fn_8008E7D0() != 0) {
-                ConditionSetBit(self->conditions, 0x1c, 0);
-                if (HasCondition(self->conditions, 0xe) != 0) {
-                    ConditionSetBit(self->conditions, 0xe, 0);
-                    fn_8008F230(self->field0D4, 0, 0, 0.0f);
-                } else {
-                    fn_8008F230(self->field0D4, 0, 1, 52776558133248.0);
-                }
-                fn_80090974(self->field0D4, 0, handle, scale, 9, lbl_803C51F8[ctrl->state].fn10, self);
-                ctrl->arg = handle;
-            }
+        if (result != 0 && reply.hit != 0)
+            scale = 5.0f;
+        else
+            scale = 6.5f;
+    }
+
+    handle = fn_800A1BC8(self->field0C4->field14, self->field0C4->field1C,
+                         lbl_803C51F8[ctrl->state].field00, variant, 0);
+    if (fn_8008E7D0() != 0) {
+        ConditionSetBit(self->conditions, 0x1c, 0);
+        if (HasCondition(self->conditions, 0xe) != 0) {
+            ConditionSetBit(self->conditions, 0xe, 0);
+            fn_8008F230(self->field0D4, 0, 0, 0.0f);
+        } else {
+            fn_8008F230(self->field0D4, 0, 1, 52776558133248.0);
         }
+        fn_80090974(self->field0D4, 0, handle, scale, 9, lbl_803C51F8[ctrl->state].fn10, self);
+        ctrl->arg = handle;
     }
 }
 
