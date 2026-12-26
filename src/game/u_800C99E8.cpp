@@ -1129,7 +1129,7 @@ struct MoveKindOwner {
 extern "C" int fn_800CC21C(MoveKindOwner* o) {
     return IsMoveKind(*o->kind);
 }
-extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, int* owner);
+extern "C" float fn_800CC308(void* self, int rise, int sweep, int* surface, int* owner);
 extern "C" float fn_800CC2D0(MoveOwner* o, int sweep, int* surface, int* owner) {
     return fn_800CC308(o, 0, sweep, surface, owner);
 }
@@ -1154,8 +1154,16 @@ static inline void MoveGroundStore(MoveOwner* o, GroundHit* hit, int* surface, i
 // How often each actor type refreshes its ground height (frames).
 static int sFloorInterval[4] = {32, 8, 1, 1};
 
+// Same inline as in u_8029E714.
+static inline void IVec3Set(IVec3* v, int x, int y, int z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
 // Finds the ground below the owner (cached while snapRate <= 1) and keeps the owner it stands on informed.
-extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, int* owner) {
+extern "C" float fn_800CC308(void* self, int rise, int sweep, int* surface, int* owner) {
+    MoveOwner* o = (MoveOwner*)self;
     if (HasCondition(o->cond270, 0x3E)) {
         return -999999.0f;
     }
@@ -1176,68 +1184,51 @@ extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, in
         }
     }
 
-    IVec3 bottom;
-    IVec3 top;
+    IVec3 seg[2];
     GroundHit hit;
     memset(&hit, 0, sizeof(hit));
     o->floor918 = -999999.0f;
     hit.owner = -1;
 
-    top = *(IVec3*)o->pos;
-    bottom = *(IVec3*)o->pos;
-    top.z += rise;
-    bottom.z -= 20000;
+    seg[0] = *(IVec3*)o->pos;
+    seg[1] = *(IVec3*)o->pos;
+    seg[0].z += rise;
+    seg[1].z -= 20000;
     if (o->snapRate > 1.5f) {
-        top.z += __abs(o->data40->height);
+        seg[0].z += __abs(o->data40->height);
     }
     if (sweep != 0) {
-        if (fn_8001F928(o, &top, 0x14000000, fn_800CC8CC, &hit)) {
+        if (fn_8001F928(o, seg, 0x14000000, fn_800CC8CC, &hit)) {
             MoveGroundStore(o, &hit, surface, owner);
         } else {
-            top.z = o->pos[2] + __abs(o->data40->height);
-            if (fn_8001F928(o, &top, 0x14000000, fn_800CC8CC, &hit)) {
+            seg[0].z = o->pos[2] + __abs(o->data40->height);
+            if (fn_8001F928(o, seg, 0x14000000, fn_800CC8CC, &hit)) {
                 MoveGroundStore(o, &hit, surface, owner);
             }
         }
     } else {
-        if (fn_8001F718(o, &top, 0x4000000, &o->skip50, fn_800CC8CC, &hit)) {
+        if (fn_8001F718(o, seg, 0x4000000, &o->skip50, fn_800CC8CC, &hit)) {
             MoveGroundStore(o, &hit, surface, owner);
         }
     }
 
     if (fn_800BA7FC(0x21)) {
-        fn_80009170(&top, &bottom, 0xFF, 0xFF, 0);
+        fn_80009170(&seg[0], &seg[1], 0xFF, 0xFF, 0);
         if (-999999.0f != o->floor918) {
             IVec3 a;
             IVec3 b;
 
-            a.x = top.x + 100;
-            a.y = top.y + 100;
-            a.z = 100.0f + o->floor918;
-            b.x = top.x - 100;
-            b.y = top.y - 100;
-            b.z = o->floor918 - 100.0f;
+            IVec3Set(&a, seg[0].x + 100, seg[0].y + 100, 100.0f + o->floor918);
+            IVec3Set(&b, seg[0].x - 100, seg[0].y - 100, o->floor918 - 100.0f);
             fn_80009170(&a, &b, 0xFF, 0, 0);
-            a.x = top.x + 100;
-            a.y = top.y + 100;
-            a.z = o->floor918 - 100.0f;
-            b.x = top.x - 100;
-            b.y = top.y - 100;
-            b.z = 100.0f + o->floor918;
+            IVec3Set(&a, seg[0].x + 100, seg[0].y + 100, o->floor918 - 100.0f);
+            IVec3Set(&b, seg[0].x - 100, seg[0].y - 100, 100.0f + o->floor918);
             fn_80009170(&a, &b, 0xFF, 0, 0);
-            a.x = top.x + 100;
-            a.y = top.y - 100;
-            a.z = 100.0f + o->floor918;
-            b.x = top.x - 100;
-            b.y = top.y + 100;
-            b.z = o->floor918 - 100.0f;
+            IVec3Set(&a, seg[0].x + 100, seg[0].y - 100, 100.0f + o->floor918);
+            IVec3Set(&b, seg[0].x - 100, seg[0].y + 100, o->floor918 - 100.0f);
             fn_80009170(&a, &b, 0xFF, 0, 0);
-            a.x = top.x + 100;
-            a.y = top.y - 100;
-            a.z = o->floor918 - 100.0f;
-            b.x = top.x - 100;
-            b.y = top.y + 100;
-            b.z = 100.0f + o->floor918;
+            IVec3Set(&a, seg[0].x + 100, seg[0].y - 100, o->floor918 - 100.0f);
+            IVec3Set(&b, seg[0].x - 100, seg[0].y + 100, 100.0f + o->floor918);
             fn_80009170(&a, &b, 0xFF, 0, 0);
         }
     }
