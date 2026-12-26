@@ -1695,7 +1695,7 @@ extern "C" int fn_80171D00(void* data, int size, void* arg) {
             lbl_804D4FDC[i].preset = ReverbNameFind((const char*)lbl_804D4FDC[i].preset);
         }
     } else {
-        DebugPrintf("MSX version mis-match (expected %d, got %d)\n", 2);
+        DebugPrintf("MSX version mis-match (expected %d, got %d)\n", 2, header->version);
     }
     return 1;
 }
