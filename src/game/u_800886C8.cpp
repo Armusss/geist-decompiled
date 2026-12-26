@@ -122,7 +122,7 @@ typedef int (*ScrollHandler)(void* out, void* key, void* ctx);
 struct ScrollNameEntry {
     const char* name;        // 0x00
     unsigned int unk04;      // 0x04
-    unsigned int unk08;      // 0x08
+    ScrollHandler dispatch;  // 0x08: used by FxDispatchScrollSource
     ScrollHandler handler;   // 0x0c
 };
 extern ScrollNameEntry lbl_80398468[26];
@@ -294,16 +294,6 @@ unsigned int* FxResolveScrollEntry(unsigned int* key)
     return 0;
 }
 
-// Entry of the scroll-dispatch table as the dispatch path below sees it: the
-// four-character name, two words of data, and the handler pointer at 0x08
-// (retail loads it through lbl_80398470, the handler field of the first entry at lbl_80398468).
-struct ScrollDispatchEntry {
-    unsigned int name;      // 0x00
-    unsigned int unk04;     // 0x04
-    ScrollHandler handler;  // 0x08
-    unsigned int unk0C;     // 0x0c
-};
-
 // Scroll entry output buffer filled in by the handlers (0x8044162C).
 extern unsigned int lbl_8044162C[];
 
@@ -324,7 +314,7 @@ unsigned int* FxDispatchScrollSource(unsigned int* key)
     if (index >= 0 && index < lbl_804D4704) {
         source = lbl_804D4700[index];
         if (source != 0 && (source->flags & 2) != 0) {
-            handler = ((ScrollDispatchEntry*)lbl_80398468)[source->type].handler;
+            handler = lbl_80398468[source->type].dispatch;
             if (handler != 0) {
                 if (handler(lbl_8044162C, key, source) != 0) {
                     return lbl_8044162C;
