@@ -175,11 +175,11 @@ int SendMsg(int to, int msg, void* data);               // 0x800265D4
 int fn_80019F88(void* data, Actor* actor);              // 0x80019F88
 String operator+(const String& a, const String& b);   // 0x800225C8
 int fn_80049940();                                      // 0x80049940
-void fn_800B1AB8(Actor* actor, int state, float f, int a);  // 0x800B1AB8
+void fn_800B1AB8(float f, Actor* actor, int state, int a);  // 0x800B1AB8
 int fn_800B1EF4(Actor* actor, int state);               // 0x800B1EF4
 void fn_800B1F20(Actor* actor, int state);              // 0x800B1F20
 int fn_800B22F8(Actor* actor, int state);               // 0x800B22F8
-void fn_800B2418(Actor* actor, int state, float f);     // 0x800B2418
+void fn_800B2418(float f, Actor* actor, int state);     // 0x800B2418
 int fn_800B2454(Actor* actor, int state);               // 0x800B2454
 void fn_800B261C(Actor* actor, int state, void** out);  // 0x800B261C
 int fn_800B26B8(Actor* actor);                          // 0x800B26B8
@@ -475,9 +475,9 @@ int HostRideCState1Update(void* owner) {
             if (target == 0 || fn_800B22F8(o, kind) > 1) {
                 return 0;
             }
-            fn_800B2418(o, kind, 15000.0f);
+            fn_800B2418(15000.0f, o, kind);
             fn_800B1F20(o, kind);
-            fn_800B1AB8(o, kind, -1.0f, 1);
+            fn_800B1AB8(-1.0f, o, kind, 1);
             {
                 void* t;
 
@@ -488,7 +488,7 @@ int HostRideCState1Update(void* owner) {
                 }
             }
         } else {
-            fn_800B2418(o, kind, 15000.0f);
+            fn_800B2418(15000.0f, o, kind);
         }
     } else {
         return 0;
@@ -570,7 +570,7 @@ int HostRideCState0Update(void* owner) {
             FollowSetTargetObj(&o->st, target);
         }
         if (fn_800B2454(o, kind) == 0) {
-            fn_800B2418(o, kind, 15000.0f);
+            fn_800B2418(15000.0f, o, kind);
         }
         if (b->flags & 4) {
             if (fn_8029B3B0(o, 0x73B1E248) != 0) {

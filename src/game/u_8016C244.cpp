@@ -120,7 +120,7 @@ int fn_80019F88(void* msg, Actor* actor);
 void fn_800A3210(Actor* actor);
 int fn_800AFD20(Actor* actor);
 int fn_8003A1F0(int anim, int bone, int model);
-void fn_8003F15C(int bone, void* mtx, int anim, float blend, void* data, int unk);
+void fn_8003F15C(int bone, void* mtx, int anim, void* data, int unk, float blend);
 void fn_800CE96C();
 int fn_80117D80(Actor* actor);
 void fn_800B6CAC(Actor* actor, void* fn);
@@ -337,7 +337,7 @@ static inline int CollectAnimate(Actor* o, Msg* m) {
     }
     anim = fn_800AFD20(o);
     mtx = (void*)fn_8003A1F0(anim, o->bone, ModelAnimate(o->model, 0, 0));
-    fn_8003F15C(anim, mtx, o->anim, 1.0f, &m->f10, 0);
+    fn_8003F15C(anim, mtx, o->anim, &m->f10, 0, 1.0f);
     o->f13c = 0.0f;
     return 1;
 }

@@ -280,9 +280,9 @@ extern "C" int fn_800A1BC8(int a, int b, int id, int variant, int c);
 extern "C" int fn_8008F054(void);
 extern "C" void fn_8008EE1C(int handle, int frame, int a, Vec3* pos, void* work);
 extern "C" void fn_8009F63C(void* out, void* actor);
-extern "C" int fn_800BB218(double scale, void* a, int b, Vec3* localPos,
-                           Vec3* worldPos, void* c, int* out1, int* out2,
-                           int* out3);
+extern "C" int fn_800BB218(void* a, int b, Vec3* localPos, Vec3* worldPos,
+                           void* c, int* out1, int* out2, int* out3,
+                           double scale);
 void VFree(void* p);
 
 int ActorCollisionHitCallback(void* result, void* arg);
@@ -366,9 +366,9 @@ extern "C" float fn_800CC2D0(void* actor, int a, int b, int c);
 extern "C" float fn_800E1020(void* vec);
 extern "C" void fn_800C5E00(int handle, int a, int b, int c, int d);
 extern "C" void fn_800E1C04(int handle, int a, int b, int c, int d, int e, int f);
-extern "C" void fn_802D1640(void* actor, void* vec, int hash, int a, int b,
-                            float f1, float f2, float f3, float f4,
-                            float f5, float f6, float f7, float f8,
+extern "C" void fn_802D1640(float f1, float f2, float f3, float f4, float f5,
+                            float f6, float f7, float f8, void* actor,
+                            void* vec, int hash, int a, int b,
                             float s1, float s2, float s3);
 
 // Handles the messages sent to this actor (0x41e, 0xc09, 0xc14 and tick 0).
@@ -707,10 +707,10 @@ int StoneMenStateMessage(int msg, void* owner)
                            200.0f);
         fn_8016F120(lbl_804D3BEC, &self->field024);
         if (ctrl->field14 == 0 || flag == 1) {
-            fn_802D1640(self, &vec, 0xE0490B9B, 0, 0, f30, f29,
-                        lbl_804D3B68, lbl_804D3B6C,
-                        0.0f, 0.0f, 0.0f,
-                        0.0f, lbl_804DAFC8, lbl_804DAFCC,
+            fn_802D1640(f30, f29, lbl_804D3B68, lbl_804D3B6C, 0.0f, 0.0f, 0.0f,
+                        0.0f, self,
+                        &vec, 0xE0490B9B, 0,
+                        0, lbl_804DAFC8, lbl_804DAFCC,
                         -1.0f);
         }
         player = GetPlayer();
@@ -1092,8 +1092,8 @@ int StoneMenProbeWalkState(void* owner)
     worldPos.y = (float)(u32)sample.y * 1.1f + self->field088;
     worldPos.z = (float)(u32)sample.z * 1.1f + self->field08C;
 
-    if (fn_800BB218(self->field900, self, self->field2C4, &localPos, &worldPos,
-                    self, &out1, &out2, &out3) != 0) {
+    if (fn_800BB218(self, self->field2C4, &localPos, &worldPos, self,
+                    &out1, &out2, &out3, self->field900) != 0) {
         // Enter state 3 (the shared entry helper re-tests its argument).
         if (owner == 0)
             return 0;
@@ -1207,8 +1207,8 @@ int StoneMenBeginWalkState(void* owner)
     worldPos.y += self->field088;
     worldPos.z += self->field08C;
 
-    if (fn_800BB218(self->field900, self, self->field2C4, &localPos, &worldPos,
-                    self, &out1, &out2, &out3) != 0)
+    if (fn_800BB218(self, self->field2C4, &localPos, &worldPos, self,
+                    &out1, &out2, &out3, self->field900) != 0)
         return 0;
 
     fn_8016F120(lbl_804D3BE4[ctrl->field1C], &self->field024);
@@ -1242,7 +1242,7 @@ int StoneMenClearState(void* owner)
 
 extern "C" void* fn_800AFD20(void* actor);
 extern "C" void* fn_8003A1F0(void* a, int b, int c);
-extern "C" void fn_8003F15C(float t, void* a, void* b, int c, void* pos, int e);
+extern "C" void fn_8003F15C(void* a, void* b, int c, void* pos, int e, float t);
 extern "C" unsigned int fn_800BA84C(int a);
 char* ModelAnimate(int handle, char* name, int a);
 void Draw3DBeginLine(int a, void* b, float c);
@@ -1282,9 +1282,9 @@ int StoneMenTick(void* data)
                 t = f;
         }
         if (t > 0.0f)
-            fn_8003F15C(t, anim, model, self->field0D0, &d[4], 0);
+            fn_8003F15C(anim, model, self->field0D0, &d[4], 0, t);
     } else {
-        fn_8003F15C(1.0f, anim, model, self->field0D0, &d[4], 0);
+        fn_8003F15C(anim, model, self->field0D0, &d[4], 0, 1.0f);
     }
 
     if (fn_801633BC(&self->field894) == 1) {
@@ -1349,7 +1349,7 @@ void BoneGetMatrix(Mtx34* mtx, void* bone);
 void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 extern "C" void fn_800A0168(Mtx34* a, Mtx34* b);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* mtx, Vec3* in);
-extern "C" void fn_800E1098(float scale, Vec3* out, Vec3* in);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float scale);
 extern "C" void fn_8008F4E8(int handle, int a);
 extern "C" void fn_8008F378(int handle);
 extern "C" void fn_8008F4EC(int handle, int a);
@@ -1385,7 +1385,7 @@ void StoneMenUpdate(void* owner)
     dir.x = (float)aim[0];
     dir.y = (float)aim[1];
     dir.z = (float)aim[2];
-    fn_800E1098(1.0f, &dir, &dir);
+    fn_800E1098(&dir, &dir, 1.0f);
     fn_800913EC(self->field0D4, &step, self->field138);
     animData = ModelAnimate(self->field0CC, (char*)self->field0F0, 1);
     AnimApply(self->field0D4, (char*)self->field0F0, (int)animData, self->field0D0);
@@ -1660,7 +1660,7 @@ public:
 
 extern RegistryBuffer* lbl_804D57E0;
 extern "C" float fn_802A2080(Actor* actor);
-extern "C" int fn_802CED5C(float value, Actor* actor);
+extern "C" int fn_802CED5C(Actor* actor, float value);
 void FontRelease(int font);
 void ActorUnlinkOwnerObjects(Actor* actor);
 
@@ -1681,7 +1681,7 @@ extern "C" void fn_802CEAAC(float value)
             scaled = value;
         else
             scaled = value * fn_802A2080(*it);
-        if (fn_802CED5C(scaled, *it) == 0) {
+        if (fn_802CED5C(*it, scaled) == 0) {
             Actor** found = lbl_804D57E0->Items();
             Actor** end = (Actor**)((u8*)lbl_804D57E0->Items() +
                                     lbl_804D57E0->mLength);

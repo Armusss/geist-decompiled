@@ -366,7 +366,7 @@ extern float lbl_804D31A8;
 extern float lbl_804D31AC;
 extern "C" void fn_8016EEF4(int v);
 extern "C" void fn_80073E80(Actor* a);
-extern "C" void fn_800B4C50(float a, float b, float* pos, int c, int d, int e);
+extern "C" void fn_800B4C50(float* pos, int c, int d, int e, float a, float b);
 extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
@@ -923,7 +923,7 @@ void AiState801B6508(Actor* a, float dt) {
     pos[0] = (float)a->px;
     pos[1] = (float)a->py;
     pos[2] = (float)a->pz;
-    fn_800B4C50(201.0f, 5000.0f, pos, a->handle, 2, 0x12);
+    fn_800B4C50(pos, a->handle, 2, 0x12, 201.0f, 5000.0f);
 }
 
 void AiState801B6790(Actor* a) {
@@ -984,7 +984,7 @@ void AiState801B6890(Actor* a, float dt) {
     pos[0] = (float)a->px;
     pos[1] = (float)a->py;
     pos[2] = (float)a->pz;
-    fn_800B4C50(201.0f, 2500.0f, pos, a->handle, 2, 0x12);
+    fn_800B4C50(pos, a->handle, 2, 0x12, 201.0f, 2500.0f);
 }
 
 void AiState801B6B24(Actor* a) {

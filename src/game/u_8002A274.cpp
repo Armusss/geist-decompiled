@@ -644,8 +644,8 @@ extern "C" int fn_8002B760(Vec3* start, Vec3* delta, Vec3* box, PlaceF* place, V
 
 // 0x8002B11C: sphere moving from start by delta against the bone boxes of a model (flag 0x20000000: against the one
 // box given), places[] holding the placement of each bone. Returns the number of contacts stored (up to max).
-extern "C" int fn_8002B11C(int model, CollBox* box, PlaceF* places, Vec3* start, Vec3* delta, int flags, CollHit* out,
-                           int max, float radius) {
+extern "C" int fn_8002B11C(int model, CollBox* box, PlaceF* places, Vec3* start, float radius, Vec3* delta, int flags,
+                           CollHit* out, int max) {
     CollBox bones[254];
     CollBox swept;
     CollBox whole;

@@ -40,8 +40,8 @@ void PlayerSetValue4(void* p, int v);
 void PlayerSetActionMode(void* p, int mode);
 void PlayerSetHeldSlotIndex(void* p, int v);
 int PlayerGetHeldSlotIndex(void* p);
-void PlayerSelectCollisionUpdate(float dt, void* p);
-void fn_800769A0(float dt, void* p);
+void PlayerSelectCollisionUpdate(void* p, float dt);
+void fn_800769A0(void* p, float dt);
 int fn_800A384C(void* o);
 int fn_800A1BC8(int a, int b, int c, int d, int e);
 void fn_80155A84(void* a, void* b, int c);
@@ -119,11 +119,11 @@ extern "C" {
 void fn_8006811C(void* p, u32 hash);
 int TimerAdd(float t, void* fn, void* arg, float f);
 int fn_800498D0(void* p);
-void ActorUpdate(float dt, void* a);
+void ActorUpdate(void* a, float dt);
 void fn_800A0AC4(float* q, void* m);
 void fn_800A0EF0(void* m, float* q);
 void MtxGetEuler(float* e, const void* m);
-void C_QUATSlerp(float* a, float* b, float t, float* out);
+void C_QUATSlerp(float* a, float* b, float* out, float t);
 void fn_8009FAC0(void* m, float* e);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 int FxStart(int a, int b, int c);
@@ -198,7 +198,7 @@ static inline int RivetEasePlayer(RivetData* d, float dt) {
             inv = 1.0f - k;
             fn_800A0AC4(qa, d->saved);
             fn_800A0AC4(qb, d->euler);
-            C_QUATSlerp(qa, qb, k, qc);
+            C_QUATSlerp(qa, qb, qc, k);
             *(float*)(pl + 0x67C) = d->saved[9] * inv + d->vec[0] * k;
             *(float*)(pl + 0x680) = d->saved[10] * inv + d->vec[1] * k;
             *(float*)(pl + 0x684) = d->saved[11] * inv + d->vec[2] * k;
@@ -508,7 +508,7 @@ void RivetUpdate(float dt, RivetActor* a) {
             }
         }
     }
-    ActorUpdate(dt, a);
+    ActorUpdate(a, dt);
 }
 
 // Sets the "busy" flag of a player object (0x26D8) and returns 0.

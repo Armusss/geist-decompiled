@@ -141,7 +141,7 @@ int Rand();
 extern "C" int fn_80019F88(int* data, void* owner);
 extern "C" int fn_800AFD20(void* owner);
 extern "C" int fn_8003A1F0(int a, int b, int c);
-extern "C" void fn_8003F15C(float f, int a, int b, int c, int* out, int e);
+extern "C" void fn_8003F15C(int a, int b, int c, int* out, int e, float f);
 typedef int (*ActorCallback)(int a, int b, void* owner);
 extern "C" void fn_800BDA0C(void* owner, ActorCallback callback, void* arg);
 extern "C" void fn_80090390(void* a, int b);
@@ -248,7 +248,7 @@ int ActorMessageHandler802B7120(int msg, int* data)
         id = fn_800AFD20((void*)a);
         anim = ModelAnimate(a->model, 0, 0);
         arg = fn_8003A1F0(id, a->f0, anim);
-        fn_8003F15C(1.0f, id, arg, a->d0, data + 4, 0);
+        fn_8003F15C(id, arg, a->d0, data + 4, 0, 1.0f);
         return 0;
     }
     case 0x400:
@@ -961,13 +961,13 @@ extern float lbl_804D3964;
 extern float lbl_804D3968;
 extern float lbl_804D396C;
 
-extern "C" void fn_800E1098(float angle, Vec3* out, Vec3* in);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float angle);
 extern "C" void fn_8016D440(Vec3* out, Vec3* in);
 extern "C" void fn_8016D4EC(Vec3* out, Vec3* in);
 extern "C" float fn_800E1020(Vec3* vec);
 extern "C" float fn_800F7920(void* owner, unsigned long hash);
 extern "C" void fn_800C5E00(int handle, int a, int b, int c, int zero);
-extern "C" void fn_800B4C50(float f1, float f2, Vec3* pos, int id, int one, int zero);
+extern "C" void fn_800B4C50(Vec3* pos, int id, int one, int zero, float f1, float f2);
 extern "C" int rand(void);
 extern "C" float sqrtf(float value);
 extern "C" float fabsf(float value);
@@ -1009,7 +1009,7 @@ void ImpThrowFireball802B8A24(int id, int phase, int* payload, void* owner, floa
         shot.f38 = -data->droop;
         shot.f30 = 0.0f;
         shot.f34 = 0.0f;
-        fn_800E1098(data->angle, &shot.dir, &aim->aim);
+        fn_800E1098(&shot.dir, &aim->aim, data->angle);
         shot.pos = aim->pos;
         fn_8016D440(&aimDir, &aim->aim);
         shot.vec = aimDir;
@@ -1038,7 +1038,7 @@ void ImpThrowFireball802B8A24(int id, int phase, int* payload, void* owner, floa
             fn_800C5E00(gun->gun, 1, gun->f1c70, gun->f1c74, 0);
 
         if (reply[6] & 2)
-            fn_800B4C50(1000.0f, 32000.0f, &aim->pos, id, 1, 0);
+            fn_800B4C50(&aim->pos, id, 1, 0, 1000.0f, 32000.0f);
     }
     else if (phase == 1) {
         ImpFireTarget* target;
@@ -1085,7 +1085,7 @@ void ImpThrowFireball802B8A24(int id, int phase, int* payload, void* owner, floa
         length = fn_800E1020(&delta);
         delta.z = 0.0f;
         speed = (length / (drop + root)) * 0.9f;
-        fn_800E1098(speed, &delta, &delta);
+        fn_800E1098(&delta, &delta, speed);
 
         if (fabsf(ActorAimAngleToPos(target, (Vec3*)((char*)reply[0] + 0x84))) >
             60.0f) {
@@ -1099,7 +1099,7 @@ void ImpThrowFireball802B8A24(int id, int phase, int* payload, void* owner, floa
                            (float)sign +
                        angles.z;
             fn_8016D4EC(&delta, &angles);
-            fn_800E1098(speed * lbl_804D3968, &delta, &delta);
+            fn_800E1098(&delta, &delta, speed * lbl_804D3968);
             delta.z += lbl_804D396C;
         }
 

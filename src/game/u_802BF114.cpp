@@ -135,12 +135,12 @@ int ActorPlayAnim(int actor, u32 anim, int arg);                // 0x800C5654
 
 extern "C" {
 int fn_8008EA9C(int anim, int a);
-void fn_8008F230(int anim, float f, int a, int b);
+void fn_8008F230(int anim, int a, int b, float f);
 void fn_8008F378(int anim);
 void fn_8008F4E8(int anim, int a);
 void fn_8008F4EC(int anim, int a);
 void fn_80090974(int anim, int a, int h, float f, int b, int (*cb)(int, Actor*), Actor* owner);
-void fn_800913EC(int anim, float scale, Vec3* out);
+void fn_800913EC(int anim, Vec3* out, float scale);
 int fn_800A1BC8(int a, int b, u32 type, int c, int d);
 void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
@@ -298,12 +298,12 @@ static inline void ResetAction2(Actor* actor) {
     }
     fn_80090974(actor->anim, 0, b->anim, 1.0f, 9, gRideActionType2[b->state].event, actor);
     if (HasCondition(actor->conditions, 0xE)) {
-        fn_8008F230(actor->anim, 0.0f, 0, 0);
+        fn_8008F230(actor->anim, 0, 0, 0.0f);
         ConditionSetBit(actor->conditions, 0xE, 0);
     } else if (b->prevAnim == b->anim) {
-        fn_8008F230(actor->anim, 0.0f, 0, 0);
+        fn_8008F230(actor->anim, 0, 0, 0.0f);
     } else {
-        fn_8008F230(actor->anim, 150.0f, 0, 1);
+        fn_8008F230(actor->anim, 0, 1, 150.0f);
     }
 }
 
@@ -369,7 +369,7 @@ void RideAction2Animate(Actor* actor) {
             ConditionSetBit(actor->conditions, 0x1D, 1);
         }
     }
-    fn_800913EC(actor->anim, actor->f138, &delta);
+    fn_800913EC(actor->anim, &delta, actor->f138);
     int anim = ModelAnimate(actor->model, actor->bones, 1);
     AnimApply(actor->anim, actor->bones, anim, actor->boneCount);
 

@@ -43,7 +43,7 @@ int OwnerGetInfo(u32 id);
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
-void fn_800769A0(float dt, void* p);
+void fn_800769A0(void* p, float dt);
 int fn_800A384C(void* o);
 int fn_800A1BC8(int a, int b, int c, int d, int e);
 void fn_80155A84(void* a, void* b, int c);
@@ -194,7 +194,7 @@ extern HostType gZoomHostTypes[25];  // defined at the end of the file
 void PlayerHangExit(float dt, Player* p) {
     p->v638 = 0;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (p->vC4 == -1) {
         if (p->v7D0 != 0) {
@@ -255,7 +255,7 @@ void PlayerGrabUpdate(float dt, Player* p) {
     PlayerResetGunTimer(p);
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (PlayerGetHeldSlotIndex(p) != 0) {
         PlayerSetValue4(&p->sub7A4, 2);
@@ -436,7 +436,7 @@ void PlayerSeatUpdate(float dt, Player* p) {
     if ((p->flags & 2) != 0 || (p->flags & 8) != 0) {
         PlayerSetValue4(&p->sub7A4, 3);
     } else {
-        fn_800769A0(dt, p);
+        fn_800769A0(p, dt);
         PlayerSelectCollisionUpdate(p, dt);
         PlayerSetValue4(&p->sub7A4, 5);
         if (p->v314 == 0) {
@@ -467,7 +467,7 @@ void PlayerSeatUpdateB(float dt, Player* p) {
     QueryVar(p->handle, 0xDFF3097A);
     p->v638 = 0;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     p->v7D0 = 1;
     if ((p->flags678 & 0x80) != 0) {
@@ -499,7 +499,7 @@ void PlayerSeatUpdateC(float dt, Player* p) {
     }
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if ((p->flags678 & 0x80) != 0) {
         p->flags678 &= ~0x80;

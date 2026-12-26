@@ -150,12 +150,12 @@ int fn_800BA84C(int a);                                 // 0x800BA84C
 int fn_800BAF40(Actor* actor);                          // 0x800BAF40
 void fn_800BBCA8(Actor* actor);                         // 0x800BBCA8
 void fn_800BC56C(Actor* actor, void* target);           // 0x800BC56C
-void fn_800B1AB8(Actor* actor, int state, float f, int a);  // 0x800B1AB8
+void fn_800B1AB8(float f, Actor* actor, int state, int a);  // 0x800B1AB8
 void fn_800B1ED4(Actor* actor, int state);              // 0x800B1ED4
 int fn_800B1EF4(Actor* actor, int state);               // 0x800B1EF4
 void fn_800B1F20(Actor* actor, int state);              // 0x800B1F20
 int fn_800B22F8(Actor* actor, int state);               // 0x800B22F8
-void fn_800B2418(Actor* actor, int state, float f);     // 0x800B2418
+void fn_800B2418(float f, Actor* actor, int state);     // 0x800B2418
 int fn_800B2454(Actor* actor, int state);               // 0x800B2454
 void fn_800B261C(Actor* actor, int state, void** out);  // 0x800B261C
 int fn_800B26B8(Actor* actor);                          // 0x800B26B8
@@ -558,15 +558,15 @@ int HostRideState2Update(void* p) {
             return 1;
         }
         if (fn_800B1EF4(actor, kind) == 0) {
-            fn_800B2418(actor, kind, 10000.0f);
+            fn_800B2418(10000.0f, actor, kind);
             fn_800B1F20(actor, kind);
-            fn_800B1AB8(actor, kind, -1.0f, 1);
+            fn_800B1AB8(-1.0f, actor, kind, 1);
             FollowSetTargetObj(&actor->st, target);
         } else {
             if (fn_800B2454(actor, kind) != 0) {
                 return 1;
             }
-            fn_800B2418(actor, kind, 10000.0f);
+            fn_800B2418(10000.0f, actor, kind);
         }
     } else {
         RangeResetPending(&actor->st);

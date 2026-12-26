@@ -188,7 +188,7 @@ int fn_80212730(int id);
 void fn_8021284C(int id);
 void fn_8009F190(Vec3* out, void* in);
 void fn_8009F028(Actor* a, Vec3* v);
-void fn_800913EC(float dt, int anim, float* out);
+void fn_800913EC(int anim, float* out, float dt);
 void fn_8008F630(int anim, Node* n, int a, int b);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
@@ -199,8 +199,8 @@ void fn_80090634(int anim, int a, int b, int c);
 int fn_80049940(void);
 int fn_800BA7FC(int a);
 float fn_800E1020(void* v);
-void fn_800E1098(float f, void* in, void* out);
-int fn_800BB218(float f, Actor* a, int b, void* from, void* to, Actor* c, float* d, int* e, int* f2);
+void fn_800E1098(void* in, void* out, float f);
+int fn_800BB218(Actor* a, int b, void* from, void* to, Actor* c, float* d, int* e, int* f2, float f);
 void fn_800BAFF8(float a, float b, Actor* c, void* d, int e, int f, void* g);
 void fn_800BAF78(void* out, int a, int b, int c);
 void fn_800BB8B8(Actor* a, float* out);
@@ -529,7 +529,7 @@ int HostDriveInit2(int* data) {
         FixedToRad((Vec3*)a->st, (IVec3*)&v);
         fn_8009F028(a, &v);
     }
-    fn_800913EC(1.0f, a->anim, 0);
+    fn_800913EC(a->anim, 0, 1.0f);
     ActorGetMatrix(&mtx, a);
     fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
     a->node->x = 0.0f;
@@ -843,7 +843,7 @@ float HostDriveSweep(Actor* a) {
                             rel[0] = dest[0] - hx;
                             rel[1] = dest[1] - hy;
                             rel[2] = dest[2] - hz;
-                            fn_800E1098(frac2 + a->f900, rel, rel);
+                            fn_800E1098(rel, rel, frac2 + a->f900);
                             to[0] = rel[0] + hx;
                             to[1] = rel[1] + hy;
                             to[2] = rel[2] + hz;
@@ -861,7 +861,7 @@ float HostDriveSweep(Actor* a) {
                 int segB;
 
                 ConditionUpdateBit(a->st, 7, 0);
-                if (fn_800BB218(a->f900, a, a->i2C4, from, to, a, &part, &segA, &segB) == 0) {
+                if (fn_800BB218(a, a->i2C4, from, to, a, &part, &segA, &segB, a->f900) == 0) {
                     dest[0] = to[0];
                     dest[1] = to[1];
                     dest[2] = to[2];
@@ -886,7 +886,7 @@ float HostDriveSweep(Actor* a) {
                         int segC;
                         int segD;
 
-                        if (fn_800BB218(a->f900, a, a->i2C4, probe, to, a, &part2, &segC, &segD) == 0) {
+                        if (fn_800BB218(a, a->i2C4, probe, to, a, &part2, &segC, &segD, a->f900) == 0) {
                             dest[0] = to[0];
                             dest[1] = to[1];
                             dest[2] = to[2];
@@ -900,7 +900,7 @@ float HostDriveSweep(Actor* a) {
                                 float push[3];
 
                                 fn_800BAF78(push, a->i2C4, segC, segD);
-                                fn_800E1098(5.0f, push, push);
+                                fn_800E1098(push, push, 5.0f);
                                 dest[0] = a->fx + push[0];
                                 dest[1] = a->fy + push[1];
                                 dest[2] = a->fz + push[2];
@@ -965,7 +965,7 @@ float HostDriveSnap(Actor* a, float* out) {
         len = fn_800E1020(out);
         strength = 0.0f;
         if (1.1920928955078125e-07f < len) {
-            fn_800E1098(0.0010000000474974513f * a->f2AC * a->dt, out, out);
+            fn_800E1098(out, out, 0.0010000000474974513f * a->f2AC * a->dt);
             ConditionSetBit(a->st, 0x40, 1);
             strength = 0.019999999552965164f * len;
         }
@@ -1222,7 +1222,7 @@ void HostDriveAnimate(Actor* a) {
     float local[3];
 
     if (a->node != 0) {
-        fn_800913EC(a->dt, a->anim, root);
+        fn_800913EC(a->anim, root, a->dt);
         if (a->s922 == a->s920 - 1) {
             fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
         }
@@ -1267,7 +1267,7 @@ void HostDriveAnimate(Actor* a) {
                 float speed = fn_800E1020(&a->vx);
 
                 fn_8016D4EC(&a->vx, &a->lean);
-                fn_800E1098(speed, &a->vx, &a->vx);
+                fn_800E1098(&a->vx, &a->vx, speed);
                 EulerNormalize(&a->lean, &a->lean);
             }
             if (b->state == 1) {

@@ -1503,7 +1503,7 @@ extern "C" void fn_80168488(Hud* hud, HudElem* e, float dt);
 extern "C" void fn_8013FCEC(void* player);
 extern "C" int fn_801E47D8();
 extern "C" float fn_800A1394(float degrees);
-extern "C" void fn_800913EC(int anim, float time, Vec3* out);
+extern "C" void fn_800913EC(int anim, Vec3* out, float time);
 int HandleToPlayer(int handle);
 int PlayerGunVecNonZero(void* owner);
 
@@ -1624,7 +1624,7 @@ extern "C" void fn_80164CB8(Hud* hud, HudElem* e, float dt) {
         }
         if (lbl_8046DFA8[1].anim != -1) {
             Vec3 out;
-            fn_800913EC(lbl_8046DFA8[1].anim, dt, &out);
+            fn_800913EC(lbl_8046DFA8[1].anim, &out, dt);
         }
     }
 }

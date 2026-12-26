@@ -385,7 +385,7 @@ void PlayerSetHeldSlotIndex(void* owner, int index)
 extern "C" int fn_802A1D04(void);
 // Retail calls this as (int handle, float* out) (see 0x8006E66C); the older
 // call sites in this draft still pass a leading float and need revisiting.
-extern "C" void fn_800913EC(int handle, float scale, void* out);
+extern "C" void fn_800913EC(int handle, void* out, float scale);
 
 // C++-mangled helper of another unit (Fiif).
 void Fn8008E33C(int slot, int hand, float value);
@@ -421,8 +421,8 @@ void PlayerResetHeldSlots(void* owner)
 
     PlayerUpdateHeldSlots((Player*)owner);
 
-    fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)((u8*)owner + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)((u8*)owner + 0xD4), 0, 1.0f);
 
     *(int*)((u8*)owner + 0x7A8) = 0x15;
 }
@@ -444,8 +444,8 @@ void PlayerEnterIdle(void* owner)
 
     PlayerUpdateHeldSlots((Player*)p);
 
-    fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
 }
 
 // Picks the player's held-slot state from the slot word at 0x7D0
@@ -479,8 +479,8 @@ void PlayerApplyHeldSlotState(void* owner)
 
         PlayerUpdateHeldSlots((Player*)p);
 
-        fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-        fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+        fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+        fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
     }
     else
     {
@@ -498,8 +498,8 @@ void PlayerApplyHeldSlotState(void* owner)
 
         PlayerUpdateHeldSlots((Player*)p);
 
-        fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-        fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+        fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+        fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
     }
 }
 
@@ -579,8 +579,8 @@ void Fn8006CE5C(Player* player, int item, int index, int flags, int speed,
 
     PlayerUpdateHeldSlots(player);
 
-    fn_800913EC(player->held.handle, 1.0f, 0);
-    fn_800913EC(player->heldB.handle, 1.0f, 0);
+    fn_800913EC(player->held.handle, 0, 1.0f);
+    fn_800913EC(player->heldB.handle, 0, 1.0f);
 }
 
 // Shows the pending entries of the third slot group, as PlayerUpdateHeldSlots does for the other two.
@@ -641,8 +641,8 @@ void fn_8006D038(void* owner)
 
     PlayerUpdateHeldSlots((Player*)p);
 
-    fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
 }
 
 // Leaves the player's held-slot action state 0x0C and refreshes the slots
@@ -662,8 +662,8 @@ void PlayerExitHeldSlotState0C(void* owner)
 
     PlayerUpdateHeldSlots((Player*)p);
 
-    fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
 }
 
 // Stores a value at offset 0x28 of the object (a setter; name is a guess).
@@ -714,8 +714,8 @@ void PlayerSetHeldSlotMode(void* owner, int mode)
 
     PlayerUpdateHeldSlots((Player*)owner);
 
-    fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)((u8*)owner + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)((u8*)owner + 0xD4), 0, 1.0f);
 }
 
 // Switches the player to the given held-item action mode and refreshes the
@@ -736,8 +736,8 @@ void PlayerSetActionMode(void* owner, int mode)
 
     PlayerUpdateHeldSlots((Player*)owner);
 
-    fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)((u8*)owner + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)((u8*)owner + 0xD4), 0, 1.0f);
 }
 
 // Callbacks installed on the player when it holds a given item (offsets are
@@ -1117,7 +1117,7 @@ extern "C" int fn_8003A1F0(int, int, int);
 extern "C" void fn_8009F63C(void*, void*);
 extern "C" void fn_8009F44C(void*, void*, void*);
 extern "C" float fn_800E1020(float*);
-extern "C" void fn_800E1098(float, float*, float*);
+extern "C" void fn_800E1098(float*, float*, float);
 extern "C" void fn_8008F4EC(int, int);
 extern "C" int fn_800F94C8(int);
 extern "C" int fn_800C64E4(void);
@@ -1173,7 +1173,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
         return;
     }
 
-    fn_800913EC(p->heldB.handle, dt, &step);
+    fn_800913EC(p->heldB.handle, &step, dt);
     p->ground.step.x += (int)step.x;
     p->ground.step.y += (int)step.y;
 
@@ -1241,7 +1241,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
                 delta.z = -1.0f;
             }
 
-            fn_800E1098(0.75f, &delta.x, &delta.x);
+            fn_800E1098(&delta.x, &delta.x, 0.75f);
             PlayerCollisionMove(p, &delta.x);
 
             if (fn_800E1020(&delta.x) > 1.0f)
@@ -1472,7 +1472,7 @@ void PlayerModelAnimUpdate(float dt, void* owner)
     {
         float x, y, z, w;
 
-        fn_800913EC(p->held.handle, dt, &step);
+        fn_800913EC(p->held.handle, &step, dt);
         anim = ModelAnimate(p->model, (char*)p->bones, 1);
         pose = p->bones;
         x = pose[0];
@@ -1500,7 +1500,7 @@ void PlayerModelAnimUpdate(float dt, void* owner)
     }
     else
     {
-        fn_800913EC(p->held.handle, dt, &step);
+        fn_800913EC(p->held.handle, &step, dt);
         anim = ModelAnimate(p->model, (char*)p->bones, 1);
         if (p->unk050 & 0x200)
         {
@@ -1583,7 +1583,7 @@ void PlayerSubModelAnimUpdate(float dt, void* owner)
     {
         int animData;
 
-        fn_800913EC(*(int*)(p + 0x12C), dt, stream);
+        fn_800913EC(*(int*)(p + 0x12C), stream, dt);
         animData = (int)ModelAnimate(*(int*)(p + 0x64),
                                      *(char**)(p + 0x1418), 1);
         AnimApply(*(int*)(p + 0x12C), *(char**)(p + 0x1418), animData,
@@ -1864,19 +1864,19 @@ void PlayerCollisionMove(void* owner, float* motion)
 
     ActorAim(&raw.x, (Actor*)p, 0);
     VecSet(&ref0, raw.x, raw.y, raw.z);
-    fn_800E1098(*(float*)(*(int*)(p + 0x738) + 0x6c), &ref0.x, &ref0.x);
+    fn_800E1098(&ref0.x, &ref0.x, *(float*)(*(int*)(p + 0x738) + 0x6c));
 
     ActorAim(&raw.x, (Actor*)p, 1);
     VecSet(&ref1, raw.x, raw.y, raw.z);
-    fn_800E1098(*(float*)(*(int*)(p + 0x738) + 0x6c), &ref1.x, &ref1.x);
+    fn_800E1098(&ref1.x, &ref1.x, *(float*)(*(int*)(p + 0x738) + 0x6c));
 
     ActorAim(&raw.x, (Actor*)p, 2);
     VecSet(&ref2, raw.x, raw.y, raw.z);
     if (*(u32*)(p + 0x7b4) & 0x80000)
-        fn_800E1098(1.0f + *(float*)(*(int*)(p + 0x738) + 0x6c), &ref2.x, &ref2.x);
+        fn_800E1098(&ref2.x, &ref2.x, 1.0f + *(float*)(*(int*)(p + 0x738) + 0x6c));
     else
-        fn_800E1098(0.5f * *(float*)(*(int*)(p + 0x738) + 0x70) + *(float*)(*(int*)(p + 0x738) + 0x6c),
-                    &ref2.x, &ref2.x);
+        fn_800E1098(&ref2.x,
+                    &ref2.x, 0.5f * *(float*)(*(int*)(p + 0x738) + 0x70) + *(float*)(*(int*)(p + 0x738) + 0x6c));
 
     accX = accY = accZ = 0.0f;
     sMotion.x = motion[0];
@@ -2073,7 +2073,7 @@ void PlayerCollisionMove(void* owner, float* motion)
                                     DebugPrintf("Correcting %.2f %.2f dir\n", corr.x, corr.y);
                                 }
 
-                                fn_800E1098(amount, &corr.x, &corr.x);
+                                fn_800E1098(&corr.x, &corr.x, amount);
                                 accX += corr.x;
                                 accY += corr.y;
                                 accZ += corr.z;
@@ -3020,7 +3020,7 @@ int PlayerUpdateMotionSeek(float dt, Player* p)
     fn_800A0030(&vel, &mtx, &p->ground.velocity.x);
 
     if (fn_800E1020(&vel.x) > limit)
-        fn_800E1098(limit, &vel.x, &vel.x);
+        fn_800E1098(&vel.x, &vel.x, limit);
 
     fn_800A0168(&inv, &p->viewMtx);
     VecSet(&move, 0.0f, lbl_804D4548, 0.0f);
@@ -3650,7 +3650,7 @@ int PlayerUpdateGunSway(Player* p, int useInput, float dt)
         {
             float half = 0.75f * p->pushSpeed;
 
-            fn_800E1098(half * (p->pushTimer / p->pushTime) + half, &p->ground.velocity.x, &p->pushDir.x);
+            fn_800E1098(&p->ground.velocity.x, &p->pushDir.x, half * (p->pushTimer / p->pushTime) + half);
             p->ground.velocity.z = p->pushSpeed * (p->pushTimer / p->pushTime) / p->pushDrop;
         }
     }
@@ -4129,8 +4129,8 @@ extern "C" void fn_80074018(u8* p, int mode, float dt)
         {
             float push = 0.75f * *(float*)(p + 0x27D8);
 
-            fn_800E1098(push * (*(float*)(p + 0x27E0) / *(float*)(p + 0x27DC)) + push, (float*)(p + 0x650),
-                        (float*)(p + 0x27E8));
+            fn_800E1098((float*)(p + 0x650), (float*)(p + 0x27E8),
+                        push * (*(float*)(p + 0x27E0) / *(float*)(p + 0x27DC)) + push);
             *(float*)(p + 0x658) = *(float*)(p + 0x27D8) * (*(float*)(p + 0x27E0) / *(float*)(p + 0x27DC)) /
                                    *(float*)(p + 0x27E4);
         }
@@ -4582,7 +4582,7 @@ static inline void PlayerGroundVelocity(Vec3* out, u8* p, float dt)
     n.z = 0.000244140625f * *(int*)(p + 0x60C);
     VecCross(&side, (Vec3*)(p + 0x650), &n);
     VecCross(out, &n, &side);
-    fn_800E1098(dt * fn_800E1020((float*)(p + 0x650)), &out->x, &out->x);
+    fn_800E1098(&out->x, &out->x, dt * fn_800E1020((float*)(p + 0x650)));
     out->z = Max(0.0f, out->z);
 }
 

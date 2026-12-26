@@ -422,7 +422,7 @@ extern float lbl_804D31A8;
 extern float lbl_804D31AC;
 extern "C" void fn_8016EEF4(int v);
 extern "C" void fn_80073E80(Actor* a);
-extern "C" void fn_800B4C50(float a, float b, float* pos, int c, int d, int e);
+extern "C" void fn_800B4C50(float* pos, int c, int d, int e, float a, float b);
 extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
@@ -1037,7 +1037,7 @@ void EulerNormalize(Vec3* in, Vec3* out);
 int ModelAnimate(int model, char* bones, int a);
 int ModelFindBone(int model, int name);
 void ModelSetMatrix(int model, Mtx34* m, char* bones);
-extern "C" void fn_800913EC(int anim, float scale, Vec3* out);
+extern "C" void fn_800913EC(int anim, Vec3* out, float scale);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 extern "C" float fn_800E1020(float* v);
@@ -1065,7 +1065,7 @@ extern "C" void fn_801BB69C(Actor* actor) {
     Vec3 delta;
 
     HostBeh* b = actor->beh;
-    fn_800913EC(actor->anim, actor->f138, &delta);
+    fn_800913EC(actor->anim, &delta, actor->f138);
     int anim = ModelAnimate(actor->model2, (char*)actor->pose, 1);
     AnimApply(actor->anim, (char*)actor->pose, anim, actor->animCount);
 
@@ -1166,7 +1166,7 @@ extern "C" void fn_801BB69C(Actor* actor) {
         }
         ModelSetMatrix(actor->model2, 0, (char*)actor->pose);
     } else {
-        fn_800913EC(actor->anim, actor->f138, &delta);
+        fn_800913EC(actor->anim, &delta, actor->f138);
         float g = b->f10;
         if (-999999.0f != g) {
             actor->f8C = g + actor->pose->z;

@@ -209,8 +209,8 @@ void fn_80093D18(int a, int b, int c) {
     fn_80099D74(a, b, c, 0xFF);
 }
 // Draws texture tex (or, without one, a copy of the cleared frame buffer) with effect mode at time t.
-extern "C" void fn_80093DE4(int mode, int texArg, float t);
-void fn_80093DE4(int mode, int texArg, float t) {
+extern "C" void fn_80093DE4(float t, int mode, int texArg);
+void fn_80093DE4(float t, int mode, int texArg) {
     GXTexObj* tex;
     if (lbl_804D4154 == 0) {
         if (texArg != 0) {
@@ -846,8 +846,8 @@ extern "C" void fn_8010475C(u32 phase);
 extern "C" void fn_8009A580(u8 alpha, float time, float scale);
 
 // Draws the effect of asset 0xF2E2BEB8/0x17C7B021 at the given alpha; phase scales its animation.
-extern "C" void fn_800958CC(u8 alpha, float phase);
-void fn_800958CC(u8 alpha, float phase) {
+extern "C" void fn_800958CC(float phase, u8 alpha);
+void fn_800958CC(float phase, u8 alpha) {
     if (lbl_804D4154 == 0) {
         int id = AssetFind(0xF2E2BEB8, 0x17C7B021);
 

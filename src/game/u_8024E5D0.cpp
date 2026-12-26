@@ -205,6 +205,16 @@ extern float lbl_804D35DC;
 extern const float lbl_804D9D70;
 extern const float lbl_804D9D74;
 
+// Inline: retail reads both arguments before the message is filled in.
+static inline void HostSendKilled(int actor, int source)
+{
+    HostMsg41eOut out;
+    out.unk08 = source;
+    out.hash = 0x7c3f4e3e;
+    out.unk04 = actor;
+    SendMsg(0x4B000000, 0xc14, &out);
+}
+
 int HostStateMsgHandler(int msg, void* data)
 {
     HostMsg* p = (HostMsg*)data;
@@ -237,11 +247,7 @@ int HostStateMsgHandler(int msg, void* data)
                 break;
             }
             if (a->unk904 > lbl_804D9D74 && p->value.f >= a->unk904) {
-                HostMsg41eOut out;
-                out.hash = 0x7c3f4e3e;
-                out.unk04 = a->unk038;
-                out.unk08 = p->unk08;
-                SendMsg(0x4B000000, 0xc14, &out);
+                HostSendKilled(a->unk038, p->unk08);
             }
         }
         return 0;
@@ -1563,7 +1569,7 @@ void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void EulerNormalize(Vec3* a, Vec3* b);
-extern "C" void fn_800913EC(int handle, float value, Vec3* out);
+extern "C" void fn_800913EC(int handle, Vec3* out, float value);
 extern "C" float fn_800CC308(void* actor, int a, int b, int c, int d);
 extern "C" void fn_800A0168(void* a, void* b);
 extern "C" void fn_800A0030(void* out, void* a, void* b);
@@ -1649,8 +1655,8 @@ extern const float lbl_804D9DBC;
 extern const float lbl_804D9DC0;
 extern "C" int fn_800AFD20(void* actor);
 extern "C" int fn_8003A1F0(int anim, void* bone, int index);
-extern "C" void fn_8003F15C(float value, int anim, int blend, int handle,
-                             void* skin, int arg);
+extern "C" void fn_8003F15C(int anim, int blend, int handle, void* skin,
+                             int arg, float value);
 extern "C" int fn_800BA84C(int id);
 int SkinBlendTint(Skin* skin, int a, int b, int c, float tint);
 
@@ -1668,7 +1674,7 @@ void HostRideEffectUpdate(void* actorArg)
     Mtx34 mtx;
     int anim;
 
-    fn_800913EC(actor->unk0d4, actor->unk138, &vec);
+    fn_800913EC(actor->unk0d4, &vec, actor->unk138);
     anim = ModelAnimate(actor->unk0cc, (char*)actor->unk0f0, 1);
     AnimApply(actor->unk0d4, (char*)actor->unk0f0, anim, actor->unk0d0);
 
@@ -1879,6 +1885,6 @@ int HostRideSkinUpdate(void* msgArg, int arg)
             SendMsg(beh->stream, 0xc15, &glow);
         }
     }
-    fn_8003F15C(alpha, anim, blend, actor->unk0d0, skin, 0);
+    fn_8003F15C(anim, blend, actor->unk0d0, skin, 0, alpha);
     return 1;
 }

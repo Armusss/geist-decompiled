@@ -42,7 +42,7 @@ extern "C" u8 __upper_map[];
 // Engine/game helpers that are still placeholders in symbols.txt.
 extern "C" int fn_800AFD20(void* obj);
 extern "C" int fn_8003A1F0(int a, u32 b, int c);
-extern "C" void fn_8003F15C(f32 a, int b, int c, u32 d, void* e, int f);
+extern "C" void fn_8003F15C(int b, int c, u32 d, void* e, int f, f32 a);
 extern "C" void fn_8016F120(void* mgr, void* target);
 extern "C" u32 fn_8008DCDC(u32 handle, int a, int b, int c);
 extern "C" void fn_8008F4E8(u32 handle, int v);
@@ -316,6 +316,17 @@ static inline int RideReadTag(RideEvent* e)
 
 // Actor message handler. Message ids are engine event codes; the 0x71xx pair
 // streams the behaviour block in and out of a byte buffer.
+// Debug text of the state-name query. Inline: retail's three String slots ascend in construction order
+// (name 0xC, suffix 0x20, sum 0x34), the layout of an inlined function's locals.
+static inline void RideDescribeState(RideEvent* e, RideBehaviour* beh)
+{
+    String name(sTypes[beh->type].name);
+    String suffix("\n");
+    const String& text = name + suffix;
+
+    fn_8028C188(&e->word, text.mData, text.mLength);
+}
+
 int RideEventHandler(int msg, void* argp)
 {
     RideActor* a;
@@ -418,11 +429,7 @@ int RideEventHandler(int msg, void* argp)
         RideBehaviour* beh = e->owner->behaviour;
         switch (e->name) {
         case -0x527A8906: {
-            String name(sTypes[beh->type].name);
-            String suffix("\n");
-            const String& text = name + suffix;
-
-            fn_8028C188(&e->word, text.mData, text.mLength);
+            RideDescribeState(e, beh);
             return 0;
         }
         }
@@ -436,7 +443,7 @@ int RideEventHandler(int msg, void* argp)
         int h = fn_800AFD20(a);
         int anim = ModelAnimate(a->model, 0, 0);
         int r = fn_8003A1F0(h, (u32)a->unk0F0, anim);
-        fn_8003F15C(1.0f, h, r, a->unk0D0, &e->unk10, 0);
+        fn_8003F15C(h, r, a->unk0D0, &e->unk10, 0, 1.0f);
         return 1;
     }
     }

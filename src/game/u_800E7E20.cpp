@@ -95,7 +95,7 @@ void DashUpdate(Actor* a);
 void PlayerSetValue4(void* p, int v);
 void PlayerSelectCollisionUpdate(void* p, float dt);
 struct Actor;
-extern "C" void fn_800769A0(float dt, void* p);
+extern "C" void fn_800769A0(void* p, float dt);
 extern "C" void fn_80155A84(void* a, void* b, int c);
 extern "C" int fn_80175EFC(int id);
 
@@ -305,7 +305,7 @@ extern "C" void fn_800E7EDC(float dt, Player* p);
 void fn_800E7EDC(float dt, Player* p) {
     p->v638 = 0;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (p->vC4 == -1) {
         if (p->v7D0 != 0) {
@@ -372,7 +372,7 @@ void fn_800E8120(float dt, Player* p) {
     PlayerResetGunTimer(p);
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (PlayerGetHeldSlotIndex(p) != 0) {
         PlayerSetValue4(&p->sub7A4, 2);
@@ -559,7 +559,7 @@ extern "C" void fn_800E88A0(float dt, Player* p);
 void fn_800E88A0(float dt, Player* p) {
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
         p->flags7B4 &= ~0x200000;
@@ -606,7 +606,7 @@ extern "C" void fn_800E8BA4(float dt, Player* p);
 void fn_800E8BA4(float dt, Player* p) {
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
         p->flags7B4 &= ~0x200000;
@@ -659,7 +659,7 @@ extern "C" void fn_800E8EDC(float dt, Player* p);
 void fn_800E8EDC(float dt, Player* p) {
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
         p->flags7B4 &= ~0x200000;
@@ -693,7 +693,7 @@ extern "C" void fn_800E90E0(float dt, Player* p);
 void fn_800E90E0(float dt, Player* p) {
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     PlayerSetValue4(&p->sub7A4, 8);
     if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
@@ -726,7 +726,7 @@ extern "C" void fn_800E927C(float dt, Player* p);
 void fn_800E927C(float dt, Player* p) {
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     PlayerSetValue4(&p->sub7A4, 5);
     if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {

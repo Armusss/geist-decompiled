@@ -97,7 +97,7 @@ extern "C" int SendMsg(int to, int msg, void* data);
 void GhostNotify(void* target, int a, int b);
 extern "C" CameraInfo* fn_800C5DD8();
 extern "C" void fn_800A025C(float* out, CameraInfo* cam, int index);
-extern "C" void fn_800B4C50(float a, float b, float* pos, int c, int d, int e);
+extern "C" void fn_800B4C50(float* pos, int c, int d, int e, float a, float b);
 extern "C" int fn_802A1D04();
 extern "C" void fn_800C7B78(Actor* actor);
 void WhiteOutEffectStart(Actor* actor, unsigned int id, int flag);
@@ -148,7 +148,7 @@ void Fn80211AA4(Actor* actor, float dt)
             pos[0] = (float)actor->place.pos.x;
             pos[1] = (float)actor->place.pos.y;
             pos[2] = (float)actor->place.pos.z;
-            fn_800B4C50(201.0f, 8000.0f, pos, actor->handle, 2, 0x12);
+            fn_800B4C50(pos, actor->handle, 2, 0x12, 201.0f, 8000.0f);
             beh->field10 = 0.0f;
             WhiteOutEffectStart(actor, id, 1);
         }

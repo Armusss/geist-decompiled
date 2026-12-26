@@ -561,7 +561,7 @@ inline void LinkHostSet(StateLinkObj* link, StateHostModel** m, int* blend) {
 }
 
 extern "C" {
-void fn_800B1AB8(void* self, int a, float delay, int b);
+void fn_800B1AB8(float delay, void* self, int a, int b);
 int fn_800B1EF4(void* self, int index);
 void fn_800B1F20(void* self, int index);
 int fn_800B22F8(void* self, int index);
@@ -1099,7 +1099,7 @@ extern "C" int fn_8029F4B8(void* oArg) {
             if (target != 0 && fn_800B22F8(o, slot) <= 1) {
                 fn_800B2418(5000.0f, o, slot);
                 fn_800B1F20(o, slot);
-                fn_800B1AB8(o, slot, -1.0f, 1);
+                fn_800B1AB8(-1.0f, o, slot, 1);
             }
         } else if (fn_800B2454(o, slot) == 0) {
             fn_800B2418(5000.0f, o, slot);
@@ -1361,7 +1361,7 @@ extern "C" int fn_8029FE54(void* oArg) {
             if (target != 0 && fn_800B22F8(o, slot) <= 1) {
                 fn_800B2418(5000.0f, o, slot);
                 fn_800B1F20(o, slot);
-                fn_800B1AB8(o, slot, -1.0f, 1);
+                fn_800B1AB8(-1.0f, o, slot, 1);
             }
         } else if (fn_800B2454(o, slot) == 0) {
             fn_800B2418(5000.0f, o, slot);
@@ -1483,7 +1483,7 @@ extern "C" int fn_802A0378(void* oArg) {
             if (target != 0 && target != (void*)held) {
                 fn_800B1F20(o, slot);
                 fn_800B2418(5000.0f, o, slot);
-                fn_800B1AB8(o, slot, -1.0f, 1);
+                fn_800B1AB8(-1.0f, o, slot, 1);
             }
         }
     } else if (fn_800B1EF4(o, slot) == 0) {
@@ -1586,7 +1586,7 @@ extern "C" int fn_802A0700(HostObj* owner)
     index = fn_800B26B8(self);
     if (index < 4 && fn_800B1EF4(self, index) == 0) {
         fn_800B1F20(self, index);
-        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B1AB8(-1.0f, self, index, 1);
         fn_800B261C(self, index, (int*)&t);
         if (t != 0)
             fn_800C9FC0(self, (void*)t->handle38, 10000.0f);
@@ -1624,7 +1624,7 @@ extern "C" u32 fn_802A0870(HostObj* owner)
             if (target != 0 && fn_800B22F8(self, index) <= 1) {
                 fn_800B2418(5000.0f, self, index);
                 fn_800B1F20(self, index);
-                fn_800B1AB8(self, index, -1.0f, 1);
+                fn_800B1AB8(-1.0f, self, index, 1);
                 FollowSetTargetObj(self->conditions, target);
                 if (st->unk10 > 3000.0f)
                     return 1;
@@ -1703,7 +1703,7 @@ extern "C" u32 fn_802A0BF4(HostObj* owner)
     index = fn_800B26B8(self);
     if (index < 4 && fn_800B1EF4(self, index) == 0) {
         fn_800B1F20(self, index);
-        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B1AB8(-1.0f, self, index, 1);
         fn_800B261C(self, index, (int*)&target);
         if (target != 0)
             fn_800C9FC0(self, (void*)target->unk38, 10000.0f);
@@ -1741,7 +1741,7 @@ extern "C" int fn_802A0D2C(void* oArg) {
             if (target != 0 && fn_800B22F8(o, slot) <= 1) {
                 fn_800B2418(5000.0f, o, slot);
                 fn_800B1F20(o, slot);
-                fn_800B1AB8(o, slot, -1.0f, 1);
+                fn_800B1AB8(-1.0f, o, slot, 1);
                 FollowSetTargetObj(o->conditions, target);
                 return 1;
             }
@@ -1850,7 +1850,7 @@ extern "C" int fn_802A12BC(void* oArg) {
     int slot = fn_800B26B8(o);
     if (slot < 4 && fn_800B1EF4(o, slot) == 0) {
         fn_800B1F20(o, slot);
-        fn_800B1AB8(o, slot, -1.0f, 1);
+        fn_800B1AB8(-1.0f, o, slot, 1);
         TargetRef* target;
         fn_800B261C(o, slot, (int*)&target);
         if (target != 0) {
@@ -2602,7 +2602,7 @@ struct PathSample {
 
 // The helpers of this update are copies of those of its twin Actor62UpdatePath (u_802A815C.cpp).
 // v = v * keep + target * take, per axis.
-static inline void Vec3Blend(Vec3* v, float keep, const Vec3* target, float take) {
+static inline void Vec3Blend(Vec3* v, const Vec3* target, float keep, float take) {
     v->x = v->x * keep + target->x * take;
     v->y = v->y * keep + target->y * take;
     v->z = v->z * keep + target->z * take;
@@ -2647,8 +2647,8 @@ extern "C" int fn_802A2C94(int id, int* data, int owner) {
 
         float dt = *(float*)(data + 1);
         lbl_804D5748 = dt;
-        Vec3Blend(&n->v8C, 0.8f, &n->vB0, 0.2f);
-        Vec3Blend(&n->v98, 0.9f, &n->vBC, 0.1f);
+        Vec3Blend(&n->v8C, &n->vB0, 0.8f, 0.2f);
+        Vec3Blend(&n->v98, &n->vBC, 0.9f, 0.1f);
 
         int i;
         if (n->state == 1) {

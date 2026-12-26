@@ -131,12 +131,12 @@ void VFree(void* p);                                           // 0x8009DA3C
 
 extern "C" {
 int fn_8008EA9C(int anim, int a);
-void fn_8008F230(int anim, float f, int a, int b);
+void fn_8008F230(int anim, int a, int b, float f);
 void fn_8008F378(int anim);
 void fn_8008F4E8(int anim, int a);
 void fn_8008F4EC(int anim, int a);
 void fn_80090974(int anim, int a, int h, float f, int b, int (*cb)(int, Actor*), Actor* owner);
-void fn_800913EC(int anim, float scale, Vec3* out);
+void fn_800913EC(int anim, Vec3* out, float scale);
 int fn_800A1BC8(int a, int b, u32 type, int c, int d);
 void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
@@ -145,7 +145,7 @@ int fn_800CDD10();
 int fn_80158AFC(int owner, void* data);
 int fn_800AFD20(Actor* a);
 int fn_8003A1F0(int a, void* bones, int b);
-void fn_8003F15C(int a, int b, int c, float f, void* d, int e);
+void fn_8003F15C(int a, int b, int c, void* d, int e, float f);
 String operator+(const String& a, const String& b);
 void fn_8028C188(Buffer* b, char* data, int len);
 }
@@ -170,7 +170,7 @@ inline void HostPose(Actor* actor, HostMsg* d) {
     int owner = fn_800AFD20(actor);
     int anim = ModelAnimate(actor->model, 0, 0);
     anim = fn_8003A1F0(owner, actor->bones, anim);
-    fn_8003F15C(owner, anim, actor->boneCount, 1.0f, &d->result.mData, 0);
+    fn_8003F15C(owner, anim, actor->boneCount, &d->result.mData, 0, 1.0f);
     actor->f13C = 0.0f;
 }
 
@@ -309,12 +309,12 @@ static inline void ResetAction(Actor* actor) {
     b->anim = fn_800A1BC8(actor->data->i14, actor->data->i1C, gSimpleHostType[b->state].type, 0, 0);
     fn_80090974(actor->anim, 0, b->anim, 1.0f, 9, gSimpleHostType[b->state].event, actor);
     if (HasCondition(actor->conditions, 0xE)) {
-        fn_8008F230(actor->anim, 0.0f, 0, 0);
+        fn_8008F230(actor->anim, 0, 0, 0.0f);
         ConditionSetBit(actor->conditions, 0xE, 0);
     } else if (b->prevAnim == b->anim) {
-        fn_8008F230(actor->anim, 0.0f, 0, 0);
+        fn_8008F230(actor->anim, 0, 0, 0.0f);
     } else {
-        fn_8008F230(actor->anim, 150.0f, 0, 1);
+        fn_8008F230(actor->anim, 0, 1, 150.0f);
     }
 }
 
@@ -349,7 +349,7 @@ void SimpleHostAnimate(Actor* actor) {
     Vec3 delta;
 
     Beh* b = actor->beh;
-    fn_800913EC(actor->anim, actor->f138, &delta);
+    fn_800913EC(actor->anim, &delta, actor->f138);
     int anim = ModelAnimate(actor->model, actor->bones, 1);
     AnimApply(actor->anim, actor->bones, anim, actor->boneCount);
 

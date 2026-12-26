@@ -275,7 +275,7 @@ void ActorAimOffset3D(void* owner, float* pos, float* yaw, float* dist);
 Owner* GetPlayer();
 float __fabsf(float x);
 extern "C" {
-void fn_800E1098(float scale, Vec3* io, Vec3* in);
+void fn_800E1098(Vec3* io, Vec3* in, float scale);
 int fn_8020B97C(void* obj);
 int fn_80162940(void* set, int i);
 void fn_80162610(Creature* c, void* set, int i);
@@ -291,7 +291,7 @@ int rand(void);
 void* memcpy(void* dst, const void* src, u32 n);
 int fn_80019F88(Msg41D* m, Creature* c);
 int fn_80049940();
-void fn_800B4C50(float value, float radius, Vec3* pos, int actor, int priority, u32 flags);
+void fn_800B4C50(Vec3* pos, int actor, int priority, u32 flags, float value, float radius);
 void fn_8028C188(Buffer* b, char* data, int len);
 void fn_8028C258(Buffer* b, const char* s);
 }
@@ -558,7 +558,7 @@ extern "C" int fn_801D9A70(int msg, void* data) {
             pos.x = m->unk04->fixedPos.x;
             pos.y = m->unk04->fixedPos.y;
             pos.z = m->unk04->fixedPos.z;
-            fn_800B4C50(1001.0f, 8000.0f, &pos, m->unk08, 3, 2);
+            fn_800B4C50(&pos, m->unk08, 3, 2, 1001.0f, 8000.0f);
             if (ai->state == 13 && ai->time < 5000.0f) {
                 ai->time = 5000.0f;
             }
@@ -1095,7 +1095,7 @@ extern "C" int fn_801DB48C(void* p) {
         d.x = aim[0];
         d.y = aim[1];
         d.z = aim[2];
-        fn_800E1098(1350.0f, &d, &d);
+        fn_800E1098(&d, &d, 1350.0f);
         to.x += d.x;
         to.y += d.y;
         to.z += d.z;
@@ -1638,7 +1638,7 @@ extern "C" int fn_801DCA38(void* p) {
             dir.x = c->pos.x - dir.x;
             dir.y = c->pos.y - dir.y;
             dir.z = c->pos.z - dir.z;
-            fn_800E1098(2000.0f, &dir, &dir);
+            fn_800E1098(&dir, &dir, 2000.0f);
             to.x = dir.x + c->pos.x;
             to.y = dir.y + c->pos.y;
             to.z = dir.z + c->pos.z;

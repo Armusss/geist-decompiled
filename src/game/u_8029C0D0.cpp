@@ -698,7 +698,7 @@ struct SveFollowState {
 };
 
 extern "C" int fn_800B1ED4(void* owner, int mode);
-extern "C" void fn_800E1098(float scale, Vec3* io, Vec3* in);
+extern "C" void fn_800E1098(Vec3* io, Vec3* in, float scale);
 extern "C" void fn_800BC5A8(void* owner, Vec3* pos);
 struct Actor;
 int ActorAim(int* out, const Actor* actor, int arg);
@@ -770,7 +770,7 @@ int NpcSveUpdateFollow(Owner* owner) {
             d.x = aim[0];
             d.y = aim[1];
             d.z = aim[2];
-            fn_800E1098(1350.0f, &d, &d);
+            fn_800E1098(&d, &d, 1350.0f);
             to.x += d.x;
             to.y += d.y;
             to.z += d.z;

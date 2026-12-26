@@ -674,8 +674,8 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
 // Register a sound target: update the active record matching actor, priority,
 // radius and flags, or fill the first free slot. Returns 1 on success.
 // fn_800B4C50 (descriptive name: SoundTargetAdd)
-extern "C" int fn_800B4C50(float value, float radius, float* pos, int actor,
-                           int priority, u32 flags);
+extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags,
+                           float value, float radius);
 
 // Aim/target evaluation for the owner's behaviour slot.  Picks one of two
 // candidate heading vectors (or, when the trace lands in front of the owner,
@@ -706,7 +706,7 @@ extern "C" float  fn_800AA9FC(int owner, float* pos);
 extern "C" float  fn_800A109C(void);
 extern "C" void   fn_8009F9BC(float angle, void* out, void* table);
 extern "C" void   fn_800A0030(float* out, void* mtx, float* vec);
-extern "C" void   fn_800E1098(float scale, float* src, float* dst);
+extern "C" void   fn_800E1098(float* src, float* dst, float scale);
 extern "C" void   fn_800BB218(int owner, u32 unk, void* pos, void* point,
                               int owner2, float* out, void* out1, void* out2, float a);
 void   ConditionSetBit(void* object, int bit, int value);
@@ -802,7 +802,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
                 if (dirLen < scale) {
                     scale = dirLen;
                 }
-                fn_800E1098(scale, vec, vec);
+                fn_800E1098(vec, vec, scale);
 
                 float pt[6];
                 pt[0] = vec[0] + pos[0];
@@ -815,7 +815,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
                 if (dirLen < scale) {
                     scale = dirLen;
                 }
-                fn_800E1098(scale, vec + 3, vec + 3);
+                fn_800E1098(vec + 3, vec + 3, scale);
 
                 pt[3] = vec[3] + pos[0];
                 pt[4] = vec[4] + pos[1];
@@ -881,7 +881,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
                 base[0] = pos[0] - hitPos[0];
                 base[1] = pos[1] - hitPos[1];
                 base[2] = pos[2] - hitPos[2];
-                fn_800E1098(offset + *(float*)(o + 0x900), base, base);
+                fn_800E1098(base, base, offset + *(float*)(o + 0x900));
                 base[0] += hitPos[0];
                 base[1] += hitPos[1];
                 base[2] += hitPos[2];
@@ -895,7 +895,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
                 cross[2] = rel[0] * lbl_8039B6F8[1] - rel[1] * lbl_8039B6F8[0];
                 cross[1] = rel[2] * lbl_8039B6F8[0] - rel[0] * lbl_8039B6F8[2];
                 cross[0] = rel[1] * lbl_8039B6F8[2] - rel[2] * lbl_8039B6F8[1];
-                fn_800E1098(offset + *(float*)(o + 0x900), cross, cross);
+                fn_800E1098(cross, cross, offset + *(float*)(o + 0x900));
                 cross[3] = -cross[0];
                 cross[4] = -cross[1];
                 cross[5] = -cross[2];
@@ -950,9 +950,9 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
             out[0] = vec[chosen * 3];
             out[1] = vec[chosen * 3 + 1];
             out[2] = lbl_804D6DA8;
-            fn_800E1098((*(float*)(o + 0x2ac) * *(float*)(o + 0x138)) /
-                            lbl_804D6DC0,
-                        out, out);
+            fn_800E1098(out,
+                        out, (*(float*)(o + 0x2ac) * *(float*)(o + 0x138)) /
+                            lbl_804D6DC0);
             ConditionSetBit((void*)(o + 0x270), 0x40, 1);
             result = lbl_804D6DC4;
         } else {
@@ -998,14 +998,14 @@ extern "C" float fn_800B5BF8(int ownerPtr, float* out)
     if (outside == 0) {
         float dist = fn_800E1020(aim);
         if (scale <= dist) {
-            fn_800E1098(-scale, out, aim);
+            fn_800E1098(out, aim, -scale);
         } else {
             out[0] = -aim[0];
             out[1] = -aim[1];
             out[2] = -aim[2];
         }
     } else if (lenSq <= radiusSq) {
-        fn_800E1098(scale, out, aim);
+        fn_800E1098(out, aim, scale);
     } else {
         float diff = lenSq - radiusSq;
         float value = lbl_804D6DA8;
@@ -1016,7 +1016,7 @@ extern "C" float fn_800B5BF8(int ownerPtr, float* out)
         if (-scale > value) {
             value = -scale;
         }
-        fn_800E1098(value, out, aim);
+        fn_800E1098(out, aim, value);
     }
 
     int outOutside = (fabs(out[0]) > lbl_804D6DAC) +
@@ -1166,7 +1166,7 @@ extern "C" int fn_800B5E10(int ownerPtr)
                     origin[1] = (float)*(s32*)(o + 0x28);
                     origin[2] = (float)*(s32*)(o + 0x2c);
                     float end[3];
-                    fn_800E1098(lbl_804D6DE8, end, vec[i]);
+                    fn_800E1098(end, vec[i], lbl_804D6DE8);
                     end[0] += origin[0];
                     end[1] += origin[1];
                     end[2] += origin[2];
@@ -1181,14 +1181,14 @@ extern "C" int fn_800B5E10(int ownerPtr)
             origin[1] = (float)*(s32*)(o + 0x28);
             origin[2] = (float)*(s32*)(o + 0x2c);
             float end[3];
-            fn_800E1098(lbl_804D6DEC, end, sum);
+            fn_800E1098(end, sum, lbl_804D6DEC);
             end[0] += origin[0];
             end[1] += origin[1];
             end[2] += origin[2];
             fn_800090BC(origin, end, 0xff, 0xff, 0xff);
 
             float end2[3];
-            fn_800E1098(lbl_804D6DF0, end2, aim);
+            fn_800E1098(end2, aim, lbl_804D6DF0);
             end2[0] += origin[0];
             end2[1] += origin[1];
             end2[2] += origin[2];
@@ -1230,8 +1230,8 @@ extern "C" int fn_800B5E10(int ownerPtr)
                 speed = sqrtf(lenSq);
             }
             if (dist < (*(float*)(o + 0x138) * speed) / lbl_804D6DC0) {
-                fn_800E1098((lbl_804D6DC0 * dist) / *(float*)(o + 0x138),
-                            aim, aim);
+                fn_800E1098(aim,
+                            aim, (lbl_804D6DC0 * dist) / *(float*)(o + 0x138));
                 lenSq = dist * dist;
             }
         }
@@ -1240,7 +1240,7 @@ extern "C" int fn_800B5E10(int ownerPtr)
             HasCondition(vel, 0x2d) == 0) {
             if (slope <= proj || HasCondition(vel, 0x2d) == 0) {
                 if (speedSq < lenSq) {
-                    fn_800E1098(*(float*)(o + 0x28c), aim, aim);
+                    fn_800E1098(aim, aim, *(float*)(o + 0x28c));
                 }
             } else if (aimSet) {
                 float k = -fn_800E1020(sum);
@@ -2591,7 +2591,7 @@ int GroupDrawDebugOverlay(GroupEntry* actor, void* data)
             dir.x = pos.x - targetPos.x;
             dir.y = pos.y - targetPos.y;
             dir.z = pos.z - targetPos.z;
-            fn_800E1098(100.0f, &dir.x, &dir.x);
+            fn_800E1098(&dir.x, &dir.x, 100.0f);
             dir.z += 80.0f;
             dir.x += targetPos.x;
             dir.y += targetPos.y;

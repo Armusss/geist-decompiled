@@ -2320,7 +2320,7 @@ extern "C" void fn_800902F0(int anim);
 extern "C" void fn_80090390(int anim, int value);
 extern "C" void fn_80090778(int anim, int slot, int a, int b, int c, int d, float speed);
 extern "C" int fn_80090EA4(int id, int model);
-extern "C" void fn_800913EC(int anim, float time, Vec3* out);
+extern "C" void fn_800913EC(int anim, Vec3* out, float time);
 extern "C" void fn_8009F028(Actor* actor, IVec3* angles);
 extern "C" void fn_8009F190(IVec3* out, Placement* place);
 extern "C" int fn_800A3210(Actor* actor);
@@ -2635,7 +2635,7 @@ extern "C" int fn_800AB604(int msg, int* data) {
             FixedToRad(&actor->angles, &turned);
             fn_8009F028(actor, &turned);
         }
-        fn_800913EC(actor->unkD4, 1.0f, 0);
+        fn_800913EC(actor->unkD4, 0, 1.0f);
         ActorGetMatrix(&mtx, actor);
         AnimApply(actor->unkD4, (char*)actor->nodeF0, ModelAnimate(actor->model, (char*)actor->nodeF0, 1),
                   actor->boneCount);
@@ -2702,7 +2702,7 @@ extern "C" int fn_800AB604(int msg, int* data) {
         ConditionSetBit(actor->conditions, 0xc, 1);
         ConditionSetBit(actor->conditions, 0xd, 1);
         actor->unk13C = 0.0f;
-        fn_800913EC(actor->unkD4, 0.0f, 0);
+        fn_800913EC(actor->unkD4, 0, 0.0f);
         return 1;
     }
     case 0xC05:
@@ -2945,7 +2945,7 @@ extern "C" int fn_800AB604(int msg, int* data) {
         actor->fpos.z = actor->pos.z;
         ActorGetMatrix(&mtx, actor);
         MtxGetEuler(&actor->angles, &mtx);
-        fn_800913EC(actor->unkD4, 1.0f, 0);
+        fn_800913EC(actor->unkD4, 0, 1.0f);
         ActorGetMatrix(&mtx, actor);
         AnimApply(actor->unkD4, (char*)actor->nodeF0, ModelAnimate(actor->model, (char*)actor->nodeF0, 1),
                   actor->boneCount);

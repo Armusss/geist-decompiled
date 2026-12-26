@@ -206,7 +206,7 @@ extern char lbl_8039CF68[];       // gTeamNames: (name table, "PH_Blue", ...)
 extern TeamBaseData lbl_8039CFE8[4];  // gTeamSplineBase
 extern u32 lbl_804D2D7C;      // gTeamSplineLen
 extern "C" {
-void fn_800913EC(int anim, float time, Vec3* out);                  // 0x800913EC
+void fn_800913EC(int anim, Vec3* out, float time);                  // 0x800913EC
 int ActorDefaultMsg(int a, int msg, void* data);                    // 0x800E4C64
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 void fn_800FB630(TeamBase* a);
@@ -299,7 +299,7 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
     char* pose;
     TeamPose* bone;
 
-    fn_800913EC(a->anim110, dt, &anim);
+    fn_800913EC(a->anim110, &anim, dt);
     pose = ModelAnimate(a->model, a->bone, 1);
     bone = (TeamPose*)a->bone;
     bone->pos.x = 0.0f;

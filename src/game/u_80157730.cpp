@@ -105,8 +105,8 @@ void fn_80027690(int);
 int fn_80027A58(int, void*, void*, int, int);
 void fn_800390F4(int);
 int fn_800391DC(int);
-void fn_8003F15C(f32, int, void*, int, int, int);
-void fn_800499E8(f64, int);
+void fn_8003F15C(int, void*, int, int, int, f32);
+void fn_800499E8(int, f64);
 void fn_8007902C();
 void fn_8007AE7C();
 void fn_8007AFBC();
@@ -114,7 +114,7 @@ void fn_800857A8();
 void fn_80093F88(int, u8, u8, u8, u8);
 void fn_80096C74(f64, f64);
 void fn_80096DD0(int, int, int, int);
-void fn_80097DD0(f64, int);
+void fn_80097DD0(int, f64);
 void fn_8009851C(u32, u32, u32);
 void fn_8009EC5C(void*, void*);
 void fn_8009F7A8(void*, void*);
@@ -123,7 +123,7 @@ void fn_800BB3A0();
 void fn_800C5E5C();
 void fn_800C5E9C(int);
 int fn_800C6448();
-void fn_800EBBB8(f64, int, int);
+void fn_800EBBB8(int, int, f64);
 void fn_800EC614(int, int, int, int);
 void fn_800EC80C(int, int, int, int);
 void fn_800EC9DC(int, int, int, int);
@@ -247,7 +247,7 @@ void fn_801592E8();
 void fn_801593A4();
 void* fn_801593FC(void*, short);
 void fn_80159464(int*);
-void fn_80159554(f32, f32, f32, f32, f32, f32, f32, int, int, f32*, f32*);
+void fn_80159554(int, int, f32*, f32*, f32, f32, f32, f32, f32, f32, f32);
 void fn_80159A04(void*, int, unsigned);
 void fn_80159A4C(void*, char*, int);
 int fn_80159AAC();
@@ -586,7 +586,7 @@ void fn_8015779C(f32 dt, int mode, int view, int flag) {
             DeferFlush3();
             fn_80096C74(lbl_804D2F2C, lbl_804D2F30);
             for (i = 0; i < lbl_804D2F38; i++) {
-                fn_80097DD0(lbl_804D2F34, 0);
+                fn_80097DD0(0, lbl_804D2F34);
             }
             if (lbl_804D2F3C != 0) {
                 fn_80096DD0(0xff, 0xff, 0xff, 0xc0);
@@ -696,7 +696,7 @@ void fn_8015779C(f32 dt, int mode, int view, int flag) {
         if (lbl_804D2F28 != 0 && gCamLetterbox == 0) {
             HudDrawSlotMessages(view);
             fn_800FD924(view);
-            fn_800499E8(dt, view);
+            fn_800499E8(view, dt);
             fn_8007F064(2, view);
         }
         break;
@@ -705,10 +705,10 @@ void fn_8015779C(f32 dt, int mode, int view, int flag) {
             if (gCamLetterbox != 0) {
                 HudDrawSlotMessages(0);
                 fn_800FD924(0);
-                fn_800499E8(dt, 0);
+                fn_800499E8(0, dt);
                 fn_8007F064(2, 0);
             }
-            fn_800499E8(dt, -1);
+            fn_800499E8(-1, dt);
         }
         if (CreditsTipVisible() != 0) {
             fn_8000BA8C(0.0f, 0.0f, 1.0f, 0.754f, 1.0f, 1.0f);
@@ -957,7 +957,7 @@ void fn_80158834() {
             PromptColor arg = msg;
             fn_801EA880((void*)lbl_804D2F48, &arg, 0x50, 0x82, 0xe, 0x10, 0);
         }
-        fn_800EBBB8(now, 0x104, 0x45);
+        fn_800EBBB8(0x104, 0x45, now);
         fn_801EAEAC();
         SystemPoll();
         if (elapsed <= 0.0f) {

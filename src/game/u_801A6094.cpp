@@ -210,7 +210,7 @@ void fn_80090390(void* obj, int idx);
 void fn_8028C188(void* dest, char* data, int length);
 int fn_8008E964(void* zone);
 int fn_8008EA9C(void* zone, int idx);
-void fn_800913EC(void* zone, float value, Vec3* out);
+void fn_800913EC(void* zone, Vec3* out, float value);
 float fn_800CC2D0(Actor* actor, int a, int b, int c);
 void fn_800A0168(Mtx34* a, Mtx34* b);
 void fn_800A0030(Vec3* out, Mtx34* mtx, Vec3* in);
@@ -1959,7 +1959,7 @@ void DogActorUpdateMove(Actor* actor) {
         HasCondition(&actor->conditions, 0x0c) != 0)
         return;
 
-    fn_800913EC(actor->zone, actor->unk138, &offset);
+    fn_800913EC(actor->zone, &offset, actor->unk138);
 
     int animIndex = ModelAnimate(actor->animHandle, (char*)actor->placement, 1);
     AnimApply((int)actor->zone, (char*)actor->placement, animIndex,

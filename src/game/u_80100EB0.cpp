@@ -122,7 +122,7 @@ extern "C" void* memcpy(void* dst, const void* src, u32 n);
 extern "C" int fn_80127274(int flag, void* msg);
 extern "C" void fn_8013FCF0(int a0, int a1, int a2);
 void HudMessagePush(int player, const char* text, float a, float b, float c, float d);
-extern "C" void fn_801403D0(float time, int a, int b);
+extern "C" void fn_801403D0(int a, int b, float time);
 extern int lbl_804D2DA8;
 
 // Evaluates a cubic Hermite segment at t: p0 and p1 are the end points, m0 and m1 their tangents.
@@ -736,7 +736,7 @@ void SplineModeUpdate(SplineGroup* g, int msg) {
                 lbl_804D4C1C = 1;
             }
             if (lbl_8039F6B0[1] != 0) {
-                fn_801403D0(lbl_8045E768.unk04, 0, 0);
+                fn_801403D0(0, 0, lbl_8045E768.unk04);
             }
             break;
         case 3:

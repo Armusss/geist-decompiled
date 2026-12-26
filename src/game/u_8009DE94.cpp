@@ -2883,8 +2883,8 @@ int MemFlagIsSet(void* sub, int id);
 int HasCondition(void* sub, int id);
 void ConditionSetBit(void* sub, int id, int value);
 extern "C" void fn_800A8500(AgentSlot* agent);
-extern "C" void fn_800C99E8(double amount, void* agent, int a, int b, int c,
-                            int d);
+extern "C" void fn_800C99E8(void* agent, int a, int b, int c, int d,
+                            double amount);
 extern "C" float fn_802A2080(void);
 extern "C" int fn_802A1D04(void);
 extern "C" int fn_8020B97C(void);
@@ -3049,7 +3049,7 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
             return 0;
         }
         if (MemFlagIsSet(agent->sub270, 0x29))
-            fn_800C99E8((double)lbl_804D6BE4, agent, 0x19, 100, 5, 5);
+            fn_800C99E8(agent, 0x19, 100, 5, 5, (double)lbl_804D6BE4);
 
         if ((agent->flags & 1) == 0) {
             delta = dt;

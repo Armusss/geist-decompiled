@@ -128,8 +128,8 @@ void ClockActorUpdateHands(Actor* self);
 
 int PlayerInHost(Actor* actor);
 extern "C" float fn_8008E5CC(int handle, int flag);
-extern "C" void fn_8008E824(float value, int handle, int flag);
-extern "C" void fn_8008F230(int handle, int a, float value, int b);
+extern "C" void fn_8008E824(int handle, int flag, float value);
+extern "C" void fn_8008F230(int handle, int a, int b, float value);
 void Fn8006CDE8(Player* player, int a, int b);
 void Fn8006CE5C(Player* player, int a, int b, int c, int d, int e, int f);
 void Fn8006CD84(Player* player, int a, float value);
@@ -350,12 +350,12 @@ static inline void ClockSpinHands(Actor* self, Player* player, float dt, int han
 
     if (player->field_80 == target) {
         float speed = amount / ((45.0f * dt) / 1000.0f);
-        fn_8008E824(speed, player->field_7C, 0);
-        fn_8008E824(speed, player->field_D4, 0);
+        fn_8008E824(player->field_7C, 0, speed);
+        fn_8008E824(player->field_D4, 0, speed);
         Fn8006CDE8(player, 0, 1);
         if (fadeWhenEqual) {
-            fn_8008F230(player->field_7C, 0, 0.0f, 0);
-            fn_8008F230(player->field_D4, 0, 0.0f, 0);
+            fn_8008F230(player->field_7C, 0, 0, 0.0f);
+            fn_8008F230(player->field_D4, 0, 0, 0.0f);
         }
     } else {
         float limit;
@@ -375,8 +375,8 @@ static inline void ClockSpinHands(Actor* self, Player* player, float dt, int han
         Fn8006CD84(player, 0, blend);
         Fn8006CDE8(player, 0, 1);
         if (!fadeWhenEqual) {
-            fn_8008F230(player->field_7C, 0, 0.0f, 0);
-            fn_8008F230(player->field_D4, 0, 0.0f, 0);
+            fn_8008F230(player->field_7C, 0, 0, 0.0f);
+            fn_8008F230(player->field_D4, 0, 0, 0.0f);
         }
     }
 }

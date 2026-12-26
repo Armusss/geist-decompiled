@@ -84,7 +84,7 @@ void fn_800A025C(Vec3* out, Mtx33* m, int axis);
 void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_8016D864(SpawnDirs* out, int* shape);
 void fn_8016D6BC(SpawnDirs* out, SpawnDirs* in);
-void* fn_801D5B38(int handle, int a, int b, int c, int mask, void* dirs, int flag, float x, float y, float z);
+void* fn_801D5B38(float x, float y, float z, int handle, int a, int b, int c, int mask, void* dirs, int flag);
 void fn_801D5110(void* obj, int a);
 void fn_801D5260(void* obj, Vec3* v);
 void fn_801D5298(void* obj, Vec3* v);
@@ -193,7 +193,7 @@ extern "C" void* fn_801D92F0(Actor* a, int b, int c, SpawnDirs* dirs, int keep, 
     if (a == 0) {
         return 0;
     }
-    obj = fn_801D5B38(a->handle, -1, b, c, 0x1FFFFFFF, dirs, keep, 2.0f * x, 2.0f * y, 2.0f * z);
+    obj = fn_801D5B38(2.0f * x, 2.0f * y, 2.0f * z, a->handle, -1, b, c, 0x1FFFFFFF, dirs, keep);
     if (obj != 0) {
         SpawnAttach(obj, a, keep);
     }
@@ -220,8 +220,8 @@ extern "C" void* fn_801D93F4(void* p, u32 id) {
     }
     fn_8016D864(&dirs, a->shape);
     fn_8016D6BC(&dirs, &dirs);
-    obj = fn_801D5B38(a->handle, -1, b, c, 0x1FFFFFFF, &dirs, keep, 2.0f * dirs.b.x, 2.0f * dirs.b.y,
-                      2.0f * dirs.b.z);
+    obj = fn_801D5B38(2.0f * dirs.b.x, 2.0f * dirs.b.y, 2.0f * dirs.b.z, a->handle, -1, b, c, 0x1FFFFFFF, &dirs,
+                      keep);
     if (obj != 0) {
         SpawnAttach(obj, a, keep);
     }

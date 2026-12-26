@@ -76,8 +76,8 @@ void fn_8013B6F8(f32, int, void*);
 void fn_801EA880(void*, void*, int, int, int, int, int);
 void fn_801EAEAC();
 void fn_80210D80(int, int, int, int, int, int, int);
-void fn_80210FC8(f32, f64, f64, int, int, int, int, void*, void*, void*);
-void fn_802113F0(f32, int, int, int, void*);
+void fn_80210FC8(int, int, int, int, void*, void*, void*, f32, f64, f64);
+void fn_802113F0(int, int, int, f32, void*);
 void fn_80211470(f32, int, int, int);
 void fn_80211638(f64, int, f64, f64, int, void*, void*, int, int);
 extern "C" void fn_8028B2D4(void*);
@@ -118,9 +118,9 @@ void fn_80027690(int);
 int fn_80027A58(int, void*, void*, int, int);
 void fn_800390F4(int);
 int fn_800391DC(int);
-void fn_8003F15C(f32, int, void*, int, int, int);
+void fn_8003F15C(int, void*, int, int, int, f32);
 int fn_80045524(int, int, int);
-void fn_800499E8(f64, int);
+void fn_800499E8(int, f64);
 void fn_8007902C();
 void fn_8007AE7C();
 void fn_8007AFBC();
@@ -129,7 +129,7 @@ void fn_800857A8();
 void fn_80093F88(int, int, int, int, int);
 void fn_80096C74(f64, f64);
 void fn_80096DD0(int, int, int, int);
-void fn_80097DD0(f64, int);
+void fn_80097DD0(int, f64);
 void fn_8009851C(u32, u32, u32);
 void fn_8009EC5C(void*, void*);
 void fn_8009ED70(void*, void*);
@@ -144,7 +144,7 @@ int fn_800C6448();
 void fn_800DE0C4(f64);
 int SaveCommand(int, int);
 void fn_800DE9D8();
-void fn_800EBBB8(f64, int, int);
+void fn_800EBBB8(int, int, f64);
 void fn_800EC614(int, int, int, int);
 void fn_800EC80C(int, int, int, int);
 void fn_800EC9DC(int, int, int, int);
@@ -289,7 +289,7 @@ void fn_801592E8();
 void fn_801593A4();
 void* fn_801593FC(void*, short);
 void fn_80159464(int*);
-void fn_80159554(f32, f32, f32, f32, f32, f32, f32, int, int, f32*, f32*);
+void fn_80159554(int, int, f32*, f32*, f32, f32, f32, f32, f32, f32, f32);
 void fn_80159A04(void*, int, unsigned);
 void fn_80159A4C(void*, char*, int);
 int fn_80159AAC();
@@ -518,7 +518,7 @@ void fn_80159D48(f32* p) {
                 (&m.m[0][0])[i] *= t;
             }
             fn_800A0100(&m);
-            fn_8003F15C(1.0f, *(int*)(p + 0x14), &m, 1, 0, 0);
+            fn_8003F15C(*(int*)(p + 0x14), &m, 1, 0, 0, 1.0f);
         }
     }
 }

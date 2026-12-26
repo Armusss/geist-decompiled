@@ -200,13 +200,13 @@ void fn_800A025C(float* out, Mtx34* m, int axis);
 void fn_8008F4F0(int anim, int a, float f);
 void fn_80037EC0(int model, int a, int b, int c, int d, int e, int f);
 void fn_8008E824(int anim, int a, float f);
-void fn_800E1098(float f, void* in, void* out);
+void fn_800E1098(void* in, void* out, float f);
 float fn_800E1020(void* v);
 void fn_8016D4EC(float* a, float* b);
 void fn_8016EDD8(int handle, int* pos);
 void fn_800A0094(float* in, float* out);
 void fn_80211638(float a, float b, float c, float d, Particle* p, float* pos, float* vel, int e, int f);
-int fn_80121BB4(float a, float b, float c, float d, Actor* o, int id, float* pos, u32 key);
+int fn_80121BB4(Actor* o, int id, float* pos, u32 key, float a, float b, float c, float d);
 void fn_800C5E00(int a, int b, int c, int d, int e);
 void fn_800E1C04(int a, int b, int c, int d, int e, int f, int g);
 int fn_800BAB34(Actor* a, float* out);
@@ -230,7 +230,7 @@ void fn_800D17D0(void* zones, int a, int b);
 void fn_800D1534(void* zones, void* fn, Actor* a);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
-void fn_800913EC(int anim, float dt, float* out);
+void fn_800913EC(int anim, float* out, float dt);
 void fn_8008F630(int anim, Node* n, int a, int b);
 void fn_800A0168(Mtx34* in, Mtx34* out);
 void fn_800A0030(float* v, Mtx34* m, float* out);
@@ -665,8 +665,8 @@ int CrabUpdateStrafe(Actor* a) {
         fn_8008E824(a->anim, 1, k);
         fn_8008E824(a->anim, 2, k);
     }
-    fn_800E1098(1200.0f, dirA, axisA);
-    fn_800E1098(1200.0f, dirB, axisB);
+    fn_800E1098(dirA, axisA, 1200.0f);
+    fn_800E1098(dirB, axisB, 1200.0f);
     fn_800A025C(right, &mtx, 0);
     if (CrabTriple(axisB, axisA, right) < 0.0f) {
         flip = 1;
@@ -691,12 +691,12 @@ int CrabUpdateStrafe(Actor* a) {
             float side[3];
 
             fn_800A025C(side, &mtx, 0);
-            fn_800E1098(0.0010000000474974513f * -b->strafe * a->dt, side, side);
+            fn_800E1098(side, side, 0.0010000000474974513f * -b->strafe * a->dt);
             a->vx += side[0];
             a->vy += side[1];
             a->vz += side[2];
         }
-        fn_800E1098(speed, &a->vx, &a->vx);
+        fn_800E1098(&a->vx, &a->vx, speed);
     }
     if (b->fx != -1) {
         fn_8016EDD8(b->fx, &a->x);
@@ -781,7 +781,7 @@ int CrabUpdateStrafe(Actor* a) {
                 vel[1] *= 0.0010000000474974513f;
                 vel[2] *= 0.0010000000474974513f;
                 fn_80211638(0.0f, 6000.0f, seed, 0.0f, &b->debris[b->debrisIdx], pos, vel, 0, 0);
-                b->hazard[b->debrisIdx] = fn_80121BB4(1500.0f, 1500.0f, 150.0f, 150.0f, a, a->id, pos, 0x20EE36);
+                b->hazard[b->debrisIdx] = fn_80121BB4(a, a->id, pos, 0x20EE36, 1500.0f, 1500.0f, 150.0f, 150.0f);
                 b->debrisTimer = 150.0f;
             }
         }
@@ -1038,7 +1038,7 @@ void CrabAnimate(Actor* a) {
             return;
         }
     }
-    fn_800913EC(a->anim, a->dt, root);
+    fn_800913EC(a->anim, root, a->dt);
     {
         int pose = ModelAnimate(a->model, (char*)a->node, 1);
 

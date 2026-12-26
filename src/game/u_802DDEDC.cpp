@@ -106,7 +106,7 @@ void fn_800EBED8(int style, int height);
 void fn_800EC0C4(int style, int height);
 void fn_800EC214(int style, int oldHeight, int newHeight);
 void fn_800ECB18(void);
-void fn_800EBBB8(float scale, int x, int y);
+void fn_800EBBB8(int x, int y, float scale);
 void fn_801EA880(const char* text, Color4* color, int x, int y, int font, int a, int b);
 void fn_801EAEAC(void);
 }
@@ -354,7 +354,7 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
                     color = lbl_804D3D90;
                     fn_801EA880(label, &color, lbl_804D3D98 + 0x1E, y, font, 0x10, 0);
                     if (i == lbl_804D5864) {
-                        fn_800EBBB8(dt, lbl_804D3DAC + 100, y + lbl_804D3DB0);
+                        fn_800EBBB8(lbl_804D3DAC + 100, y + lbl_804D3DB0, dt);
                     }
                     y -= lbl_804D3DA0;
                 }
@@ -1429,6 +1429,12 @@ static void CardSaveOpenFile(CardSave* c) {
     }
 }
 
+// Unreferenced in the DOL: its string sits in the pool just before CARDGuide1SaveFile's (the pool keeps
+// the strings of dead-stripped functions).
+static const char* FuncSaveStatName(void) {
+    return "Illegal state in FUNC_SAVE_STAT\n";
+}
+
 int CardGuide1SaveFile(CardSave* c) {
     u32* data;
     u32 size;
@@ -1851,7 +1857,7 @@ void CardInitStatCheck(int* m) {
             m[4 / 4] = 0xA4;
             break;
         default:
-            OSPanic("MemCard.c", 0x1F1, "Bad Command in FUNC_INIT_STAT_CHECK\n");
+            OSPanic("MemCard.c", 0x1F1, "Bad Command in FUNC_INIT_STAT_CHECK");
             break;
         }
         break;
@@ -1867,7 +1873,7 @@ void CardInitStatCheck(int* m) {
             m[4 / 4] = 3;
             break;
         default:
-            OSPanic("MemCard.c", 0x208, "Bad Command in FUNC_INIT_STAT_CHECK\n");
+            OSPanic("MemCard.c", 0x208, "Bad Command in FUNC_INIT_STAT_CHECK");
             break;
         }
         break;
@@ -2220,7 +2226,7 @@ int fn_8003A3F0(int model, char* pose, int anim);
 void fn_800A025C(Vec3* out, Mtx34* m, int col);
 void fn_800A0168(AimPacket* p, Mtx34* m);
 int Fn800F7DEC(int a, int b, u32 hash, int c, void* d);
-void Fn800F7F5C(float f, int a, int b, u32 hash, int c, void* d);
+void Fn800F7F5C(int a, int b, u32 hash, int c, void* d, float f);
 }
 extern u32 lbl_803C6318[4];        // gAimBoneNames
 struct AimState {
@@ -2354,28 +2360,27 @@ static inline void BehSelectRange(Actor* a, Beh* beh, int hasInfo) {
     }
 }
 
-void AimBehUpdate(Actor* a, void* behArg) {
-    BehData* d;
+void AimBehUpdate(void* owner, void* behArg) {
     if (behArg == NULL) {
         return;
     }
+    Actor* a = (Actor*)owner;
     Beh* beh = (Beh*)behArg;
-    d = beh->data;
+    BehData* d = beh->data;
     BehUpdate(a, beh);
     BehSelectRange(a, beh, 0);
     d->timer -= a->dt;
     if (d->timer <= 0.0f) {
-        int id = OwnerId(a);
-        if (Fn800F7DEC(a->idA, a->idB, 0xF829DB93, id, 0) == 0x4A3E183) {
+        if (Fn800F7DEC(a->idA, a->idB, 0xF829DB93, OwnerId(a), 0) == 0x4A3E183) {
             int i;
             for (i = 0; i < 4; i++) {
                 int bone = d->bone[i];
                 if (bone != -1) {
                     AimPacket pk;
-                    d->bone[i] = -1;
                     pk.bone = bone;
+                    d->bone[i] = -1;
                     if (AimPacketBuild(0.0f, a, &pk)) {
-                        Fn800F7F5C(0.0f, a->idA, a->idB, 0xF829DB93, OwnerId(a), &pk);
+                        Fn800F7F5C(a->idA, a->idB, 0xF829DB93, OwnerId(a), &pk, 0.0f);
                     }
                 }
                 SetVar(a->handle, 0x42E653B, -1);
@@ -2385,10 +2390,11 @@ void AimBehUpdate(Actor* a, void* behArg) {
     }
 }
 
-void AimBehScan(Actor* a, void* behArg) {
+void AimBehScan(void* owner, void* behArg) {
     if (behArg == NULL) {
         return;
     }
+    Actor* a = (Actor*)owner;
     Beh* beh = (Beh*)behArg;
     BehUpdate(a, beh);
     BehSelectRange(a, beh, 0);

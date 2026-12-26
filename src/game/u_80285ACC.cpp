@@ -93,7 +93,7 @@ void* fn_8016F25C(int fx, void* pos, void (*cb)(int*), int* handle);
 void fn_8016EDD8(int handle, int* pos);
 void fn_8016EEF4(int handle);
 void* FxStart(int fx, int a, int b);
-void fn_800B4C50(float* pos, int arg, float a, float b, int c, int d);
+void fn_800B4C50(float* pos, int arg, int c, int d, float a, float b);
 void fn_80122108(void* target, int arg, float* pos, u32 id, float a, float b, float c, float d,
                  float e, float f, float g, int h);
 void* fn_800EB21C(int id);
@@ -280,7 +280,7 @@ int DogMeleeMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
                 pos1[2] = (int)b->msg.z;
                 fn_8016EDD8(b->fx1, pos1);
             }
-            fn_800B4C50(&b->msg.x, b->arg, 101.0f, 8000.0f, 3, 0x12);
+            fn_800B4C50(&b->msg.x, b->arg, 3, 0x12, 101.0f, 8000.0f);
         } else if (b->state == 0 && b->fx1 != -1) {
             fn_8016EEF4(b->fx1);
             b->fx1 = -1;
@@ -324,7 +324,7 @@ int DogMeleeMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
                 fn_8016EDD8(b->fx2, pos2);
             }
             ActorPlayAnim(b->arg, 0x8B390117, b->arg);
-            fn_800B4C50(&b->msg.x, b->arg, 101.0f, 8000.0f, 2, 0x12);
+            fn_800B4C50(&b->msg.x, b->arg, 2, 0x12, 101.0f, 8000.0f);
         } else if (b->state == 0 && b->fx2 != -1) {
             fn_8016EEF4(b->fx2);
             b->fx2 = -1;

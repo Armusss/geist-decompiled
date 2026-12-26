@@ -1755,3 +1755,17 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - u_800776FC 43/45: LightFxMsg 3->0, FxMsg 774->41. u_801AE50C: fn_801B18CC 3->0. u_8006C604: fn_800758E4 55->38.
 - Tried, not kept: fn_80184BCC 7, fn_80184A70 87, FxListSpawnAll 29, fn_801AE50C 7, EnemyCopyState 28, fn_800769A0 7, fn_80264D5C 26, GhostShotDrawSprite 33,
   GhostShotDrawAll 58, AllyUpdate 107.
+
+### 2026-12-25 opus-1 p108 (Sonnet worker; argument orders, 6 matches; no unit flipped)
+- One argument order per function for most of lead/protos.txt. Proven by a Matching unit: fn_8002B11C (radius is
+  the 5th argument, definition changed), fn_802C2AEC and fn_80121BB4 (floats last). Load order: fn_80093DE4 and
+  fn_800958CC float first (definitions changed). Left: fn_80122108 (Matching units need both orders), fn_80211638
+  in u_80159AF4 (different int/float counts), fn_800BAFF8.
+- Matches: HostStateMsgHandler (kill notice inline), AimBehUpdate and AimBehScan (void* owner, __FP5ActorPv ->
+  __FPvPv), CardInitStatCheck / CardReadPrintState / fn_802E1728 (string pool: unreferenced FUNC_SAVE_STAT string;
+  no newline in FUNC_INIT_STAT_CHECK).
+- RideEventHandler 98.7 -> 99.7: state-name text is an inline (String slot order). Left: `mr r0; mr r29` in case 0.
+- BossUpdate: with `void* owner` + copy after the null test (__FPv) diffs 1059 -> 32 (registers in the hit-timer and
+  nearest-ring loops); not committed because the name may only change at 0.
+- Small drops from the unified orders (unfinished functions): GhostPossessAttempt 93.2 -> 92.6, HostDriveInit2
+  89.2 -> 88.1, BossUpdate 98.682 -> 98.677.

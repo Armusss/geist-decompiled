@@ -912,7 +912,7 @@ struct PossessedTargetPos {
 extern "C" void FollowGetTargetPos(void* follow, float* pos);      // 0x800A794C
 extern "C" float ActorAngleToPos(void* owner, void* pos);          // 0x800AA9FC
 extern "C" void fn_8016D440(float* out, float* in);                // 0x8016D440
-extern "C" void fn_800E1098(float angle, float* out, float* in);   // 0x800E1098
+extern "C" void fn_800E1098(float* out, float* in, float angle);   // 0x800E1098
 extern "C" void Vec3Set(float* dst, float x, float y, float z);    // 0x8016D67C
 extern "C" void EulerNormalize(float* dst, float* src);            // 0x8016D55C
 int FollowOffsetUpdate(void* p);
@@ -1006,8 +1006,8 @@ int PossessedFollowUpdate(Owner* owner)
         bv[0] = *(float*)(owner->conditions + 0x00);
         bv[1] = *(float*)(owner->conditions + 0x04);
         bv[2] = 0.0f;
-        fn_800E1098(1.0f, ra, av);
-        fn_800E1098(1.0f, rb, bv);
+        fn_800E1098(ra, av, 1.0f);
+        fn_800E1098(rb, bv, 1.0f);
         dot = ra[0] * rb[0] + ra[1] * rb[1] + ra[2] * rb[2];
 
         limit = 16384.0f;
@@ -1134,7 +1134,7 @@ extern "C" bool fn_802C24E4(int* start, int* dir) {
     idx = lbl_804D57A4;
     p = &lbl_804D57A0[idx];
     lbl_804D57A4 = (idx + 1) % 32;
-    fn_800E1098(8.0f, &p->x, vec);
+    fn_800E1098(&p->x, vec, 8.0f);
     p->x += pos[0];
     p->y += pos[1];
     p->z += pos[2];
@@ -1178,7 +1178,7 @@ bool SpawnEffectParticleTinted(int* start, int* dir) {
     idx = lbl_804D57A4;
     p = &lbl_804D57A0[idx];
     lbl_804D57A4 = (idx + 1) % 32;
-    fn_800E1098(15.0f, &p->x, vec);
+    fn_800E1098(&p->x, vec, 15.0f);
     p->x += pos[0];
     p->y += pos[1];
     p->z += pos[2];
@@ -1222,7 +1222,7 @@ extern "C" bool fn_802C28EC(int* pos, int* dir) {
     idx = lbl_804D57A4;
     p = &lbl_804D57A0[idx];
     lbl_804D57A4 = (idx + 1) % 32;
-    fn_800E1098(8.0f, &p->x, vec);
+    fn_800E1098(&p->x, vec, 8.0f);
     p->x += posf[0];
     p->y += posf[1];
     p->z += posf[2];
@@ -1245,8 +1245,8 @@ extern "C" bool fn_802C28EC(int* pos, int* dir) {
 // the caller. The spawn check uses the larger of scale and speed.
 // Other units still call this under its placeholder name, so the symbol keeps C
 // linkage; descriptive name: SpawnEffectParticleEx.
-extern "C" bool fn_802C2AEC(int* start, int* dir, float scale, float speed, float size,
-                            float angle, u8* color, s16 id, u8 life, u8 alpha, int unk28) {
+extern "C" bool fn_802C2AEC(int* start, int* dir, u8* color, s16 id, u8 life,
+                            u8 alpha, int unk28, float scale, float speed, float size, float angle) {
     float pos[3];
     float vec[3];
     EffectParticle* p;
@@ -1264,7 +1264,7 @@ extern "C" bool fn_802C2AEC(int* start, int* dir, float scale, float speed, floa
     idx = lbl_804D57A4;
     p = &lbl_804D57A0[idx];
     lbl_804D57A4 = (idx + 1) % 32;
-    fn_800E1098(angle, &p->x, vec);
+    fn_800E1098(&p->x, vec, angle);
     p->x += pos[0];
     p->y += pos[1];
     p->z += pos[2];

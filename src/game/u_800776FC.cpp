@@ -153,7 +153,7 @@ extern "C" {
 int fn_800A1624(int);
 int fn_800A1688(int);
 void fn_8009F76C(int* m);
-void fn_800913EC(double dt, int handle, void* out);
+void fn_800913EC(int handle, void* out, double dt);
 int fn_8008EA9C(int handle, int flag);
 void fn_800A0168(void* a, void* b);
 void fn_800A0030(void* out, void* a, void* b);
@@ -450,7 +450,7 @@ void LightFxUpdate(float dt, void* subp, int unused) {
         return;
     if (s->anim != -1) {
         LightInst* li = LightSubToInst(subp);
-        fn_800913EC(dt, s->anim, anim);
+        fn_800913EC(s->anim, anim, dt);
         if (fn_8008EA9C(s->anim, 0) != 0) {
             if ((s->flags & 0x1000) != 0) {
                 AnimApply(s->anim, (char*)&li->pose138, 0, 1);

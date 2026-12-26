@@ -1029,7 +1029,7 @@ extern "C" EmitterBase lbl_804A4950;
 void* AssetFind(unsigned long id, unsigned long id2);
 int EmitterCreate(EmitterDesc* desc);
 void RangeResetPending(void* cond);
-extern "C" void fn_800913EC(void* handle, float f, void* out);
+extern "C" void fn_800913EC(void* handle, void* out, float f);
 
 // Behaviour update for state 0xb: builds the two ghost emitters once, installs
 // the slot timing constants and switches the object into the 0xb state.
@@ -1202,7 +1202,7 @@ int BehParamsGhostEmitState(void* actorPtr)
         ConditionSetBit(a->cond, 0xc, 1);
         ConditionSetBit(a->cond, 0xd, 1);
         a->unk13c = 0.0f;
-        fn_800913EC(a->unk0d4, 1.0f, 0);
+        fn_800913EC(a->unk0d4, 0, 1.0f);
     } else {
         ConditionSetBit(a->cond, 9, 1);
         ConditionSetBit(a->cond, 0, 1);
@@ -1749,9 +1749,9 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
     }
     f = a->unk138 / a->unk91c;
     if (*(int*)a->msgCtx == (int)0xFE14BFB5 && HasCondition(a->cond, 9) != 0) {
-        fn_800913EC(a->unk0d4, f, &move);
+        fn_800913EC(a->unk0d4, &move, f);
     } else {
-        fn_800913EC(a->unk0d4, a->unk138, &move);
+        fn_800913EC(a->unk0d4, &move, a->unk138);
     }
     anim = ModelAnimate(a->model, (char*)a->unk0f0, 1);
     AnimApply((int)a->unk0d4, (char*)a->unk0f0, anim, a->unk0d0);
@@ -1929,8 +1929,8 @@ void ModelNodeSetup(int model, int node, int a, int b);
 int ModelFindBone(int model, int bone);
 extern "C" void Mtx34SetTranslation(Mtx34* mtx, Vec3* v);
 extern "C" void fn_8009FC6C(void* node, void* node2, Mtx34* mtx);
-extern "C" void fn_8003F15C(int handle, int node, int arg, float f,
-                            int* stream, void* desc);
+extern "C" void fn_8003F15C(int handle, int node, int arg, int* stream,
+                            void* desc, float f);
 extern "C" int fn_8003A1F0(int handle, void* node, int anim);
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
@@ -2023,8 +2023,8 @@ extern "C" int GhostActorStreamMsg(void* streamPtr, int mode)
                 f = f0;
             }
         }
-        fn_8003F15C(hnd, node, a->unk0d0, f, (int*)((char*)streamPtr + 0x10),
-                    0);
+        fn_8003F15C(hnd, node, a->unk0d0, (int*)((char*)streamPtr + 0x10), 0,
+                    f);
     } else {
         desc = lbl_8034BA28;
         col = (float*)fn_800FD3FC(PlayerTeam(HandleToPlayer(a->unk38)));
@@ -2034,8 +2034,8 @@ extern "C" int GhostActorStreamMsg(void* streamPtr, int mode)
         desc.colorB[0] = (unsigned char)(int)(255.0f * col[0]);
         desc.colorB[1] = (unsigned char)(int)(255.0f * col[1]);
         desc.colorB[2] = (unsigned char)(int)(255.0f * col[2]);
-        fn_8003F15C(hnd, node, a->unk0d0, 1.0f,
-                    (int*)((char*)streamPtr + 0x10), &desc);
+        fn_8003F15C(hnd, node, a->unk0d0, (int*)((char*)streamPtr + 0x10),
+                    &desc, 1.0f);
     }
     a->unk13c = 0.0f;
     return 1;

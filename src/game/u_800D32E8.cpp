@@ -227,8 +227,8 @@ void DeferAdd(int bank, Vec3* pos, void (*callback)(void*), void* data);
 
 extern "C" void fn_800A0030(Vec3* out, const Mtx34* mtx, const Vec3* in);
 extern "C" void fn_800A025C(Vec3* out, const Mtx34* mtx, int mode);
-extern "C" void C_QUATSlerp(float t, const float* from, const float* to,
-                            float* out);
+extern "C" void C_QUATSlerp(const float* from, const float* to, float* out,
+                            float t);
 extern "C" int fn_80026680(int id, void (*callback)(void), int arg);
 extern "C" int fn_80026660(int id, void (*callback)(void), int arg);
 extern "C" void fn_800D8664(u32 fileId, int* data, int size);
@@ -556,7 +556,7 @@ void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
     sub->pos.y = v.y + mtx.m[3][1];
     sub->pos.z = v.z + mtx.m[3][2];
 
-    C_QUATSlerp(tt, from->rot, to->rot, sub->rot);
+    C_QUATSlerp(from->rot, to->rot, sub->rot, tt);
 
     sub->field24 = from->field24 * s + to->field24 * tt;
     sub->field6C = from->field6C * s + to->field6C * tt;

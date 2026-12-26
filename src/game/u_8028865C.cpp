@@ -424,7 +424,7 @@ extern "C" void* GXGetTexObjData(void* obj);
 extern "C" void VMAllocPages(void* addr, u32 size);
 extern "C" void fn_8004320C(void* link, void* mtx);
 extern "C" void fn_800091D4(void* src, void* src2, void* dst, int flag);
-extern "C" void fn_80009848(float scale, void* mtx, void* src);
+extern "C" void fn_80009848(void* mtx, void* src, float scale);
 extern "C" void fn_80009E10();
 extern "C" void fn_80009E44(int a, int b);
 extern "C" void fn_80093BF0(int r, int g, int b);
@@ -499,7 +499,7 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
     LinkInfoInit(link);
     fn_8004320C(link, &viewMtx);
     fn_800091D4(&viewMtx, &viewMtx, proj, 1);
-    fn_80009848(0.0f, lbl_804A3288[lbl_804D56C8].texMtx, &viewMtx);
+    fn_80009848(lbl_804A3288[lbl_804D56C8].texMtx, &viewMtx, 0.0f);
 
     gClockTevPass.actor = source;
     gClockTevPass.pos[0] = p->x;
@@ -825,7 +825,7 @@ extern int                   lbl_804D56F4;
 extern float                 lbl_804D56F8;
 extern signed char           lbl_804D56FC;
 
-extern "C" int fn_800C5B6C(float distance, void* pos);
+extern "C" int fn_800C5B6C(void* pos, float distance);
 void PerturbDirectionRandom(float* out, float* dir, float amount);
 void SetParticleDrawTransform(float scale, float radius, float* mtx,
                               float* pos, float* dir);
@@ -853,7 +853,7 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
         lbl_804D56F8 = 256.0f;
     }
 
-    if (fn_800C5B6C(lbl_804D56F8, pos) == 0)
+    if (fn_800C5B6C(pos, lbl_804D56F8) == 0)
         return 0;
 
     switch ((u8)type)
@@ -993,7 +993,7 @@ extern "C" int fn_80289CEC(int* a, int* b)
         lbl_804D56EC = 256.0f;
     }
 
-    if (fn_800C5B6C(lbl_804D56EC, &pa) == 0)
+    if (fn_800C5B6C(&pa, lbl_804D56EC) == 0)
         return 0;
 
     handle = VAlloc(0x68);
@@ -1043,7 +1043,7 @@ extern "C" int fn_80289EB4(int* a, int* b, u8 type)
         lbl_804D56E4 = 256.0f;
     }
 
-    if (fn_800C5B6C(lbl_804D56E4, &pa) == 0)
+    if (fn_800C5B6C(&pa, lbl_804D56E4) == 0)
         return 0;
 
     handle = VAlloc(0x68);

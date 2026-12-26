@@ -138,13 +138,13 @@ void DrawDisableTexOffsets(void);
 extern "C" {
 void fn_802A3778(Vec3* pos, int id);
 void fn_800A0100(void* mtx);
-void fn_800E1098(float scale, Vec3* out, Vec3* in);
-int fn_80211470(void* particles, int stride, int count, float dt);
+void fn_800E1098(Vec3* out, Vec3* in, float scale);
+int fn_80211470(float dt, void* particles, int stride, int count);
 void fn_80211638(float life, float a, float b, float c, Particle* part,
                  Vec3* pos, Vec3* dir, int d, int e);
 void fn_80210D80(void* particles, int stride, int count, int tex, int unk,
                  const float* tbl1, const float* tbl2);
-void fn_8003F15C(int bone, Mtx34* mtx, int a, float f, int b, int c);
+void fn_8003F15C(int bone, Mtx34* mtx, int a, int b, int c, float f);
 int fn_8001F928(Actor* actor, int* coords, u32 flags,
                 int (*cb)(HitResult*, void*), void* query);
 int fn_80049940(void);
@@ -209,12 +209,12 @@ int GhostGunUpdate(const void* pp, Actor* a, float dt) {
     coords[4] = (int)a->pos.y;
     coords[5] = (int)a->pos.z;
 
-    fn_800E1098(2000.0f, &spawn, &a->dir);
+    fn_800E1098(&spawn, &a->dir, 2000.0f);
     spawn.x += a->pos.x;
     spawn.y += a->pos.y;
     spawn.z += a->pos.z;
 
-    fn_80211470(d, 0x44, 20, dt);
+    fn_80211470(dt, d, 0x44, 20);
     for (int i = 0; i < 20; i++) {
         Particle* part = &d->particles[i];
 
@@ -371,7 +371,7 @@ void GhostGunDraw(Params* p, Actor* a) {
     }
 
     ActorGetMatrix(&mtx, a);
-    fn_8003F15C(a->bone, &mtx, 1, 1.0f, 0, 0);
+    fn_8003F15C(a->bone, &mtx, 1, 0, 0, 1.0f);
     fn_80210D80(d, 0x44, 20, sTextureA, 0, sParticleTable, sColorTable);
 
     d->trailIndex = 0;
