@@ -737,11 +737,14 @@ static inline int FetchTakeSlot(int actor, int mode)
     return 0;
 }
 
-int GeistA28A4FetchTrackUpdate(int actor)
+int GeistA28A4FetchTrackUpdate(void* owner)
 {
+    int mode;
+    int actor = (int)owner;
     void* target = (void*)FollowGetTargetObj((void*)(actor + 0x270));
-    int mode = fn_800B26B8(actor);
     int updated;
+
+    mode = fn_800B26B8(actor);
 
     updated = FetchTakeSlot(actor, mode);
     if (updated > 0) {
@@ -830,8 +833,9 @@ static inline int GeistA28A4RefreshFollowSlot(int actor)
 // Follow target range check (0x801A4178): refreshes the follow target from the
 // actor's mode slot, then reports whether the target's value is still at least
 // the actor's configured range.
-int GeistA28A4FollowTargetRangeCheck(int actor)
+int GeistA28A4FollowTargetRangeCheck(void* owner)
 {
+    int actor = (int)owner;
     int target = FollowGetTargetObj((void*)(actor + 0x270));
 
     if (GeistA28A4RefreshFollowSlot(actor) > 0) {
@@ -1000,11 +1004,14 @@ extern "C" int fn_800BB218(void* actor, int arg, float* origin,
 // Dog-fetch retreat state update (0x801A47E4): refreshes the follow target
 // from the actor's mode slot, then ends the retreat once the target leaves
 // the configured range and picks the follow-up state.
-int GeistA28A4DogFetchRetreatUpdate(int actor)
+int GeistA28A4DogFetchRetreatUpdate(void* owner)
 {
+    int mode;
+    int actor = (int)owner;
     float* state = *(float**)(actor + 0x130);
     int updated = 0;
-    int mode = fn_800B26B8(actor);
+
+    mode = fn_800B26B8(actor);
 
     updated = FetchTakeSlot(actor, mode);
     if (updated > 0) {
@@ -1090,8 +1097,9 @@ int GeistA28A4FetchSlotClearBits(int actor)
     return 1;
 }
 
-int GeistA28A4FetchSlotRangeCheck(int actor)
+int GeistA28A4FetchSlotRangeCheck(void* owner)
 {
+    int actor = (int)owner;
     float* state = *(float**)(actor + 0x130);
 
     if (*state < 400.0f)
@@ -1137,8 +1145,9 @@ int GeistA28A4DisableStateBits(int actor)
 // Follow-slot range check (0x801A4D84): while the state timer is past the start
 // threshold it refreshes the follow target from the actor's active mode slot,
 // then toggles the follow condition bits according to the owner value.
-int GeistA28A4FollowSlotRangeCheck(int actor)
+int GeistA28A4FollowSlotRangeCheck(void* owner)
 {
+    int actor = (int)owner;
     float* state = *(float**)(actor + 0x130);
 
     if (*state < 400.0f)
