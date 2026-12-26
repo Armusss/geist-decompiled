@@ -67,7 +67,7 @@ extern "C" int SendMsg(int target, int msg, void* data);
 extern "C" void fn_80088700(void* fn, void* arg);
 extern "C" void fn_8000F874(int tex);
 extern "C" void fn_801E4850(void);
-extern "C" void fn_80005A64(void);
+extern "C" int fn_80005A64(float dt);
 extern "C" void fn_8000AE6C(int a, float dt);
 extern "C" void fn_80007158(void);
 extern "C" int fn_80007138(void);
@@ -380,7 +380,7 @@ int OverlayTick(Actor* a, float dt) {
     OverlayData* d = (OverlayData*)a->data;
 
     if (d != 0) {
-        fn_80005A64();
+        fn_80005A64(dt);
         PadUpdateAll(dt);
         TimerUpdate(dt);
         fn_8000AE6C(0, dt);

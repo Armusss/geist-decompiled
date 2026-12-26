@@ -142,7 +142,7 @@ struct ActorMsg {
 // Externals.
 extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
-int fn_8008E7D0(void);
+int fn_8008E7D0(int anim);
 void fn_8008F4F0(int h, int n, float f);
 void fn_80090974(int h, int n, int v, float f, int m, int (*cb)(int, void*), Actor* a);
 void fn_8008DE4C(int a, int b, int c, int d);
@@ -902,6 +902,13 @@ int CordUpdateLedge(Actor* a) {
     return b->state;
 }
 
+// The move state, shifted by the direction when walking (retail adds the base 3 afterwards).
+static inline int CordMoveState(int next, int dir) {
+    int state = next;
+    state += next == 2 ? dir : 0;
+    return state;
+}
+
 // 0x8024A5BC: update for the run states.
 inline int VecNonZero(const Vec3* v) {
     float az = fabsf(v->z);
@@ -941,7 +948,7 @@ int CordUpdateRun(Actor* a) {
             return 0x18;
         }
         if (MemFlagIsSet(a->flags, 3) != 0) {
-            return next + (next == 2 ? dir : 0) + 3;
+            return CordMoveState(next, dir) + 3;
         }
         return next;
     }
@@ -976,7 +983,7 @@ inline void CordPlayLook(Actor* a) {
         return;
     }
     int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xC5936568, 0, 0);
-    if (fn_8008E7D0() != 0) {
+    if (fn_8008E7D0(anim) != 0) {
         ConditionSetBit(a->flags, 0x1C, 0);
         fn_8008F4F0(a->unkD4, 2, a->unkF4);
         fn_80090974(a->unkD4, 2, anim, 1.0f, 0x10, CordHitCallback, a);
@@ -1002,7 +1009,7 @@ inline void CordPlayTaunt(Actor* a) {
             }
         }
         int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xDEAFAC63, pick, 0);
-        if (fn_8008E7D0() != 0) {
+        if (fn_8008E7D0(anim) != 0) {
             ConditionSetBit(a->flags, 0x1C, 0);
             fn_8008F4F0(a->unkD4, 1, b->unk18);
             fn_80090974(a->unkD4, 1, anim, 1.0f, 0x10, CordHitCallback, a);
@@ -1044,7 +1051,7 @@ int CordUpdateIdle(Actor* a) {
         return next;
     }
     if (b->prevInput != next || dir != b->unk10) {
-        return next + (next == 2 ? dir : 0) + 3;
+        return CordMoveState(next, dir) + 3;
     }
     return b->state;
 }
@@ -1694,7 +1701,7 @@ void CordPlayAnim(Actor* a, int variant) {
         fn_8008F4EC(a->unkD4, 0);
     }
     anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[b->state].hash, variant, 0);
-    if (fn_8008E7D0() != 0) {
+    if (fn_8008E7D0(anim) != 0) {
         ConditionSetBit(a->flags, 0x1C, 0);
         if (HasCondition(a->flags, 0xE) != 0 || anim == b->anim) {
             fn_8008F230(a->unkD4, 0, 0, 0.0f);
