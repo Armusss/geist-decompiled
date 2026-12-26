@@ -1219,6 +1219,30 @@ int AnimTrackFileTracks(void* data, int size) {
     return 1;
 }
 
+// Reads one word of a reader header if it is aligned (all three binders read their header this way:
+// retail forms the field address before the alignment test).
+template <class T>
+static inline void ReadField(const void* header, int offset, T& out) {
+    const T* p = (const T*)((const char*)header + offset);
+
+    if (((u32)p & 3) == 0) {
+        out = *p;
+    }
+}
+
+// Reader headers of a named resource (with a value word, and with an explicit type).
+struct ResValueHeader {
+    u32 id;          // 0x00
+    char* name;      // 0x04
+    int value;       // 0x08
+};
+
+struct ResTypeHeader {
+    u32 id;          // 0x00
+    int type;        // 0x04
+    char* name;      // 0x08
+};
+
 // Looks a resource name up in the intern table.
 static inline ResNameEntry* FindResName(const char* name)
 {
@@ -1229,7 +1253,7 @@ static inline ResNameEntry* FindResName(const char* name)
         return 0;
     }
     entry = lbl_804D4674->entries;
-    for (i = 0; i < lbl_804D4674->count; i++, entry++) {
+    for (i = 0; i < lbl_804D4674->count; entry++, i++) {
         if (strcmp(entry->name, name) == 0) {
             return entry;
         }
@@ -1240,81 +1264,75 @@ static inline ResNameEntry* FindResName(const char* name)
 // Bind the resource described by the reader at reader+4 into the three
 // resource type buckets and return its name-table entry.
 void* AnimTrackBindResource(void* reader) {
-    char* header = *(char**)((char*)reader + 4);
+    ResValueHeader* header = *(ResValueHeader**)((char*)reader + 4);
     u32 id;
     char* name;
     int value = 0;
     ResNameEntry* entry = 0;
 
-    if (((u32)header & 3) == 0) {
-        id = *(u32*)header;
-    }
-    if ((((u32)header + 4) & 3) == 0) {
-        name = *(char**)(header + 4);
-    }
-    if ((((u32)header + 8) & 3) == 0) {
-        value = *(int*)(header + 8);
-    }
+    ReadField(header, 0, id);
+    ReadField(header, 4, name);
+    ReadField(header, 8, value);
     if ((int)id != -1) {
         entry = FindResName(name);
-    }
-    if (entry != 0) {
-        if ((int)id >= 0) {
-            ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
+        if (entry != 0) {
+            if ((int)id >= 0) {
+                ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
 
-            while (node != 0) {
-                if (node->id == (int)id && node->type == 0x7000) {
-                    break;
+                while (node != 0) {
+                    if ((int)id == node->id && node->type == 0x7000) {
+                        break;
+                    }
+                    node = node->next;
                 }
-                node = node->next;
+                if (node == 0) {
+                    node = ArenaAlloc(lbl_804D29D8, 0x14);
+                    node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
+                    lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
+                }
+                node->id = id;
+                node->name = entry;
+                node->type = 0x7000;
+                node->value = value;
             }
-            if (node == 0) {
-                node = ArenaAlloc(lbl_804D29D8, 0x14);
-                node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
-                lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
-            }
-            node->id = id;
-            node->name = entry;
-            node->type = 0x7000;
-            node->value = value;
-        }
-        if ((int)id >= 0) {
-            ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
+            if ((int)id >= 0) {
+                ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
 
-            while (node != 0) {
-                if (node->id == (int)id && node->type == 0x7002) {
-                    break;
+                while (node != 0) {
+                    if ((int)id == node->id && node->type == 0x7002) {
+                        break;
+                    }
+                    node = node->next;
                 }
-                node = node->next;
+                if (node == 0) {
+                    node = ArenaAlloc(lbl_804D29D8, 0x14);
+                    node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
+                    lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
+                }
+                node->id = id;
+                node->name = entry;
+                node->type = 0x7002;
+                node->value = value;
             }
-            if (node == 0) {
-                node = ArenaAlloc(lbl_804D29D8, 0x14);
-                node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
-                lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
-            }
-            node->id = id;
-            node->name = entry;
-            node->type = 0x7002;
-            node->value = value;
-        }
-        if ((int)id >= 0) {
-            ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
+            if ((int)id >= 0) {
+                ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
 
-            while (node != 0) {
-                if (node->id == (int)id && node->type == 0x7003) {
-                    break;
+                while (node != 0) {
+                    if ((int)id == node->id && node->type == 0x7003) {
+                        break;
+                    }
+                    node = node->next;
                 }
-                node = node->next;
+                if (node == 0) {
+                    node = ArenaAlloc(lbl_804D29D8, 0x14);
+                    node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
+                    lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
+                }
+                node->id = id;
+                node->name = entry;
+                node->type = 0x7003;
+                node->value = value;
             }
-            if (node == 0) {
-                node = ArenaAlloc(lbl_804D29D8, 0x14);
-                node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
-                lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
-            }
-            node->id = id;
-            node->name = entry;
-            node->type = 0x7003;
-            node->value = value;
         }
     }
     *(ResNameEntry**)((char*)reader + 0xC) = entry;
@@ -1323,42 +1341,36 @@ void* AnimTrackBindResource(void* reader) {
 
 // Bind a resource of the type stored in the reader's header.
 void* AnimTrackBindResourceId(void* reader) {
-    char* header = *(char**)((char*)reader + 4);
+    ResTypeHeader* header = *(ResTypeHeader**)((char*)reader + 4);
     u32 id;
     int type;
     char* name;
     ResNameEntry* entry = 0;
 
-    if (((u32)header & 3) == 0) {
-        id = *(u32*)header;
-    }
-    if ((((u32)header + 4) & 3) == 0) {
-        type = *(int*)(header + 4);
-    }
-    if ((((u32)header + 8) & 3) == 0) {
-        name = *(char**)(header + 8);
-    }
+    ReadField(header, 0, id);
+    ReadField(header, 4, type);
+    ReadField(header, 8, name);
     if ((int)id != -1) {
         entry = FindResName(name);
-    }
-    if (entry != 0 && (int)id >= 0) {
-        ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
+        if (entry != 0 && (int)id >= 0) {
+            ResNode* node = lbl_8043ED30[id >> 24].nodes[id & 0xF];
 
-        while (node != 0) {
-            if ((int)id == node->id && type == node->type) {
-                break;
+            while (node != 0) {
+                if ((int)id == node->id && type == node->type) {
+                    break;
+                }
+                node = node->next;
             }
-            node = node->next;
+            if (node == 0) {
+                node = ArenaAlloc(lbl_804D29D8, 0x14);
+                node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
+                lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
+            }
+            node->id = id;
+            node->name = entry;
+            node->type = type;
+            node->value = 0;
         }
-        if (node == 0) {
-            node = ArenaAlloc(lbl_804D29D8, 0x14);
-            node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
-            lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
-        }
-        node->id = id;
-        node->name = entry;
-        node->type = type;
-        node->value = 0;
     }
     *(ResNameEntry**)((char*)reader + 0xC) = entry;
     return entry;
@@ -1366,21 +1378,15 @@ void* AnimTrackBindResourceId(void* reader) {
 
 // Bind a sub-resource: the id indexes the flat sub-resource bucket table.
 void* AnimTrackBindResourceSub(void* reader) {
-    char* header = *(char**)((char*)reader + 4);
+    ResTypeHeader* header = *(ResTypeHeader**)((char*)reader + 4);
     u32 id;
     int type;
     char* name;
     ResNameEntry* entry;
 
-    if (((u32)header & 3) == 0) {
-        id = *(u32*)header;
-    }
-    if ((((u32)header + 4) & 3) == 0) {
-        type = *(int*)(header + 4);
-    }
-    if ((((u32)header + 8) & 3) == 0) {
-        name = *(char**)(header + 8);
-    }
+    ReadField(header, 0, id);
+    ReadField(header, 4, type);
+    ReadField(header, 8, name);
     entry = FindResName(name);
     if (entry != 0) {
         ResNode* node = lbl_8043EBA0[id];
