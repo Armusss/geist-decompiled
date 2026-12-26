@@ -350,7 +350,7 @@ static inline void CarrierSend41D(int id) {
 void ModelFreeIds(short* ids, int count);
 void ModelLoadIds(short* ids, int count);
 void TextureLoad(short* ids, int count);
-void fn_8000F550(short* ids, int count);
+extern "C" void fn_8000F550(short* ids, int count);
 extern "C" void fn_8000F60C(int handle);
 extern "C" void fn_8000F874(int handle);
 extern "C" void fn_8016EEF4(int sound);
