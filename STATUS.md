@@ -1783,3 +1783,16 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   nearest-ring loops); not committed because the name may only change at 0.
 - Small drops from the unified orders (unfinished functions): GhostPossessAttempt 93.2 -> 92.6, HostDriveInit2
   89.2 -> 88.1, BossUpdate 98.682 -> 98.677.
+
+### 2026-12-25 opus-1 p109 (Sonnet worker; Phase 2, same-size gaps; no unit flipped)
+- Matched: fn_8001F718, fn_8016EDD8, nine u_801A28A4 functions (__Fi -> __FPv where listed in symbols.txt),
+  FetchAimProgress (second 0x411 SendMsg goes to state[4]), GeistA28A4StateUpdate / EnterState18 (__FPv),
+  EnterState16, EnterDeathState, GeistA28A4Message, FollowBehaviourTick, PossessedStatusFollowTick (__FPv), and in
+  u_802CBB44 MessageHandler, ActorCollisionHitCallback, the stun/timed state updates and StoneMenApplyStateAnim.
+- StoneMenStateMessage 61 -> 44: the case value is 0x1B83833F (source had 0x1B84833F). Left: constant load order.
+- Improved: RoomsFindAtInt 22 -> 20, fn_8001A1B4 51 -> 46, FollowPickRandomTargetState 19 -> 10 (state/handle
+  registers), FollowCheckTargetState 48 -> 36, FollowTargetValidateTick 79 -> 68, fn_800B8ED0/912C 22 -> 15 (FPRs),
+  StoneMenUpdate 59 -> 57, Fn800F7DEC 17 -> 10 (parameter registers), HudTimerReset 6 -> 3.
+- Tried, no result: fn_801C7D78 (abs/rate registers, SpeedApproach inline), fn_80060B7C/CF0 (model result takes
+  r27, retail r28), MineDetonate (param/slot registers; changes move fn_8012CB60), AnimBankGetSetCount,
+  BitsetToIndices, LightsSort, Crc32Compute (`li r0,-1; xor`), fn_802846F0 (bytes register).

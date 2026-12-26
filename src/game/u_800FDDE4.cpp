@@ -411,20 +411,15 @@ void HudRefreshSlots(HudState* s) {
 }
 
 // Clears the four countdown timers of one HUD slot.
-static inline void HudClearTimers(int slot) {
-    if (slot >= 0 && slot < 4) {
-        lbl_8045D9F0[slot].entries[0].timer = 0.0f;
-        lbl_8045D9F0[slot].entries[1].timer = 0.0f;
-        lbl_8045D9F0[slot].entries[2].timer = 0.0f;
-        lbl_8045D9F0[slot].entries[3].timer = 0.0f;
-    }
-}
-
 void HudTimerReset(int slot) {
-    if (slot < 0) {
+    if (slot < 0 || slot >= 4) {
         return;
     }
-    HudClearTimers(slot);
+    HudSlot* s = &lbl_8045D9F0[slot];
+    s->entries[0].timer = 0.0f;
+    s->entries[1].timer = 0.0f;
+    s->entries[2].timer = 0.0f;
+    s->entries[3].timer = 0.0f;
 }
 
 // Restarts one timer of a HUD slot; when the timer runs out (value <= 0) the entry is

@@ -482,10 +482,10 @@ static inline int IBoxHas(const IBox* b, const IVec3* p) {
 // fn_8001D89C and fn_8001F928, stepping a room pointer (0x20..0x34 displacements) where the out-of-line
 // RoomsFindAtInt adds an offset to the table on every pass.
 static inline int RoomsListAt(const IVec3* p, int* out, int max) {
-    int count = 0;
     int* wp = out;
     Room* r = lbl_804D41D4 + 1;   // index 0 means no room
     int i;
+    int count = 0;
 
     for (i = 1; i < lbl_804D41D0; i++, r++) {
         IBox b = r->box;
@@ -1588,8 +1588,8 @@ extern "C" void fn_8001CAAC(u32* loaded, u32* released, int n, Actor* actor) {
 
 // RoomsFindAtInt: indices of the rooms (from 1) whose grown box contains an integer point, at most max.
 int RoomsFindAtInt(IVec3* p, int* out, int max) {
+    int* first = out;
     int i;
-    int* wp = out;
     int count = 0;
 
     for (i = 1; i < lbl_804D41D0; i++) {
@@ -1597,7 +1597,7 @@ int RoomsFindAtInt(IVec3* p, int* out, int max) {
         IBoxGrow(&b, &lbl_80341F8C);
         if (IBoxHas(&b, p)) {
             count++;
-            *wp++ = i;
+            *out++ = i;
             if (count >= max) {
                 break;
             }
@@ -1605,7 +1605,7 @@ int RoomsFindAtInt(IVec3* p, int* out, int max) {
     }
     if (count == 0) {
         count = 1;
-        *out = 0;
+        *first = 0;
     }
     return count;
 }
@@ -2463,8 +2463,12 @@ typedef struct HitInfo {
 static inline void HitInfoFill(HitInfo* h, Actor* actor, IBox* line, int query, const IVec3* pos,
                                const IVec3* normal, int flags) {
     h->actor = actor;
-    *(IVec3*)&h->data[0] = *pos;
-    *(IVec3*)&h->data[3] = *normal;
+    h->data[0] = pos->x;
+    h->data[1] = pos->y;
+    h->data[2] = pos->z;
+    h->data[3] = normal->x;
+    h->data[4] = normal->y;
+    h->data[5] = normal->z;
     h->query = query;
     h->line = line;
     h->kind = flags;

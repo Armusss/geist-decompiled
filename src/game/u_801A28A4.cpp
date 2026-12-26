@@ -185,32 +185,33 @@ int u801A28A4MsgHandler(int msg, int* p)
 
 // Per-frame update: advances the state timer and runs the current state's
 // update callback, switching states when the callback or a flag asks for it.
-int u801A2D90Update(int actor)
+int u801A2D90Update(void* owner)
 {
+    int actor = (int)owner;
     u8* state = (u8*)*(int*)(actor + 0x130);
+    int next;
 
-    if (0.0f < *(float*)(actor + 0x904) &&
-        HasCondition((void*)(actor + 0x270), 10) == 0 &&
-        HasCondition((void*)(actor + 0x270), 11) == 0) {
-        u32 next;
+    if (*(float*)(actor + 0x904) <= 0.0f ||
+        HasCondition((void*)(actor + 0x270), 10) != 0 ||
+        HasCondition((void*)(actor + 0x270), 11) != 0)
+        return 1;
 
-        if (MemFlagIsSet((void*)(actor + 0x270), 5) != 0 && state[0x14] != 1)
-            state[0x15] |= 1;
-        *(float*)state = *(float*)state + *(float*)(actor + 0x138);
-        if (lbl_803AAA08[state[0x14]].update(actor) != 0 || (state[0x15] & 1) != 0) {
-            state[0x15] &= ~1;
-            next = GeistA28A4DogFetchPickState(actor);
-            if (state[0x14] != next && lbl_803AAA08[state[0x14]].leave(actor) != 0) {
-                *(float*)state = 0.0f;
-                lbl_803AAA08[next].enter(actor);
-                ConditionSetBit((void*)(actor + 0x270), 0x40, 0);
-                ConditionSetBit((void*)(actor + 0x270), 0x41, 0);
-                ConditionSetBit((void*)(actor + 0x270), 0x43, 0);
-                ConditionSetBit((void*)(actor + 0x270), 0x42, 0);
-            }
+    if (MemFlagIsSet((void*)(actor + 0x270), 5) != 0 && state[0x14] != 1)
+        state[0x15] |= 1;
+    *(float*)state = *(float*)state + *(float*)(actor + 0x138);
+    if (lbl_803AAA08[state[0x14]].update(actor) != 0 || (state[0x15] & 1) != 0) {
+        state[0x15] &= ~1;
+        next = GeistA28A4DogFetchPickState(actor);
+        if (state[0x14] != next && lbl_803AAA08[state[0x14]].leave(actor) != 0) {
+            *(float*)state = 0.0f;
+            lbl_803AAA08[next].enter(actor);
+            ConditionSetBit((void*)(actor + 0x270), 0x40, 0);
+            ConditionSetBit((void*)(actor + 0x270), 0x41, 0);
+            ConditionSetBit((void*)(actor + 0x270), 0x43, 0);
+            ConditionSetBit((void*)(actor + 0x270), 0x42, 0);
         }
-        fn_80162658(actor, actor + 0x894);
     }
+    fn_80162658(actor, actor + 0x894);
     return 1;
 }
 
@@ -242,8 +243,9 @@ void GeistA28A4StateDetach(int self)
 
 // Allocates the 0x24-byte state buffer, installs the handlers and enters the
 // initial state chosen by the actor query at 0x801A5E00.
-void GeistA28A4StateAttach(int self)
+void GeistA28A4StateAttach(void* owner)
 {
+    int self = (int)owner;
     char* mem = (char*)VAlloc(0x24);
 
     if (mem == 0) {
@@ -269,8 +271,9 @@ void GeistA28A4StateAttach(int self)
 
 // Allocates the 0x24-byte dog-fetch state buffer, installs the state
 // callbacks and enters the initial state chosen by fn_801A5E00.
-void GeistA28A4DogFetchInit(int self)
+void GeistA28A4DogFetchInit(void* owner)
 {
+    int self = (int)owner;
     char* mem = (char*)VAlloc(0x24);
 
     if (mem == 0) {
@@ -294,7 +297,7 @@ void GeistA28A4DogFetchInit(int self)
     mem[0x16] = 0;
     mem[0x14] = (u8)GeistA28A4DogFetchPickState(self);
 
-    lbl_803AAA08[(u8)mem[0x14]].enter(self);
+    lbl_803AAA08[((u8*)mem)[0x14]].enter(self);
 
     lbl_804D3090 = AssetFind(0xF1754BF2, 0x46B8BB2);
     lbl_804D3094 = AssetFind(0xF1754BF2, 0x68539EA1);
@@ -737,11 +740,14 @@ static inline int FetchTakeSlot(int actor, int mode)
     return 0;
 }
 
-int GeistA28A4FetchTrackUpdate(int actor)
+int GeistA28A4FetchTrackUpdate(void* owner)
 {
+    int mode;
+    int actor = (int)owner;
     void* target = (void*)FollowGetTargetObj((void*)(actor + 0x270));
-    int mode = fn_800B26B8(actor);
     int updated;
+
+    mode = fn_800B26B8(actor);
 
     updated = FetchTakeSlot(actor, mode);
     if (updated > 0) {
@@ -830,8 +836,9 @@ static inline int GeistA28A4RefreshFollowSlot(int actor)
 // Follow target range check (0x801A4178): refreshes the follow target from the
 // actor's mode slot, then reports whether the target's value is still at least
 // the actor's configured range.
-int GeistA28A4FollowTargetRangeCheck(int actor)
+int GeistA28A4FollowTargetRangeCheck(void* owner)
 {
+    int actor = (int)owner;
     int target = FollowGetTargetObj((void*)(actor + 0x270));
 
     if (GeistA28A4RefreshFollowSlot(actor) > 0) {
@@ -1000,11 +1007,14 @@ extern "C" int fn_800BB218(void* actor, int arg, float* origin,
 // Dog-fetch retreat state update (0x801A47E4): refreshes the follow target
 // from the actor's mode slot, then ends the retreat once the target leaves
 // the configured range and picks the follow-up state.
-int GeistA28A4DogFetchRetreatUpdate(int actor)
+int GeistA28A4DogFetchRetreatUpdate(void* owner)
 {
+    int mode;
+    int actor = (int)owner;
     float* state = *(float**)(actor + 0x130);
     int updated = 0;
-    int mode = fn_800B26B8(actor);
+
+    mode = fn_800B26B8(actor);
 
     updated = FetchTakeSlot(actor, mode);
     if (updated > 0) {
@@ -1090,8 +1100,9 @@ int GeistA28A4FetchSlotClearBits(int actor)
     return 1;
 }
 
-int GeistA28A4FetchSlotRangeCheck(int actor)
+int GeistA28A4FetchSlotRangeCheck(void* owner)
 {
+    int actor = (int)owner;
     float* state = *(float**)(actor + 0x130);
 
     if (*state < 400.0f)
@@ -1137,8 +1148,9 @@ int GeistA28A4DisableStateBits(int actor)
 // Follow-slot range check (0x801A4D84): while the state timer is past the start
 // threshold it refreshes the follow target from the actor's active mode slot,
 // then toggles the follow condition bits according to the owner value.
-int GeistA28A4FollowSlotRangeCheck(int actor)
+int GeistA28A4FollowSlotRangeCheck(void* owner)
 {
+    int actor = (int)owner;
     float* state = *(float**)(actor + 0x130);
 
     if (*state < 400.0f)
@@ -1186,10 +1198,12 @@ int GeistA28A4FollowSlotEnter(int actor)
 void FollowOffsetUpdate(void* p);
 extern "C" void fn_800C748C(int actor);
 
-int GeistA28A4FollowOffsetStateUpdate(int actor)
+int GeistA28A4FollowOffsetStateUpdate(void* owner)
 {
-    if ((void*)actor == 0)
+    if (owner == 0)
         return 0;
+
+    int actor = (int)owner;
 
     if (GeistA28A4RefreshFollowSlot(actor))
         return 1;
@@ -1197,7 +1211,7 @@ int GeistA28A4FollowOffsetStateUpdate(int actor)
         return 1;
     if (*(int*)(actor + 0x220) == 2) {
         *(int*)(actor + 0x10c) = (int)&fn_800C748C;
-        if (FollowGetTargetObj((void*)(actor + 0x270)) != *(int*)(actor + 0x22c)) {
+        if ((void*)FollowGetTargetObj((void*)(actor + 0x270)) != *(void**)(actor + 0x22c)) {
             FollowSetTargetObj((void*)(actor + 0x270), *(void**)(actor + 0x22c));
             if (*(int*)(actor + 0x21c) != 0) {
                 *(int*)(actor + 0x288) = *(int*)(actor + 0x21c);
@@ -1343,11 +1357,18 @@ static inline void GeistA28A4VecNormalize(float* v)
 // Fetch behaviour +0xfc callback (0x801A5390): samples the target direction
 // twice through the 0x411 query and returns the normalised progress towards
 // it, writing the filtered aim vector to dir.
+// Same helper as ClampF in u_80161FF4.cpp (the bounds are loaded into the result register first).
+static inline float ClampF(float v, float lo, float hi)
+{
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
 float GeistA28A4FetchAimProgress(int actor, float* dir)
 {
     int* state = (int*)*(int*)(actor + 0x130);
     int probe[8];
-    if (SendMsg(state[4], 0x400, probe) == 0 || probe[0] == 0)
+    char* target;
+    if (SendMsg(state[4], 0x400, probe) == 0 || (target = (char*)probe[0]) == 0)
         return 0.0f;
 
     GeistA28A4AimReply reply;
@@ -1358,36 +1379,30 @@ float GeistA28A4FetchAimProgress(int actor, float* dir)
     float pz = (float)reply.z;
 
     reply.token = lbl_804D3094;
-    SendMsg(*(int*)(actor + 0x38), 0x411, &reply);
+    SendMsg(state[4], 0x411, &reply);
     float delta[3];
     delta[0] = (float)reply.x - px;
     delta[1] = (float)reply.y - py;
     delta[2] = (float)reply.z - pz;
 
     float len = fn_800E1020(delta);
-    if (len <= 1200.0f)
-        return 0.0f;
+    if (len > 1200.0f) {
+        float t = ClampF((len - 1200.0f) / 1300.0f, 0.0f, 1.0f);
 
-    float t = (len - 1200.0f) / 1300.0f;
-    if (t < 0.0f)
-        t = 0.0f;
-    else if (t > 1.0f)
-        t = 1.0f;
+        if (*(int*)(actor + 0x288) != 0 && *(float*)(actor + 0x2a8) > 0.0f) {
+            float scale = 59.0f * t + 1.0f;
+            scale *= fn_800E1020((float*)(actor + 0x240)) / *(float*)(actor + 0x2a8);
+            fn_800E1BD8(*(int*)(target + 0x58c), 3, 200, (int)scale, 0x28);
+        }
 
-    int target = probe[0];
-    if (*(int*)(actor + 0x288) != 0 && *(float*)(actor + 0x2a8) > 0.0f) {
-        float scale = 59.0f * t + 1.0f;
-        float dist = fn_800E1020((float*)(actor + 0x240));
-        int amount = (int)(scale * (dist / *(float*)(actor + 0x2a8)));
-        fn_800E1BD8(*(int*)(target + 0x58c), 3, 200, amount, 0x28);
+        dir[0] = delta[0];
+        dir[1] = delta[1];
+        dir[2] = delta[2];
+        dir[2] = 0.0f;
+        fn_800E1098(dir, dir, 0.001f * (*(float*)(actor + 0x2ac) * *(float*)(actor + 0x138)));
+        return 0.39999998f * t + 0.05f;
     }
-
-    dir[0] = delta[0];
-    dir[1] = delta[1];
-    dir[2] = delta[2];
-    dir[2] = 0.0f;
-    fn_800E1098(dir, dir, 0.001f * (*(float*)(actor + 0x2ac) * *(float*)(actor + 0x138)));
-    return 0.39999998f * t + 0.05f;
+    return 0.0f;
 }
 
 // Fetch "aim check" callback (0x801A5610): true when the actor's aim vector

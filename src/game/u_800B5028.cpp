@@ -1983,6 +1983,9 @@ extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
 extern "C" int fn_800B8ED0(u32 kind, u32 dataId, int from, int skipUsed, GroupFilter filter,
                            void* context)
 {
+    float x;
+    float y;
+    float z;
     float bestDist = lbl_804D6E04;
     int best = -1;
     OwnerQuery q;
@@ -1992,9 +1995,9 @@ extern "C" int fn_800B8ED0(u32 kind, u32 dataId, int from, int skipUsed, GroupFi
     }
 
     GroupEntry* origin = (GroupEntry*)q.actor;
-    float x = (float)origin->cellX;
-    float y = (float)origin->cellY;
-    float z = (float)origin->cellZ;
+    x = (float)origin->cellX;
+    y = (float)origin->cellY;
+    z = (float)origin->cellZ;
 
     for (int i = 0; i < lbl_804D4838; i++) {
         if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
@@ -2031,6 +2034,9 @@ extern "C" int fn_800B8ED0(u32 kind, u32 dataId, int from, int skipUsed, GroupFi
 extern "C" int fn_800B912C(u32 kind, u32 dataId, int from, int skipUsed, GroupFilter filter,
                            void* context)
 {
+    float x;
+    float y;
+    float z;
     float bestDist = lbl_804D6E28;
     int best = -1;
     OwnerQuery q;
@@ -2040,9 +2046,9 @@ extern "C" int fn_800B912C(u32 kind, u32 dataId, int from, int skipUsed, GroupFi
     }
 
     GroupEntry* origin = (GroupEntry*)q.actor;
-    float x = (float)origin->cellX;
-    float y = (float)origin->cellY;
-    float z = (float)origin->cellZ;
+    x = (float)origin->cellX;
+    y = (float)origin->cellY;
+    z = (float)origin->cellZ;
 
     for (int i = 0; i < lbl_804D4838; i++) {
         if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
@@ -2106,14 +2112,14 @@ extern "C" int fn_800B93DC(u32* ids, int idCount, u32* out, int max, int include
 {
     int i = 0;
     int count = 0;
-    for (; i < *(int volatile*)&lbl_804D4838; i++) {
+    for (; i < lbl_804D4838; i++) {
         if (includeUnused == 0 &&
-            ((s32)((GroupEntry*)((u8*)*(u32* volatile*)&lbl_804D4830 + i * 0x78))->asset) != -1) {
+            (s32)((GroupEntry*)lbl_804D4830)[i].asset != -1) {
             continue;
         }
         u32 handle = (i & 0xffffff) | 0x03000000;
         for (int j = 0; j < idCount; j++) {
-            if (((GroupEntry*)((u8*)*(u32* volatile*)&lbl_804D4830 + i * 0x78))->data->id == ids[j]) {
+            if (((GroupEntry*)lbl_804D4830)[i].data->id == ids[j]) {
                 *out++ = handle;
                 count++;
                 if (count == max) {
@@ -2319,7 +2325,7 @@ extern "C" void fn_800B9AE0(void* unused, void* buf, int size)
             table = 0;
         }
         lbl_804D4834 = (int)table;
-        FileFlushBuffer(table, *(int volatile*)&lbl_804D4838 * 0x30);
+        FileFlushBuffer(table, lbl_804D4838 * 0x30);
     }
 }
 

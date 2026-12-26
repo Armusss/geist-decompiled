@@ -352,10 +352,10 @@ int Fn800F7DEC(int emitter, int row, int a, int b, void* c) {
         return 0;
     }
     k = KindOfRow(row);
-    if (k == NULL || k->message == NULL) {
-        return 0;
+    if (k != NULL && k->message != NULL) {
+        return k->message(&n->row, a, b, (int)c);
     }
-    return k->message(&n->row, a, b, (int)c);
+    return 0;
 }
 
 // Updates the instance of `row` in `emitter` through its kind's update handler.
