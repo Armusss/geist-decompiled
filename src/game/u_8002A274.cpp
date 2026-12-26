@@ -3710,11 +3710,11 @@ extern "C" int fn_80034778(Vec3* center, Vec3* half, Vec3* tri) {
 
 // 0x80034E30: collect the triangles of a slot's mesh inside a box; returns their number (0 if over 256)
 extern "C" int fn_80034E30(int index, float* box, int mask) {
-    StreamSlot* s;
     CollMesh* m;
     CollTri* tris;
     Vec3* verts;
     CollTri* root;
+    StreamSlot* s;
     if (lbl_804D42E4 == 0 || index < 0 || index >= lbl_804D42E0[1])
         return 0;
     s = &lbl_804D42E4[index];
@@ -4221,12 +4221,10 @@ extern "C" int fn_80036BF0(Vec3* from, Vec3* to, CollBox* box, float* t, Vec3* p
     float t1;
     int hit;
 
-    half.x = 0.5f * (box->max.x - box->min.x);
-    half.y = 0.5f * (box->max.y - box->min.y);
-    half.z = 0.5f * (box->max.z - box->min.z);
-    center.x = 0.5f * (box->max.x + box->min.x);
-    center.y = 0.5f * (box->max.y + box->min.y);
-    center.z = 0.5f * (box->max.z + box->min.z);
+    VecSet(&half, 0.5f * (box->max.x - box->min.x), 0.5f * (box->max.y - box->min.y),
+           0.5f * (box->max.z - box->min.z));
+    VecSet(&center, 0.5f * (box->max.x + box->min.x), 0.5f * (box->max.y + box->min.y),
+           0.5f * (box->max.z + box->min.z));
     VecDiff(&org, from, &center);
     VecDiff(&dir, to, from);
     t0 = 0.0f;
