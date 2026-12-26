@@ -120,16 +120,6 @@ struct KeyProbe {
     IVec3 end;
 };
 
-static inline void KeySetPos(IVec3* out, const float* p) {
-    int x = (int)p[0];
-    int y = (int)p[1];
-    int z = (int)p[2];
-
-    out->x = x;
-    out->y = y;
-    out->z = z;
-}
-
 // Effect spawn request (0xC04).
 struct FxSpawnMsg {
     int unk0;                // 0x0
@@ -149,6 +139,15 @@ struct KeySlotTable {
     char pad10[8];           // 0x10
 };
 
+// Sub-message payload of the key's 0xC14 message: `pos` is the requested drop point and
+// `cmd` selects the sub-operation.
+struct KeyEventMsg {
+    int unk0;                // 0x0
+    const float* pos;        // 0x4
+    int unk8;                // 0x8
+    u32 cmd;                 // 0xc
+};
+
 int ActorIsActive(Actor* a);                          // 0x80022D80
 void ActorUpdate(Actor* a, float dt);                 // 0x800E48A0
 int ActorDefaultMsg(Actor* a, int msg, void* data, int arg); // 0x800E4C64
@@ -161,7 +160,7 @@ int ActorInitBase(Actor* actor);                      // 0x800E6444
 void* SplineSlotAlloc(void* slots, int size, u32* mask, int flag); // 0x801020E0
 int PickupKeyQueryMsg(Actor* actor, int* data);       // 0x8012697C
 int PickupKeySlotProbe(int* slot, int* out);          // 0x80127164
-int PickupKeyCmdMsg(Actor* actor, int* data);         // 0x80126BD8
+int PickupKeyCmdMsg(Actor* actor, KeyEventMsg* msg);  // 0x80126BD8
 
 extern "C" {
 int fn_800FC764(int a, int b);                        // 0x800FC764
@@ -253,12 +252,55 @@ inline int KeyConfigure(Actor* actor, int* data) {
     return 0;
 }
 
+// Hands the key to the actor that touched it (0x405). Evidence for the inline: retail tests the key data for null a second
+// time right after the caller has done so.
+inline int KeyPickup(Actor* actor, KeyMsg* msg) {
+    KeyData* d = (KeyData*)actor->data;
+    KeyConfigMsg m;
+    ShowMsg sm;
+    int query;
+    KeyResultMsg q;
+
+    if (d == 0) {
+        return 0;
+    }
+    if (msg->target == 0) {
+        return 0;
+    }
+    memset(&m, 0, sizeof(m));
+    m.object = msg->target;
+    KeyQuerySend(&query, 0x4B000000, 0x56CF46F2);
+    if (query != 0) {
+        m.team = lbl_8039F610[PlayerTeam(HandleToPlayer((int)msg->target->flags))];
+    } else {
+        m.team = lbl_8039F610[d->asset];
+    }
+    m.one = 1;
+    m.x = (float)actor->place.pos.x;
+    m.y = (float)actor->place.pos.y;
+    m.z = (float)actor->place.pos.z;
+    if (msg->target->send(0x1501, &m) != 0) {
+        sm.unk4 = 0;
+        SendMsg(actor->id, 0xC00, &sm);
+        d->timer = 0.0f;
+        d->unk10 = 1;
+        q.object = (void*)msg->target;
+        msg->target->send(0x400, &q);
+        d->unkC = q.result;
+        FxStart(FxFind("key_pickup"), 0, 0);
+        if ((int)(m.object->flags >> 24) == 2) {
+            d->unk14 = 1;
+        }
+    } else {
+        msg->reply = 0;
+    }
+    return 1;
+}
+
 // Message handler of the pickup key.
 int PickupKeyMessage(Actor* a, int msg, void* dataPtr, int arg) {
     KeyData* d;
     Actor* actor;
-    KeyConfigMsg m;
-    ShowMsg sm;
 
     actor = (Actor*)((int*)dataPtr)[0];
     d = (KeyData*)actor->data;
@@ -266,48 +308,10 @@ int PickupKeyMessage(Actor* a, int msg, void* dataPtr, int arg) {
         return 0;
     }
     switch (msg) {
-    case 0x405: {
-        int query;
-
-        KeyResultMsg q;
-
-        if (d == 0) {
-            return 0;
-        }
-        if (((KeyMsg*)dataPtr)->target == 0) {
-            return 0;
-        }
-        memset(&m, 0, sizeof(m));
-        m.object = ((KeyMsg*)dataPtr)->target;
-        KeyQuerySend(&query, 0x4B000000, 0x56CF46F2);
-        if (query != 0) {
-            m.team = lbl_8039F610[PlayerTeam(HandleToPlayer((int)((KeyMsg*)dataPtr)->target->flags))];
-        } else {
-            m.team = lbl_8039F610[d->asset];
-        }
-        m.one = 1;
-        m.x = (float)actor->place.pos.x;
-        m.y = (float)actor->place.pos.y;
-        m.z = (float)actor->place.pos.z;
-        if (((KeyMsg*)dataPtr)->target->send(0x1501, &m) != 0) {
-            sm.unk4 = 0;
-            SendMsg(actor->id, 0xC00, &sm);
-            d->timer = 0.0f;
-            d->unk10 = 1;
-            q.object = (void*)((KeyMsg*)dataPtr)->target;
-            ((KeyMsg*)dataPtr)->target->send(0x400, &q);
-            d->unkC = q.result;
-            FxStart(FxFind("key_pickup"), 0, 0);
-            if ((int)(m.object->flags >> 24) == 2) {
-                d->unk14 = 1;
-            }
-        } else {
-            ((KeyMsg*)dataPtr)->reply = 0;
-        }
-        return 1;
-    }
+    case 0x405:
+        return KeyPickup(actor, (KeyMsg*)dataPtr);
     case 0xC14:
-        return PickupKeyCmdMsg(actor, ((int*)dataPtr));
+        return PickupKeyCmdMsg(actor, (KeyEventMsg*)dataPtr);
     case 0x41E:
         if (PickupKeyQueryMsg(actor, ((int*)dataPtr)) == 1) {
             return 1;
@@ -510,24 +514,13 @@ int PickupKeyQueryMsg(Actor* actor, int* data) {
     return 0;
 }
 
-// Sub-message payload of the key's 0xC14 message: `pos` is the requested drop point and
-// `cmd` selects the sub-operation.
-struct KeyEventMsg {
-    int unk0;                // 0x0
-    float* pos;              // 0x4
-    int unk8;                // 0x8
-    u32 cmd;                 // 0xc
-};
-
 // Sub-message handler of the pickup key (message 0xC14). 0x6C345908 re-probes the ground
 // under a caller-supplied position and picks one of the available asset variants;
 // 0x56CF46F2 refreshes the model colours from the currently selected asset.
-int PickupKeyCmdMsg(Actor* actor, int* dataPtr) {
-    KeyEventMsg* msg = (KeyEventMsg*)dataPtr;
-
+int PickupKeyCmdMsg(Actor* actor, KeyEventMsg* msg) {
     switch (msg->cmd) {
     case 0x6C345908: {
-        float* pos = msg->pos;
+        const float* pos = msg->pos;
         int count = fn_800FD3DC();
         KeyData* d = (KeyData*)actor->data;
         HitMsg dropHit;
@@ -542,8 +535,14 @@ int PickupKeyCmdMsg(Actor* actor, int* dataPtr) {
         if (count == 0) {
             count = 1;
         }
+        int x = (int)pos[0];
+        int y = (int)pos[1];
+        int z = (int)pos[2];
+
         d->unk10 = 0;
-        KeySetPos(&dropHit.pos, pos);
+        dropHit.pos.x = x;
+        dropHit.pos.y = y;
+        dropHit.pos.z = z;
         dropHit.one = 1;
         dropHit.actor = actor;
         actor->handler(0xC07, &dropHit);
