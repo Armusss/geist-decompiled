@@ -894,9 +894,9 @@ int BossUpdate(void* owner) {
         s->attackC -= b->dt;
         if (s->attackC <= 0.0f) {
             Boss* player = (Boss*)GetPlayer();
-            int best = 0x7FFFFFFF;
-            int nearest = -1;
             u32 n;
+            int nearest = -1;
+            int best = 0x7FFFFFFF;
 
             for (n = 0; n < s->list.Count(); n++) {
                 Msg400 info;
