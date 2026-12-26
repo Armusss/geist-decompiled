@@ -278,14 +278,17 @@ static inline void GhostShotAimAtPoint(GhostShot* o) {
     }
 }
 
-// Lets a shot that has ended drift off in a random direction while its trails fade.
+// Lets a shot that has ended drift off in a random direction while its trails fade. The one-pass loop is in retail:
+// the constants are loaded once in front of it and kept in saved registers, which straight code never does here.
 static inline void GhostShotStartDrift(GhostShot* o) {
-    o->f478 = 750.0f + 750.0f * RandUnit();
-    o->f474 = o->f478;
-    o->v468.x = 2.0f * RandUnit() - 1.0f;
-    o->v468.y = 2.0f * RandUnit() - 1.0f;
-    o->v468.z = 2.0f * RandUnit() - 1.0f;
-    fn_800E1098(1000.0f + 1000.0f * RandUnit(), &o->v468, &o->v468);
+    for (int n = 0; n < 1; n++) {
+        o->f478 = 750.0f + 750.0f * RandUnit();
+        o->f474 = o->f478;
+        o->v468.x = 2.0f * RandUnit() - 1.0f;
+        o->v468.y = 2.0f * RandUnit() - 1.0f;
+        o->v468.z = 2.0f * RandUnit() - 1.0f;
+        fn_800E1098(1000.0f + 1000.0f * RandUnit(), &o->v468, &o->v468);
+    }
 }
 
 // 0x8018D79C
