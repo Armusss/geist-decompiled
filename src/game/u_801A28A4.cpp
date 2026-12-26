@@ -389,7 +389,7 @@ extern "C" int fn_800B26B8(int actor);
 extern "C" u32 fn_800B1ED4(int actor, int mode);
 extern "C" int fn_800B1EF4(int actor, int mode);
 extern "C" void fn_800B1F20(int actor, int mode);
-extern "C" void fn_800B2418(int actor, int mode, float f);
+extern "C" void fn_800B2418(float f, int actor, int mode);
 extern "C" int fn_800B261C(int actor, int mode, void* out);
 extern "C" int fn_800B912C(int a, u32 id, int b, int c, void* fn, void* actor);
 extern "C" int fn_800B9360(int a, u32 id, int b, int c);
@@ -542,7 +542,7 @@ u32 GeistA28A4DogFetchUpdate(int actor)
         if (mode < 4 && (flags & 0x40) && (flags & 0x100) && fn_800B1EF4(actor, mode) == 0) {
             int picked;
             fn_800B1F20(actor, mode);
-            fn_800B2418(actor, mode, 2000.0f);
+            fn_800B2418(2000.0f, actor, mode);
             if (fn_800B261C(actor, mode, &picked) != 0) {
                 *(float*)(obj + 4) = 10000.0f;
                 fn_800A78A0(actor + 0x270, picked);

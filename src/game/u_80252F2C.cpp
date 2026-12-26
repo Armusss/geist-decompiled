@@ -148,7 +148,7 @@ void fn_80090390(int a, int b);
 int fn_800B1EF4(Actor* actor, int kind);
 void fn_800B1F20(Actor* actor, int kind);
 void fn_800B20B8(Actor* actor, int a);
-void fn_800B2418(Actor* actor, int kind, float f);
+void fn_800B2418(float f, Actor* actor, int kind);
 int fn_800B2454(Actor* actor, int kind);
 void fn_800B261C(Actor* actor, int kind, void* out);
 int fn_800B26B8(Actor* actor);

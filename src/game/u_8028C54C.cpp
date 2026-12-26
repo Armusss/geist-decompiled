@@ -197,7 +197,7 @@ void fn_800B1ED4(Actor* actor, int phase);                   // 0x800B1ED4
 int fn_800B1EF4(Actor* actor, int phase);                    // 0x800B1EF4
 void fn_800B1F20(Actor* actor, int phase);                   // 0x800B1F20
 int fn_800B22F8(Actor* actor, int phase);                    // 0x800B22F8
-void fn_800B2418(Actor* actor, int phase, float f);          // 0x800B2418
+void fn_800B2418(float f, Actor* actor, int phase);          // 0x800B2418
 int fn_800B2454(Actor* actor, int phase);                    // 0x800B2454
 void fn_800B261C(Actor* actor, int phase, Target** out);     // 0x800B261C
 int fn_800B26B8(Actor* actor);                               // 0x800B26B8
@@ -589,7 +589,7 @@ int HostRideBState2Update(void* p) {
             return 1;
         }
         if (fn_800B1EF4(a, phase) == 0) {
-            fn_800B2418(a, phase, 10000.0f);
+            fn_800B2418(10000.0f, a, phase);
             fn_800B1F20(a, phase);
             fn_800B1AB8(-1.0f, a, phase, 1);
             FollowSetTargetObj(&a->st, target);
@@ -597,7 +597,7 @@ int HostRideBState2Update(void* p) {
             if (fn_800B2454(a, phase)) {
                 return 1;
             }
-            fn_800B2418(a, phase, 10000.0f);
+            fn_800B2418(10000.0f, a, phase);
         }
     } else {
         RangeResetPending(&a->st);

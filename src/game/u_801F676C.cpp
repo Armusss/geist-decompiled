@@ -207,7 +207,7 @@ void fn_800B1AB8(float f, Actor* actor, int phase, int a);   // 0x800B1AB8
 int fn_800B1EF4(Actor* actor, int phase);                    // 0x800B1EF4
 void fn_800B1F20(Actor* actor, int phase);                   // 0x800B1F20
 int fn_800B22F8(Actor* actor, int phase);                    // 0x800B22F8
-void fn_800B2418(Actor* actor, int phase, float f);          // 0x800B2418
+void fn_800B2418(float f, Actor* actor, int phase);          // 0x800B2418
 int fn_800B2454(Actor* actor, int phase);                    // 0x800B2454
 void fn_800B261C(Actor* actor, int phase, Target** out);     // 0x800B261C
 int fn_800B26B8(Actor* actor);                               // 0x800B26B8
@@ -531,7 +531,7 @@ int HostRideAState1Update(void* p) {
             if (t == 0 || fn_800B22F8(a, phase) > 1) {
                 return 0;
             }
-            fn_800B2418(a, phase, 15000.0f);
+            fn_800B2418(15000.0f, a, phase);
             fn_800B1F20(a, phase);
             fn_800B1AB8(-1.0f, a, phase, 1);
             fn_800B261C(a, phase, &target);
@@ -540,7 +540,7 @@ int HostRideAState1Update(void* p) {
                 fn_800C9FC0(a, target->id, 10000.0f);
             }
         } else {
-            fn_800B2418(a, phase, 15000.0f);
+            fn_800B2418(15000.0f, a, phase);
         }
     } else {
         return 0;
@@ -621,7 +621,7 @@ int HostRideAState0Update(void* p) {
 
         fn_800B261C(a, phase, &target);
         if (fn_800B2454(a, phase) == 0) {
-            fn_800B2418(a, phase, 15000.0f);
+            fn_800B2418(15000.0f, a, phase);
         }
         if (target != 0) {
             FollowSetTargetObj(&a->st, target);
