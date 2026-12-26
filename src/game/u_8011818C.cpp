@@ -2358,25 +2358,21 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
     UnlockMsg um;
     float value;
     int query;
-    int handle;
-    int ownerId;
 
     if (owner == 0) {
         return 0;
     }
     msg->active = 1;
     value = 0.0f;
-    query = QueryName(0x4B000000, 0x0E83B88B);
+    QueryNameInto(0x4B000000, 0x0E83B88B, &query);
     if (query == 0) {
         if (OwnerId((Owner*)owner) != msg->handle) {
-            int team = PlayerTeam(HandleToPlayer(msg->handle));
-            if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)owner))) == team) {
+            if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)owner))) == PlayerTeam(HandleToPlayer(msg->handle))) {
                 return 1;
             }
         }
     }
-    int asset = (int)AssetFind(0xF1754BF2, 0x21C5E0);
-    if (ModelBoneName(owner->model, msg->bone) == asset) {
+    if (ModelBoneName(owner->model, msg->bone) == (int)AssetFind(0xF1754BF2, 0x21C5E0)) {
         msg->f0C = 3.0f * msg->f0C;
     }
     if (fn_800F7C64(owner->itemState, 0x32819B90) != 0 ||
@@ -2407,7 +2403,7 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
         break;
     case 0x403548D0:
         if (fn_80116E08(owner) == 0) {
-            value = msg->f0C * 0.5f;
+            value = msg->f0C / 2.0f;
         }
         break;
     case 0x672F35C2:
@@ -2441,12 +2437,12 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
                 fn_80090390((void*)owner->unkD4, 0);
             }
             ConditionSetBit(owner->cond, 9, 1);
-            query = QueryName(0x4B000000, 0x2D88B734);
+            QueryNameInto(0x4B000000, 0x2D88B734, &query);
             if (query != 0) {
                 fn_8013F4B8(owner, *(int*)((char*)owner + 0x38));
             }
-            handle = msg->handle;
-            ownerId = OwnerId((Owner*)owner);
+            int handle = msg->handle;
+            int ownerId = OwnerId((Owner*)owner);
             if (msg->handle != -1) {
                 um.flags = ownerId;
                 um.key = 0x1FF464;

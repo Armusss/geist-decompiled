@@ -1486,6 +1486,14 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
 - u_8018D2D4: GhostShotDrawSprite 33->30 (FPR ranks). GhostShotDrawBeam 124 (retail shares no products; in-place corners, struct, rotate inlines all do), GhostShotDrawAll 58 (alpha byte order).
 - u_802A9824 AllyMsg unchanged (retail keeps the first m[0] in r4).
 
+### 2026-12-25 opus-1 p111 (Phase 2, close the gaps)
+- Matched: Turf fn_80013FBC (`void*` parameter), TurfReleaseFinished (78->0; our code had passed 0 to StreamFree, retail passes the zone's items), u_8002A274 fn_80034E30, u_802B7120 ActorInitCollection802B8308 (state reread from the actor) and ActorFollowUpdate802B860C (`void*` owner, FP5Actor->FPv).
+- Turf TurfZoneStart 127->8, TurfFileHandler 92->29 (TurfCarve inline), TurfShutdown 72->3, fn_800137DC 230 unchanged (material struct).
+- u_800D32E8 EmitterSetEnabled 70->4 (bank/sub locals, scaled-length inline; the length comes out in f0, retail f1).
+- u_802B7120 ActorStateTick 140->178 by count but 90.5->97.3% (behaviour is at actor+0x894, gain scaled before the ratio, clamp with bounds). With a `void* owner` parameter it is 2 diffs (retail's float->int stack slot is +8); name kept because it does not reach 0.
+- u_8011818C ItemWearMessage 17->2 (handle in r28/r29). u_8002A274 fn_80036BF0 37->24 (VecSet), fn_80031E48 85->84 (now retail size, __abs).
+- Tried, unchanged: CubeTev fn_80107514/80107BD8 82; u_8002A274 fn_8003511C 40, fn_80034F74 48, fn_80036A04 62; u_8003CC90 fn_8003E1C8 17, fn_80042F18/80043270 (registers); ModInfo fn_80039478/80039638 55; FearMap2 fn_80200D28 28 (fn_801FE068 addresses .bss off one base: the unit probably owns it, data split needed); u_80112308 GfxSetMatColor 20/GfxSetAmbColor 29; u_80142E88 fn_80142E9C 4, fn_8014CC10 4, fn_8014E46C 7, fn_8014C858 13; u_8013CA38 fn_8013F4B8 4, fn_80140030 15; u_800D32E8 PadManagerInit 29; u_800FDDE4 HudTimerSet 63, HudTimerTick 52.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

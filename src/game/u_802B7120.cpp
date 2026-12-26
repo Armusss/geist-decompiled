@@ -95,7 +95,8 @@ struct Actor {
     void (*cb5fc)(void*);       // 0x5fc
     void (*cb600)(void*);       // 0x600
     void (*cb604)(void*);       // 0x604
-    unsigned char mem608[0x2f0];// 0x608
+    unsigned char mem608[0x28c];// 0x608
+    unsigned char beh[0x64];    // 0x894: the running behaviour (owner.h Beh)
     int i8f8;                   // 0x8f8
     unsigned char pad8fc[0x04];
     float f900;                 // 0x900
@@ -566,8 +567,12 @@ int ActorFindSendSlot802B7EFC(int want0, int want1, void* owner)
     return 0;
 }
 
-static inline float ClampGlow(float v) {
-    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+static inline float ClampGlow(float v, float lo, float hi) {
+    if (v < lo)
+        return lo;
+    if (v > hi)
+        return hi;
+    return v;
 }
 
 static inline int ClampByte(int v) {
@@ -576,8 +581,9 @@ static inline int ClampByte(int v) {
 
 // Per-frame tick of the extra state block: runs the per-state callbacks,
 // counts the fade timer down and fades the model colour with it.
-int ActorStateTick802B7FD0(Actor* a)
+int ActorStateTick802B7FD0(void* owner)
 {
+    Actor* a;
     ExtraState* extra;
     int next;
     float gain;
@@ -588,8 +594,9 @@ int ActorStateTick802B7FD0(Actor* a)
     float glow;
     int value;
 
-    if (a == 0)
+    if (owner == 0)
         return 0;
+    a = (Actor*)owner;
 
     extra = a->extra;
     extra->f0c += a->f138;
@@ -598,7 +605,7 @@ int ActorStateTick802B7FD0(Actor* a)
 
     if (HasCondition(a->mem270, 9) || HasCondition(a->mem270, 10) ||
         HasCondition(a->mem270, 11)) {
-        fn_80162658(a, a->mem608 + 0x1c);
+        fn_80162658(a, a->beh);
         return 1;
     }
 
@@ -606,7 +613,7 @@ int ActorStateTick802B7FD0(Actor* a)
         a->i268 = fn_800BEF9C(*(int*)(a->mem270 + 0x54));
 
     next = lbl_803C49D0[extra->unk00].unk08(a);
-    fn_80162658(a, a->mem608 + 0x1c);
+    fn_80162658(a, a->beh);
 
     if (next != extra->unk00) {
         if (lbl_803C49D0[extra->unk00].unk04(a) != 0) {
@@ -616,7 +623,7 @@ int ActorStateTick802B7FD0(Actor* a)
     }
 
     if (extra->remaining < extra->total) {
-        gain = fn_80017084(extra->f14);
+        gain = 0.5f * (1.0f + fn_80017084(extra->f14));
         ratio = (float)extra->remaining / (float)extra->total;
         if (ratio < 0.5f)
             blend = 0.5f + ratio;
@@ -624,7 +631,7 @@ int ActorStateTick802B7FD0(Actor* a)
             blend = 8.0f * (ratio - 0.5f) + 1.0f;
         lo = 0.2f * (1.0f - ratio) + ratio;
         hi = ratio + (1.0f - ratio);
-        glow = ClampGlow(1.0f - (float)pow(0.5f * (1.0f + gain), blend));
+        glow = ClampGlow(1.0f - (float)pow(gain, blend), 0.0f, 1.0f);
         value = ClampByte((int)(255.0f * (glow * (hi - lo) + lo)));
         fn_80037EC0(a->model, lbl_804D395C, 1, 0xff, value, value, 0xff);
         extra->f14 = 0.001f * (128.0f * a->f138) + extra->f14;
@@ -700,10 +707,9 @@ void ActorInitCollection802B8308(Actor* a)
     PickupState* state;
     int i;
 
-    a->cb104 = ActorStateTick802B7FD0;
+    a->cb104 = (int (*)(Actor*))ActorStateTick802B7FD0;
     state = (PickupState*)VAlloc(0x44);
-    if (state != 0)
-        new (state) PickupState();
+    new (state) PickupState();
     if (state == 0) {
         a->extra = 0;
         return;
@@ -715,6 +721,7 @@ void ActorInitCollection802B8308(Actor* a)
     a->cb5fc = fn_800CC984;
     a->cb600 = fn_800CC984;
 
+    state = (PickupState*)a->extra;
     state->state = 1;
     state->list.unk14 = 0;
     state->f04 = 0.0f;
@@ -790,8 +797,9 @@ int ActorCollectStart802B85F8(Actor* a)
 // Per-frame follow behaviour: tracks the follow target, plays the pickup
 // animation when the target faces the actor, and clears the acquired flag
 // once the target has moved away again.
-int ActorFollowUpdate802B860C(Actor* a)
+int ActorFollowUpdate802B860C(void* owner)
 {
+    Actor* a = (Actor*)owner;
     ExtraState* extra = a->extra;
     int result;
 
@@ -808,7 +816,7 @@ int ActorFollowUpdate802B860C(Actor* a)
                 fn_800BC56C(a, a->p22c);
             }
         }
-        if (fn_800BAF40(a) == -1 && a->i21c != 0) {
+        if (fn_800BAF40(owner) == -1 && a->i21c != 0) {
             FollowSetTargetObj(a->mem270, 0);
             *(int*)(a->mem270 + 0x18) = 0;
         }
@@ -827,13 +835,13 @@ int ActorFollowUpdate802B860C(Actor* a)
                 playerPos.x = (float)who->x;
                 playerPos.y = (float)who->y;
                 playerPos.z = (float)who->z;
-                diff = ActorAngleToPos(a, &targetPos) -
-                       ActorAngleToPos(a, &playerPos);
+                float angle = ActorAngleToPos(a, &targetPos);
+                diff = angle - ActorAngleToPos(a, &playerPos);
                 while (diff < -180.0f)
                     diff += 360.0f;
-                while (180.0f < diff)
+                while (diff > 180.0f)
                     diff -= 360.0f;
-                if ((diff < 0.0f ? -diff : diff) < lbl_804D3924 &&
+                if (__fabsf(diff) < lbl_804D3924 &&
                     (lbl_804D3958 == 0 || FollowLineCheck(a, player) != 0) &&
                     OwnerValue((Owner*)a, player) < lbl_804D3920) {
                     ActorPlayAnim(a->id, 0x14F0389D, player->id);

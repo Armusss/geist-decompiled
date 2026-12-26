@@ -145,7 +145,7 @@ void RicoInit(Rico*);
 void RicoDestroy(Rico*);
 void ActorInitCollection802B8308(Actor*);
 void ActorFreeExtra802B82C8(Actor*);
-void ActorStateTick802B7FD0(Actor*);
+void ActorStateTick802B7FD0(void*);
 int ActorMessageHandler802B7120(int, int*);
 void RideInit(void*);
 void RideFree(Actor*);

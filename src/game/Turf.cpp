@@ -105,9 +105,9 @@ int TurfFileHandler(void* data, int size, void* unused); // 0x800142CC
 
 // Takes `bytes` (rounded up to 32) from the block at `mem` and returns its start, or 0 if nothing is left. Retail
 // repeats this in TurfFileHandler.
-static inline int TurfCarve(int& mem, int& avail, int bytes) {
+static inline u8* TurfCarve(u8*& mem, int& avail, int bytes) {
     bool fits = avail > 0 && bytes > 0;
-    int start = fits ? mem : 0;
+    u8* start = fits ? mem : 0;
     int pad = ((bytes + 0x1F) & ~0x1F) - bytes;
     mem += bytes;
     avail -= bytes;
@@ -116,9 +116,10 @@ static inline int TurfCarve(int& mem, int& avail, int bytes) {
     return start;
 }
 
-// Turns a zone's item offsets back into relative values and clears the item list.
-static inline void TurfZoneRelease(TurfZone* zone) {
-    if (zone->items != 0) {
+// Turns a zone's item offsets back into relative values, clears the item list and returns it (the caller frees it).
+static inline TurfItem* TurfZoneRelease(TurfZone* zone) {
+    TurfItem* items = zone->items;
+    if (items != 0) {
         for (int i = 0; i < zone->itemCount; i++) {
             TurfItem* item = &zone->items[i];
             item->offA -= zone->baseA;
@@ -133,6 +134,7 @@ static inline void TurfZoneRelease(TurfZone* zone) {
     zone->baseC = 0;
     zone->baseD = 0;
     zone->baseE = 0;
+    return items;
 }
 
 // 0x80012E04 stores one byte into an 8x4-tiled texture buffer.
@@ -186,24 +188,19 @@ void TurfStartPending(void) {
 
 // 0x80012F78 releases zones whose streaming finished (state 3).
 void TurfReleaseFinished(void) {
-    int off;
     int i;
-    TurfZone* zone;
     if (lbl_804D418C != 0 && lbl_804D2630 != 0) {
-        off = 0;
         lbl_804D418C = 0;
         for (i = 0; i < lbl_804D417C; i++) {
-            zone = (TurfZone*)((u8*)lbl_804D416C + off);
+            TurfZone* zone = &lbl_804D416C[i];
             if (zone->state == 3) {
                 if (zone->items != 0) {
                     zone->state = 0;
-                    TurfZoneRelease(zone);
-                    StreamFree(0);
+                    StreamFree(TurfZoneRelease(zone));
                 } else {
                     lbl_804D418C = 1;
                 }
             }
-            off += 0x48;
         }
     }
 }
@@ -375,7 +372,7 @@ extern "C" int fn_8000FECC(int id);
 extern "C" void fn_80112D84(void* record, int mode, void* out, float scale);
 extern "C" void fn_8016D864(float* out, int* in);
 extern "C" void fn_800147C0(TurfItem* item);
-extern "C" void fn_80013FBC(TurfDrawObj* obj);
+extern "C" void fn_80013FBC(void* arg);
 extern int lbl_804D4000;        // primitives drawn
 extern int lbl_804D4190;
 extern u32 lbl_804D2628;
@@ -423,7 +420,7 @@ static inline void TurfDeferItem(TurfItem* item, GfxMaterial* material, int para
     Vec center;
     PSVECAdd(&item->max, &item->min, &center);
     PSVECScale(&center, &center, 0.5f);
-    DeferAdd(priority, &center, (void (*)(void*))fn_80013FBC, obj);
+    DeferAdd(priority, &center, fn_80013FBC, obj);
 }
 
 // 0x800137DC draws the items of a region; translucent ones are deferred.
@@ -585,7 +582,8 @@ TurfItem* TurfRegionItems(TurfRegion* region) {
     return 0;
 }
 // 0x80013FBC draws one turf item of an object.
-extern "C" void fn_80013FBC(TurfDrawObj* obj) {
+extern "C" void fn_80013FBC(void* arg) {
+    TurfDrawObj* obj = (TurfDrawObj*)arg;
     TurfItem* item = obj->item;
     if (item != 0) {
         GfxSetVtxDesc(6);
@@ -626,9 +624,10 @@ extern "C" void fn_80013FBC(TurfDrawObj* obj) {
 
 // 0x800142CC file handler for a turf data file: checks the version and carves the tables out of the block.
 int TurfFileHandler(void* data, int size, void* unused) {
-    lbl_804D4168 = size > 0 ? (int*)data : 0;
-    int mem = (int)data + 0x20;
+    u8* mem = (u8*)data;
+    lbl_804D4168 = size > 0 ? (int*)mem : 0;
     int avail = size - 0x20;
+    mem += 0x20;
     if (*lbl_804D4168 < 9) {
         fn_80008C00("TRC version mismatch (old code)");
         return 0;
@@ -642,8 +641,8 @@ int TurfFileHandler(void* data, int size, void* unused) {
     fn_800050B4(lbl_804D4184, 0, lbl_804D417C << 3);
     lbl_804D4180 = lbl_804D4168[2];
     lbl_804D4170 = (void*)TurfCarve(mem, avail, lbl_804D4180 * 0x20);
-    lbl_804D4174 = TurfCarve(mem, avail, lbl_804D4168[3] * 2);
-    lbl_804D4178 = TurfCarve(mem, avail, lbl_804D4168[4] * 4);
+    lbl_804D4174 = (int)TurfCarve(mem, avail, lbl_804D4168[3] * 2);
+    lbl_804D4178 = (int)TurfCarve(mem, avail, lbl_804D4168[4] * 4);
     for (int i = 0; i < lbl_804D417C; i++) {
         lbl_804D416C[i].handles = (int*)(lbl_804D4178 + (int)lbl_804D416C[i].handles * 4);
     }
@@ -654,7 +653,7 @@ int TurfFileHandler(void* data, int size, void* unused) {
     if (lbl_804D4168[5] == 0) {
         for (int k = 0; k < lbl_804D417C; k++) {
             lbl_804D416C[k].state = 4;
-            TurfZoneStart(&lbl_804D416C[k], mem);
+            TurfZoneStart(&lbl_804D416C[k], (int)mem);
             mem += lbl_804D416C[k].size;
         }
     }
@@ -663,67 +662,18 @@ int TurfFileHandler(void* data, int size, void* unused) {
 
 // 0x800145B8 carves a zone's item, offset and table arrays out of its block and turns the stored offsets into pointers.
 void TurfZoneStart(TurfZone* zone, int mem) {
-    bool ok;
-    int count;
-    int bytes;
-    int avail;
-    int pad;
-    int p;
-    int n;
+    u8* p = (u8*)mem;
+    int avail = zone->size;
     int i;
-    int off;
-    ok = false;
-    count = zone->itemCount;
-    bytes = count * 0x44;
-    if (zone->size > 0 && bytes > 0) {
-        ok = true;
-    }
-    zone->items = (TurfItem*)(ok ? mem : 0);
-    pad = ((bytes + 0x1F) & ~0x1F) - bytes;
-    avail = (zone->size - bytes) - pad;
-    n = zone->countA;
-    p = mem + bytes + pad;
-    ok = false;
-    if (avail > 0 && n > 0) {
-        ok = true;
-    }
-    zone->baseA = ok ? p : 0;
-    count = zone->countB;
-    pad = ((n + 0x1F) & ~0x1F) - n;
-    ok = false;
-    avail = (avail - n) - pad;
-    bytes = count * 0xC;
-    p = p + n + pad;
-    if (avail > 0 && bytes > 0) {
-        ok = true;
-    }
-    zone->baseB = ok ? p : 0;
+    zone->items = (TurfItem*)TurfCarve(p, avail, zone->itemCount * 0x44);
+    zone->baseA = (int)TurfCarve(p, avail, zone->countA);
+    zone->baseB = (int)TurfCarve(p, avail, zone->countB * 0xC);
     zone->unk10 = 0x798;
     zone->baseC = (int)lbl_803ADFA0;
-    pad = ((bytes + 0x1F) & ~0x1F) - bytes;
-    n = zone->countC;
-    avail = (avail - bytes) - pad;
-    p = p + bytes + pad;
-    ok = false;
-    bytes = n * 4;
-    if (avail > 0 && bytes > 0) {
-        ok = true;
-    }
-    zone->baseD = ok ? p : 0;
-    pad = ((bytes + 0x1F) & ~0x1F) - bytes;
-    p = p + bytes + pad;
-    ok = false;
-    if ((avail - bytes) - pad > 0 && zone->countD << 2 > 0) {
-        ok = true;
-    }
-    if (!ok) {
-        p = 0;
-    }
-    zone->baseE = p;
-    off = 0;
+    zone->baseD = (int)TurfCarve(p, avail, zone->countC * 4);
+    zone->baseE = (int)TurfCarve(p, avail, zone->countD << 2);
     for (i = 0; i < zone->itemCount; i++) {
-        TurfItem* item = (TurfItem*)((u8*)zone->items + off);
-        off += 0x44;
+        TurfItem* item = &zone->items[i];
         item->offA = zone->baseA + item->offA;
         item->offB = zone->baseB + item->offB * 0xC;
         item->table = zone->baseC;

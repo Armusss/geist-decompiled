@@ -372,51 +372,56 @@ void EmitterDeferStart(int handle)
     }
 }
 
+// The length of a sub-record (a frame count over its rate, or the stored time), scaled.
+static inline float EmitterSubPeriod(const EmitterSub* sub, float scale)
+{
+    float length;
+
+    if (sub->field98 != 0) {
+        length = (sub->field90 > 1.1920929e-07f) ? (float)sub->field7C / sub->field90 : 0.0f;
+    } else {
+        length = sub->field94;
+    }
+    return length * scale;
+}
+
 // Enable or disable an emitter. Returns 0 for a bad handle, 1 otherwise.
 int EmitterSetEnabled(u32 handle, int on)
 {
     Emitter* em = EmitterFromHandle(handle);
 
-    if (em == 0) {
-        return 0;
-    }
-    if (em != 0 && em->field98 != 0) {
-        switch (em->state) {
-        case 0:
-        case 1:
-            if (em != 0 && em->bank != 0 && em->bank->sub != 0) {
-                if (on != 0) {
-                    EmitterSub* sub = em->bank->sub;
-                    float f;
+    if (em != 0) {
+        if (em != 0 && em->field98 != 0) {
+            switch (em->state) {
+            case 0:
+            case 1:
+                if (em != 0 && em->bank != 0 && em->bank->sub != 0) {
+                    if (on != 0) {
+                        EmitterBank* bank = em->bank;
+                        EmitterSub* sub = bank->sub;
 
-                    em->flags |= 1;
-                    if (sub->field98 == 0) {
-                        f = sub->field94;
-                    } else {
-                        f = 0.0f;
-                        if (sub->field90 > 1.1920929e-07f) {
-                            f = (float)sub->field7C / sub->field90;
+                        em->flags |= 1;
+                        float f = EmitterSubPeriod(sub, em->fieldB4);
+                        bank->field14 =
+                            (f > 1.1920929e-07f) ? 1000.0f / f : lbl_804D7064;
+                        em->fieldBC = 0.0f;
+                        {
+                            Mtx34 matrix;
+
+                            ActorGetMatrix(&matrix, (Actor*)em);
+                            fn_800A0168(em->matrix, &matrix);
                         }
+                    } else {
+                        em->flags &= ~1;
+                        em->fieldA8 = 0.0f;
                     }
-                    f *= em->fieldB4;
-                    em->bank->field14 =
-                        (f > 1.1920929e-07f) ? 1000.0f / f : lbl_804D7064;
-                    em->fieldBC = 0.0f;
-                    {
-                        Mtx34 matrix;
-
-                        ActorGetMatrix(&matrix, (Actor*)em);
-                        fn_800A0168(em->matrix, &matrix);
-                    }
-                } else {
-                    em->flags &= ~1;
-                    em->fieldA8 = 0.0f;
                 }
+                break;
             }
-            break;
         }
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
 // Attach an emitter asset (looked up by the hashed name) to an actor via
