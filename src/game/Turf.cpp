@@ -105,9 +105,9 @@ int TurfFileHandler(void* data, int size, void* unused); // 0x800142CC
 
 // Takes `bytes` (rounded up to 32) from the block at `mem` and returns its start, or 0 if nothing is left. Retail
 // repeats this in TurfFileHandler.
-static inline int TurfCarve(int& mem, int& avail, int bytes) {
+static inline u8* TurfCarve(u8*& mem, int& avail, int bytes) {
     bool fits = avail > 0 && bytes > 0;
-    int start = fits ? mem : 0;
+    u8* start = fits ? mem : 0;
     int pad = ((bytes + 0x1F) & ~0x1F) - bytes;
     mem += bytes;
     avail -= bytes;
@@ -624,9 +624,10 @@ extern "C" void fn_80013FBC(void* arg) {
 
 // 0x800142CC file handler for a turf data file: checks the version and carves the tables out of the block.
 int TurfFileHandler(void* data, int size, void* unused) {
-    lbl_804D4168 = size > 0 ? (int*)data : 0;
-    int mem = (int)data + 0x20;
+    u8* mem = (u8*)data;
+    lbl_804D4168 = size > 0 ? (int*)mem : 0;
     int avail = size - 0x20;
+    mem += 0x20;
     if (*lbl_804D4168 < 9) {
         fn_80008C00("TRC version mismatch (old code)");
         return 0;
@@ -640,8 +641,8 @@ int TurfFileHandler(void* data, int size, void* unused) {
     fn_800050B4(lbl_804D4184, 0, lbl_804D417C << 3);
     lbl_804D4180 = lbl_804D4168[2];
     lbl_804D4170 = (void*)TurfCarve(mem, avail, lbl_804D4180 * 0x20);
-    lbl_804D4174 = TurfCarve(mem, avail, lbl_804D4168[3] * 2);
-    lbl_804D4178 = TurfCarve(mem, avail, lbl_804D4168[4] * 4);
+    lbl_804D4174 = (int)TurfCarve(mem, avail, lbl_804D4168[3] * 2);
+    lbl_804D4178 = (int)TurfCarve(mem, avail, lbl_804D4168[4] * 4);
     for (int i = 0; i < lbl_804D417C; i++) {
         lbl_804D416C[i].handles = (int*)(lbl_804D4178 + (int)lbl_804D416C[i].handles * 4);
     }
@@ -652,7 +653,7 @@ int TurfFileHandler(void* data, int size, void* unused) {
     if (lbl_804D4168[5] == 0) {
         for (int k = 0; k < lbl_804D417C; k++) {
             lbl_804D416C[k].state = 4;
-            TurfZoneStart(&lbl_804D416C[k], mem);
+            TurfZoneStart(&lbl_804D416C[k], (int)mem);
             mem += lbl_804D416C[k].size;
         }
     }
