@@ -75,7 +75,7 @@ void fn_801EA880(void*, void*, int, int, int, int, int);
 void fn_801EAEAC();
 extern "C" void fn_80210D80(int, int, int, int, int, int, int);
 extern "C" void fn_80210FC8(int, int, int, int, void*, void*, void*, f32, f32, f32);
-extern "C" void fn_802113F0(f32, int, int, int, void*);
+extern "C" void fn_802113F0(int, int, int, f32, void*);
 extern "C" void fn_80211470(f32, int, int, int);
 extern "C" void fn_80211638(f32, f32, f32, f32, int, f32*, f32*, int, int);
 void fn_8028B2D4(void*);
@@ -614,7 +614,7 @@ static inline int SpawnedUpdate(int* obj, f32 dt) {
             color[0] = 0.0f;
             color[1] = 0.0f;
             color[2] = v;
-            fn_802113F0(dt, base, 0x44, *(int*)(*obj + off + 0x14), color);
+            fn_802113F0(base, 0x44, *(int*)(*obj + off + 0x14), dt, color);
         }
         fn_80211470(dt, base, 0x44, *(int*)(*obj + off + 0x14));
         {

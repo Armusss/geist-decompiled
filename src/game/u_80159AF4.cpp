@@ -77,7 +77,7 @@ void fn_801EA880(void*, void*, int, int, int, int, int);
 void fn_801EAEAC();
 void fn_80210D80(int, int, int, int, int, int, int);
 void fn_80210FC8(int, int, int, int, void*, void*, void*, f32, f64, f64);
-void fn_802113F0(f32, int, int, int, void*);
+void fn_802113F0(int, int, int, f32, void*);
 void fn_80211470(f32, int, int, int);
 void fn_80211638(f64, int, f64, f64, int, void*, void*, int, int);
 extern "C" void fn_8028B2D4(void*);
