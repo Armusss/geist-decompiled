@@ -581,9 +581,8 @@ static inline int ClampByte(int v) {
 
 // Per-frame tick of the extra state block: runs the per-state callbacks,
 // counts the fade timer down and fades the model colour with it.
-int ActorStateTick802B7FD0(void* owner)
+int ActorStateTick802B7FD0(Actor* a)
 {
-    Actor* a;
     ExtraState* extra;
     int next;
     float gain;
@@ -594,9 +593,8 @@ int ActorStateTick802B7FD0(void* owner)
     float glow;
     int value;
 
-    if (owner == 0)
+    if (a == 0)
         return 0;
-    a = (Actor*)owner;
 
     extra = a->extra;
     extra->f0c += a->f138;
@@ -707,7 +705,7 @@ void ActorInitCollection802B8308(Actor* a)
     PickupState* state;
     int i;
 
-    a->cb104 = (int (*)(Actor*))ActorStateTick802B7FD0;
+    a->cb104 = ActorStateTick802B7FD0;
     state = (PickupState*)VAlloc(0x44);
     new (state) PickupState();
     if (state == 0) {
@@ -797,8 +795,9 @@ int ActorCollectStart802B85F8(Actor* a)
 // Per-frame follow behaviour: tracks the follow target, plays the pickup
 // animation when the target faces the actor, and clears the acquired flag
 // once the target has moved away again.
-int ActorFollowUpdate802B860C(Actor* a)
+int ActorFollowUpdate802B860C(void* owner)
 {
+    Actor* a = (Actor*)owner;
     ExtraState* extra = a->extra;
     int result;
 
@@ -815,7 +814,7 @@ int ActorFollowUpdate802B860C(Actor* a)
                 fn_800BC56C(a, a->p22c);
             }
         }
-        if (fn_800BAF40(a) == -1 && a->i21c != 0) {
+        if (fn_800BAF40(owner) == -1 && a->i21c != 0) {
             FollowSetTargetObj(a->mem270, 0);
             *(int*)(a->mem270 + 0x18) = 0;
         }
@@ -834,13 +833,13 @@ int ActorFollowUpdate802B860C(Actor* a)
                 playerPos.x = (float)who->x;
                 playerPos.y = (float)who->y;
                 playerPos.z = (float)who->z;
-                diff = ActorAngleToPos(a, &targetPos) -
-                       ActorAngleToPos(a, &playerPos);
+                float angle = ActorAngleToPos(a, &targetPos);
+                diff = angle - ActorAngleToPos(a, &playerPos);
                 while (diff < -180.0f)
                     diff += 360.0f;
-                while (180.0f < diff)
+                while (diff > 180.0f)
                     diff -= 360.0f;
-                if ((diff < 0.0f ? -diff : diff) < lbl_804D3924 &&
+                if (__fabsf(diff) < lbl_804D3924 &&
                     (lbl_804D3958 == 0 || FollowLineCheck(a, player) != 0) &&
                     OwnerValue((Owner*)a, player) < lbl_804D3920) {
                     ActorPlayAnim(a->id, 0x14F0389D, player->id);
