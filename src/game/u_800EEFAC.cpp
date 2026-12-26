@@ -103,12 +103,13 @@ struct SlipMsg411 {
     u32 place[9];          // 0x10
     int pos[3];            // 0x34
 };
-// Message 0xC07: move to `pos`.
+// Message 0xC07: move to `pos`, turned to `angle` (mode bits 1 and 2, see u_800776FC).
 struct SlipMsgC07 {
     int pad0;
     int mode;              // 0x04
     int pad8[2];
     IVec3 pos;             // 0x10
+    IVec3 angle;           // 0x1C
 };
 // Message 0x40D payload.
 struct SlipMsg40D {
@@ -355,12 +356,15 @@ static inline void SlipDropFonts(SlipSlot* s) {
 }
 
 // Move the host of slot `i` to the target joint; 0 when the target asset is gone. Inline: retail repeats the
-// whole body in fn_800EF334 and fn_800EFF88 (fn_800EFF88 keeps its own copy: calling this from it scores
-// slightly worse).
+// whole body in fn_800EF334 and fn_800EFF88.
 static inline int SlipMoveHost(SlipOwner* o, SlipSlot* slots, int i) {
+    IVec3 angle;
+    SlipMsgQuad query;
+    SlipMsgQuad info;
+    SlipMsg411 joint;
+    SlipMsgC07 move;
     int id = slots[i].id;
     SlipActor* a = ActorGet(id & 0xFFFFFF);
-    SlipMsgQuad info;
     int target;
 
     SendMsg(slots[i].id, 0x1C00, &info);
@@ -370,30 +374,25 @@ static inline int SlipMoveHost(SlipOwner* o, SlipSlot* slots, int i) {
         if (ActorPlayAnim(o->handle, 0xA1895D65, o->handle) == 0 &&
             ActorPlayAnim(o->handle, 0x72F817A1, o->handle) != 0) {
             SlipDropFonts(&slots[i]);
+            return 0;
         }
         return 0;
-    } else {
-        IVec3 angle;
-        SlipMsgQuad query;
-        SlipMsg411 joint;
-        SlipMsgC07 move;
-        IVec3 swapped;
-
-        SendMsg(target, 0x410, &query);
-        joint.joint = lbl_804D2C50;
-        SendMsg(target, 0x411, &joint);
-        fn_8009F190(&angle, joint.place);
-        angle.z += 0x800;
-        WrapAngle(&angle, &angle);
-        VecSwapXY2(&swapped, &angle);
-        move.pos = *(IVec3*)joint.pos;
-        move.mode = 3;
-        SendMsg(id, 0xC07, &move);
-        a->unk1F0 = 0.0f;
-        ActorPlayAnim(o->handle, 0xA1895D65, o->handle);
-        a->flags50 &= ~0x4000000;
-        return 1;
     }
+
+    SendMsg(target, 0x410, &query);
+    joint.joint = lbl_804D2C50;
+    SendMsg(target, 0x411, &joint);
+    fn_8009F190(&angle, joint.place);
+    angle.z += 0x800;
+    WrapAngle(&angle, &angle);
+    VecSwapXY2(&move.angle, &angle);
+    move.pos = *(IVec3*)joint.pos;
+    move.mode = 3;
+    SendMsg(id, 0xC07, &move);
+    a->unk1F0 = 0.0f;
+    ActorPlayAnim(o->handle, 0xA1895D65, o->handle);
+    a->flags50 &= ~0x4000000;
+    return 1;
 }
 
 // 0x800EF334: message handler. The actor comes in the message data; `handle` is its id.
