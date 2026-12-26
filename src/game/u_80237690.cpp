@@ -4,7 +4,7 @@
 //
 // Boundaries (2026-11-29, split from Corona): starts after SelfExplodeCreate (the SELF EXPLODE type's
 // callbacks run in reverse descriptor order and end with the create function); every function here uses
-// the .sbss lbl_804D5470 / .bss lbl_804A24E0 or the jump table 0x803BE1D8; own .sdata2 pool
+// the .sbss gTweenBits / .bss gTweenSlots or the jump table 0x803BE1D8; own .sdata2 pool
 // 0x804D9968-0x804D9990 (0.0f duplicated).
 
 #include <dolphin/types.h>
@@ -12,63 +12,29 @@
 #include "game/types.h"
 #include "game/msg.h"
 
-// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
-// whole unit matches (same stand-in as u_802690C8).
-float __fabsf(float f);
-
-inline int VecNonZero(const Vec3* v) {
-    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
-}
-
-inline float VecNormalize(Vec3* out, const Vec3* in) {
-    double x, y, z, len;
-    float inv;
-
-    if (VecNonZero(in) == 0) {
-        out->x = 0.0f;
-        out->y = 0.0f;
-        out->z = 0.0f;
-        return 0.0f;
-    }
-    x = (double)in->x;
-    y = (double)in->y;
-    z = (double)in->z;
-    len = x * x + y * y + z * z;
-    inv = __frsqrte((float)len);
-    out->x = (float)(x * inv);
-    out->y = (float)(y * inv);
-    out->z = (float)(z * inv);
-    return __fres(inv);
-}
+#include "game/vecnorm.h"
 
 class Owner;
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 float fn_800A1418(float degrees);
-float fn_80017084(float x);
 void fn_80026660(int id, int (*fn)(int, int, void*), int arg);
 int fn_800B21EC(Owner* owner, int other, int* out);
 }
 
+float fn_80017084(float angle);
 int BitsetFirstClear(u32* bits, int words, int n);
 void BitClear(u32* bits, int bit);
 int OwnerId(Owner* owner);
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
-double fmod(double x, double y);
+extern "C" double fmod(double x, double y);
 
-extern u32 lbl_804D5470;
+// One bit per slot in use (one word is enough for the 16 slots).
+u32 gTweenBits[1];
 
-inline float Clamp(float x, float lo, float hi) {
-    if (x < lo) {
-        return lo;
-    }
-    if (x > hi) {
-        return hi;
-    }
-    return x;
-}
+inline void BitSet(u32* bits, int i) { bits[i / 32] |= 1 << (i & 31); }
 
 // Start or end value of a tween: a vector, a colour or a single float, depending on the slot's type.
 union TweenValue {
@@ -114,108 +80,134 @@ struct TweenSlot {
     TweenValue end;         // 0x2C
 };
 
-extern TweenSlot lbl_804A24E0[16];
+TweenSlot gTweenSlots[16];
 
 void TweenApply(TweenSlot* s, float t);
 
 extern "C" void fn_80237690(void) {
-    memset(&lbl_804D5470, 0, 4);
+    memset(gTweenBits, 0, sizeof(gTweenBits));
+}
+
+// Takes a free slot and starts a tween in it; returns the slot, or -1 when all are in use.
+// The compiler inlines it into TweenMsg (retail loads the four values before the call and tests the addresses of both
+// message fields for null); the function itself is not in the DOL, but its 1.0f and 0.0f come first in the pool.
+int TweenStart(int target, int arg, u32 type, float duration, TweenValue* start, TweenValue* end) {
+    int idx = BitsetFirstClear(gTweenBits, 1, 16);
+
+    if (idx != -1 && start && end) {
+        BitSet(gTweenBits, idx);
+        gTweenSlots[idx].type = type;
+        gTweenSlots[idx].target = target;
+        gTweenSlots[idx].arg = arg;
+        gTweenSlots[idx].duration = duration;
+        gTweenSlots[idx].speed = 1.0f;
+        gTweenSlots[idx].time = 0.0f;
+        gTweenSlots[idx].ticks = 0;
+        gTweenSlots[idx].start = *start;
+        gTweenSlots[idx].end = *end;
+    }
+    return idx;
+}
+
+// Moves a tween forward; returns 0 once a one-shot tween has reached its end.
+// Inline: retail builds the result in one place (`li r0,0` / `li r0,1`) and then tests it against 0.
+inline int TweenAdvance(TweenSlot* s) {
+    switch (s->type & 0xF0000000) {
+    case 0x10000000:
+        if (s->time >= s->duration) {
+            s->time = fmod(s->time, s->duration);
+        }
+        break;
+    case 0x20000000:
+        if (s->time >= s->duration) {
+            s->speed = -1.0f;
+            s->time = s->duration - (float)fmod(s->time, s->duration);
+        } else if (s->time <= 0.0f) {
+            s->speed = 1.0f;
+            s->time = fmod(-s->time, s->duration);
+        }
+        break;
+    default:
+        if (s->time >= s->duration) {
+            return 0;
+        }
+        break;
+    }
+    return 1;
 }
 
 extern "C" void fn_802376BC(float dt) {
-    u32* pmask = &lbl_804D5470;
-    u32 mask = *pmask;
     int whole = (int)dt;
+    int word;
 
-    if (mask != 0) {
-        int i;
-        for (i = 0; i < 32; i++) {
-            u32 bit = 1 << i;
+    for (word = 0; word < 1; word++) {
+        u32 mask = gTweenBits[word];
 
-            if (mask & bit) {
-                TweenSlot* s = &lbl_804A24E0[i];
-                int alive;
+        if (mask != 0) {
+            int bit;
 
-                s->time += dt * s->speed;
-                s->ticks += whole;
-                switch (s->type & 0xF0000000) {
-                case 0x10000000:
-                    if (s->time >= s->duration) {
-                        s->time = fmod(s->time, s->duration);
-                    }
-                    alive = 1;
-                    break;
-                case 0x20000000:
-                    if (s->time >= s->duration) {
-                        s->speed = -1.0f;
-                        s->time = s->duration - (float)fmod(s->time, s->duration);
-                    } else if (s->time <= 0.0f) {
-                        s->speed = 1.0f;
-                        s->time = fmod(-s->time, s->duration);
-                    }
-                    alive = 1;
-                    break;
-                default:
-                    if (s->time >= s->duration) {
-                        alive = 0;
-                    } else {
-                        alive = 1;
-                    }
-                    break;
-                }
-                if (alive) {
-                    float t;
+            for (bit = 0; bit < 32; bit++) {
+                u32 flag = 1 << bit;
 
-                    switch (s->type & 0x0FFF0000) {
-                    case 0x10000:
-                        t = s->time / s->duration;
-                        break;
-                    case 0x20000:
-                        t = 0.5f * fn_800A1418(180.0f * (s->time / s->duration)) + 0.5f;
-                        break;
-                    case 0x40000: {
-                        float u = fn_800A1418(180.0f * (s->time / s->duration));
+                if (mask & flag) {
+                    TweenSlot* s = &gTweenSlots[word * 32 + bit];
 
-                        if (u < 0.0f) {
-                            u = 1.0f + u;
-                            u = -(1.0f - u * u);
-                        } else {
-                            u = 1.0f - u;
-                            u = 1.0f - u * u;
+                    s->time += dt * s->speed;
+                    s->ticks += whole;
+                    if (TweenAdvance(s)) {
+                        float t;
+
+                        switch (s->type & 0x0FFF0000) {
+                        case 0x10000:
+                            t = s->time / s->duration;
+                            break;
+                        case 0x20000:
+                            t = 0.5f * fn_800A1418(180.0f * (s->time / s->duration)) + 0.5f;
+                            break;
+                        case 0x40000: {
+                            float u = fn_800A1418(180.0f * (s->time / s->duration));
+
+                            if (u < 0.0f) {
+                                u = 1.0f + u;
+                                u = -(1.0f - u * u);
+                            } else {
+                                u = 1.0f - u;
+                                u = 1.0f - u * u;
+                            }
+                            t = 0.5f * u + 0.5f;
+                            break;
                         }
-                        t = 0.5f * u + 0.5f;
-                        break;
-                    }
-                    case 0x80000:
-                        t = 0.5f * fn_80017084((float)s->ticks / s->duration) + 0.5f;
-                        break;
-                    case 0x100000:
-                        if (s->time < 0.5f * s->duration) {
-                            t = 0.0f;
-                        } else {
+                        case 0x80000:
+                            t = 0.5f * fn_80017084((float)s->ticks / s->duration) + 0.5f;
+                            break;
+                        case 0x100000:
+                            if (s->time < 0.5f * s->duration) {
+                                t = 0.0f;
+                            } else {
+                                t = 1.0f;
+                            }
+                            break;
+                        default:
                             t = 1.0f;
+                            break;
                         }
-                        break;
-                    default:
-                        t = 1.0f;
-                        break;
+                        TweenApply(s, t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t);
+                    } else {
+                        TweenApply(s, 1.0f);
+                        mask &= ~flag;
                     }
-                    TweenApply(s, Clamp(t, 0.0f, 1.0f));
-                } else {
-                    TweenApply(s, 1.0f);
-                    mask &= ~bit;
                 }
             }
         }
+        gTweenBits[word] = mask;
     }
-    *pmask = mask;
 }
 
 int TweenMsg(int a, int msg, void* data);
 
 extern "C" void fn_802379CC(void) {
-    memset(&lbl_804D5470, 0, 4);
-    memset(lbl_804A24E0, 0, sizeof(lbl_804A24E0));
+    memset(gTweenBits, 0, sizeof(gTweenBits));
+    memset(gTweenSlots, 0, sizeof(gTweenSlots));
     fn_80026660(0x5E, TweenMsg, 0);
 }
 
@@ -223,36 +215,12 @@ int TweenMsg(int a, int msg, void* data) {
     TweenReq* req = (TweenReq*)data;
 
     if (msg == 0x3407) {
-        int target;
-        int arg;
-        u32 type;
-        float duration = req->duration;
-        int idx;
-
-        type = req->type;
-        arg = req->arg;
-        target = req->target;
-        idx = BitsetFirstClear(&lbl_804D5470, 1, 16);
-        if (idx != -1 && &req->start && &req->end) {
-            TweenSlot* s = &lbl_804A24E0[idx];
-
-            s->type = type;
-            s->target = target;
-            s->arg = arg;
-            s->duration = duration;
-            s->speed = 1.0f;
-            s->time = 0.0f;
-            (&lbl_804D5470)[idx / 32] |= 1 << (idx & 0x1F);
-            s->ticks = 0;
-            s->start = req->start;
-            s->end = req->end;
-        }
-        return idx;
+        return TweenStart(req->target, req->arg, req->type, req->duration, &req->start, &req->end);
     } else if (msg == 0x3408) {
         TweenStop* stop = (TweenStop*)data;
 
         if (stop->slot >= 0 && stop->slot < 16) {
-            BitClear(&lbl_804D5470, stop->slot);
+            BitClear(gTweenBits, stop->slot);
         }
         return 1;
     }
@@ -260,6 +228,15 @@ int TweenMsg(int a, int msg, void* data) {
 }
 
 // Sends the value at position t (0..1) of the slot to its target.
+// Point between two vectors. Inline: retail ranks `1 - t` ahead of the locals of the normalize behind it.
+static inline void VecLerp(Vec3* out, const Vec3* a, const Vec3* b, float t) {
+    float inv = 1.0f - t;
+
+    out->x = a->x * inv + b->x * t;
+    out->y = a->y * inv + b->y * t;
+    out->z = a->z * inv + b->z * t;
+}
+
 void TweenApply(TweenSlot* s, float t) {
     TweenValueMsg msg;
 
@@ -272,15 +249,10 @@ void TweenApply(TweenSlot* s, float t) {
         msg.value.f[1] = s->start.f[1] * (1.0f - t) + s->end.f[1] * t;
         msg.value.f[2] = s->start.f[2] * (1.0f - t) + s->end.f[2] * t;
         break;
-    case 2: {
-        float inv = 1.0f - t;
-
-        msg.value.f[0] = s->start.f[0] * inv + s->end.f[0] * t;
-        msg.value.f[1] = s->start.f[1] * inv + s->end.f[1] * t;
-        msg.value.f[2] = s->start.f[2] * inv + s->end.f[2] * t;
+    case 2:
+        VecLerp(&msg.value.v, &s->start.v, &s->end.v, t);
         VecNormalize(&msg.value.v, &msg.value.v);
         break;
-    }
     case 4:
     case 8: {
         int v;

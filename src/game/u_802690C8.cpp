@@ -8,6 +8,7 @@
 #include "game/string.h"
 #include "game/msg.h"
 #include "game/effect.h"
+#include "game/vecnorm.h"
 
 extern "C" {
 void* fn_800EB21C(int id);
@@ -96,24 +97,6 @@ struct BigSpitInfo {
 // .data right after a second copy of the ghost action table (0x803C0238), so this part is most likely
 // its own file.
 
-struct Vec3 {
-    float x, y, z;
-};
-
-struct Vec4 {
-    float x, y, z, w;
-};
-
-struct IVec3 {
-    int x, y, z;
-};
-
-// Orientation and position, as returned by the actor matrix getters.
-struct Mtx34 {
-    float rot[3][3];
-    Vec3 pos;
-};
-
 struct SpitActor {
     u8 pad00[0x24];
     IVec3 pos;
@@ -188,7 +171,7 @@ int GhostShotFire(float a, float b, float c, int d, Vec3* p5, Vec3* p6, Vec3* p7
 u32 HermitSpitAmmoQuery(EffectObj* obj, int msg);
 int HermitSpitAmmoMsg(EffectObj* obj, int msg, int arg, void* data, float dt);
 
-// An effect type without the trailing word.
+// An effect type without the trailing word: gHermitSpitAmmoType is 0x2C bytes (the colours follow at 0x803C033C).
 struct AmmoType {
     const char* name;
     u32 hash;
@@ -201,49 +184,27 @@ struct AmmoType {
     void (*reset)(EffectObj* obj);
 };
 
-static AmmoType sHermitSpitAmmoType = {
+AmmoType gHermitSpitAmmoType = {
     "Hermit Spit Ammo", 0, {0, 0, 0}, 0, 0, HermitSpitAmmoMsg, HermitSpitAmmoQuery, 0, 0,
 };
 static Vec4 sSpitColor = { 0.25f, 0.1f, 0.0f, 0.7f };
 static Vec4 sSpitColor2 = { 0.25f, 0.2f, 0.0f, 0.0f };
 
-inline u32 AmmoTypeHash(AmmoType* type) {
-    if (type->hash == 0) {
-        const char* name = type->name;
-        type->hash = StrHash(name);
-    }
-    return type->hash;
-}
-
-float __fabsf(float f);
-
-inline int VecNonZero(const Vec3* v) {
-    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
-}
-
-inline float VecNormalize(Vec3* out, const Vec3* in) {
-    double x, y, z, len;
-    float inv;
-
-    if (VecNonZero(in) == 0) {
-        out->x = 0.0f;
-        out->y = 0.0f;
-        out->z = 0.0f;
-        return 0.0f;
-    }
-    x = (double)in->x;
-    y = (double)in->y;
-    z = (double)in->z;
-    len = x * x + y * y + z * z;
-    inv = __frsqrte((float)len);
-    out->x = (float)(x * inv);
-    out->y = (float)(y * inv);
-    out->z = (float)(z * inv);
-    return __fres(inv);
-}
-
 u32 HermitSpitAmmoQuery(EffectObj* obj, int msg) {
     return 0x3DA260F7;
+}
+
+void HermitSpitAmmoFire(int arg, int busy, void* data, int unk);
+
+int HermitSpitAmmoMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
+    int busy = Fn80175D60(arg);
+
+    switch (msg) {
+    case 0x14967:
+        HermitSpitAmmoFire(arg, busy, data, obj->unk0);
+        return 1;
+    }
+    return 0;
 }
 
 inline float RandUnit() { return rand() / 32767.0f; }
@@ -252,10 +213,10 @@ inline float RandUnit() { return rand() / 32767.0f; }
 // front of the player that it was hit.
 void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
     SpitHitMsg hit;
-    Mtx34 mtx;
+    PlaceF mtx;
     Mtx34 rotMtx;
     Mtx34 aim;
-    Mtx34 tmtx;
+    PlaceF tmtx;
     int res[8];
     Vec3 dir;
     Vec3 vel;
@@ -273,10 +234,10 @@ void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
     float cone;
     float len;
 
-    AmmoTypeHash(&sHermitSpitAmmoType);
+    EffectTypeHash((EffectType*)&gHermitSpitAmmoType);
     SendMsg(arg, 0x400, res);
     actor = (SpitActor*)res[0];
-    FollowBoneMatrix(actor, &mtx, 0);
+    FollowBoneMatrix(actor, (Mtx34*)&mtx, 0);
     rot.z = 0.0f;
     rot.x = 0.0f;
     rot.y = 90.0f * RandUnit() - 45.0f;
@@ -284,14 +245,14 @@ void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
         rot.y += 180.0f;
     }
     MtxSetEuler(&rotMtx, &rot);
-    fn_800A0168(&aim, &mtx);
+    fn_800A0168(&aim, (Mtx34*)&mtx);
     dir.x = 0.43589f;
     dir.y = -0.9f;
     dir.z = 0.0f;
     fn_8009FC6C(&aim, &aim, &rotMtx);
     fn_800A0030(&dir, &aim, &dir);
     dist = 5000.0f;
-    fn_800A025C(&fwd, &mtx, 1);
+    fn_800A025C(&fwd, (Mtx34*)&mtx, 1);
     target = (SpitActor*)FollowGetTargetObj(actor->target);
     if (target) {
         delta.x = target->pos.x;
@@ -315,7 +276,9 @@ void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
     if (target) {
         dist = fn_800E1020(&delta);
     }
-    cone = fn_800A1418(0.5f * (4.0f * ((7800.0f - dist) / 3800.0f) + 1.0f));
+    cone = (7800.0f - dist) / 3800.0f;
+    cone = 0.5f * (1.0f + 4.0f * cone);
+    cone = fn_800A1418(cone);
     fn_800E1098(&fwd, &fwd, dist);
     end.x = fwd.x + mtx.pos.x;
     end.y = fwd.y + mtx.pos.y;
@@ -327,8 +290,8 @@ void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
                   &end, &vel, &sSpitColor, &sSpitColor2, 0x24A738, 600, 0, 1, &fwd);
     target = (SpitActor*)FollowGetTargetObj(actor->target);
     if (target) {
-        FollowBoneMatrix(actor, &tmtx, 0);
-        fn_800A025C(&facing, &tmtx, 1);
+        FollowBoneMatrix(actor, (Mtx34*)&tmtx, 0);
+        fn_800A025C(&facing, (Mtx34*)&tmtx, 1);
         facing.z = 0.0f;
         VecNormalize(&facing, &facing);
         toTarget.x = target->pos.x;
@@ -356,15 +319,4 @@ void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
             SendMsg(target->handle, 0x407, &hit);
         }
     }
-}
-
-int HermitSpitAmmoMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
-    int busy = Fn80175D60(arg);
-
-    switch (msg) {
-    case 0x14967:
-        HermitSpitAmmoFire(arg, busy, data, obj->unk0);
-        return 1;
-    }
-    return 0;
 }

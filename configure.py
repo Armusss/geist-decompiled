@@ -868,7 +868,7 @@ config.libs = [
             Object(NonMatching, "game/Corona.cpp"),  # corona sprites (split 2026-11-29)
             Object(Matching, "game/u_80235388.cpp"),  # player state functions (split from Corona)
             Object(Matching, "game/u_80237268.cpp"),  # "SELF EXPLODE" effect type (split from Corona)
-            Object(NonMatching, "game/u_80237690.cpp"),  # split from Corona
+            Object(Matching, "game/u_80237690.cpp"),  # split from Corona
             Object(NonMatching, "game/u_8023824C.cpp"),  # guess
             Object(NonMatching, "game/u_8023B96C.cpp"),  # guess
             Object(Matching, "game/u_8023E7E0.cpp"),  # pinned
@@ -895,7 +895,7 @@ config.libs = [
             Object(Matching, "game/Thermostat.cpp"),  # thermostat gauge actor
             Object(NonMatching, "game/Retinal.cpp"),  # (helper-game-b)
             Object(Matching, "game/u_80268528.cpp"),  # HERMIT SPIT effect type (merged with its message/create part)
-            Object(NonMatching, "game/u_802690C8.cpp"),  # Hermit Spit Ammo
+            Object(Matching, "game/u_802690C8.cpp"),  # Hermit Spit Ammo
             Object(NonMatching, "game/u_802698D0.cpp"),  # view sensors (split from u_802690C8)
             Object(Matching, "game/Timer.cpp"),  # per-level timer hooks
             Object(Matching, "game/u_8026A158.cpp"),  # guess
@@ -968,7 +968,7 @@ config.libs = [
             Object(Matching, "game/u_802D221C.cpp"),  # "Damage Area" effect type (split from u_802CED5C)
             Object(Matching, "game/u_802D2448.cpp"),  # "STATUE BEAM" effect type (split from u_802CED5C)
             Object(Matching, "game/u_802D2DD0.cpp"),  # "Statue Ammo" effect type (split from u_802CED5C)
-            Object(NonMatching, "game/u_802D3090.cpp"),  # split from u_802CED5C
+            Object(Matching, "game/u_802D3090.cpp"),  # split from u_802CED5C
             Object(Matching, "game/u_802D36E4.cpp"),  # ThermoBeh-like behaviour (split from u_802CED5C)
             Object(Matching, "game/u_802D439C.cpp"),
             Object(NonMatching, "game/u_802D4D18.cpp"),  # pinned
