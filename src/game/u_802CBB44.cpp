@@ -786,26 +786,27 @@ int StoneMenUpdateAndGetState(Actor* actor)
 // Otherwise it asks for state 8.
 int StoneMenTimedStateUpdate(void* owner)
 {
+    StateControl* ctrl;
     Actor* self = (Actor*)owner;
-    StateControl* ctrl = self->control;
+    ctrl = self->control;
 
     StoneMenUpdate(owner);
     ctrl->field10 -= self->field138;
-    if (!HasCondition(self->conditions, 9) ||
-        HasCondition(self->conditions, 10) ||
-        HasCondition(self->conditions, 11)) {
-        if (ctrl->field10 <= 0.0f &&
-            (fn_8016325C(self->field894) == 4 ||
-             fn_8016325C(self->field894) == 5)) {
-            fn_80162610(self, self->field894, 0xF829DB93);
-            if (fn_800388A4(self->field0CC, lbl_804D3BDC) != 0)
-                fn_80162610(self, self->field894, 0x20EE36);
-            fn_80162610(self, self->field894, 0x1B83833F);
-            fn_80162610(self, self->field894, 0);
-        }
-        return ctrl->state;
+    if (HasCondition(self->conditions, 9) &&
+        !HasCondition(self->conditions, 10) &&
+        !HasCondition(self->conditions, 11)) {
+        return 8;
     }
-    return 8;
+    if (ctrl->field10 <= 0.0f &&
+        (fn_8016325C(self->field894) == 4 ||
+         fn_8016325C(self->field894) == 5)) {
+        fn_80162610(self, self->field894, 0xF829DB93);
+        if (fn_800388A4(self->field0CC, lbl_804D3BDC) != 0)
+            fn_80162610(self, self->field894, 0x20EE36);
+        fn_80162610(self, self->field894, 0x1B83833F);
+        fn_80162610(self, self->field894, 0);
+    }
+    return ctrl->state;
 }
 
 // Plain state update: while the entry conditions do not hold, run the shared
@@ -868,8 +869,9 @@ int StoneMenChargeAimStateUpdate(void* owner)
 // the current state, or asks for state 8.
 int StoneMenStunStateUpdate(void* owner)
 {
+    StateControl* ctrl;
     Actor* self = (Actor*)owner;
-    StateControl* ctrl = self->control;
+    ctrl = self->control;
 
     StoneMenUpdate(owner);
     if (HasCondition(self->conditions, 9) &&
