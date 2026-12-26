@@ -398,14 +398,25 @@ static inline void CopyLine(Buffer* out, const char* text)
     fn_8028C188(out, line.mData, line.mLength);
 }
 
-// Puts the node into the first free slot.
-static inline void BossTakeSlot(BossState* s, int node) {
-    for (int i = 0; i < 4; i++) {
-        if (s->slots[i] == -1) {
-            s->slots[i] = node;
-            s->phaseAngle = 0;
-            break;
+// Message 0x41D: 0x042E653B puts a node into the first free slot, or clears the slots (-1).
+static inline int BossCommand(BossMsg* m) {
+    BossState* s = m->boss->state;
+    switch ((int)m->arg1) {
+    case 0x42E653B:
+        if (m->dmg == -1) {
+            memset(s->slots, -1, 0x10);
+        } else {
+            for (int i = 0; i < 4; i++) {
+                if (s->slots[i] == -1) {
+                    s->slots[i] = m->dmg;
+                    s->phaseAngle = 0;
+                    break;
+                }
+            }
         }
+        return 1;
+    default:
+        return 0;
     }
 }
 
@@ -447,22 +458,8 @@ int BossMsgHandler(int msg, BossMsg* m) {
             return 0;
         }
     }
-    case 0x41D: {
-        BossState* s = m->boss->state;
-        switch ((int)m->arg1) {
-        case 0x42E653B: {
-            int node = m->dmg;
-            if (node == -1) {
-                memset(s->slots, -1, 0x10);
-            } else {
-                BossTakeSlot(s, node);
-            }
-            return 1;
-        }
-        default:
-            return 0;
-        }
-    }
+    case 0x41D:
+        return BossCommand(m);
     case 1: {
         Boss* b = m->boss;
         if (b->state->type != 5)
