@@ -245,9 +245,9 @@ static inline void GhostShotAimAtActor(GhostShot* o, const Msg400* info) {
         o->v420.y += dy;
         o->v420.z += dz;
     } else {
-        dx = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
-        dy = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
-        dz = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        dx = 0.5f * o->f4b0 * RandUnit() - 0.25f * o->f4b0;
+        dy = 0.5f * o->f4b0 * RandUnit() - 0.25f * o->f4b0;
+        dz = 0.5f * o->f4b0 * RandUnit() - 0.25f * o->f4b0;
         target = (ShotTarget*)info->actor;
         o->v420.x = (float)target->pos.x;
         o->v420.y = (float)target->pos.y;
@@ -269,13 +269,23 @@ static inline void GhostShotAimAtPoint(GhostShot* o) {
         o->v420.y = o->v42c.y + dy;
         o->v420.z = o->v42c.z + dz;
     } else {
-        dx = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
-        dy = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
-        dz = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        dx = 0.5f * o->f4b0 * RandUnit() - 0.25f * o->f4b0;
+        dy = 0.5f * o->f4b0 * RandUnit() - 0.25f * o->f4b0;
+        dz = 0.5f * o->f4b0 * RandUnit() - 0.25f * o->f4b0;
         o->v420.x = o->v42c.x + dx;
         o->v420.y = o->v42c.y + dy;
         o->v420.z = o->v42c.z + dz;
     }
+}
+
+// Lets a shot that has ended drift off in a random direction while its trails fade.
+static inline void GhostShotStartDrift(GhostShot* o) {
+    o->f478 = 750.0f + 750.0f * RandUnit();
+    o->f474 = o->f478;
+    o->v468.x = 2.0f * RandUnit() - 1.0f;
+    o->v468.y = 2.0f * RandUnit() - 1.0f;
+    o->v468.z = 2.0f * RandUnit() - 1.0f;
+    fn_800E1098(1000.0f + 1000.0f * RandUnit(), &o->v468, &o->v468);
 }
 
 // 0x8018D79C
@@ -302,7 +312,7 @@ int GhostShotUpdateAll(float dt) {
             Msg400 info;
             IVec3 cell;
             Vec3 pos;
-            float lastX, lastY, lastZ;
+            Vec3 last;
             float radiusSq;
             int blocked;
 
@@ -333,9 +343,12 @@ int GhostShotUpdateAll(float dt) {
                 GhostShotAimAtPoint(o);
             }
 
-            pos.x = lastX = o->v450.x;
-            pos.y = lastY = o->v450.y;
-            pos.z = lastZ = o->v450.z;
+            last.x = o->v450.x;
+            pos.x = last.x;
+            last.y = o->v450.y;
+            pos.y = last.y;
+            last.z = o->v450.z;
+            pos.z = last.z;
             blocked = 0;
             radiusSq = o->f4d4 * o->f4d4;
             while (dist > 1.1920929e-7f && o->f4a8 < 1.0f && blocked == 0) {
@@ -348,12 +361,12 @@ int GhostShotUpdateAll(float dt) {
                 SplineHermiteEval(o->f4a8, &o->v408, &o->v414, &o->v420, &o->v438, &pos);
                 TrailBufferPush(&o->trailA.buf, &pos.x);
                 TrailBufferPush(&o->trailB.buf, &pos.x);
-                delta.x = pos.x - lastX;
-                delta.y = pos.y - lastY;
-                delta.z = pos.z - lastZ;
-                lastX = pos.x;
-                lastY = pos.y;
-                lastZ = pos.z;
+                delta.x = pos.x - last.x;
+                delta.y = pos.y - last.y;
+                delta.z = pos.z - last.z;
+                last.x = pos.x;
+                last.y = pos.y;
+                last.z = pos.z;
                 dist -= fn_800E1020(&delta);
                 if (o->state != -2) {
                     cell.x = (int)pos.x;
@@ -418,12 +431,7 @@ int GhostShotUpdateAll(float dt) {
                 fxPos.y = (int)pos.y;
                 fxPos.z = (int)pos.z;
                 fn_8016F120(FxFind("Ghost_impact"), &fxPos);
-                o->f478 = 750.0f + 750.0f * RandUnit();
-                o->f474 = o->f478;
-                o->v468.x = 2.0f * RandUnit() - 1.0f;
-                o->v468.y = 2.0f * RandUnit() - 1.0f;
-                o->v468.z = 2.0f * RandUnit() - 1.0f;
-                fn_800E1098(1000.0f + 1000.0f * RandUnit(), &o->v468, &o->v468);
+                GhostShotStartDrift(o);
                 o->v45c = pos;
                 o->i4a4 = o->state;
                 o->state = -1;
@@ -446,12 +454,7 @@ int GhostShotUpdateAll(float dt) {
                 fn_8016F120(FxFind("Ghost_impact"), &fxPos);
                 o->i4a4 = o->state;
                 o->state = -1;
-                o->f478 = 750.0f + 750.0f * RandUnit();
-                o->f474 = o->f478;
-                o->v468.x = 2.0f * RandUnit() - 1.0f;
-                o->v468.y = 2.0f * RandUnit() - 1.0f;
-                o->v468.z = 2.0f * RandUnit() - 1.0f;
-                fn_800E1098(1000.0f + 1000.0f * RandUnit(), &o->v468, &o->v468);
+                GhostShotStartDrift(o);
                 o->v45c = pos;
             }
         }
