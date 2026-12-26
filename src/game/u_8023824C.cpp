@@ -395,13 +395,15 @@ static inline int FollowPickRandomTarget(void* p) {
         return 0;
     }
     Owner* owner = (Owner*)p;
+    void* handle;
+    int count;
     FollowState* state = owner->state;
     state->stateKind = 2;
     state->stateId = 0;
     fn_80116E08(owner);
     float dist = 2000.0f;
     int team = PlayerTeam(HandleToPlayer(OwnerId(owner)));
-    void* handle = LookupQuery(0x4B000000, 0x31809F6F, 2);
+    handle = LookupQuery(0x4B000000, 0x31809F6F, 2);
     u32 table[3];
     switch (team) {
     case 1:
@@ -429,7 +431,6 @@ static inline int FollowPickRandomTarget(void* p) {
         table[2] = 0x5BE2B379;
         break;
     }
-    int count;
     u32 entries[16];
     if (handle == (void*)0xE2C7F0EF) {
         count = fn_800B93DC(table, 3, entries, 0x10, 1);
@@ -440,10 +441,10 @@ static inline int FollowPickRandomTarget(void* p) {
     state->targetId = -1;
     state->timer = 0.0f;
     ClearStateMachine(owner);
-    if (((FollowHandleObj*)owner->unk5EC)->unkBC == -1) {
-        SetStateMachineState(owner, 0x469ABA3B);
-    } else {
+    if (((FollowHandleObj*)owner->unk5EC)->unkBC != -1) {
         SetStateMachineState(owner, 0xF1C37C5C);
+    } else {
+        SetStateMachineState(owner, 0x469ABA3B);
     }
     fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
     fn_80118084(owner->unk5EC, 0x033FA508, (int*)&dist);
