@@ -1884,7 +1884,7 @@ extern "C" void fn_800BDC34(void* owner, Actor* target) {
 // current plan already leads there.
 extern "C" void fn_800BDF24(void* owner, Vec3* target) {
     Actor* actor = (Actor*)owner;
-    Actor* found;
+    MsgResult found;
     IVec3 pos;
     int a, b;
     int node;
@@ -1929,7 +1929,7 @@ extern "C" void fn_800BDF24(void* owner, Vec3* target) {
     count = 0;
     k = 0;
     if (SendMsg(GraphGetNodeData(gNavGraph, node), 0x400, &found)) {
-        actor->wp[0].at.target = found;
+        actor->wp[0].at.target = (Actor*)found.p;
         actor->wp[0].kind = 2;
         actor->wp[0].leg = -1;
         actor->wp[0].edge = -1;
@@ -1941,7 +1941,7 @@ extern "C" void fn_800BDF24(void* owner, Vec3* target) {
     actor->unk598 = -3;
     while (--count != 0) {
         if (SendMsg(GraphGetNodeData(gNavGraph, actor->query.path[k++]), 0x400, &found)) {
-            actor->wp[count].at.target = found;
+            actor->wp[count].at.target = (Actor*)found.p;
             actor->wp[count].kind = 2;
             actor->wp[count].leg = -1;
             actor->wp[count].edge = -1;
