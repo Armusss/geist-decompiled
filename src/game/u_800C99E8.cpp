@@ -574,8 +574,8 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         float share = rest / (float)(tip - base + 1);
 
         // conjugate rotations of the unturned chain
-        for (i = 0; i <= tip; i++) {
-            QuatConjugate(&qa[i], &o->bones[i].rot);
+        for (int k = 0; k <= tip; k++) {
+            QuatConjugate(&qa[k], &o->bones[k].rot);
         }
         qb[0].x = qa[0].x;
         qb[0].y = qa[0].y;
