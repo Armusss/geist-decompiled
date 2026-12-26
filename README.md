@@ -50,9 +50,9 @@ A good build ends with `build/GITE01/main.dol: OK`.
   Every library function is assigned to a file. Code that was assembly originally (exception vectors, cache and
   context-switch routines) is kept as assembly.
 - **Game code** (CodeWarrior GC/1.3.2, C++) is split into 345 provisional units; file boundaries are corrected
-  as files get matched. 204 are fully matched, each verified byte-identical in the linked DOL, and 138 more are
+  as files get matched. 208 are fully matched, each verified byte-identical in the linked DOL, and 137 more are
   partly matched (orange on the progress map): they have C source and some of their functions already compile
-  to the original bytes. Across the game code, 6,245 of 7,151 functions match. STATUS.md has the per-unit queue.
+  to the original bytes. Across the game code, 6,247 of 7,151 functions match. STATUS.md has the per-unit queue.
 - There's no symbol map on the disc, so names are descriptive guesses except for SDK/runtime functions that
   were recognised by signature. Placeholders are `fn_`/`lbl_` followed by the address.
 - `loader.rel` is left out: its imports from main.dol use ELF-style section indices with absolute addresses,
