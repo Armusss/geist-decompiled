@@ -54,6 +54,19 @@ struct ActorClass {
     s32   data[0x20];   // 0x80
 };
 
+struct Quat {
+    float x, y, z, w;
+};
+
+// Force field an emitter's particles obey (the EmitterParticle record of u_800D32E8).
+struct EmitterForce {
+    Vec3  pos;   // 0x00
+    Quat  rot;   // 0x0c
+    s32   type;  // 0x1c
+    float f20;   // 0x20
+    float f24;   // 0x24
+};
+
 // Behaviour state of the turret.
 struct TurretBeh {
     u8    unk00[0x04];  // 0x00
@@ -86,12 +99,7 @@ struct TurretBeh {
     s32   fieldB8;      // 0xb8
     s32   emitter1;     // 0xbc
     s32   emitter2;     // 0xc0
-    Vec3  beaconPos;    // 0xc4
-    Vec3  beaconRot;    // 0xd0
-    float beaconF;      // 0xdc
-    s32   beaconI;      // 0xe0
-    float beaconG;      // 0xe4
-    float beaconH;      // 0xe8
+    EmitterForce beacon; // 0xc4
     u8    unkec[0x04];  // 0xec
     int fxHandle;       // 0xf0
     float fxTimer;      // 0xf4
@@ -202,7 +210,7 @@ extern "C" void fn_80027690(int id);
 extern "C" void fn_8016EEF4(int fx);
 extern "C" void fn_8016F018(int fx, int value);
 extern "C" void fn_800C7B78(Actor* a);
-void EmitterSetEnabled(u32 id, int enable);
+int EmitterSetEnabled(u32 id, int enable);
 void EmitterDestroy(int id);
 void PossessableUpdate(Actor* a, float dt);
 int Fn800816B0(void);
@@ -306,7 +314,7 @@ struct EmitterDesc {
     float f94;        // 0x94
     s32   f98;        // 0x98
     s32   f9c;        // 0x9c
-    s32   fa0;        // 0xa0
+    EmitterForce* fa0; // 0xa0
     s32   fa4;        // 0xa4
     float fa8;        // 0xa8
     float fac;        // 0xac
@@ -1074,15 +1082,17 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.f94 = 51.0f;
                 desc.f98 = 1;
                 desc.f9c = 1;
-                desc.fa0 = (s32)&beh->beaconPos;
-                beh->beaconPos = desc.pos;
-                beh->beaconRot.x = 0.0f;
-                beh->beaconRot.y = 0.0f;
-                beh->beaconRot.z = 0.0f;
-                beh->beaconF = 1.0f;
-                beh->beaconI = 0;
-                beh->beaconG = 0.9f;
-                beh->beaconH = 0.0f;
+                desc.fa0 = &beh->beacon;
+                beh->beacon.pos.x = desc.pos.x;
+                beh->beacon.pos.y = desc.pos.y;
+                beh->beacon.pos.z = desc.pos.z;
+                beh->beacon.rot.x = 0.0f;
+                beh->beacon.rot.y = 0.0f;
+                beh->beacon.rot.z = 0.0f;
+                beh->beacon.rot.w = 1.0f;
+                beh->beacon.type = 0;
+                beh->beacon.f20 = 0.9f;
+                beh->beacon.f24 = 0.0f;
                 desc.fa4 = 0;
                 desc.fac = 0.0f;
                 desc.fb4 = 0.0f;
