@@ -313,9 +313,10 @@ int GeistA28A4StateMessage(int msg, int* data) {
     return 0;
 }
 
-int GeistA28A4StateUpdate(Actor* actor) {
-    int nextState = -1;
+int GeistA28A4StateUpdate(void* owner) {
+    Actor* actor = (Actor*)owner;
     AiStateMachine* ai = actor->ai;
+    int nextState = -1;
 
     if (ai->unk1C > 0.0f)
         ai->unk1C -= actor->unk138;
@@ -410,7 +411,7 @@ void DogActorInitBehaviour(void* owner, Actor* actor) {
             actor->ai = 0;
         } else {
             actor->ai = ai;
-            actor->update = GeistA28A4StateUpdate;
+            actor->update = (int (*)(Actor*))GeistA28A4StateUpdate;
             actor->unk118 = fn_800CDD10;
             memset(ai, 0, 0x34);
             ai->owner = owner;
