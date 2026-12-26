@@ -1029,7 +1029,7 @@ void HuntBotSetFlag(int a);
 void HudSlotFlagSet(int a);
 extern "C" void fn_80090390(int a, int b);
 void PlayerResetHeldSlots(void* owner);
-extern "C" void fn_8008F230(double value, int a, int b, int c);
+extern "C" void fn_8008F230(int a, int b, int c, double value);
 extern "C" void fn_800C64E4(void);
 extern "C" int fn_800C6510(void);
 extern "C" int fn_80176044(double a, double b, double c, int d, unsigned long e,
@@ -1230,9 +1230,9 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                 fn_80090390(owner->unkD4, 0);
                 fn_80090390(owner->unkD4, 1);
                 PlayerResetHeldSlots(owner);
-                fn_8008F230((double)lbl_804D7CA0, owner->unk7C, 0, 1);
-                fn_8008F230((double)lbl_804D7CA0, owner->unkD4, 0, 1);
-                fn_8008F230((double)lbl_804D7CA0, owner->unkD4, 1, 1);
+                fn_8008F230(owner->unk7C, 0, 1, (double)lbl_804D7CA0);
+                fn_8008F230(owner->unkD4, 0, 1, (double)lbl_804D7CA0);
+                fn_8008F230(owner->unkD4, 1, 1, (double)lbl_804D7CA0);
                 owner->unk273C = 1;
                 owner->unk2668 = lbl_804D7CB8;
                 target = owner->unk1D68;

@@ -128,7 +128,7 @@ void VFree(void* p);                                           // 0x8009DA3C
 
 extern "C" {
 int fn_8008EA9C(int anim, int a);
-void fn_8008F230(int anim, float f, int a, int b);
+void fn_8008F230(int anim, int a, int b, float f);
 void fn_8008F378(int anim);
 void fn_8008F4E8(int anim, int a);
 void fn_8008F4EC(int anim, int a);
@@ -305,12 +305,12 @@ static inline void ResetAction(Actor* actor) {
     b->anim = fn_800A1BC8(actor->data->i14, actor->data->i1C, gHostActionType[b->state].type, 0, 0);
     fn_80090974(actor->anim, 0, b->anim, 1.0f, 9, gHostActionType[b->state].event, actor);
     if (HasCondition(actor->conditions, 0xE)) {
-        fn_8008F230(actor->anim, 0.0f, 0, 0);
+        fn_8008F230(actor->anim, 0, 0, 0.0f);
         ConditionSetBit(actor->conditions, 0xE, 0);
     } else if (b->prevAnim == b->anim) {
-        fn_8008F230(actor->anim, 0.0f, 0, 0);
+        fn_8008F230(actor->anim, 0, 0, 0.0f);
     } else {
-        fn_8008F230(actor->anim, 150.0f, 0, 1);
+        fn_8008F230(actor->anim, 0, 1, 150.0f);
     }
 }
 
