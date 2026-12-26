@@ -1597,7 +1597,18 @@ game/u_80290C58.cpp:
 	.text       start:0x80290C58 end:0x80294548
 
 game/u_80294548.cpp:
-	.text       start:0x80294548 end:0x80299F0C
+	.text       start:0x80294548 end:0x802997DC
+	.rodata     start:0x8034B688 end:0x8034B7C0
+	.data       start:0x803C2C08 end:0x803C3050
+	.bss        start:0x804A44F8 end:0x804A4598
+	.sdata      start:0x804D3810 end:0x804D3848
+	.sbss       start:0x804D5708 end:0x804D5718
+	.sdata2     start:0x804DA650 end:0x804DA718
+
+game/u_802997DC.cpp:
+	.text       start:0x802997DC end:0x80299F0C
+	.data       start:0x803C3050 end:0x803C30B0
+	.sdata2     start:0x804DA718 end:0x804DA720
 
 game/u_80299F0C.cpp:
 	.text       start:0x80299F0C end:0x8029A5E4
