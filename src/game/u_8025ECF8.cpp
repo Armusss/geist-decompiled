@@ -3044,12 +3044,11 @@ extern "C" void fn_80264D5C(Actor* a) {
 
     if (0.0f != a->f2B0 || 0.0f != a->f258) {
         int sign = 1;
-        float diff = a->f2B0 - a->f258;
 
-        if ((int)diff < 0) {
+        if ((int)(a->f2B0 - a->f258) < 0) {
             sign = -1;
         }
-        SpeedApproach(a, &a->f25C, diff, 500.0f, 360.0f);
+        SpeedApproach(a, &a->f25C, a->f2B0 - a->f258, 500.0f, 360.0f);
         a->f258 += 0.001f * (a->f25C * a->dt);
         float target = a->f2B0;
         if ((float)sign != FSign(target - a->f258) || fabsf(a->f258 - target) < 2.0f) {
