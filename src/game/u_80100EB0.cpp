@@ -493,8 +493,8 @@ void HudSlotFlagSet(int a);
 static inline void SplineGetVar(int target, u32 hash) {
     QueryMsg q;
 
-    *(int*)&q.result = 0;
     q.hash = hash;
+    *(int*)&q.result = 0;
     q.unk8 = 0;
     SendMsg(target, 0x41e, &q);
 }
@@ -502,8 +502,8 @@ static inline void SplineGetVar(int target, u32 hash) {
 static inline int SplineAskVar(int target, u32 hash) {
     QueryMsg q;
 
-    *(int*)&q.result = 0;
     q.hash = hash;
+    *(int*)&q.result = 0;
     q.unk8 = 0;
     SendMsg(target, 0x41e, &q);
     return *(int*)&q.result;
