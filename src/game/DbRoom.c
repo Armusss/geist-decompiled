@@ -482,10 +482,10 @@ static inline int IBoxHas(const IBox* b, const IVec3* p) {
 // fn_8001D89C and fn_8001F928, stepping a room pointer (0x20..0x34 displacements) where the out-of-line
 // RoomsFindAtInt adds an offset to the table on every pass.
 static inline int RoomsListAt(const IVec3* p, int* out, int max) {
-    int count = 0;
     int* wp = out;
     Room* r = lbl_804D41D4 + 1;   // index 0 means no room
     int i;
+    int count = 0;
 
     for (i = 1; i < lbl_804D41D0; i++, r++) {
         IBox b = r->box;
