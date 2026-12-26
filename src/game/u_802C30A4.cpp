@@ -730,37 +730,6 @@ extern float lbl_804D3A84, lbl_804D3A88, lbl_804D3A8C, lbl_804D3A90, lbl_804D3A9
 // divisor after the rand call.
 static inline float RandUnit() { return (float)rand() / 32767.0f; }
 
-// Starts one ring at `pos`, with lbl_804D3A3C neighbouring gaps out of 24 and a random turning speed. The same block
-// is in BossUpdate and BossPartInit; its mask lies below the caller's position on the stack, as an inline's local does.
-static inline int BossSpawnRing(Boss* b, Vec3* pos) {
-    int mask[1];
-    float speed;
-    float z;
-    int first;
-    int k;
-
-    mask[0] = 0;
-    first = Rand() % 24;
-    for (k = 0; k < lbl_804D3A3C; k++) {
-        int bit = first + k;
-
-        while (bit < 0) {
-            bit += 24;
-        }
-        while (bit >= 24) {
-            bit -= 24;
-        }
-        mask[bit / 32] |= 1 << (bit & 31);
-    }
-    speed = lbl_804D3A4C + (lbl_804D3A50 - lbl_804D3A4C) * RandUnit();
-    if (Rand() % 2) {
-        speed *= -1.0f;
-    }
-    z = b->pos.z + lbl_804D3A1C;
-    return fn_802D1640(b, pos, lbl_804D3A20, lbl_804D3A24, 0xF62EAC61, 3400.0f, mask[0], lbl_804D3A34, 0.0f,
-                       lbl_804D3A28, speed, lbl_804D3A30, 1, z, lbl_804D3A2C * (float)lbl_804D3A40 + z, lbl_804D3A38);
-}
-
 // Per-frame boss update: runs the state table callbacks, the burn marks, the quake cycle, the falling rings and the
 // ring attacks, and counts the hit flash timers down.
 int BossUpdate(void* owner) {
@@ -1522,19 +1491,42 @@ int BossEnterIdleBase(Boss* b) {
 void BossPartInit(Boss* b) {
     int i;
     BossState* s = b->state;
-    while ((u32)s->list.mLength >> 2 != 0) {
+    while (s->list.Count() != 0) {
         BossSendSetting(*(int*)s->list.mUnk0C, 0x1FF464, 1);
         s->list.Erase(s->list.mUnk0C, 4);
     }
     for (i = 0; i < lbl_804D3A40; i++) {
         Vec3 pos;
+        int mask[1];
+        float speed;
+        int first;
+        int k;
         int fx;
 
         pos = b->pos;
         pos.z += lbl_804D3A2C * (float)i + lbl_804D3A1C;
-        fx = BossSpawnRing(b, &pos);
-        *(int*)s->list.Insert(s->list.mUnk0C + s->list.mLength, 4) = fx;
-        BossSendSetting(((int*)s->list.mUnk0C)[i], 0xCD52CF56, 1);
+        mask[0] = 0;
+        first = Rand() % 24;
+        for (k = 0; k < lbl_804D3A3C; k++) {
+            int bit = first + k;
+    
+            while (bit < 0) {
+                bit += 24;
+            }
+            while (bit >= 24) {
+                bit -= 24;
+            }
+            mask[bit / 32] |= 1 << (bit & 31);
+        }
+        speed = lbl_804D3A4C + (lbl_804D3A50 - lbl_804D3A4C) * RandUnit();
+        if (Rand() % 2) {
+            speed *= -1.0f;
+        }
+        fx = fn_802D1640(b, &pos, lbl_804D3A20, lbl_804D3A24, 0xF62EAC61, 3400.0f, mask[0], lbl_804D3A34, 0.0f,
+                           lbl_804D3A28, speed, lbl_804D3A30, 1, b->pos.z + lbl_804D3A1C,
+                           b->pos.z + lbl_804D3A1C + lbl_804D3A2C * (float)lbl_804D3A40, lbl_804D3A38);
+        *(int*)s->list.Insert((char*)s->list.End(), 4) = fx;
+        BossSendSetting((int)s->list[i], 0xCD52CF56, 1);
     }
     s->maxFloat70 = 1000.0f * (lbl_804D3A2C / lbl_804D3A30);
 }
