@@ -108,7 +108,7 @@ int fn_8001ED98(IVec3* center, int radius, int (*cb)(Actor*, FireGroup**), void*
 int fn_8016F120(int sound, IVec3* pos);
 void fn_8016EEF4(int sound);
 void fn_8016EDD8(int sound, IVec3* pos);
-int fn_80121BB4(float f1, float f2, float f3, float f4, Actor* a, int handle, Vec3* pos, int type);
+int fn_80121BB4(Actor* a, int handle, Vec3* pos, int type, float f1, float f2, float f3, float f4);
 void fn_80101F3C(TexEntry* tex, int count);
 void fn_800D3430(int emitter, int on);
 void fn_800D37FC(int emitter, Actor* a, EmitterDesc* desc, void* fade, float t);
@@ -312,7 +312,7 @@ extern "C" int fn_801D0E10(Actor* actor) {
     f->group = 0;
     fn_801D1D3C(f);
     f->sound = fn_8016F120(FxFind("imp_flame"), &actor->place.pos);
-    f->light = fn_80121BB4(0.0f, 800.0f, 1500.0f, 10.0f, actor, actor->handle, &pos, 0x20EE36);
+    f->light = fn_80121BB4(actor, actor->handle, &pos, 0x20EE36, 0.0f, 800.0f, 1500.0f, 10.0f);
     if (f->light >= 0) {
         HazardSetActive(f->light, 0);
     }
