@@ -1357,11 +1357,18 @@ static inline void GeistA28A4VecNormalize(float* v)
 // Fetch behaviour +0xfc callback (0x801A5390): samples the target direction
 // twice through the 0x411 query and returns the normalised progress towards
 // it, writing the filtered aim vector to dir.
+// Same helper as ClampF in u_80161FF4.cpp (the bounds are loaded into the result register first).
+static inline float ClampF(float v, float lo, float hi)
+{
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
 float GeistA28A4FetchAimProgress(int actor, float* dir)
 {
     int* state = (int*)*(int*)(actor + 0x130);
     int probe[8];
-    if (SendMsg(state[4], 0x400, probe) == 0 || probe[0] == 0)
+    char* target;
+    if (SendMsg(state[4], 0x400, probe) == 0 || (target = (char*)probe[0]) == 0)
         return 0.0f;
 
     GeistA28A4AimReply reply;
@@ -1372,36 +1379,30 @@ float GeistA28A4FetchAimProgress(int actor, float* dir)
     float pz = (float)reply.z;
 
     reply.token = lbl_804D3094;
-    SendMsg(*(int*)(actor + 0x38), 0x411, &reply);
+    SendMsg(state[4], 0x411, &reply);
     float delta[3];
     delta[0] = (float)reply.x - px;
     delta[1] = (float)reply.y - py;
     delta[2] = (float)reply.z - pz;
 
     float len = fn_800E1020(delta);
-    if (len <= 1200.0f)
-        return 0.0f;
+    if (len > 1200.0f) {
+        float t = ClampF((len - 1200.0f) / 1300.0f, 0.0f, 1.0f);
 
-    float t = (len - 1200.0f) / 1300.0f;
-    if (t < 0.0f)
-        t = 0.0f;
-    else if (t > 1.0f)
-        t = 1.0f;
+        if (*(int*)(actor + 0x288) != 0 && *(float*)(actor + 0x2a8) > 0.0f) {
+            float scale = 59.0f * t + 1.0f;
+            scale *= fn_800E1020((float*)(actor + 0x240)) / *(float*)(actor + 0x2a8);
+            fn_800E1BD8(*(int*)(target + 0x58c), 3, 200, (int)scale, 0x28);
+        }
 
-    int target = probe[0];
-    if (*(int*)(actor + 0x288) != 0 && *(float*)(actor + 0x2a8) > 0.0f) {
-        float scale = 59.0f * t + 1.0f;
-        float dist = fn_800E1020((float*)(actor + 0x240));
-        int amount = (int)(scale * (dist / *(float*)(actor + 0x2a8)));
-        fn_800E1BD8(*(int*)(target + 0x58c), 3, 200, amount, 0x28);
+        dir[0] = delta[0];
+        dir[1] = delta[1];
+        dir[2] = delta[2];
+        dir[2] = 0.0f;
+        fn_800E1098(dir, dir, 0.001f * (*(float*)(actor + 0x2ac) * *(float*)(actor + 0x138)));
+        return 0.39999998f * t + 0.05f;
     }
-
-    dir[0] = delta[0];
-    dir[1] = delta[1];
-    dir[2] = delta[2];
-    dir[2] = 0.0f;
-    fn_800E1098(dir, dir, 0.001f * (*(float*)(actor + 0x2ac) * *(float*)(actor + 0x138)));
-    return 0.39999998f * t + 0.05f;
+    return 0.0f;
 }
 
 // Fetch "aim check" callback (0x801A5610): true when the actor's aim vector
