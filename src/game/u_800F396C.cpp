@@ -466,7 +466,7 @@ void fn_800F4EE0(void) {
 }
 
 extern "C" {
-void fn_80093DE4(int mode, int texArg, float t);
+void fn_80093DE4(float t, int mode, int texArg);
 void fn_80094030(void);
 void fn_80094150(u8 alpha);
 void fn_80094ABC(void);
@@ -831,7 +831,7 @@ extern "C" void fn_800F4F0C(void) {
                 int shade = (int)(255.0f * (5.0f * (lbl_804D4B2C - 0.8f)));
                 fn_800983FC(shade, shade, shade);
             }
-            fn_80093DE4(lbl_804D4AA0, 0, lbl_804D4B2C);
+            fn_80093DE4(lbl_804D4B2C, lbl_804D4AA0, 0);
             lbl_804D4B2C *= 0.95;
             if (lbl_804D4B2C < 0.1f) {
                 lbl_804D4B2C = 0.0f;
