@@ -662,67 +662,18 @@ int TurfFileHandler(void* data, int size, void* unused) {
 
 // 0x800145B8 carves a zone's item, offset and table arrays out of its block and turns the stored offsets into pointers.
 void TurfZoneStart(TurfZone* zone, int mem) {
-    bool ok;
-    int count;
-    int bytes;
-    int avail;
-    int pad;
-    int p;
-    int n;
+    u8* p = (u8*)mem;
+    int avail = zone->size;
     int i;
-    int off;
-    ok = false;
-    count = zone->itemCount;
-    bytes = count * 0x44;
-    if (zone->size > 0 && bytes > 0) {
-        ok = true;
-    }
-    zone->items = (TurfItem*)(ok ? mem : 0);
-    pad = ((bytes + 0x1F) & ~0x1F) - bytes;
-    avail = (zone->size - bytes) - pad;
-    n = zone->countA;
-    p = mem + bytes + pad;
-    ok = false;
-    if (avail > 0 && n > 0) {
-        ok = true;
-    }
-    zone->baseA = ok ? p : 0;
-    count = zone->countB;
-    pad = ((n + 0x1F) & ~0x1F) - n;
-    ok = false;
-    avail = (avail - n) - pad;
-    bytes = count * 0xC;
-    p = p + n + pad;
-    if (avail > 0 && bytes > 0) {
-        ok = true;
-    }
-    zone->baseB = ok ? p : 0;
+    zone->items = (TurfItem*)TurfCarve(p, avail, zone->itemCount * 0x44);
+    zone->baseA = (int)TurfCarve(p, avail, zone->countA);
+    zone->baseB = (int)TurfCarve(p, avail, zone->countB * 0xC);
     zone->unk10 = 0x798;
     zone->baseC = (int)lbl_803ADFA0;
-    pad = ((bytes + 0x1F) & ~0x1F) - bytes;
-    n = zone->countC;
-    avail = (avail - bytes) - pad;
-    p = p + bytes + pad;
-    ok = false;
-    bytes = n * 4;
-    if (avail > 0 && bytes > 0) {
-        ok = true;
-    }
-    zone->baseD = ok ? p : 0;
-    pad = ((bytes + 0x1F) & ~0x1F) - bytes;
-    p = p + bytes + pad;
-    ok = false;
-    if ((avail - bytes) - pad > 0 && zone->countD << 2 > 0) {
-        ok = true;
-    }
-    if (!ok) {
-        p = 0;
-    }
-    zone->baseE = p;
-    off = 0;
+    zone->baseD = (int)TurfCarve(p, avail, zone->countC * 4);
+    zone->baseE = (int)TurfCarve(p, avail, zone->countD << 2);
     for (i = 0; i < zone->itemCount; i++) {
-        TurfItem* item = (TurfItem*)((u8*)zone->items + off);
-        off += 0x44;
+        TurfItem* item = &zone->items[i];
         item->offA = zone->baseA + item->offA;
         item->offB = zone->baseB + item->offB * 0xC;
         item->table = zone->baseC;
