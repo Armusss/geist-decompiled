@@ -666,7 +666,7 @@ void PlayerAimUpdate(Player* p, float dt) {
                     float mix;
                     Vec3 to;
 
-                    mix = (lbl_804D2880 + lbl_804D2884) / 2.0f;
+                    mix = (lbl_804D2880 + lbl_804D2884) * 0.5f;
                     bob = wave * lbl_804D2888;
                     mix += bob;
                     if ((int)(p->possessed->id >> 24) == 0x13) {
