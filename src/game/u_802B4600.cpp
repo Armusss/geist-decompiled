@@ -230,7 +230,7 @@ void fn_800D17D0(void* zones, int a, int b);
 void fn_800D1534(void* zones, void* fn, Actor* a);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
-void fn_800913EC(float dt, int anim, float* out);
+void fn_800913EC(int anim, float dt, float* out);
 void fn_8008F630(int anim, Node* n, int a, int b);
 void fn_800A0168(Mtx34* in, Mtx34* out);
 void fn_800A0030(float* v, Mtx34* m, float* out);
@@ -950,14 +950,49 @@ int CrabEnter0(Actor* a) {
     return 1;
 }
 
+static inline void CrabSetFloatPos(Actor* a, const Node* n) {
+    a->fx = n->x;
+    a->fy = n->y;
+    a->fz = n->z;
+}
+
+static inline void CrabSetPos(Actor* a, const Node* n) {
+    a->x = (int)n->x;
+    a->y = (int)n->y;
+    a->z = (int)n->z;
+}
+
+static inline void CrabClearNode(Node* n) {
+    n->x = 0.0f;
+    n->y = 0.0f;
+    n->z = 0.0f;
+}
+
+// Velocity from a frame's root movement; retail repeats this block in two branches of CrabAnimate.
+static inline void CrabSetVelocity(Actor* a, const float* root) {
+    if (a->dt > 0.0f) {
+        float inv;
+
+        a->vx = root[0];
+        a->vy = root[1];
+        a->vz = root[2];
+        a->vz = 0.0f;
+        inv = 1000.0f / a->dt;
+        a->vx *= inv;
+        a->vy *= inv;
+        a->vz *= inv;
+    } else {
+        a->vx = 0.0f;
+        a->vy = 0.0f;
+        a->vz = 0.0f;
+    }
+}
+
 // 0x802B64D8: advance the animation and apply root motion.
 void CrabAnimate(Actor* a) {
     CrabBeh* b = a->beh;
     float root[3];
-    Mtx34 mtx;
     Mtx34 rot;
-    float euler[3];
-    float lean[3];
 
     if (HasCondition(a->st, 0x1C) != 0 || fn_8008EA9C(a->anim, 0) == 0 || fn_8008EA9C(a->anim, 0) == 2) {
         if (HasCondition(a->st, 0xD) == 0) {
@@ -972,133 +1007,100 @@ void CrabAnimate(Actor* a) {
             return;
         }
     }
-    fn_800913EC(a->dt, a->anim, root);
-    fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
-    if (HasCondition(a->st, 0xC) == 0) {
-        if (HasCondition(a->st, 0xD) == 0) {
-            float h = fn_800CC2D0(a, 0, 0, 0);
+    fn_800913EC(a->anim, a->dt, root);
+    {
+        int pose = ModelAnimate(a->model, (char*)a->node, 1);
 
-            if (h != -999999.0f) {
-                a->fz = h + a->node->z;
-            }
-            a->z = (int)a->fz;
-            a->node->x = 0.0f;
-            a->node->y = 0.0f;
+        fn_8008F630(a->anim, a->node, pose, a->unkD0);
+    }
+    if (HasCondition(a->st, 0xC) != 0) {
+        if (fn_8008EA9C(a->anim, 0) != 0 && HasCondition(a->st, 0xC) != 0) {
+            fn_800A0EF0(&rot, a->node);
+            fn_8009FB94(&a->lean, &rot);
+            fn_8009EF04(a, &rot);
+            CrabSetFloatPos(a, a->node);
+            CrabSetPos(a, a->node);
+        }
+        fn_8003A66C(a->model, 0, a->node);
+    } else if (HasCondition(a->st, 0xD) != 0) {
+        float h = fn_800CC2D0(a, 0, 0, 0);
+
+        if (h != -999999.0f) {
+            a->fz = h + a->node->z;
             a->node->z = 0.0f;
-            {
-                float rate = 3.0f * a->type->f_C0;
+        }
+        {
+            Mtx34 mtx;
 
-                if (b->state == 2) {
-                    float steer = a->steer;
+            ActorGetMatrix(&mtx, a);
+            fn_800A0168(&mtx, &mtx);
+            fn_800A0030(root, &mtx, root);
+        }
+        CrabSetVelocity(a, root);
+        fn_8009FAC0(&rot, &a->lean);
+        rot.m[2][1] = (float)a->x;
+        rot.m[2][2] = (float)a->y;
+        rot.m[2][3] = (float)a->z;
+        fn_8009EF04(a, &rot);
+        CrabClearNode(a->node);
+        fn_8003A66C(a->model, &rot, a->node);
+    } else {
+        float h = fn_800CC2D0(a, 0, 0, 0);
+        float rate;
 
-                    if (steer > 1.1920928955078125e-07f) {
-                        float d = 0.0010000000474974513f * rate * a->dt;
-
-                        a->spin += (d < steer) ? d : steer;
-                    } else if (steer < -1.1920928955078125e-07f) {
-                        float d = -(0.0010000000474974513f * rate * a->dt);
-
-                        a->spin += (steer < d) ? d : steer;
-                    }
-                }
+        if (h != -999999.0f) {
+            a->fz = h + a->node->z;
+        }
+        a->z = (int)a->fz;
+        CrabClearNode(a->node);
+        rate = 3.0f * a->type->f_C0;
+        if (b->state == 2) {
+            if (a->steer > 1.1920928955078125e-07f) {
+                a->spin += MinF(0.0010000000474974513f * (rate * a->dt), a->steer);
+            } else if (a->steer < -1.1920928955078125e-07f) {
+                a->spin += MaxF(-(0.0010000000474974513f * (rate * a->dt)), a->steer);
             }
-            if (HasCondition(a->st, 0) != 0) {
-                ActorGetMatrix(&mtx, a);
-                fn_800A0168(&mtx, &mtx);
-                fn_800A0030(root, &mtx, root);
-                if (a->dt <= 0.0f) {
-                    a->vx = 0.0f;
-                    a->vy = 0.0f;
-                    a->vz = 0.0f;
-                } else {
-                    float inv;
+        }
+        if (HasCondition(a->st, 0) != 0) {
+            Mtx34 mtx;
 
-                    a->vx = root[0];
-                    a->vy = root[1];
-                    a->vz = root[2];
-                    a->vz = 0.0f;
-                    inv = 1000.0f / a->dt;
-                    a->vx *= inv;
-                    a->vy *= inv;
-                    a->vz *= inv;
-                }
-            }
+            ActorGetMatrix(&mtx, a);
+            fn_800A0168(&mtx, &mtx);
+            fn_800A0030(root, &mtx, root);
+            CrabSetVelocity(a, root);
+        }
+        {
+            float euler[3];
+            float lean[3];
+
             fn_8016D55C(&a->lean, &a->lean);
             fn_8016D67C(a->spin, 0.0f, 0.0f, euler);
             fn_8016D55C(euler, euler);
             fn_8016D440(lean, a->st);
             fn_8016D614(lean, lean, &a->lean);
             fn_8016D55C(lean, lean);
-            if (b->lean != lean[1]) {
-                float rate;
-                float d;
+            if (b->lean != lean[2]) {
+                float step;
+                float d = lean[2] - b->lean;
+                float from = __fabsf(b->lean);
+                float to = __fabsf(lean[2]);
 
-                if (__fabsf(b->lean) <= __fabsf(lean[1])) {
-                    rate = 80.0f * a->dt;
+                if (from > to) {
+                    step = 0.0010000000474974513f * (80.0f * a->dt);
                 } else {
-                    rate = 60.0f * a->dt;
+                    step = 0.0010000000474974513f * (60.0f * a->dt);
                 }
-                d = __fabsf(lean[1] - b->lean);
-                if (0.0010000000474974513f * rate < d) {
-                    d = 0.0010000000474974513f * rate;
-                }
-                b->lean += d * ((lean[1] - b->lean < 0.0f) ? -1.0f : 1.0f);
+                step = MinF(step, __fabsf(d));
+                step *= (d < 0.0f) ? -1.0f : 1.0f;
+                b->lean += step;
             }
             fn_8009FAC0(&rot, euler);
-            rot.m[2][1] = (float)a->x;
-            rot.m[2][2] = (float)a->y;
-            rot.m[2][3] = (float)a->z;
-            fn_8009EF04(a, &rot);
-            fn_8003A66C(a->model, &rot, a->node);
-        } else {
-            float h = fn_800CC2D0(a, 0, 0, 0);
-
-            if (h != -999999.0f) {
-                a->fz = h + a->node->z;
-                a->node->z = 0.0f;
-            }
-            ActorGetMatrix(&mtx, a);
-            fn_800A0168(&mtx, &mtx);
-            fn_800A0030(root, &mtx, root);
-            if (a->dt <= 0.0f) {
-                a->vx = 0.0f;
-                a->vy = 0.0f;
-                a->vz = 0.0f;
-            } else {
-                float inv;
-
-                a->vx = root[0];
-                a->vy = root[1];
-                a->vz = root[2];
-                a->vz = 0.0f;
-                inv = 1000.0f / a->dt;
-                a->vx *= inv;
-                a->vy *= inv;
-                a->vz *= inv;
-            }
-            fn_8009FAC0(&rot, &a->lean);
-            rot.m[2][1] = (float)a->x;
-            rot.m[2][2] = (float)a->y;
-            rot.m[2][3] = (float)a->z;
-            fn_8009EF04(a, &rot);
-            a->node->x = 0.0f;
-            a->node->y = 0.0f;
-            a->node->z = 0.0f;
-            fn_8003A66C(a->model, &rot, a->node);
         }
-    } else {
-        if (fn_8008EA9C(a->anim, 0) != 0 && HasCondition(a->st, 0xC) != 0) {
-            fn_800A0EF0(&rot, a->node);
-            fn_8009FB94(&a->lean, &rot);
-            fn_8009EF04(a, &rot);
-            a->fx = a->node->x;
-            a->fy = a->node->y;
-            a->fz = a->node->z;
-            a->x = (int)a->node->x;
-            a->y = (int)a->node->y;
-            a->z = (int)a->node->z;
-        }
-        fn_8003A66C(a->model, 0, a->node);
+        rot.m[2][1] = (float)a->x;
+        rot.m[2][2] = (float)a->y;
+        rot.m[2][3] = (float)a->z;
+        fn_8009EF04(a, &rot);
+        fn_8003A66C(a->model, &rot, a->node);
     }
 }
 
