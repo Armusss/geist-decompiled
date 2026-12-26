@@ -1983,6 +1983,9 @@ extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
 extern "C" int fn_800B8ED0(u32 kind, u32 dataId, int from, int skipUsed, GroupFilter filter,
                            void* context)
 {
+    float x;
+    float y;
+    float z;
     float bestDist = lbl_804D6E04;
     int best = -1;
     OwnerQuery q;
@@ -1992,9 +1995,9 @@ extern "C" int fn_800B8ED0(u32 kind, u32 dataId, int from, int skipUsed, GroupFi
     }
 
     GroupEntry* origin = (GroupEntry*)q.actor;
-    float x = (float)origin->cellX;
-    float y = (float)origin->cellY;
-    float z = (float)origin->cellZ;
+    x = (float)origin->cellX;
+    y = (float)origin->cellY;
+    z = (float)origin->cellZ;
 
     for (int i = 0; i < lbl_804D4838; i++) {
         if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
@@ -2031,6 +2034,9 @@ extern "C" int fn_800B8ED0(u32 kind, u32 dataId, int from, int skipUsed, GroupFi
 extern "C" int fn_800B912C(u32 kind, u32 dataId, int from, int skipUsed, GroupFilter filter,
                            void* context)
 {
+    float x;
+    float y;
+    float z;
     float bestDist = lbl_804D6E28;
     int best = -1;
     OwnerQuery q;
@@ -2040,9 +2046,9 @@ extern "C" int fn_800B912C(u32 kind, u32 dataId, int from, int skipUsed, GroupFi
     }
 
     GroupEntry* origin = (GroupEntry*)q.actor;
-    float x = (float)origin->cellX;
-    float y = (float)origin->cellY;
-    float z = (float)origin->cellZ;
+    x = (float)origin->cellX;
+    y = (float)origin->cellY;
+    z = (float)origin->cellZ;
 
     for (int i = 0; i < lbl_804D4838; i++) {
         if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
