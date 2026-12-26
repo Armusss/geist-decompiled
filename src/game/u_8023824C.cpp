@@ -896,9 +896,12 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
     if (owner->unk904 <= 0.0f) {
         return 0;
     }
-    float dx = (float)owner->x - msg->x;
-    float dy = (float)owner->y - msg->y;
-    float dz = (float)owner->z - msg->z;
+    float dx = (float)owner->x;
+    float dy = (float)owner->y;
+    float dz = (float)owner->z;
+    dx -= msg->x;
+    dy -= msg->y;
+    dz -= msg->z;
     if (__fabsf(dx * dx + dy * dy + dz * dz) > 90000.0f) {
         return 0;
     }
@@ -906,13 +909,13 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         return 0;
     }
     int type = Fn800F8A98((unsigned long)msg->obj);
+    HitMsg hit;
     if (type == 0) {
         return 0;
     }
     switch (type) {
     case 0xECA3D57B:
         if (fn_80116E08(owner) != 0) {
-            HitMsg hit;
             hit.value = 0.1f;
             hit.obj = msg->unk00;
             owner->unk30(0xC0A, &hit);
@@ -921,7 +924,6 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         break;
     case 0xECA3D5B9:
         if (fn_80116E08(owner) != 0) {
-            HitMsg hit;
             hit.value = 0.3f;
             hit.obj = msg->unk00;
             owner->unk30(0xC0A, &hit);
@@ -930,7 +932,6 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         break;
     case 0xECA3D5F7:
         if (fn_80116E08(owner) != 0) {
-            HitMsg hit;
             hit.value = 0.5f;
             hit.obj = msg->unk00;
             owner->unk30(0xC0A, &hit);
@@ -939,7 +940,6 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         break;
     case 0xA7D6DA15:
         if (fn_80116E08(owner) != 0) {
-            HitMsg hit;
             hit.value = 1.0f;
             hit.obj = msg->unk00;
             owner->unk30(0xC0A, &hit);
