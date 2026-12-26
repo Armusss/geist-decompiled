@@ -139,7 +139,7 @@ extern "C" {
 void fn_802A3778(Vec3* pos, int id);
 void fn_800A0100(void* mtx);
 void fn_800E1098(Vec3* out, Vec3* in, float scale);
-int fn_80211470(void* particles, int stride, int count, float dt);
+int fn_80211470(float dt, void* particles, int stride, int count);
 void fn_80211638(float life, float a, float b, float c, Particle* part,
                  Vec3* pos, Vec3* dir, int d, int e);
 void fn_80210D80(void* particles, int stride, int count, int tex, int unk,
@@ -214,7 +214,7 @@ int GhostGunUpdate(const void* pp, Actor* a, float dt) {
     spawn.y += a->pos.y;
     spawn.z += a->pos.z;
 
-    fn_80211470(d, 0x44, 20, dt);
+    fn_80211470(dt, d, 0x44, 20);
     for (int i = 0; i < 20; i++) {
         Particle* part = &d->particles[i];
 
