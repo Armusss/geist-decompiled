@@ -869,6 +869,7 @@ int HostRideEnterRideState(void* actorArg)
 // random animation from the state's bank and restarts the effect (descriptive name).
 int HostBehaviourEnterPulseState(void* actorArg)
 {
+    int same;
     HostBehaviour* beh2;
     HostBehaviour* beh;
     HostActor* actor = (HostActor*)actorArg;
@@ -882,7 +883,7 @@ int HostBehaviourEnterPulseState(void* actorArg)
     beh->unk0c = 0;
     ConditionSetBit(actor->cond, 0xe, 1);
     beh2 = actor->beh;
-    int same = 0;
+    same = 0;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
         ConditionSetBit(actor->cond, 0xc, 0);
