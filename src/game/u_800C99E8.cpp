@@ -681,6 +681,10 @@ static inline void VecSub(Vec3* out, const Vec3* a, const Vec3* b) {
     out->z = a->z - b->z;
 }
 
+static inline float VecLenSq(const Vec3* v) {
+    return v->x * v->x + v->y * v->y + v->z * v->z;
+}
+
 // Member by member: retail keeps the three values in registers (fn_800CDD10); a struct copy loads them again.
 static inline void VecCopy(Vec3* out, const Vec3* in) {
     out->x = in->x;
@@ -1664,8 +1668,7 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     Vec3 diff;
     fn_800BB8B8(o, &limit);
     VecSub(&diff, &limit, (Vec3*)&o->x84);
-    if (!VecIsZero(&limit) && step.x * step.x + step.y * step.y + step.z * step.z
-                                      > diff.x * diff.x + diff.y * diff.y + diff.z * diff.z) {
+    if (!VecIsZero(&limit) && VecLenSq(&step) > VecLenSq(&diff)) {
         VecCopy(&end, &limit);
         VecCopy(&target, &limit);
     }
