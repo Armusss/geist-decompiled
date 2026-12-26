@@ -322,7 +322,7 @@ struct MsgC15 {
 extern "C" int fn_800BA84C(int n);
 
 // Fades the host's carried object with the remaining time of the possession.
-inline void HostFadeMsg(Actor* a, HostBeh* b) {
+void HostFadeMsg(Actor* a, HostBeh* b) {
     if (a->state8F8 == 6 && b->spawned != -1) {
         MsgC15 m;
         float total = (float)fn_800BA84C(9);
@@ -1326,6 +1326,39 @@ inline int TargetHandle(AiTarget* t) {
     return -1;
 }
 
+// Last part of message 0xC14. An ordinary function that the compiler inlines: its -1.0f comes before the constants of
+// the handler in the pool, and retail tests the actor for null again here.
+int FassveKeyMsg(MsgHost* m) {
+    Actor* o = m->actor;
+    HostBeh* b;
+
+    if (o == 0) {
+        return 0;
+    }
+    b = o->beh;
+    switch (m->key) {
+    case 0xEE14BF26:
+        b->f20 = -1.0f;
+        return 1;
+    }
+    return 0;
+}
+
+// Tells the thing the host stands on who hit the host. Inline: retail reads the sender before the call of OwnerId and
+// keeps it in the register of an inline's value.
+inline int SendHitToGround(Actor* a, HostBeh* b, int from) {
+    int id = OwnerId((Owner*)a);
+
+    if (b->f14 == -1) {
+        return 0;
+    }
+    MsgC14 c;
+    c.handle = id;
+    c.key = 0x44A2E959;
+    c.unk4 = from;
+    return SendMsg(b->f14, 0xC14, &c);
+}
+
 extern "C" int fn_801BBE28(int msg, MsgHost* m);
 int fn_801BBE28(int msg, MsgHost* m) {
     Actor* a = m->actor;
@@ -1415,21 +1448,7 @@ int fn_801BBE28(int msg, MsgHost* m) {
             }
             return 1;
         }
-        {
-            Actor* o = m->actor;
-            HostBeh* ob;
-
-            if (o == 0) {
-                return 0;
-            }
-            ob = o->beh;
-            switch (m->key) {
-            case 0xEE14BF26:
-                ob->f20 = -1.0f;
-                return 1;
-            }
-            return 0;
-        }
+        return FassveKeyMsg(m);
     case 0x407:
         if (fn_800C5210(OwnerId((Owner*)a), msg, data) != 0) {
             return 1;
@@ -1448,10 +1467,7 @@ int fn_801BBE28(int msg, MsgHost* m) {
             b->f10 = fn_800CC2D0(a, 1, 0, &b->f14);
             if (a->f904 > 0.0f) {
                 if (a->f924 == 0) {
-                    u32 who = m->unk08;
-                    int id = OwnerId((Owner*)a);
-
-                    ok = (b->f14 == -1) ? 0 : SendC14(b->f14, who, id, 0x44A2E959);
+                    ok = SendHitToGround(a, b, m->unk08);
                 } else {
                     ok = 0;
                     a->f924 = 0;
