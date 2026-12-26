@@ -379,7 +379,7 @@ struct IntMtx34 {
 void MtxMulQ12(int* out, int* a, int* b)
 {
     IntMtx34 product;
-    int m9 = out[9], m10 = out[10], m11 = out[11];
+    int pos[3];  // the position of `out` stays as it is
 
     product.m[0] = (0x800 + a[0] * b[0] + a[1] * b[3] + a[2] * b[6]) / 0x1000;
     product.m[1] = (0x800 + a[0] * b[1] + a[1] * b[4] + a[2] * b[7]) / 0x1000;
@@ -390,10 +390,13 @@ void MtxMulQ12(int* out, int* a, int* b)
     product.m[6] = (0x800 + a[6] * b[0] + a[7] * b[3] + a[8] * b[6]) / 0x1000;
     product.m[7] = (0x800 + a[6] * b[1] + a[7] * b[4] + a[8] * b[7]) / 0x1000;
     product.m[8] = (0x800 + a[6] * b[2] + a[7] * b[5] + a[8] * b[8]) / 0x1000;
+    pos[0] = out[9];
+    pos[1] = out[10];
+    pos[2] = out[11];
     *(IntMtx34*)out = product;
-    out[9] = m9;
-    out[10] = m10;
-    out[11] = m11;
+    out[9] = pos[0];
+    out[10] = pos[1];
+    out[11] = pos[2];
 }
 
 // Transform a Q12 fixed-point point by a Q12 fixed-point 3x4 matrix (the
