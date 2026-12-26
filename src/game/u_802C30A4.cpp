@@ -361,8 +361,8 @@ extern const float lbl_804DAEB0;
 extern const float lbl_804DAEB4;
 
 extern "C" {
-int fn_802D1640(Boss* owner, Vec3* pos, u32 hash, int mask, int one, float a, float b, float c, float d, float e,
-                float f, float g, float h, float i, float j, float k);
+int fn_802D1640(float a, float b, float c, float d, float e, float f, float g, float h, Boss* owner, Vec3* pos,
+                u32 hash, int mask, int one, float i, float j, float k);
 }
 extern int lbl_804D3A3C;
 extern int lbl_804D3A40;
@@ -757,8 +757,8 @@ static inline int BossSpawnRing(Boss* b, Vec3* pos) {
         speed *= -1.0f;
     }
     z = b->pos.z + lbl_804D3A1C;
-    return fn_802D1640(b, pos, 0xF62EAC61, mask[0], 1, lbl_804D3A20, lbl_804D3A24, 3400.0f, lbl_804D3A34, 0.0f,
-                       lbl_804D3A28, speed, lbl_804D3A30, z, lbl_804D3A2C * (float)lbl_804D3A40 + z, lbl_804D3A38);
+    return fn_802D1640(lbl_804D3A20, lbl_804D3A24, 3400.0f, lbl_804D3A34, 0.0f, lbl_804D3A28, speed, lbl_804D3A30, b, pos,
+                       0xF62EAC61, mask[0], 1, z, lbl_804D3A2C * (float)lbl_804D3A40 + z, lbl_804D3A38);
 }
 
 // Per-frame boss update: runs the state table callbacks, the burn marks, the quake cycle, the falling rings and the

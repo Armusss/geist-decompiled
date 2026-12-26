@@ -366,9 +366,9 @@ extern "C" float fn_800CC2D0(void* actor, int a, int b, int c);
 extern "C" float fn_800E1020(void* vec);
 extern "C" void fn_800C5E00(int handle, int a, int b, int c, int d);
 extern "C" void fn_800E1C04(int handle, int a, int b, int c, int d, int e, int f);
-extern "C" void fn_802D1640(void* actor, void* vec, int hash, int a, int b,
-                            float f1, float f2, float f3, float f4,
-                            float f5, float f6, float f7, float f8,
+extern "C" void fn_802D1640(float f1, float f2, float f3, float f4, float f5,
+                            float f6, float f7, float f8, void* actor,
+                            void* vec, int hash, int a, int b,
                             float s1, float s2, float s3);
 
 // Handles the messages sent to this actor (0x41e, 0xc09, 0xc14 and tick 0).
@@ -707,10 +707,10 @@ int StoneMenStateMessage(int msg, void* owner)
                            200.0f);
         fn_8016F120(lbl_804D3BEC, &self->field024);
         if (ctrl->field14 == 0 || flag == 1) {
-            fn_802D1640(self, &vec, 0xE0490B9B, 0, 0, f30, f29,
-                        lbl_804D3B68, lbl_804D3B6C,
-                        0.0f, 0.0f, 0.0f,
-                        0.0f, lbl_804DAFC8, lbl_804DAFCC,
+            fn_802D1640(f30, f29, lbl_804D3B68, lbl_804D3B6C, 0.0f, 0.0f, 0.0f,
+                        0.0f, self,
+                        &vec, 0xE0490B9B, 0,
+                        0, lbl_804DAFC8, lbl_804DAFCC,
                         -1.0f);
         }
         player = GetPlayer();
