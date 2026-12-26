@@ -1403,7 +1403,9 @@ struct ZoneLineReply {
 };
 
 // Scans the model's bone list for one tagged with bit 11 of the query flags.
-static inline int ZoneBoneFlagged(int model, unsigned short* bones, int count) {
+static inline int ZoneBoneFlagged(int model) {
+    unsigned short* bones = fn_80037B6C(model);
+    int count = ModelBoneCount(model);
     int i;
 
     for (i = 0; i < count; i++) {
@@ -1426,11 +1428,8 @@ int ZoneLineFilter(ZoneLineEntry* entry, ZoneLineQuery* query) {
     ZoneLineReply actorReply;
     ZoneLineReply ownerReply;
     ZoneLineReply reply;
-    unsigned short* bones;
-    int count;
     int bone;
     int found;
-    int model;
     Actor* owner;
     Actor* actor;
     int i;
@@ -1438,8 +1437,8 @@ int ZoneLineFilter(ZoneLineEntry* entry, ZoneLineQuery* query) {
     float x;
     float y;
     float z;
-    float dy;
     float dx;
+    float dy;
     float dz;
 
     owner = query->owner;
@@ -1487,10 +1486,7 @@ int ZoneLineFilter(ZoneLineEntry* entry, ZoneLineQuery* query) {
     if ((ownerReply.mask & actorReply.mask) != 0 || ownerReply.mask == 1) {
         if (dist < query->hit->dist) {
             bone = ModelFindBone(entry->model, lbl_804D2BC0);
-            model = entry->model;
-            bones = fn_80037B6C(model);
-            count = ModelBoneCount(model);
-            found = ZoneBoneFlagged(model, bones, count);
+            found = ZoneBoneFlagged(entry->model);
             query->hit->invalid = 0;
             if ((bone == -1 && found == 0) ||
                 (bone != -1 && bone == entry->bone) ||
