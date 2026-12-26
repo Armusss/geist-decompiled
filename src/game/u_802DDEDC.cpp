@@ -1429,6 +1429,12 @@ static void CardSaveOpenFile(CardSave* c) {
     }
 }
 
+// Unreferenced in the DOL: its string sits in the pool just before CARDGuide1SaveFile's (the pool keeps
+// the strings of dead-stripped functions).
+static const char* FuncSaveStatName(void) {
+    return "Illegal state in FUNC_SAVE_STAT\n";
+}
+
 int CardGuide1SaveFile(CardSave* c) {
     u32* data;
     u32 size;
@@ -1851,7 +1857,7 @@ void CardInitStatCheck(int* m) {
             m[4 / 4] = 0xA4;
             break;
         default:
-            OSPanic("MemCard.c", 0x1F1, "Bad Command in FUNC_INIT_STAT_CHECK\n");
+            OSPanic("MemCard.c", 0x1F1, "Bad Command in FUNC_INIT_STAT_CHECK");
             break;
         }
         break;
@@ -1867,7 +1873,7 @@ void CardInitStatCheck(int* m) {
             m[4 / 4] = 3;
             break;
         default:
-            OSPanic("MemCard.c", 0x208, "Bad Command in FUNC_INIT_STAT_CHECK\n");
+            OSPanic("MemCard.c", 0x208, "Bad Command in FUNC_INIT_STAT_CHECK");
             break;
         }
         break;
