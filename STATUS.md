@@ -1901,3 +1901,7 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - u_8025ECF8 fn_80261480 29 / fn_80261D58 23: retail converts `time` first; LerpInt, rumble helper, direct expressions, locals on top, float amounts: no change.
 - u_80254F54 GunHostState13Enter 21 (family with fn_800E8760, fn_80193350, fn_8022DD5C): bone index helper 21, slot pointer helper gives `addi`.
 - u_800776FC FxListSpawnAll: with FxCreate(i, inst, def) only the hoisted FxMsg address ranks differently (r24, retail r31), as in PropsSpawn.
+- u_802CED5C (12/13 with helpers: fn_802CFEA4 0 with VecNormalize): fn_802D02EC 140 -> 14, both blend weights are worked out before the colours, the second inverse weight after the first four.
+  Left: the fade clamp (retail loads 0.0 straight into fade, then `bge; b`). Clamp01 with named limits (u_80221100) gives exactly these branches, but its result is copied into fade.
+  Tried: if/else in place, ternary Clamp, named limits in place, the fade as one helper (assigned and as initialiser), 0.0 stored first with a full clamp. A BlendInt helper for the colours is worse.
+- u_802317E4 with helpers: ShotFire 1311, ShardClip 494, ShardUpdate 358, fn_80233A20 2 (argument order of ShardUpdate, position of the float still open; name left alone).

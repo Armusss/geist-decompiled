@@ -641,3 +641,5 @@ retail files put the array destructor right after the last file function, where 
 - `for (i = 0, p = table; i < N; i++, p++)`: a named walker ranks by its declaration; an indexed one is a temporary and ranks above the locals (fn_80234FC8).
 - Stores to different named globals do not alias, so the scheduler moves them past each other; the source order of the calls between them decides (TweenMsg).
 - `for (word = 0; word < 1; word++)` around a 32-bit loop gives an index `word * 32 + bit` with two induction variables (fn_802376BC).
+- Stack slots of int-to-float conversions are handed out in source order: a conversion whose slot lies next to an earlier one stands next to it in the source, even when its code comes much later
+  (fn_802D02EC: both weights before the colours, 140 -> 18).
