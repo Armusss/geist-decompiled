@@ -1458,10 +1458,10 @@ static inline void AllyDrainPlayers(Actor* a) {
 
 // Per-frame update of the companion.
 int AllyUpdate(void* owner) {
-    Actor* a = (Actor*)owner;
-    if (a == NULL) {
+    if (owner == NULL) {
         return 0;
     }
+    Actor* a = (Actor*)owner;
     AllyBeh* b = a->beh;
     int canGo;
     fn_800C99E8(a, 0x4B, 0x96, 2, 2, 25.0f);
@@ -1518,7 +1518,7 @@ int AllyUpdate(void* owner) {
     }
     if (b->state == -1) {
         b->state = AllyPickState(a);
-        gAllyStates[b->state].enter(a);
+        gAllyStates[b->state].enter(owner);
     }
     if (a->owner->controller != -1) {
         if ((int)((u32)a->owner->controller >> 24) == 2) {
@@ -1554,7 +1554,7 @@ int AllyUpdate(void* owner) {
     if (a->owner->controller == -1 && b->unk04 > 0.0f) {
         b->unk04 = b->unk04 - a->dt;
     }
-    canGo = gAllyStates[b->state].update(a);
+    canGo = gAllyStates[b->state].update(owner);
     if (*(int*)((char*)a + 0x128) != -0x508DA753) {
         return 1;
     }
@@ -1563,8 +1563,8 @@ int AllyUpdate(void* owner) {
         int next = AllyPickState(a);
         if (gAllyStates[b->state].canLeave(a) != 0) {
             int old = b->state;
-            if (gAllyStates[next].enter(a) == 0) {
-                gAllyStates[old].enter(a);
+            if (gAllyStates[next].enter(owner) == 0) {
+                gAllyStates[old].enter(owner);
             }
             ConditionSetBit(a->conds, 0x40, 0);
             ConditionSetBit(a->conds, 0x41, 0);
