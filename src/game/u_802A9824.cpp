@@ -1443,10 +1443,13 @@ static inline void AllyDrainPlayers(Actor* a) {
     for (int i = 0; i < ActorCount(); i++) {
         Actor* o = (Actor*)ActorGet(i);
         if (PlayerInHost(o) != 0) {
-            float dx = a->fpos[0] - (float)o->pos[0];
-            float dy = a->fpos[1] - (float)o->pos[1];
-            float dz = a->fpos[2] - (float)o->pos[2];
-            float dist = dx * dx + dy * dy + dz * dz;
+            float x = (float)o->pos[0];
+            float y = (float)o->pos[1];
+            float z = (float)o->pos[2];
+            x = a->fpos[0] - x;
+            y = a->fpos[1] - y;
+            z = a->fpos[2] - z;
+            float dist = x * x + y * y + z * z;
             if (dist < lbl_804D26F4) {
                 float drain = (lbl_804D26F0 - FastSqrt(dist)) / lbl_804D26F0;
                 drain *= 20.0f;
