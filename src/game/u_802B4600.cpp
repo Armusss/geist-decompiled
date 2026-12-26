@@ -312,10 +312,7 @@ void CrabAnimate(Actor* a);
 static inline float Scatter(float range) {
     int r = (int)__fabsf(range);
 
-    if (r != 0) {
-        return (float)(Rand() % r - r / 2);
-    }
-    return 0.0f;
+    return r != 0 ? (float)(Rand() % r - r / 2) : 0.0f;
 }
 
 static inline float ClampF(float v, float lo, float hi) {
@@ -620,16 +617,26 @@ static inline void CrabStrafeBlend(Actor* a) {
     }
 }
 
+// right . (b x a): negative when the crab turned the other way during this frame.
+static inline float CrabTriple(const float* b, const float* a, const float* right) {
+    float x = b[1] * a[2] - b[2] * a[1];
+    float y = b[2] * a[0] - b[0] * a[2];
+    float z = b[0] * a[1] - b[1] * a[0];
+
+    return right[0] * x + right[1] * y + right[2] * z;
+}
+
 // 0x802B5070: update of the strafing state (movement, sparks, debris, rocks).
 int CrabUpdateStrafe(Actor* a) {
     CrabBeh* b = a->beh;
     Mtx34 mtx;
-    float axisA[3];
     float axisB[3];
-    float axisC[3];
+    float axisA[3];
+    float delta[3];
     float dirA[3];
     float dirB[3];
-    float delta[3];
+    float right[3];
+    int flip = 0;
     int i;
 
     fn_800A0EF0(&mtx, a->node);
@@ -642,7 +649,7 @@ int CrabUpdateStrafe(Actor* a) {
         if ((b->flags & 1) == 0) {
             b->rage += a->dt / 3500.0f;
         }
-        if (1.0f <= b->rage) {
+        if (b->rage >= 1.0f) {
             b->rage = 1.0f;
             ConditionUpdateBit(a->st, 10, 0);
         }
@@ -660,7 +667,10 @@ int CrabUpdateStrafe(Actor* a) {
     }
     fn_800E1098(1200.0f, dirA, axisA);
     fn_800E1098(1200.0f, dirB, axisB);
-    fn_800A025C(delta, &mtx, 0);
+    fn_800A025C(right, &mtx, 0);
+    if (CrabTriple(axisB, axisA, right) < 0.0f) {
+        flip = 1;
+    }
     delta[0] = dirB[0] - dirA[0];
     delta[1] = dirB[1] - dirA[1];
     delta[2] = dirB[2] - dirA[2];
@@ -672,6 +682,11 @@ int CrabUpdateStrafe(Actor* a) {
             speed *= 1.2000000476837158f * b->rage;
         }
         fn_8016D4EC(&a->vx, &a->lean);
+        if (flip) {
+            a->vx = -a->vx;
+            a->vy = -a->vy;
+            a->vz = -a->vz;
+        }
         if (b->strafe != 0.0f) {
             float side[3];
 
@@ -686,7 +701,7 @@ int CrabUpdateStrafe(Actor* a) {
     if (b->fx != -1) {
         fn_8016EDD8(b->fx, &a->x);
     }
-    if (0.0f < b->hitDelay) {
+    if (b->hitDelay > 0.0f) {
         b->hitDelay -= a->dt;
     }
     if (b->hitDelay <= 0.0f) {
@@ -698,25 +713,31 @@ int CrabUpdateStrafe(Actor* a) {
     if (b->state == 2) {
         b->sparkTimer -= a->dt;
         if (b->sparkTimer <= 0.0f) {
-            float pos[3];
-            float vel[3];
-            float seed;
 
             b->sparkIdx++;
-            if (b->sparkIdx > 0x1F) {
+            if (b->sparkIdx >= 0x20) {
                 b->sparkIdx = 0;
             }
-            seed = 4095.0f * ((float)rand() / 32767.0f);
-            pos[0] = Scatter(50.0f);
-            pos[1] = Scatter(50.0f);
-            pos[2] = 0.0f + Scatter(0.0f);
+            float seed = 4095.0f * ((float)rand() / 32767.0f);
+            float pos[3];
+            float vel[3];
+            float x = Scatter(50.0f);
+            float y = Scatter(50.0f);
+            float z = 0.0f + Scatter(0.0f);
+
+            pos[0] = x;
+            pos[1] = y;
+            pos[2] = z;
             fn_800A0094(pos, pos);
             pos[0] += a->fx;
             pos[1] += a->fy;
             pos[2] += a->fz;
-            vel[0] = Scatter(100.0f);
-            vel[1] = Scatter(100.0f);
-            vel[2] = -50.0f + Scatter(100.0f);
+            x = Scatter(100.0f);
+            y = Scatter(100.0f);
+            z = -50.0f + Scatter(100.0f);
+            vel[0] = x;
+            vel[1] = y;
+            vel[2] = z;
             fn_800A0094(vel, vel);
             vel[0] *= 0.0010000000474974513f;
             vel[1] *= 0.0010000000474974513f;
@@ -730,25 +751,31 @@ int CrabUpdateStrafe(Actor* a) {
             }
             b->debrisTimer -= a->dt;
             if (b->debrisTimer <= 0.0f) {
-                float pos[3];
-                float vel[3];
-                float seed;
 
                 b->debrisIdx++;
-                if (b->debrisIdx > 0x3F) {
+                if (b->debrisIdx >= 0x40) {
                     b->debrisIdx = 0;
                 }
-                seed = 4095.0f * ((float)rand() / 32767.0f);
-                pos[0] = Scatter(50.0f);
-                pos[1] = Scatter(50.0f);
-                pos[2] = 0.0f + Scatter(0.0f);
+                float seed = 4095.0f * ((float)rand() / 32767.0f);
+                float pos[3];
+                float vel[3];
+                float x = Scatter(50.0f);
+                float y = Scatter(50.0f);
+                float z = 0.0f + Scatter(0.0f);
+
+                pos[0] = x;
+                pos[1] = y;
+                pos[2] = z;
                 fn_800A0094(pos, pos);
                 pos[0] += a->fx;
                 pos[1] += a->fy;
                 pos[2] += a->fz + -600.0f;
-                vel[0] = Scatter(100.0f);
-                vel[1] = Scatter(100.0f);
-                vel[2] = -50.0f + Scatter(100.0f);
+                x = Scatter(100.0f);
+                y = Scatter(100.0f);
+                z = -50.0f + Scatter(100.0f);
+                vel[0] = x;
+                vel[1] = y;
+                vel[2] = z;
                 fn_800A0094(vel, vel);
                 vel[0] *= 0.0010000000474974513f;
                 vel[1] *= 0.0010000000474974513f;
@@ -769,17 +796,18 @@ int CrabUpdateStrafe(Actor* a) {
             to[2] = *(float*)((char*)p + 0x684) - a->fz;
             d = fn_800E1020(to);
             k = ClampF(1.0f - (d - 2000.0f) / 5000.0f, 0.0f, 1.0f);
-            if (0.0f < k) {
+            if (k > 0.0f) {
                 int strength = (int)(190.0f * k + 10.0f);
 
-                if (a->i288 != 2) {
-                    if (a->i288 < 2) {
-                        if (0 < a->i288) {
-                            strength = (int)((float)strength * 0.8999999761581421f);
-                        }
-                    } else if (a->i288 < 4) {
-                        strength = (int)((float)strength * 1.5f);
-                    }
+                switch (a->i288) {
+                case 1:
+                    strength = (int)((float)strength * 0.8999999761581421f);
+                    break;
+                case 2:
+                    break;
+                case 3:
+                    strength = (int)((float)strength * 1.5f);
+                    break;
                 }
                 fn_800C5E00(*(int*)((char*)p + 0x248), 1, 100, strength, 0);
                 fn_800E1C04(*(int*)((char*)p + 0x58C), 3, 300, (int)(4.0f * k + 1.0f), (int)(4.0f * k + 1.0f),
@@ -797,6 +825,7 @@ int CrabUpdateStrafe(Actor* a) {
                 side = fn_800AA9FC(a, player);
                 player[0] -= a->fx;
                 player[1] -= a->fy;
+                player[2] -= a->fz;
                 player[2] = 0.0f;
                 dist = fn_800E1020(player);
             }
@@ -812,17 +841,19 @@ int CrabUpdateStrafe(Actor* a) {
                 pp[1] = (float)pl->y;
                 pp[2] = (float)pl->z;
                 fn_800AACF4(a, pp, &off, dummy);
-                if (60.0f <= __fabsf(off)) {
-                    b->strafeGoal = 0.0f;
-                } else {
+                if (__fabsf(off) < 60.0f) {
                     float sa = (off < 0.0f) ? -1.0f : 1.0f;
                     float sb = (side < 0.0f) ? -1.0f : 1.0f;
-                    float m = 0.0f;
+                    float m;
 
                     if (sa == sb) {
                         m = ClampF(1.0f - dist / 500.0f, 0.0f, 1.0f);
+                    } else {
+                        m = 1.0f;
                     }
                     b->strafeGoal = m * 40.0f * -((off < 0.0f) ? -1.0f : 1.0f);
+                } else {
+                    b->strafeGoal = 0.0f;
                 }
             }
         }
