@@ -659,10 +659,10 @@ void GhostShotDrawSprite(int tex, int x, int y, int w, int h,
     float y0 = fy;
     float x1 = fx;
     float y1 = fy;
-    x0 -= 1.33f * (0.5f * fw - (1.0f - u1) * fw) / gAspectScale;
-    y0 -= 0.5f * fh - (1.0f - v0) * fh;
-    x1 += 1.33f * (0.5f * fw - (1.0f - v1) * fw) / gAspectScale;
-    y1 += 0.5f * fh - (1.0f - u0) * fh;
+    x0 -= 1.33f * (fw / 2.0f - (1.0f - u1) * fw) / gAspectScale;
+    y0 -= fh / 2.0f - (1.0f - v0) * fh;
+    x1 += 1.33f * (fw / 2.0f - (1.0f - v1) * fw) / gAspectScale;
+    y1 += fh / 2.0f - (1.0f - u0) * fh;
 
     Draw2DBegin();
     DrawTexQuadUV(tex, r, g, b, a, x0, y0, x1, y1, 1.0f - u1, 1.0f - u0, v1, v0);
