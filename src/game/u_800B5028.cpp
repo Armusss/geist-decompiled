@@ -674,8 +674,8 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
 // Register a sound target: update the active record matching actor, priority,
 // radius and flags, or fill the first free slot. Returns 1 on success.
 // fn_800B4C50 (descriptive name: SoundTargetAdd)
-extern "C" int fn_800B4C50(float value, float radius, float* pos, int actor,
-                           int priority, u32 flags);
+extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags,
+                           float value, float radius);
 
 // Aim/target evaluation for the owner's behaviour slot.  Picks one of two
 // candidate heading vectors (or, when the trace lands in front of the owner,

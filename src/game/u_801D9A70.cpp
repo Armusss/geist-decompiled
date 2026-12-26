@@ -291,7 +291,7 @@ int rand(void);
 void* memcpy(void* dst, const void* src, u32 n);
 int fn_80019F88(Msg41D* m, Creature* c);
 int fn_80049940();
-void fn_800B4C50(float value, float radius, Vec3* pos, int actor, int priority, u32 flags);
+void fn_800B4C50(Vec3* pos, int actor, int priority, u32 flags, float value, float radius);
 void fn_8028C188(Buffer* b, char* data, int len);
 void fn_8028C258(Buffer* b, const char* s);
 }
@@ -558,7 +558,7 @@ extern "C" int fn_801D9A70(int msg, void* data) {
             pos.x = m->unk04->fixedPos.x;
             pos.y = m->unk04->fixedPos.y;
             pos.z = m->unk04->fixedPos.z;
-            fn_800B4C50(1001.0f, 8000.0f, &pos, m->unk08, 3, 2);
+            fn_800B4C50(&pos, m->unk08, 3, 2, 1001.0f, 8000.0f);
             if (ai->state == 13 && ai->time < 5000.0f) {
                 ai->time = 5000.0f;
             }

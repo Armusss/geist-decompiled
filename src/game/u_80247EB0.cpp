@@ -224,7 +224,7 @@ Actor* fn_800C7E80(void* desc);                                 // 0x800C7E80
 int fn_801D92F0(float, float, float, Actor*, u32, u32, Vec3*, int); // 0x801D92F0
 void fn_800A025C(Vec3* out, Mtx34* m, int a);                   // 0x800A025C
 int fn_80158BE0(void);                                          // 0x80158BE0
-void fn_800B4C50(Vec3* pos, int handle, float a, float b, int c, int d); // 0x800B4C50
+void fn_800B4C50(Vec3* pos, int handle, int c, int d, float a, float b); // 0x800B4C50
 void fn_801D513C(void* effect, void* out);                       // 0x801D513C
 void fn_80027690(int hud);                                      // 0x80027690
 int fn_800E0DBC(IVec3* v);                                      // 0x800E0DBC
@@ -412,7 +412,7 @@ void GrenadeUpdate(Actor* actor, float dt) {
             fpos.x = (float)actor->place.pos.x;
             fpos.y = (float)actor->place.pos.y;
             fpos.z = (float)actor->place.pos.z;
-            fn_800B4C50(&fpos, actor->handle, 201.0f, 8000.0f, 2, 0x12);
+            fn_800B4C50(&fpos, actor->handle, 2, 0x12, 201.0f, 8000.0f);
             data->timer = 0.0f;
             GrenadeDetonate(actor, data->target);
             return;

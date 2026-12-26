@@ -967,7 +967,7 @@ extern "C" void fn_8016D4EC(Vec3* out, Vec3* in);
 extern "C" float fn_800E1020(Vec3* vec);
 extern "C" float fn_800F7920(void* owner, unsigned long hash);
 extern "C" void fn_800C5E00(int handle, int a, int b, int c, int zero);
-extern "C" void fn_800B4C50(float f1, float f2, Vec3* pos, int id, int one, int zero);
+extern "C" void fn_800B4C50(Vec3* pos, int id, int one, int zero, float f1, float f2);
 extern "C" int rand(void);
 extern "C" float sqrtf(float value);
 extern "C" float fabsf(float value);
@@ -1038,7 +1038,7 @@ void ImpThrowFireball802B8A24(int id, int phase, int* payload, void* owner, floa
             fn_800C5E00(gun->gun, 1, gun->f1c70, gun->f1c74, 0);
 
         if (reply[6] & 2)
-            fn_800B4C50(1000.0f, 32000.0f, &aim->pos, id, 1, 0);
+            fn_800B4C50(&aim->pos, id, 1, 0, 1000.0f, 32000.0f);
     }
     else if (phase == 1) {
         ImpFireTarget* target;

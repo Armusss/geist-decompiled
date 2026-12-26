@@ -422,7 +422,7 @@ extern float lbl_804D31A8;
 extern float lbl_804D31AC;
 extern "C" void fn_8016EEF4(int v);
 extern "C" void fn_80073E80(Actor* a);
-extern "C" void fn_800B4C50(float a, float b, float* pos, int c, int d, int e);
+extern "C" void fn_800B4C50(float* pos, int c, int d, int e, float a, float b);
 extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
