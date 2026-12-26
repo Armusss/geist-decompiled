@@ -454,6 +454,18 @@ int ActorRepel(Actor* self, Actor* other, float strength, float swirl, float lif
     }
 }
 
+// Retail converts all three values before the first store, both times this is used (same helper as in
+// u_8002A274.cpp).
+static inline void VecSet(Vec3* v, float x, float y, float z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+static inline float RandUnit(void) {
+    return (float)rand() / 32767.0f;
+}
+
 // Pushes the player away from `pos` within the outer radius; sound and weather react to the push.
 int RepelPush(float strength, float swirl, float lift, float inner, float outer, Player* self, Vec3* pos, int arg) {
     Vec3 delta;
@@ -462,14 +474,18 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
     Mtx34 mtx;
     float dist;
     int hit;
-    delta.x = (float)((int*)self)[0x24 / 4] - pos->x;
-    delta.y = (float)((int*)self)[0x28 / 4] - pos->y;
-    delta.z = (float)((int*)self)[0x2C / 4] - pos->z;
+    Vec3 at;
+    at.x = (float)self->pos.x;
+    at.y = (float)self->pos.y;
+    at.z = (float)self->pos.z;
+    delta.x = at.x - pos->x;
+    delta.y = at.y - pos->y;
+    delta.z = at.z - pos->z;
     dist = fn_800E1020(&delta);
     if (dist <= outer) {
-        box[0] = ((int*)self)[0x24 / 4];
-        box[1] = ((int*)self)[0x28 / 4];
-        box[2] = ((int*)self)[0x2C / 4];
+        box[0] = self->pos.x;
+        box[1] = self->pos.y;
+        box[2] = self->pos.z;
         box[3] = (int)pos->x;
         box[4] = (int)pos->y;
         box[5] = (int)pos->z;
@@ -478,12 +494,11 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
             lbl_804D44F4 |= 4;
         if (hit == 0) {
             float scale;
-            float amp;
-            float fall;
             self->aim.pushDist = dist;
             self->aim.pushed = 1;
             if (dist >= inner) {
-                scale = (1.0f - (dist - inner) / (outer - inner)) * strength;
+                float level = 1.0f - (dist - inner) / (outer - inner);
+                scale = level * strength;
             } else {
                 scale = strength < 0.0f ? 0.0f : strength;
             }
@@ -491,11 +506,12 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
             fn_800E1098(&pushed, &pushed, scale);
             ActorGetMatrix(&mtx, (Actor*)self);
             fn_800A0030(&pushed, &mtx, &pushed);
-            amp = (float)(2.0f * swirl) * ((float)rand() / 32767.0f) - swirl + 1.0f;
-            fall = (float)rand() / 32767.0f;
-            self->aim.push[AXIS_MOVE] = (float)(pushed.y * amp + self->aim.push[AXIS_MOVE]);
-            self->aim.push[AXIS_STRAFE] = (float)(pushed.x * amp + self->aim.push[AXIS_STRAFE]);
-            self->aim.push[AXIS_TURN] = (float)(scale * ((2.0f * lift) * fall - lift) + self->aim.push[AXIS_TURN]) * 0.5f;
+            swirl = 2.0f * swirl * RandUnit() - swirl;
+            swirl += 1.0f;
+            lift = scale * (2.0f * lift * RandUnit() - lift);
+            self->aim.push[AXIS_MOVE] += pushed.y * swirl;
+            self->aim.push[AXIS_STRAFE] += pushed.x * swirl;
+            self->aim.push[AXIS_TURN] = (lift + self->aim.push[AXIS_TURN]) / 2.0f;
             {
                 int vol = (int)(2048.0f * (1.0f - self->aim.pushDist / outer)) + 0x800;
                 if (0.0f != strength) {
@@ -593,19 +609,7 @@ static inline float FastSqrtC(float x) {
     return r;
 }
 
-// Retail converts all three values before the first store, both times this is used (same helper as in
-// u_8002A274.cpp).
-static inline void VecSet(Vec3* v, float x, float y, float z) {
-    v->x = x;
-    v->y = y;
-    v->z = z;
-}
-
 // Random value in 0..1.
-static inline float RandUnit(void) {
-    return (float)rand() / 32767.0f;
-}
-
 // Reads the player's pad into the aim block, mixes in the input of the possessed host or of the actor that
 // fights for control, then applies the control options, the idle sway and the push of RepelPush.
 void PlayerAimUpdate(Player* p, float dt) {
@@ -613,13 +617,14 @@ void PlayerAimUpdate(Player* p, float dt) {
     AimBlock* aim = &p->aim;
     AimBlock* block = NULL;     // input to mix in
     float keep = 1.0f;          // chance to keep the player's own digital input
-    float lookMix = 0.0f;
-    float turnMix = 0.0f;
-    float strafeMix = 0.0f;
+    float lookMix;
+    float turnMix;
+    float strafeMix;
     int hostFires = 0;
     int noInput8 = 0;
     int i;
 
+    turnMix = lookMix = strafeMix = 0.0f;
     if (p->flags50 & 2) {
         for (i = 0; i < IN_COUNT; i++) {
             aim->input[i] = 0;
@@ -661,8 +666,8 @@ void PlayerAimUpdate(Player* p, float dt) {
                     float mix;
                     Vec3 to;
 
+                    mix = (lbl_804D2880 + lbl_804D2884) / 2.0f;
                     bob = wave * lbl_804D2888;
-                    mix = (lbl_804D2880 + lbl_804D2884) * 0.5f;
                     mix += bob;
                     if ((int)(p->possessed->id >> 24) == 0x13) {
                         float grow = 0.5 + lbl_804D44F0 / 4000.0f;
@@ -728,14 +733,16 @@ void PlayerAimUpdate(Player* p, float dt) {
                     if (driver->flags254 & 1)
                         block->axis[AXIS_LOOK] = -block->axis[AXIS_LOOK];
                     bob = wave * lbl_804D2894;
-                    keep = (lbl_804D2890 + bob) * driver->aim.ratio;
+                    keep = lbl_804D2890 + bob;
+                    keep *= driver->aim.ratio;
                     strafeMix = 1.0f - keep;
                 } else if (p->target != NULL && (int)(p->target->id >> 24) == 0x13) {
                     block = &other;
                     AimInputFromPad(block, (Actor*)p->target, p);
                     hostFires = 1;
                     bob = wave * lbl_804D28A4;
-                    strafeMix = (lbl_804D28A0 + bob) * p->aim.ratio;
+                    strafeMix = lbl_804D28A0 + bob;
+                    strafeMix *= p->aim.ratio;
                     keep = 1.0f - strafeMix;
                 } else if (type == 0x13) {
                     if (p->unk2798 == -1 && fn_802A1D04() == 3)
