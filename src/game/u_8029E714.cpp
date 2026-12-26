@@ -2602,7 +2602,7 @@ struct PathSample {
 
 // The helpers of this update are copies of those of its twin Actor62UpdatePath (u_802A815C.cpp).
 // v = v * keep + target * take, per axis.
-static inline void Vec3Blend(Vec3* v, float keep, const Vec3* target, float take) {
+static inline void Vec3Blend(Vec3* v, const Vec3* target, float keep, float take) {
     v->x = v->x * keep + target->x * take;
     v->y = v->y * keep + target->y * take;
     v->z = v->z * keep + target->z * take;
@@ -2647,8 +2647,8 @@ extern "C" int fn_802A2C94(int id, int* data, int owner) {
 
         float dt = *(float*)(data + 1);
         lbl_804D5748 = dt;
-        Vec3Blend(&n->v8C, 0.8f, &n->vB0, 0.2f);
-        Vec3Blend(&n->v98, 0.9f, &n->vBC, 0.1f);
+        Vec3Blend(&n->v8C, &n->vB0, 0.8f, 0.2f);
+        Vec3Blend(&n->v98, &n->vBC, 0.9f, 0.1f);
 
         int i;
         if (n->state == 1) {
