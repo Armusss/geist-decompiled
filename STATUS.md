@@ -1494,6 +1494,17 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
 - u_8011818C ItemWearMessage 17->2 (handle in r28/r29). u_8002A274 fn_80036BF0 37->24 (VecSet), fn_80031E48 85->84 (now retail size, __abs).
 - Tried, unchanged: CubeTev fn_80107514/80107BD8 82; u_8002A274 fn_8003511C 40, fn_80034F74 48, fn_80036A04 62; u_8003CC90 fn_8003E1C8 17, fn_80042F18/80043270 (registers); ModInfo fn_80039478/80039638 55; FearMap2 fn_80200D28 28 (fn_801FE068 addresses .bss off one base: the unit probably owns it, data split needed); u_80112308 GfxSetMatColor 20/GfxSetAmbColor 29; u_80142E88 fn_80142E9C 4, fn_8014CC10 4, fn_8014E46C 7, fn_8014C858 13; u_8013CA38 fn_8013F4B8 4, fn_80140030 15; u_800D32E8 PadManagerInit 29; u_800FDDE4 HudTimerSet 63, HudTimerTick 52.
 
+### 2026-12-26 opus-1 p112 (Phase 2, close the gaps)
+- Matched: McgMsg (u_8022BA30 6/6; fn_8015A4AC parameter order (light, a, shot, active, arg, b, pos) in all six
+  files), fn_800CF4B4 + fn_800CFD84 (u_800CF2E0 21/21), CordUpdateIdle, fn_8000F2F0.
+- TextureFileLoad 151 -> 45 (retail size now); CordUpdateRun 7 -> 4 (VecNonZero fabs registers).
+- Missing arguments found by comparing extern "C" declarations with definitions: fn_800A31A0 (BotEngine),
+  fn_8008E824 speed (PlayerGunZoom), fn_800C725C msg (HostRide/B), fn_8008E7D0 anim, fn_80005A64 dt, fn_800891C8 count.
+- Correcting 353 "void" declarations of int-returning callees changed no function (reverted).
+- Tried, unsolved: BotEngineStart, fn_8029A5E4, SensorSeeActor, HostRideBMsg, PlayerGunZoom, OverlayTick, fn_801BBE28,
+  HostDie, MirrorObjRegister, FearRivetDraw, PickupKeyCmdMsg, RideInit, fn_802D35B8, fn_8003C008, GfxSetTint,
+  TextureReleaseAll.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

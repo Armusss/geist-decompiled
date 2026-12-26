@@ -190,7 +190,7 @@ extern int AssetFind(u32 a, u32 b);
 extern int FxFind(const char* name);
 extern int ModelFindBone(int model, int id);
 extern int ModelAnimate(int model, char* anim, int n);
-extern int ZoneClassifyDirection(void* actor, float* v);
+extern int ZoneClassifyDirection(void* actor, Vec3* v);
 extern "C" {
 int fn_8016325C(void* sm);
 int fn_80162610(Actor* a, void* sm, u32 msg);
@@ -920,7 +920,7 @@ inline int VecNonZero(const Vec3* v) {
 int CordUpdateRun(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
-    int dir = ZoneClassifyDirection(a, &a->vel.x);
+    int dir = ZoneClassifyDirection(a, &a->vel);
     if (b->state == 0x16 && fn_8016325C(a->sm) != 0) {
         float zero[3];
         zero[0] = 0.0f;
@@ -1021,7 +1021,7 @@ inline void CordPlayTaunt(Actor* a) {
 int CordUpdateIdle(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
-    int dir = ZoneClassifyDirection(a, &a->vel.x);
+    int dir = ZoneClassifyDirection(a, &a->vel);
     CordAdvance(a);
     if (HasCondition(a->flags, 5) != 0) {
         return 0x1A;
