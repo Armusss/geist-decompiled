@@ -118,7 +118,7 @@ void fn_80027690(int);
 int fn_80027A58(int, void*, void*, int, int);
 void fn_800390F4(int);
 int fn_800391DC(int);
-void fn_8003F15C(int, void*, int, int, int, f32);
+void fn_8003F15C(f32, int, void*, int, int, int);
 int fn_80045524(int, int, int);
 void fn_800499E8(int, f64);
 void fn_8007902C();
@@ -518,7 +518,7 @@ void fn_80159D48(f32* p) {
                 (&m.m[0][0])[i] *= t;
             }
             fn_800A0100(&m);
-            fn_8003F15C(*(int*)(p + 0x14), &m, 1, 0, 0, 1.0f);
+            fn_8003F15C(1.0f, *(int*)(p + 0x14), &m, 1, 0, 0);
         }
     }
 }

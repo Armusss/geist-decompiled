@@ -1242,7 +1242,7 @@ int StoneMenClearState(void* owner)
 
 extern "C" void* fn_800AFD20(void* actor);
 extern "C" void* fn_8003A1F0(void* a, int b, int c);
-extern "C" void fn_8003F15C(void* a, void* b, int c, void* pos, int e, float t);
+extern "C" void fn_8003F15C(float t, void* a, void* b, int c, void* pos, int e);
 extern "C" unsigned int fn_800BA84C(int a);
 char* ModelAnimate(int handle, char* name, int a);
 void Draw3DBeginLine(int a, void* b, float c);
@@ -1282,9 +1282,9 @@ int StoneMenTick(void* data)
                 t = f;
         }
         if (t > 0.0f)
-            fn_8003F15C(anim, model, self->field0D0, &d[4], 0, t);
+            fn_8003F15C(t, anim, model, self->field0D0, &d[4], 0);
     } else {
-        fn_8003F15C(anim, model, self->field0D0, &d[4], 0, 1.0f);
+        fn_8003F15C(1.0f, anim, model, self->field0D0, &d[4], 0);
     }
 
     if (fn_801633BC(&self->field894) == 1) {

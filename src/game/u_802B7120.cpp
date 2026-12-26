@@ -141,7 +141,7 @@ int Rand();
 extern "C" int fn_80019F88(int* data, void* owner);
 extern "C" int fn_800AFD20(void* owner);
 extern "C" int fn_8003A1F0(int a, int b, int c);
-extern "C" void fn_8003F15C(int a, int b, int c, int* out, int e, float f);
+extern "C" void fn_8003F15C(float f, int a, int b, int c, int* out, int e);
 typedef int (*ActorCallback)(int a, int b, void* owner);
 extern "C" void fn_800BDA0C(void* owner, ActorCallback callback, void* arg);
 extern "C" void fn_80090390(void* a, int b);
@@ -248,7 +248,7 @@ int ActorMessageHandler802B7120(int msg, int* data)
         id = fn_800AFD20((void*)a);
         anim = ModelAnimate(a->model, 0, 0);
         arg = fn_8003A1F0(id, a->f0, anim);
-        fn_8003F15C(id, arg, a->d0, data + 4, 0, 1.0f);
+        fn_8003F15C(1.0f, id, arg, a->d0, data + 4, 0);
         return 0;
     }
     case 0x400:

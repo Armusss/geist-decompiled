@@ -703,7 +703,7 @@ extern "C" int fn_80158AFC(int, void*);
 extern "C" int fn_80158BE0(void);
 extern "C" int fn_802837C4(int);
 extern "C" ShotNode* fn_8003A1F0(int, Bone*, int);
-extern "C" void fn_8003F15C(int, int, int, Skin*, ShotStats*, float);
+extern "C" void fn_8003F15C(float, int, int, int, Skin*, ShotStats*);
 extern "C" float fn_80115F68(int);
 extern "C" int fn_800390D8(int, int);
 extern "C" ShotNode* fn_800C6448(void);
@@ -782,12 +782,12 @@ int PossessShotFire(void* data, int a, int b)
         *(int*)pl->slots[PlayerInHost(player)] == 0x7C48821 ||
         (fn_802837C4(adata->unk00) == 0 || b != 0) ||
         GhostActionIsActive() != 0) {
-        fn_8003F15C(model, (int)node, actor->unk94, skin, 0, lbl_804D93EC);
+        fn_8003F15C(lbl_804D93EC, model, (int)node, actor->unk94, skin, 0);
         return 1;
     }
 
     if (lbl_804D93E8 < fn_80115F68(actor->unk38)) {
-        fn_8003F15C(model, (int)node, actor->unk94, skin, 0, lbl_804D93EC);
+        fn_8003F15C(lbl_804D93EC, model, (int)node, actor->unk94, skin, 0);
         return 1;
     }
 
@@ -859,8 +859,8 @@ int PossessShotFire(void* data, int a, int b)
                     anim = ModelAnimate(model2, 0, 0);
                     node = fn_8003A1F0(adata->unk10, actor->bones, anim);
                 }
-                fn_8003F15C(model2, (int)node, actor->unk94, 0, &lbl_803BB968,
-                            lbl_804D93EC);
+                fn_8003F15C(lbl_804D93EC, model2, (int)node, actor->unk94, 0,
+                            &lbl_803BB968);
                 if (adata->unk1C == (int)0x946B64F0) {
                     anim = ModelAnimate(actor->unk90, 0, 0);
                     node = fn_8003A1F0(actor->unk90, actor->bones, anim);
@@ -886,10 +886,10 @@ int PossessShotFire(void* data, int a, int b)
                     skin->bones[i].pos.z *= scale;
                     skin->bones[i].unk28 = -1;
                 }
-                fn_8003F15C(model, (int)node, actor->unk94, skin, 0, lbl_804D93EC);
+                fn_8003F15C(lbl_804D93EC, model, (int)node, actor->unk94, skin, 0);
             }
         } else {
-            fn_8003F15C(model, (int)node, actor->unk94, skin, 0, lbl_804D93EC);
+            fn_8003F15C(lbl_804D93EC, model, (int)node, actor->unk94, skin, 0);
         }
     } else {
         if (PlayerInHost(player) == 0 ||
@@ -953,8 +953,8 @@ int PossessShotFire(void* data, int a, int b)
             angle = fn_800A1418(angle);
             lbl_803BB9A4.unk1C = (int)(lbl_804D9428 * angle);
 
-            fn_8003F15C(actor->unk90, (int)node, actor->unk94, 0, &lbl_803BB9A4,
-                        lbl_804D93EC);
+            fn_8003F15C(lbl_804D93EC, actor->unk90, (int)node, actor->unk94, 0,
+                        &lbl_803BB9A4);
 
             t = (len - (float)lbl_804D26B8) /
                 (float)(lbl_804D26BC - lbl_804D26B8);
@@ -975,9 +975,9 @@ int PossessShotFire(void* data, int a, int b)
                 skin->bones[i].pos.z *= scale;
                 skin->bones[i].unk28 = -1;
             }
-            fn_8003F15C(actor->unk90, (int)node, actor->unk94, skin, 0, lbl_804D93EC);
+            fn_8003F15C(lbl_804D93EC, actor->unk90, (int)node, actor->unk94, skin, 0);
         } else {
-            fn_8003F15C(model, (int)node, actor->unk94, skin, 0, lbl_804D93EC);
+            fn_8003F15C(lbl_804D93EC, model, (int)node, actor->unk94, skin, 0);
         }
     }
 

@@ -137,7 +137,7 @@ extern "C" void fn_80027690(int handle);
 extern "C" void fn_800277E0(int handle, Vec3* pos, int, Vec4* color, int, int);
 extern "C" int fn_80027A58(int type, void* pos, Vec4* color, int, int);
 extern "C" int fn_8003A1F0(int, int, int);
-extern "C" void fn_8003F15C(int, int, int, Skin*, int, float);
+extern "C" void fn_8003F15C(float, int, int, int, Skin*, int);
 extern "C" int fn_8008EA9C(int, int);
 extern "C" int fn_800AFD20(Actor* actor);
 extern "C" void fn_8016EEF4(int handle);
@@ -254,7 +254,7 @@ int SkinnedActorOnMessage(int msg, void* p)
         if (actor->mMode == 6) {
             return 1;
         }
-        fn_8003F15C(a, b, actor->mUnkD0, skin, 0, 1.0f);
+        fn_8003F15C(1.0f, a, b, actor->mUnkD0, skin, 0);
         return 1;
     }
     case 0x41E:

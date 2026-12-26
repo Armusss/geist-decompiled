@@ -1929,8 +1929,8 @@ void ModelNodeSetup(int model, int node, int a, int b);
 int ModelFindBone(int model, int bone);
 extern "C" void Mtx34SetTranslation(Mtx34* mtx, Vec3* v);
 extern "C" void fn_8009FC6C(void* node, void* node2, Mtx34* mtx);
-extern "C" void fn_8003F15C(int handle, int node, int arg, int* stream,
-                            void* desc, float f);
+extern "C" void fn_8003F15C(int handle, int node, int arg, float f,
+                            int* stream, void* desc);
 extern "C" int fn_8003A1F0(int handle, void* node, int anim);
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
@@ -2023,8 +2023,8 @@ extern "C" int GhostActorStreamMsg(void* streamPtr, int mode)
                 f = f0;
             }
         }
-        fn_8003F15C(hnd, node, a->unk0d0, (int*)((char*)streamPtr + 0x10), 0,
-                    f);
+        fn_8003F15C(hnd, node, a->unk0d0, f, (int*)((char*)streamPtr + 0x10),
+                    0);
     } else {
         desc = lbl_8034BA28;
         col = (float*)fn_800FD3FC(PlayerTeam(HandleToPlayer(a->unk38)));
@@ -2034,8 +2034,8 @@ extern "C" int GhostActorStreamMsg(void* streamPtr, int mode)
         desc.colorB[0] = (unsigned char)(int)(255.0f * col[0]);
         desc.colorB[1] = (unsigned char)(int)(255.0f * col[1]);
         desc.colorB[2] = (unsigned char)(int)(255.0f * col[2]);
-        fn_8003F15C(hnd, node, a->unk0d0, (int*)((char*)streamPtr + 0x10),
-                    &desc, 1.0f);
+        fn_8003F15C(hnd, node, a->unk0d0, 1.0f,
+                    (int*)((char*)streamPtr + 0x10), &desc);
     }
     a->unk13c = 0.0f;
     return 1;
