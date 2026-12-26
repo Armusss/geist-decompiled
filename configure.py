@@ -876,7 +876,7 @@ config.libs = [
             Object(Matching, "game/u_80243B0C.cpp"),  # guess
             Object(Matching, "game/u_80244728.cpp"),  # pinned
             Object(Matching, "game/u_80247EB0.cpp"),  # guess
-            Object(NonMatching, "game/u_80248FC8.cpp"),  # pinned
+            Object(Matching, "game/u_80248FC8.cpp"),  # pinned
             Object(Matching, "game/u_8024CAA0.cpp"),  # known
             Object(Matching, "game/u_8024E0D4.cpp"),  # split from u_8024CAA0
             Object(Matching, "game/Scannable.cpp"),  # (helper-game-b)

@@ -5,6 +5,7 @@
 // update function and switches states when it asks for another one.  Names are descriptive
 // guesses; unmatched against retail so far.
 
+#include "game/fabs.h"
 #include "game/types.h"
 #include "game/string.h"
 
@@ -12,8 +13,6 @@ typedef unsigned long u32;
 typedef unsigned char u8;
 
 // Stand-ins for FAbs (game/fabs.h), which may only be used once the unit is linked.
-float __fabsf(float x);
-inline float fabsf(float x) { return __fabsf(x); }
 
 // From a shared header: names of the actor actions (the table itself is unused here).
 static const char* sActionNames[] = {
@@ -931,7 +930,7 @@ inline Movement MoveClass(Actor* a) {
     if (a->unk288 != 0) {
         return MOVE_FORCED;
     }
-    if (fabsf(a->speed) > 25.0f) {
+    if (FAbs(a->speed) > 25.0f) {
         return MOVE_WALKING;
     }
     return MOVE_STILL;
@@ -947,6 +946,10 @@ inline void SmStep(Actor* a) {
         fn_80162610(a, a->sm, 0x1B83833F);
     }
 }
+
+// Blend time of CordPlayAnim. Retail's constant pool shows that it is defined here, ahead of the code that uses it; that
+// it is an array of one entry is our guess.
+static const float sCordBlendTime[1] = {150.0f};
 
 // 0x8024A3F8: update for the three recover states.
 int CordUpdateRecover(Actor* a) {
@@ -1010,9 +1013,9 @@ static inline int CordMoveState(int next, int dir) {
 
 // 0x8024A5BC: update for the run states.
 inline int VecNonZero(const Vec3* v) {
-    float az = fabsf(v->z);
-    float ay = fabsf(v->y);
-    float ax = fabsf(v->x);
+    float ax = FAbs(v->x);
+    float ay = FAbs(v->y);
+    float az = FAbs(v->z);
     return (ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f);
 }
 
@@ -1536,15 +1539,13 @@ static inline void CordAddStep(Actor* a, Vec3* step, Mtx34* inv, PlaceF* place) 
 // Swings the upper body towards the target heading, braking in time to stop there. Inline: the identical block is in
 // fn_801C7D78 (u_801C02FC).
 inline void CordSwingHeading(Actor* a) {
-    float diff = a->targetHeading - a->heading;
     int sign = 1;
-    float goal;
 
-    if ((int)diff < 0) {
+    if ((int)(a->targetHeading - a->heading) < 0) {
         sign = -1;
     }
-    if (fabsf(diff) > 0.5f * fabsf(a->turnRate * a->turnRate) / 200.0f) {
-        a->turnRate += 0.001f * (a->dt * (200.0f * SignF(diff)));
+    if (FAbs(a->targetHeading - a->heading) > 0.5f * FAbs(a->turnRate * a->turnRate) / 200.0f) {
+        a->turnRate += 0.001f * (a->dt * (200.0f * SignF(a->targetHeading - a->heading)));
     } else if (a->turnRate > 1.1920929e-7f) {
         a->turnRate = MaxF(0.0f, a->turnRate - 0.001f * (200.0f * a->dt));
     } else if (a->turnRate < 1.1920929e-7f) {
@@ -1554,9 +1555,8 @@ inline void CordSwingHeading(Actor* a) {
     }
     a->turnRate = ClampF(-300.0f, a->turnRate, 300.0f);
     a->heading += 0.001f * (a->turnRate * a->dt);
-    goal = a->targetHeading;
-    if (sign != SignF(goal - a->heading) || fabsf(a->heading - goal) < 2.0f) {
-        a->heading = goal;
+    if (sign != SignF(a->targetHeading - a->heading) || FAbs(a->heading - a->targetHeading) < 2.0f) {
+        a->heading = a->targetHeading;
         a->turnRate = 0.0f;
     }
 }
@@ -1634,7 +1634,7 @@ void CordAdvance(Actor* a) {
             a->rot.x += MaxF(-(pitchSpeed * a->dt / 1000.0f), pitch);
         }
         a->rot.x = ClampMotion(a->rot.x, a->info->unk08);
-        if (fabsf(yaw) > 1.1920929e-7f) {
+        if (FAbs(yaw) > 1.1920929e-7f) {
             a->heading = a->targetHeading;
         }
         if (HasCondition(a->flags, 0) != 0) {
@@ -1723,7 +1723,7 @@ void CordPlayAnim(Actor* a, int variant) {
             fn_8008F230(a->unkD4, 0, 0, 0.0f);
             ConditionSetBit(a->flags, 0xE, 0);
         } else {
-            float t = 150.0f;
+            float t = sCordBlendTime[0];
             if ((b->state == 0x17 || b->state == 0x18) &&
                 (b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 0, 0) ||
                  b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 1, 0))) {
