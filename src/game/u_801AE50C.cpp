@@ -691,14 +691,16 @@ struct PhysObj {
 };
 
 int EnemyCopyState(PhysObj* o) {
-    PhysObj* msg[8];
+    void* msg[8];
+    PhysObj* src;
     if (o == 0) {
         return 0;
     }
-    if (!(SendMsg(o->link->handle, 0x400, msg) != 0 && msg[0] != 0)) {
+    if (SendMsg(o->link->handle, 0x400, msg) != 0 && msg[0] != 0) {
+        src = (PhysObj*)msg[0];
+    } else {
         return 1;
     }
-    PhysObj* src = msg[0];
     o->vel[0] = src->vel[0];
     o->vel[1] = src->vel[1];
     o->vel[2] = src->vel[2];
