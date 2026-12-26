@@ -371,6 +371,47 @@ extern "C" void fn_802D1640(float f1, float f2, float f3, float f4, float f5,
                             void* vec, int hash, int a, int b,
                             float s1, float s2, float s3);
 
+// Message 0xC14: a command from another object (an inline, as each case of this handler has its own stack slots).
+static inline int StoneMenCommand(void* data)
+{
+    int* d = (int*)data;
+    Actor* actor = (Actor*)d[0];
+    int lo;
+    StateControl* ctrl = actor->control;
+
+    switch (d[3]) {
+    case (int)0xcad6de50: {
+        int buf[8];
+
+        if (ctrl->state == 2) {
+            if (SendMsg(actor->field608, 0x400, buf) != 0 && buf[3] != 0) {
+                lo = lbl_804D3B74;
+
+                ctrl->field18 = lo + Rand() % (lbl_804D3B78 - lo);
+            } else {
+                lo = lbl_804D3B84;
+
+                ctrl->field18 = lo + Rand() % (lbl_804D3B88 - lo);
+            }
+        } else {
+            ctrl->field18 = 1;
+            ctrl->field14 = 0;
+        }
+        return 1;
+    }
+    }
+    return 0;
+}
+
+// Replies with a state's name and a newline (as FollowStateName in u_802C9818.cpp).
+static inline void StoneMenStateName(void* out, const char* s)
+{
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
 // Handles the messages sent to this actor (0x41e, 0xc09, 0xc14 and tick 0).
 int MessageHandler802CBB44(int msg, void* data)
 {
@@ -385,42 +426,14 @@ int MessageHandler802CBB44(int msg, void* data)
         if (fn_80019F88(data) != 0)
             return 1;
         switch (d[1]) {
-        case (int)0xad8576fa: {
-            String name1(lbl_803C51F8[ctrl->state].name);
-            String name2("\n");
-            const String& name3 = name1 + name2;
-
-            fn_8028C188((char*)data + 0xc, name3.mData, name3.mLength);
+        case (int)0xad8576fa:
+            StoneMenStateName((char*)data + 0xc, lbl_803C51F8[ctrl->state].name);
             return 0;
-        }
         }
         return 0;
 
     case 0xc14:
-        actor = (Actor*)d[0];
-        ctrl = actor->control;
-        switch (d[3]) {
-        case (int)0xcad6de50: {
-            int buf[8];
-
-            if (ctrl->state == 2) {
-                if (SendMsg(actor->field608, 0x400, buf) != 0 && buf[3] != 0) {
-                    int lo = lbl_804D3B74;
-
-                    ctrl->field18 = lo + Rand() % (lbl_804D3B78 - lo);
-                } else {
-                    int lo = lbl_804D3B84;
-
-                    ctrl->field18 = lo + Rand() % (lbl_804D3B88 - lo);
-                }
-            } else {
-                ctrl->field18 = 1;
-                ctrl->field14 = 0;
-            }
-            return 1;
-        }
-        }
-        return 0;
+        return StoneMenCommand(data);
 
     case 0:
         return StoneMenTick(data);
