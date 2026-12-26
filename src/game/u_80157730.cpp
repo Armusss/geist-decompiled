@@ -247,7 +247,7 @@ void fn_801592E8();
 void fn_801593A4();
 void* fn_801593FC(void*, short);
 void fn_80159464(int*);
-void fn_80159554(f32, f32, f32, f32, f32, f32, f32, int, int, f32*, f32*);
+void fn_80159554(int, int, f32*, f32*, f32, f32, f32, f32, f32, f32, f32);
 void fn_80159A04(void*, int, unsigned);
 void fn_80159A4C(void*, char*, int);
 int fn_80159AAC();
