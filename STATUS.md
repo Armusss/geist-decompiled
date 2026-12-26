@@ -1464,6 +1464,20 @@ ActorAnimState, SlotAppend; u_800886C8 FxDispatchScrollSource; u_800D32E8 PadBut
 HostStateMsgHandler store order; u_80290C58 HostFleeEnterState RandUnit; u_800FDDE4 HudTimerReset/HudNotifyCheck;
 u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
 
+### 2026-12-25 sonnet-1 p107 (Phase 2; u_8024CAA0 linked, u_802052B4 one instruction position short)
+- fn_800BAFF8: floats first (only u_800C99E8 fn_800CDD10 tells the orders apart). u_80294548 not linked: needs a shared emitter list type and new base names (user decision).
+- u_8024CAA0: ScannableRailMove 115->0 (`const void*` first parameter), unit linked with its data.
+- u_802052B4: TurretWeaponMessage 272->0, TurretInit 156->0, TurretAimUpdate 252->0 (`Actor*`), TurretWeaponUpdate 319->2 aligned (one store, desc.fb4 of the 2nd emitter, scheduled later in
+  retail; no change from chained zeros, beacon by member/struct/pointer, a setter inline). TurretFireUpdate 0 with vecnorm.h and an `Actor*` parameter (tested), kept with the C stand-in.
+- u_80120D98: HazardZoneNodeCheck 11->0, HazardActorInit 56->0. HazardMsgHandler 26 is the only open function (retail colours owner r31, data r30 first).
+- u_801AE50C: fn_801AE50C 7->0, EnemyCopyState 28->0, fn_801AF7EC 36->10 (last block order x,y,z). fn_801AEEF0 (11 real) unchanged; fn_801B3DE8 waits for the asm FastSqrt.
+- u_800C99E8: fn_800CA1B0 66->0. fn_800CDD10 14, fn_800CCA88 294 unchanged.
+- u_8025ECF8: fn_80264D5C 26->19, fn_80265ACC conversion slots right (animA copied twice), ShellRollDustStart 84.0->88.3% (`p` is not kept in registers in retail; array, inline copy and
+  struct copy forms all are; `double h` proven by the frsp).
+- u_80068004: RepelPush 116->40 aligned. PlayerAimUpdate 348 and AimAssistUpdate unchanged (with the asm helpers in place 98 and 76; retail keeps one `bob` variable in f4).
+- u_8018D2D4: GhostShotDrawSprite 33->30 (FPR ranks). GhostShotDrawBeam 124 (retail shares no products; in-place corners, struct, rotate inlines all do), GhostShotDrawAll 58 (alpha byte order).
+- u_802A9824 AllyMsg unchanged (retail keeps the first m[0] in r4).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
