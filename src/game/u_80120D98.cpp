@@ -374,6 +374,12 @@ struct HazardWalkOwner {
     u32 flags;    // 0xAC
 };
 
+// Single-precision square root. An inline of its own: retail has freed the stack slot of the argument's int-to-double
+// conversion again before the result is converted back.
+static inline f32 SqrtF(double x) {
+    return (f32)sqrt(x);
+}
+
 // Whole distance of a squared one (0 when it is not positive).
 static inline s32 DistFromSquared(f32 squared) {
     s32 value = (s32)squared;
@@ -381,7 +387,7 @@ static inline s32 DistFromSquared(f32 squared) {
     if (value <= 0) {
         return 0;
     }
-    return (s32)(f32)sqrt((double)value);
+    return (s32)SqrtF(value);
 }
 
 // Name hash of the key that opens the hazard: by colour when the option is on, the shared key otherwise.
