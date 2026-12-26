@@ -126,7 +126,7 @@ void ImpTick(void*);
 int ImpMsg(int, void*);
 void GeistA28A4DogFetchInit(void*);
 void GeistA28A4StateDetach(int);
-void u801A2D90Update(int);
+void u801A2D90Update(void*);
 int u801A28A4MsgHandler(int, int*);
 void GeistA28A4StateAttach(void*);
 void FoeCreate(Actor*);

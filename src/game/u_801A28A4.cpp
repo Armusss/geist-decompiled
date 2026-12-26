@@ -185,32 +185,33 @@ int u801A28A4MsgHandler(int msg, int* p)
 
 // Per-frame update: advances the state timer and runs the current state's
 // update callback, switching states when the callback or a flag asks for it.
-int u801A2D90Update(int actor)
+int u801A2D90Update(void* owner)
 {
+    int actor = (int)owner;
     u8* state = (u8*)*(int*)(actor + 0x130);
+    int next;
 
-    if (0.0f < *(float*)(actor + 0x904) &&
-        HasCondition((void*)(actor + 0x270), 10) == 0 &&
-        HasCondition((void*)(actor + 0x270), 11) == 0) {
-        u32 next;
+    if (*(float*)(actor + 0x904) <= 0.0f ||
+        HasCondition((void*)(actor + 0x270), 10) != 0 ||
+        HasCondition((void*)(actor + 0x270), 11) != 0)
+        return 1;
 
-        if (MemFlagIsSet((void*)(actor + 0x270), 5) != 0 && state[0x14] != 1)
-            state[0x15] |= 1;
-        *(float*)state = *(float*)state + *(float*)(actor + 0x138);
-        if (lbl_803AAA08[state[0x14]].update(actor) != 0 || (state[0x15] & 1) != 0) {
-            state[0x15] &= ~1;
-            next = GeistA28A4DogFetchPickState(actor);
-            if (state[0x14] != next && lbl_803AAA08[state[0x14]].leave(actor) != 0) {
-                *(float*)state = 0.0f;
-                lbl_803AAA08[next].enter(actor);
-                ConditionSetBit((void*)(actor + 0x270), 0x40, 0);
-                ConditionSetBit((void*)(actor + 0x270), 0x41, 0);
-                ConditionSetBit((void*)(actor + 0x270), 0x43, 0);
-                ConditionSetBit((void*)(actor + 0x270), 0x42, 0);
-            }
+    if (MemFlagIsSet((void*)(actor + 0x270), 5) != 0 && state[0x14] != 1)
+        state[0x15] |= 1;
+    *(float*)state = *(float*)state + *(float*)(actor + 0x138);
+    if (lbl_803AAA08[state[0x14]].update(actor) != 0 || (state[0x15] & 1) != 0) {
+        state[0x15] &= ~1;
+        next = GeistA28A4DogFetchPickState(actor);
+        if (state[0x14] != next && lbl_803AAA08[state[0x14]].leave(actor) != 0) {
+            *(float*)state = 0.0f;
+            lbl_803AAA08[next].enter(actor);
+            ConditionSetBit((void*)(actor + 0x270), 0x40, 0);
+            ConditionSetBit((void*)(actor + 0x270), 0x41, 0);
+            ConditionSetBit((void*)(actor + 0x270), 0x43, 0);
+            ConditionSetBit((void*)(actor + 0x270), 0x42, 0);
         }
-        fn_80162658(actor, actor + 0x894);
     }
+    fn_80162658(actor, actor + 0x894);
     return 1;
 }
 
