@@ -206,7 +206,7 @@ void fn_8016D4EC(float* a, float* b);
 void fn_8016EDD8(int handle, int* pos);
 void fn_800A0094(float* in, float* out);
 void fn_80211638(float a, float b, float c, float d, Particle* p, float* pos, float* vel, int e, int f);
-int fn_80121BB4(float a, float b, float c, float d, Actor* o, int id, float* pos, u32 key);
+int fn_80121BB4(Actor* o, int id, float* pos, u32 key, float a, float b, float c, float d);
 void fn_800C5E00(int a, int b, int c, int d, int e);
 void fn_800E1C04(int a, int b, int c, int d, int e, int f, int g);
 int fn_800BAB34(Actor* a, float* out);
@@ -781,7 +781,7 @@ int CrabUpdateStrafe(Actor* a) {
                 vel[1] *= 0.0010000000474974513f;
                 vel[2] *= 0.0010000000474974513f;
                 fn_80211638(0.0f, 6000.0f, seed, 0.0f, &b->debris[b->debrisIdx], pos, vel, 0, 0);
-                b->hazard[b->debrisIdx] = fn_80121BB4(1500.0f, 1500.0f, 150.0f, 150.0f, a, a->id, pos, 0x20EE36);
+                b->hazard[b->debrisIdx] = fn_80121BB4(a, a->id, pos, 0x20EE36, 1500.0f, 1500.0f, 150.0f, 150.0f);
                 b->debrisTimer = 150.0f;
             }
         }
