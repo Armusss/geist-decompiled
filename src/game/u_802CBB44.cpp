@@ -552,11 +552,10 @@ int ActorCollisionHitCallback(void* result, void* arg)
         return 0;
 
     other = (Actor*)arg;
-    msg.actor = hit->actor;
     msg.target = other;
     msg.field08 = other->field038;
-    msg.field0C = 0.001f * (500.0f * other->field138);
     msg.hash = 0x44dc6ab;
+    msg.field0C = 0.001f * (500.0f * other->field138);
     msg.field4C = 1.0f;
     msg.dX = hit->actor->field024 - other->field024;
     msg.dY = hit->actor->field028 - other->field028;
@@ -564,13 +563,14 @@ int ActorCollisionHitCallback(void* result, void* arg)
     msg.field18 = hit->field30;
     msg.field1C = hit->field34;
     msg.field20 = hit->field38;
+    msg.field48 = hit->field0C;
+    msg.field44 = hit->field14;
     msg.field24 = hit->field3C;
     msg.field28 = hit->field40;
     msg.field2C = hit->field44;
-    msg.field3C = hit->field10;
     msg.field40 = hit->field18;
-    msg.field44 = hit->field14;
-    msg.field48 = hit->field0C;
+    msg.field3C = hit->field10;
+    msg.actor = hit->actor;
     msg.field58 = 0;
     SendMsg(msg.actor->field038, 0x407, &msg);
     return 1;
