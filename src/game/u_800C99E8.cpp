@@ -258,7 +258,7 @@ int fn_800BF2D0(Vec3* pos);
 void fn_800BC5A8(MoveOwner* o, Vec3* point);
 void fn_800E0E9C(IVec3* out, IVec3* in, int length);
 void fn_800BB8B8(MoveOwner* o, Vec3* out);
-void fn_800BAFF8(MoveOwner* o, Vec3* step, int cell, int side, Vec3* target, float frac, float length);
+void fn_800BAFF8(float frac, float length, MoveOwner* o, Vec3* step, int cell, int side, Vec3* target);
 void fn_800BAF78(Vec3* out, u32 mask, int cell, int side);
 }
 float __fabsf(float x);
@@ -1718,7 +1718,7 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
             length *= 1.0f - frac;
             frac = 0.0f;
             ConditionUpdateBit(o->cond270, 7, 1);
-            fn_800BAFF8(o, &step, cell, side, &target, frac, length);
+            fn_800BAFF8(frac, length, o, &step, cell, side, &target);
             step.x *= frac;
             step.y *= frac;
             step.z *= frac;
