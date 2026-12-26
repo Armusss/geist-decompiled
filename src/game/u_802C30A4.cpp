@@ -1557,6 +1557,18 @@ static inline void BossSetVelocity(Boss* b, const Vec3* delta) {
     }
 }
 
+static inline float MinF(float a, float b) {
+    return a < b ? a : b;
+}
+
+static inline float MaxF(float a, float b) {
+    return a > b ? a : b;
+}
+
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
 void BossRefreshStates(Boss* b) {
     Mtx34 place;
     Mtx34 rot;
@@ -1584,25 +1596,21 @@ void BossRefreshStates(Boss* b) {
         offset.y = 0.0f;
         offset.z = 0.0f;
         float in1 = *(float*)((u8*)b + 0x284);
-        float turn = *(float*)((u8*)b->cfg + 0xC4);
         float in2 = *(float*)((u8*)b + 0x27C);
+        float turn = *(float*)((u8*)b->cfg + 0xC4);
         float turnYaw = 0.4f * turn;
         if (in1 > 1.1920929e-07f) {
-            float lim = (turn * b->dt) / 1000.0f;
-            b->turn.z += lim < in1 ? lim : in1;
+            b->turn.z += MinF(turn * b->dt / 1000.0f, in1);
         } else if (in1 < -1.0f) {
-            float lim = -((turn * b->dt) / 1000.0f);
-            b->turn.z += lim > in1 ? lim : in1;
+            b->turn.z += MaxF(-(turn * b->dt / 1000.0f), in1);
         }
         if (in2 > 1.1920929e-07f) {
-            float lim = (turnYaw * b->dt) / 1000.0f;
-            b->turn.x += lim < in2 ? lim : in2;
+            b->turn.x += MinF(turnYaw * b->dt / 1000.0f, in2);
         } else if (in2 < -1.0f) {
-            float lim = -((turnYaw * b->dt) / 1000.0f);
-            b->turn.x += lim > in2 ? lim : in2;
+            b->turn.x += MaxF(-(turnYaw * b->dt / 1000.0f), in2);
         }
         float maxYaw = *(float*)((u8*)b->cfg + 8);
-        b->turn.x = b->turn.x < -maxYaw ? -maxYaw : (b->turn.x > maxYaw ? maxYaw : b->turn.x);
+        b->turn.x = ClampF(b->turn.x, -maxYaw, maxYaw);
         if (__fabsf(in1) > 1.1920929e-07f)
             b->unk258 = *(float*)((u8*)b + 0x2B0);
         if (HasCondition(&b->flags270, 0) != 0) {
@@ -1624,9 +1632,9 @@ void BossRefreshStates(Boss* b) {
         delta.y = 0.0f;
         delta.z = 0.0f;
         fn_800A0030(&delta, &rot, &delta);
-        place.m[2][1] += delta.x;
-        place.m[2][2] += delta.y;
-        place.m[2][3] += delta.z;
+        place.m[2][1] = delta.x + place.m[2][1];
+        place.m[2][2] = delta.y + place.m[2][2];
+        place.m[2][3] = delta.z + place.m[2][3];
         ModelSetMatrix(b->model, &place, (char*)b->bone);
     } else if (HasCondition(&b->flags270, 0xC) != 0) {
         fn_800CC2D0(b, 0, 0, 0);
@@ -1639,9 +1647,10 @@ void BossRefreshStates(Boss* b) {
                 b->unk258 = 0.0f;
                 PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
                 b->pos = ((BossBone*)b->bone)->pos;
-                b->ipos[0] = (int)((BossBone*)b->bone)->pos.x;
-                b->ipos[1] = (int)((BossBone*)b->bone)->pos.y;
-                b->ipos[2] = (int)((BossBone*)b->bone)->pos.z;
+                Vec3& root = ((BossBone*)b->bone)->pos;
+                b->ipos[0] = (int)root.x;
+                b->ipos[1] = (int)root.y;
+                b->ipos[2] = (int)root.z;
             } else {
                 Vec3Set(&e, b->turn.z, 0.0f, 0.0f);
                 EulerNormalize(&e, &e);
