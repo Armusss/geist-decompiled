@@ -49,10 +49,10 @@ A good build ends with `build/GITE01/main.dol: OK`.
 - **Libraries:** done. All 216 files build from source and match (Dolphin SDK 86, MSL_C 53, MetroTRK 30, MusyX 26, zlib 12, Runtime 9).
   Every library function is assigned to a file. Code that was assembly originally (exception vectors, cache and
   context-switch routines) is kept as assembly.
-- **Game code** (CodeWarrior GC/1.3.2, C++) is split into 346 provisional units; file boundaries are corrected
-  as files get matched. 195 are fully matched, each verified byte-identical in the linked DOL, and 151 more are
+- **Game code** (CodeWarrior GC/1.3.2, C++) is split into 345 provisional units; file boundaries are corrected
+  as files get matched. 196 are fully matched, each verified byte-identical in the linked DOL, and 149 more are
   partly matched (orange on the progress map): they have C source and some of their functions already compile
-  to the original bytes. Across the game code, 6,223 of 7,151 functions match. STATUS.md has the per-unit queue.
+  to the original bytes. Across the game code, 6,227 of 7,151 functions match. STATUS.md has the per-unit queue.
 - There's no symbol map on the disc, so names are descriptive guesses except for SDK/runtime functions that
   were recognised by signature. Placeholders are `fn_`/`lbl_` followed by the address.
 - `loader.rel` is left out: its imports from main.dol use ELF-style section indices with absolute addresses,
