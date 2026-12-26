@@ -114,7 +114,7 @@ void fn_800857A8();
 void fn_80093F88(int, u8, u8, u8, u8);
 void fn_80096C74(f64, f64);
 void fn_80096DD0(int, int, int, int);
-void fn_80097DD0(f64, int);
+void fn_80097DD0(int, f64);
 void fn_8009851C(u32, u32, u32);
 void fn_8009EC5C(void*, void*);
 void fn_8009F7A8(void*, void*);
@@ -586,7 +586,7 @@ void fn_8015779C(f32 dt, int mode, int view, int flag) {
             DeferFlush3();
             fn_80096C74(lbl_804D2F2C, lbl_804D2F30);
             for (i = 0; i < lbl_804D2F38; i++) {
-                fn_80097DD0(lbl_804D2F34, 0);
+                fn_80097DD0(0, lbl_804D2F34);
             }
             if (lbl_804D2F3C != 0) {
                 fn_80096DD0(0xff, 0xff, 0xff, 0xc0);

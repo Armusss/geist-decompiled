@@ -127,7 +127,7 @@ void fn_800857A8();
 void fn_80093F88(int, int, int, int, int);
 void fn_80096C74(f64, f64);
 void fn_80096DD0(int, int, int, int);
-void fn_80097DD0(f64, int);
+void fn_80097DD0(int, f64);
 void fn_8009851C(u32, u32, u32);
 void fn_8009EC5C(void*, void*);
 void fn_8009ED70(void*, void*);
