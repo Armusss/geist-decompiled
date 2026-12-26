@@ -333,7 +333,7 @@ FireActor* fn_800C7E80(void* desc);
 void fn_8016D440(Vec3* out, Vec3* in);
 int fn_8016F120(void* fx, int* pos);
 void fn_8016EEF4(int handle);
-void fn_80211638(void* p, ImpThrow* t, int a, int b, int c, float age, float life, float angle, float f4);
+void fn_80211638(float age, float life, float angle, float f4, void* p, ImpThrow* t, int a, int b, int c);
 void fn_80211470(float dt, void* p, int size, int count);
 void fn_80210D80(void* p, int size, int count, int tex, int a, void* params, void* colors);
 void fn_8007C5C8(ImpThrow* t, int a);
@@ -513,7 +513,7 @@ int ImpFireBallSpawn(int owner, ImpThrow* t, int n) {
 
             for (j = 0; j < sFlameCounts[i]; j++) {
                 float r = rand() / 32767.0f;
-                fn_80211638(&base[j], &f->t, 0, 0, 0, 250.0f - j * step, sFlameLife[i], 360.0f * r, 0.0f);
+                fn_80211638(250.0f - j * step, sFlameLife[i], 360.0f * r, 0.0f, &base[j], &f->t, 0, 0, 0);
             }
             base += sFlameCounts[i];
         }

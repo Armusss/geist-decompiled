@@ -332,7 +332,7 @@ FireActor* fn_800C7E80(void* desc);
 void fn_8016D440(Vec3* out, Vec3* in);
 int fn_8016F120(void* fx, int* pos);
 void fn_8016EEF4(int handle);
-void fn_80211638(void* p, ImpThrow* t, int a, int b, int c, float age, float life, float angle, float f4);
+void fn_80211638(float age, float life, float angle, float f4, void* p, ImpThrow* t, int a, int b, int c);
 void fn_80211470(float dt, void* p, int size, int count);
 void fn_80210D80(void* p, int size, int count, int tex, int a, void* params, void* colors);
 void fn_8007C5C8(ImpThrow* t, int a);
