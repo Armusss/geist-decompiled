@@ -119,7 +119,7 @@ extern "C" {
 void fn_8006811C(void* p, u32 hash);
 int TimerAdd(float t, void* fn, void* arg, float f);
 int fn_800498D0(void* p);
-void ActorUpdate(float dt, void* a);
+void ActorUpdate(void* a, float dt);
 void fn_800A0AC4(float* q, void* m);
 void fn_800A0EF0(void* m, float* q);
 void MtxGetEuler(float* e, const void* m);
@@ -508,7 +508,7 @@ void RivetUpdate(float dt, RivetActor* a) {
             }
         }
     }
-    ActorUpdate(dt, a);
+    ActorUpdate(a, dt);
 }
 
 // Sets the "busy" flag of a player object (0x26D8) and returns 0.
