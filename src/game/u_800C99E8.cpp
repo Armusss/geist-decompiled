@@ -722,34 +722,43 @@ static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
 extern "C" int fn_800CADE0(MoveOwner* o) {
     int result = 0;
     if (HasCondition(o->cond270, 0x26) && o->kind->leap[o->state288] > 0.0f) {
-        u8 blocked = 1;
-        Vec3 mid = {0.0f, 0.0f, 0.0f};
-        Vec3 up = {0.0f, 0.0f, 1.0f};
+        float reach;
+        Vec3 toTarget;
         Vec3 forward;
+        Vec3 pos;
+        Vec3 end;
+        Vec3 mid = {0.0f, 0.0f, 0.0f};
+        Vec3 target;
+        Vec3 toNear;
+        Vec3 toFar;
+        Vec3 side;
+        Vec3 up = {0.0f, 0.0f, 1.0f};
+        Vec3 unitForward;
+        Vec3 unitTarget;
+        float near;
+        float sign;
+        float lengthFar;
+        Vec3 farCenter;
+        Vec3 nearCenter;
+        u8 blocked = 1;
+
         fn_8016D4EC(&forward.x, o->dir);
         ConditionSetBit(o->cond270, 0x26, 0);
-        float reach = 57.29578f * o->kind->leap[o->state288] / o->kind->turnRate;
-        float near = 0.25f * reach;
-        Vec3 pos;
+        reach = 57.29578f * o->kind->leap[o->state288] / o->kind->turnRate;
+        near = 0.25f * reach;
         pos.x = o->x84;
         pos.y = o->y88;
         pos.z = o->z8C;
-        Vec3 target;
         fn_800BB8B8(o, &target);
-        Vec3 toTarget;
         toTarget.x = target.x - pos.x;
         toTarget.y = target.y - pos.y;
         toTarget.z = target.z - pos.z;
-        Vec3 unitForward;
         fn_800E1098(&unitForward.x, &forward.x, 1.0f);
-        Vec3 unitTarget;
         fn_800E1098(&unitTarget.x, &toTarget.x, 1.0f);
-        Vec3 side;
+        float dot = unitTarget.x * unitForward.x + unitTarget.y * unitForward.y + unitTarget.z * unitForward.z;
         side.x = toTarget.y * forward.z - toTarget.z * forward.y;
         side.y = toTarget.z * forward.x - toTarget.x * forward.z;
         side.z = toTarget.x * forward.y - toTarget.y * forward.x;
-        float dot = unitTarget.x * unitForward.x + unitTarget.y * unitForward.y + unitTarget.z * unitForward.z;
-        float sign;
         if (side.z > 0.0f) {
             sign = 1.0f;
             side.x = forward.y * up.z - forward.z * up.y;
@@ -762,27 +771,24 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
             side.z = up.x * forward.y - up.y * forward.x;
         }
         fn_800E1098(&side.x, &side.x, reach);
-        float farX = pos.x + side.x;
-        float farY = pos.y + side.y;
-        float farZ = pos.z + side.z;
+        farCenter.x = pos.x + side.x;
+        farCenter.y = pos.y + side.y;
+        farCenter.z = pos.z + side.z;
         fn_800E1098(&side.x, &side.x, near);
-        Vec3 toFar;
-        toFar.x = target.x - farX;
-        toFar.y = target.y - farY;
-        toFar.z = target.z - farZ;
-        float nearX = pos.x + side.x;
-        float nearY = pos.y + side.y;
-        float nearZ = pos.z + side.z;
-        float lengthFar = fn_800E1020(&toFar.x);
-        Vec3 toNear;
-        toNear.x = target.x - nearX;
-        toNear.y = target.y - nearY;
-        toNear.z = target.z - nearZ;
+        nearCenter.x = pos.x + side.x;
+        nearCenter.y = pos.y + side.y;
+        nearCenter.z = pos.z + side.z;
+        toFar.x = target.x - farCenter.x;
+        toFar.y = target.y - farCenter.y;
+        toFar.z = target.z - farCenter.z;
+        lengthFar = fn_800E1020(&toFar.x);
+        toNear.x = target.x - nearCenter.x;
+        toNear.y = target.y - nearCenter.y;
+        toNear.z = target.z - nearCenter.z;
         float lengthNear = fn_800E1020(&toNear.x);
         float ratioFar = reach / lengthFar;
         float ratioNear = near / lengthNear;
 
-        Vec3 end;
         if (ratioFar < 1.0f) {
             float angle = fn_800A109C(ratioFar);
             Vec3 angles;
@@ -791,14 +797,22 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
             EulerNormalize(&angles, &angles);
             fn_8016D4EC(&end.x, &angles.x);
             fn_800E1098(&end.x, &end.x, reach);
-            end.x += farX;
-            end.y += farY;
-            end.z += farZ;
-            if ((pos.x - end.x) * forward.x + (pos.y - end.y) * forward.y + (pos.z - end.z) * forward.z < 0.0f
+            end.x += farCenter.x;
+            end.y += farCenter.y;
+            end.z += farCenter.z;
+            float forwardX = forward.x;
+            float forwardY = forward.y;
+            float dx = end.x - target.x;
+            float dy = end.y - target.y;
+            Vec3 back;
+            back.x = pos.x - end.x;
+            back.y = pos.y - end.y;
+            back.z = pos.z - end.z;
+            if (back.x * forward.x + back.y * forward.y + back.z * forward.z < 0.0f
                 || dot > 0.999f) {
-                float slopeForward = forward.y / forward.x;
+                float slopeForward = forwardY / forwardX;
                 mid.z = 128.0f;
-                float slopeEnd = (end.y - target.y) / (end.x - target.x);
+                float slopeEnd = dy / dx;
                 float baseForward = pos.y - slopeForward * pos.x;
                 float baseEnd = end.y - slopeEnd * end.x;
                 mid.x = (baseEnd - baseForward) / (slopeForward - slopeEnd);
@@ -825,16 +839,23 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
             EulerNormalize(&angles, &angles);
             fn_8016D4EC(&end.x, &angles.x);
             fn_800E1098(&end.x, &end.x, near);
-            end.x += nearX;
-            end.y += nearY;
-            end.z += nearZ;
-            if ((pos.x - end.x) * (end.x - target.x) + (pos.y - end.y) * (end.y - target.y)
-                        + (pos.z - end.z) * (end.z - target.z)
+            end.x += nearCenter.x;
+            end.y += nearCenter.y;
+            end.z += nearCenter.z;
+            float forwardX = forward.x;
+            float forwardY = forward.y;
+            float dx = end.x - target.x;
+            float dy = end.y - target.y;
+            Vec3 back;
+            back.x = pos.x - end.x;
+            back.y = pos.y - end.y;
+            back.z = pos.z - end.z;
+            if (back.x * (end.x - target.x) + back.y * (end.y - target.y) + back.z * (end.z - target.z)
                     > 0.0f
                 || dot > 0.999f) {
-                float slopeForward = forward.y / forward.x;
+                float slopeForward = forwardY / forwardX;
                 mid.z = 128.0f;
-                float slopeEnd = (end.y - target.y) / (end.x - target.x);
+                float slopeEnd = dy / dx;
                 float baseForward = pos.y - slopeForward * pos.x;
                 float baseEnd = end.y - slopeEnd * end.x;
                 mid.x = (baseEnd - baseForward) / (slopeForward - slopeEnd);
@@ -855,8 +876,8 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
 
     if (HasCondition(o->cond270, 0x27)) {
         Vec3 heading;
-        fn_8016D4EC(&heading.x, o->dir);
         Vec3 toGoal;
+        fn_8016D4EC(&heading.x, o->dir);
         fn_800BB8B8(o, &toGoal);
         toGoal.x -= o->x84;
         toGoal.y -= o->y88;
@@ -874,14 +895,14 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
     }
     if (NeoAgentIsCurrent((int)o) && !HasCondition(o->cond270, 0x27) && !HasCondition(o->cond270, 0x28)
         && !HasCondition(o->cond270, 0x40)) {
+        Vec3 unitVel;
+        Vec3 unitGoal;
         Vec3 toGoal;
         fn_800BB8B8(o, &toGoal);
         toGoal.x -= o->x84;
         toGoal.y -= o->y88;
         toGoal.z -= o->z8C;
-        Vec3 unitVel;
         fn_800E1098(&unitVel.x, o->vel, 1.0f);
-        Vec3 unitGoal;
         fn_800E1098(&unitGoal.x, &toGoal.x, 1.0f);
         if (unitGoal.x * unitVel.x + unitGoal.y * unitVel.y + unitGoal.z * unitVel.z < 0.999f
             && fn_800BAF40(o) != -2 && fn_800BAF40(o) != -1) {
