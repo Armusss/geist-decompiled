@@ -116,9 +116,10 @@ static inline int TurfCarve(int& mem, int& avail, int bytes) {
     return start;
 }
 
-// Turns a zone's item offsets back into relative values and clears the item list.
-static inline void TurfZoneRelease(TurfZone* zone) {
-    if (zone->items != 0) {
+// Turns a zone's item offsets back into relative values, clears the item list and returns it (the caller frees it).
+static inline TurfItem* TurfZoneRelease(TurfZone* zone) {
+    TurfItem* items = zone->items;
+    if (items != 0) {
         for (int i = 0; i < zone->itemCount; i++) {
             TurfItem* item = &zone->items[i];
             item->offA -= zone->baseA;
@@ -133,6 +134,7 @@ static inline void TurfZoneRelease(TurfZone* zone) {
     zone->baseC = 0;
     zone->baseD = 0;
     zone->baseE = 0;
+    return items;
 }
 
 // 0x80012E04 stores one byte into an 8x4-tiled texture buffer.
@@ -186,24 +188,19 @@ void TurfStartPending(void) {
 
 // 0x80012F78 releases zones whose streaming finished (state 3).
 void TurfReleaseFinished(void) {
-    int off;
     int i;
-    TurfZone* zone;
     if (lbl_804D418C != 0 && lbl_804D2630 != 0) {
-        off = 0;
         lbl_804D418C = 0;
         for (i = 0; i < lbl_804D417C; i++) {
-            zone = (TurfZone*)((u8*)lbl_804D416C + off);
+            TurfZone* zone = &lbl_804D416C[i];
             if (zone->state == 3) {
                 if (zone->items != 0) {
                     zone->state = 0;
-                    TurfZoneRelease(zone);
-                    StreamFree(0);
+                    StreamFree(TurfZoneRelease(zone));
                 } else {
                     lbl_804D418C = 1;
                 }
             }
-            off += 0x48;
         }
     }
 }
