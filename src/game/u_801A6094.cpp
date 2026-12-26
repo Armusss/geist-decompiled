@@ -440,7 +440,7 @@ struct TargetLostMsg {
 
 extern "C" {
 void SendMsg(int to, int msg, void* data);
-void fn_80162610(void* actor, void* data);
+void fn_80162610(void* actor, void* data, int msg);
 void fn_800CB8BC(Actor* actor, ActorContext* ctx, int a, int b);
 }
 
@@ -455,7 +455,7 @@ int GeistA28A4Message(int msg, Actor* actor) {
 
     switch (msg) {
     case 0x1b83833f:
-        fn_80162610(actor, (u8*)actor + 0x894);
+        fn_80162610(actor, (u8*)actor + 0x894, 0x1B83833F);
         lbl_803AAAD8[ai->state].change(actor, ai->unk14);
         lbl_803AAAD8[ai->unk14].update(actor);
         break;
