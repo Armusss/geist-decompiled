@@ -256,7 +256,7 @@ void* VAlloc(int size);
 void fn_80090634(int anim, int a, int b, int c);
 int rand(void);
 float fn_8008E5CC(int anim, int slot);
-void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
+void fn_80037EC0(u32 handle, int texture, int set, u8 r, u8 g, u8 b, u8 a);
 void fn_800381F8(int model, int a, int r, int g, int b, int al);
 void fn_800CDD10(void);
 }
@@ -1213,23 +1213,24 @@ void BossUpdateParts(Boss* b, BossState* s) {
             g = 0;
             bl = 0;
         } else {
-            float t;
             if (s->partHp[i] > 0.0f) {
                 r = g = bl = pulse;
                 anyPart = 1;
             } else {
                 r = g = bl = 0;
             }
-            t = s->partFlash[i];
-            if (t >= 0.0f) {
-                float f = FlashFrac(t);
+            if (s->partFlash[i] >= 0.0f) {
+                float f = FlashFrac(s->partFlash[i]);
                 float inv = 1.0f - f;
-                r = ClampByte((int)(255.0f * f + (float)r * inv));
-                g = ClampByte((int)((float)g * inv));
-                bl = ClampByte((int)((float)bl * inv));
+                int v = (int)(255.0f * f + (float)r * inv);
+                r = ClampByte(v);
+                v = (int)((float)g * inv);
+                g = ClampByte(v);
+                v = (int)((float)bl * inv);
+                bl = ClampByte(v);
             }
         }
-        fn_80037EC0(b->model, sPartNodesA[i], 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
+        fn_80037EC0(b->model, sPartNodesA[i], 1, r, g, bl, 0xFF);
     }
     if (anyPart) {
         fn_80037EC0(b->model, lbl_804D3AB0, 1, 200, 200, 200, 0xFF);
@@ -1237,21 +1238,22 @@ void BossUpdateParts(Boss* b, BossState* s) {
         int r;
         int g;
         int bl;
-        float t;
         if (s->heartHp > 0.0f) {
             r = g = bl = pulse;
         } else {
             r = g = bl = 0;
         }
-        t = s->heartFlash;
-        if (t >= 0.0f) {
-            float f = FlashFrac(t);
+        if (s->heartFlash >= 0.0f) {
+            float f = FlashFrac(s->heartFlash);
             float inv = 1.0f - f;
-            r = ClampByte((int)(255.0f * f + (float)r * inv));
-            g = ClampByte((int)((float)g * inv));
-            bl = ClampByte((int)((float)bl * inv));
+            int v = (int)(255.0f * f + (float)r * inv);
+            r = ClampByte(v);
+            v = (int)((float)g * inv);
+            g = ClampByte(v);
+            v = (int)((float)bl * inv);
+            bl = ClampByte(v);
         }
-        fn_80037EC0(b->model, lbl_804D3AB0, 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
+        fn_80037EC0(b->model, lbl_804D3AB0, 1, r, g, bl, 0xFF);
     }
 }
 
