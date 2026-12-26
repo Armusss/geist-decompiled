@@ -156,13 +156,13 @@ extern float lbl_804D39FC;
 
 extern "C" {
 int ModelAnimate(int model, char* bone, int b);
-int fn_8003A1F0(int a, int b, int c);
+Mtx34* fn_8003A1F0(int model, int pose, int map);
 int ModelBoneHitSweep(int from, int to, int model, int c, int* d, int* e, Vec3* point, Vec3* normal, u32* flags, int* hit);
 int fn_800AFD20(Boss* b);
 struct Skin;
 Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
 int fn_800BA84C(int i);
-void fn_8003F15C(int b, int c, int d, void* e, int f, float a);
+void fn_8003F15C(int model, Mtx34* bones, int count, void* lights, int params, float alpha);
 void fn_8000F550(void* ids, int n);
 void TextureLoad(s16* ids, int n);
 void ModelLoadIds(s16* ids, int n);
@@ -450,7 +450,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
         if ((m->flags & 0x20000000) != 0)
             return 1;
         {
-            int c = fn_8003A1F0(b->model, b->bone, ModelAnimate(b->model, 0, 0));
+            Mtx34* c = fn_8003A1F0(b->model, b->bone, ModelAnimate(b->model, 0, 0));
             int* box = m->arg1;
             u32 tmp;
             Vec3 normal;
@@ -463,7 +463,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
             hi.x = (float)box[3];
             hi.y = (float)box[4];
             hi.z = (float)box[5];
-            if (ModelBoneHitSweep((int)&lo, (int)&hi, b->model, c, &m->p14, &m->p18, &out, &normal, &tmp,
+            if (ModelBoneHitSweep((int)&lo, (int)&hi, b->model, (int)c, &m->p14, &m->p18, &out, &normal, &tmp,
                                   &m->hitIndex) != 0) {
                 ((int*)m)[12] = (int)out.x;
                 ((int*)m)[13] = (int)out.y;
@@ -486,14 +486,14 @@ int BossMsgHandler(int msg, BossMsg* m) {
         float v = 1.0f;
         b->lastDamage = 0.0f;
         int model = fn_800AFD20(b);
-        int a = fn_8003A1F0(model, b->bone, ModelAnimate(b->model, 0, 0));
+        Mtx34* a = fn_8003A1F0(model, b->bone, ModelAnimate(b->model, 0, 0));
         void* p = (u8*)m + 0x10;
         if (s->mode % 2 != 0)
             p = SkinBlendTint((Skin*)p, 0, 0, 0, 1.0f);
         if (b->phase == 6) {
             float total = (float)fn_800BA84C(9);
-            float t = (total - b->phaseTimer) / total;
-            v = Clamp01(t);
+            v = (total - b->phaseTimer) / total;
+            v = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
             if (v == 0.0f)
                 return 1;
         }
