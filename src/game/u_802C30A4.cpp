@@ -361,8 +361,8 @@ extern const float lbl_804DAEB0;
 extern const float lbl_804DAEB4;
 
 extern "C" {
-int fn_802D1640(float a, float b, float c, float d, float e, float f, float g, float h, Boss* owner, Vec3* pos,
-                u32 hash, int mask, int one, float i, float j, float k);
+int fn_802D1640(Boss* owner, Vec3* pos, float rStart, float rEnd, u32 hash, float f84, u32 mask, float growTime,
+                float delay, float width, float spin, float rise, int flag, float low, float high, float fB4);
 }
 extern int lbl_804D3A3C;
 extern int lbl_804D3A40;
@@ -757,8 +757,8 @@ static inline int BossSpawnRing(Boss* b, Vec3* pos) {
         speed *= -1.0f;
     }
     z = b->pos.z + lbl_804D3A1C;
-    return fn_802D1640(lbl_804D3A20, lbl_804D3A24, 3400.0f, lbl_804D3A34, 0.0f, lbl_804D3A28, speed, lbl_804D3A30, b, pos,
-                       0xF62EAC61, mask[0], 1, z, lbl_804D3A2C * (float)lbl_804D3A40 + z, lbl_804D3A38);
+    return fn_802D1640(b, pos, lbl_804D3A20, lbl_804D3A24, 0xF62EAC61, 3400.0f, mask[0], lbl_804D3A34, 0.0f,
+                       lbl_804D3A28, speed, lbl_804D3A30, 1, z, lbl_804D3A2C * (float)lbl_804D3A40 + z, lbl_804D3A38);
 }
 
 // Per-frame boss update: runs the state table callbacks, the burn marks, the quake cycle, the falling rings and the
@@ -881,7 +881,6 @@ int BossUpdate(void* owner) {
         Vec3 pos;
         int mask[1];
         float speed;
-        float z;
         int first;
         int k;
         int ring;
@@ -906,9 +905,9 @@ int BossUpdate(void* owner) {
         if (Rand() % 2) {
             speed *= -1.0f;
         }
-        z = b->pos.z + lbl_804D3A1C;
-        ring = fn_802D1640(lbl_804D3A20, lbl_804D3A24, 3400.0f, lbl_804D3A34, 0.0f, lbl_804D3A28, speed, lbl_804D3A30, b, &pos,
-                           0xF62EAC61, mask[0], 1, z, lbl_804D3A2C * (float)lbl_804D3A40 + z, lbl_804D3A38);
+        ring = fn_802D1640(b, &pos, lbl_804D3A20, lbl_804D3A24, 0xF62EAC61, 3400.0f, mask[0], lbl_804D3A34, 0.0f,
+                           lbl_804D3A28, speed, lbl_804D3A30, 1, b->pos.z + lbl_804D3A1C,
+                           b->pos.z + lbl_804D3A1C + lbl_804D3A2C * (float)lbl_804D3A40, lbl_804D3A38);
         *(int*)s->list.Insert((char*)s->list.End(), 4) = ring;
         BossSendSetting((int)s->list.End()[-1], 0xCD52CF56, 1);
     }
