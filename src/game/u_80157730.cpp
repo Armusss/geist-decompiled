@@ -123,7 +123,7 @@ void fn_800BB3A0();
 void fn_800C5E5C();
 void fn_800C5E9C(int);
 int fn_800C6448();
-void fn_800EBBB8(f64, int, int);
+void fn_800EBBB8(int, int, f64);
 void fn_800EC614(int, int, int, int);
 void fn_800EC80C(int, int, int, int);
 void fn_800EC9DC(int, int, int, int);
@@ -957,7 +957,7 @@ void fn_80158834() {
             PromptColor arg = msg;
             fn_801EA880((void*)lbl_804D2F48, &arg, 0x50, 0x82, 0xe, 0x10, 0);
         }
-        fn_800EBBB8(now, 0x104, 0x45);
+        fn_800EBBB8(0x104, 0x45, now);
         fn_801EAEAC();
         SystemPoll();
         if (elapsed <= 0.0f) {

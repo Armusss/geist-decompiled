@@ -142,7 +142,7 @@ int fn_800C6448();
 void fn_800DE0C4(f64);
 int SaveCommand(int, int);
 void fn_800DE9D8();
-void fn_800EBBB8(f64, int, int);
+void fn_800EBBB8(int, int, f64);
 void fn_800EC614(int, int, int, int);
 void fn_800EC80C(int, int, int, int);
 void fn_800EC9DC(int, int, int, int);

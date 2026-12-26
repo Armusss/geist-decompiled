@@ -106,7 +106,7 @@ void fn_800EBED8(int style, int height);
 void fn_800EC0C4(int style, int height);
 void fn_800EC214(int style, int oldHeight, int newHeight);
 void fn_800ECB18(void);
-void fn_800EBBB8(float scale, int x, int y);
+void fn_800EBBB8(int x, int y, float scale);
 void fn_801EA880(const char* text, Color4* color, int x, int y, int font, int a, int b);
 void fn_801EAEAC(void);
 }
@@ -354,7 +354,7 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
                     color = lbl_804D3D90;
                     fn_801EA880(label, &color, lbl_804D3D98 + 0x1E, y, font, 0x10, 0);
                     if (i == lbl_804D5864) {
-                        fn_800EBBB8(dt, lbl_804D3DAC + 100, y + lbl_804D3DB0);
+                        fn_800EBBB8(lbl_804D3DAC + 100, y + lbl_804D3DB0, dt);
                     }
                     y -= lbl_804D3DA0;
                 }
