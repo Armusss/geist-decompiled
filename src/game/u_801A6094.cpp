@@ -184,7 +184,7 @@ extern "C" void fn_800B5004(Vec3* out, Vec3* in);
 void MemCopyVec3(float* dest, float* src);
 extern "C" void fn_800BBCA8(Actor* actor);
 void ExtraTrailAttach(void* holder);
-extern "C" void fn_801D55CC(void);
+extern "C" void fn_801D55CC(void* effect);
 void fn_800A7B08(void* cond, int a, int b);
 void fn_800A7A54(void* cond, int a, int b);
 
@@ -1094,11 +1094,13 @@ int GeistA81D0EnterState19(void* p) {
 // either restarts the animation set or detaches the extra trail, and finally
 // clears the pending interaction pointer. Returns 1, or 0 without an actor.
 // Name is a guess.
-int GeistA8370EnterState18(Actor* actor) {
+int GeistA8370EnterState18(void* owner) {
+    AiStateMachine* ai;
+    Actor* actor = (Actor*)owner;
     if (actor == 0)
         return 0;
 
-    AiStateMachine* ai = actor->ai;
+    ai = actor->ai;
     Vec3 zero;
     zero.x = 0.0f;
     zero.y = 0.0f;
@@ -1120,34 +1122,12 @@ int GeistA8370EnterState18(Actor* actor) {
     if (actor->unk5F0 != 0) {
         ExtraTrailAttach(actor->unk5F0);
         if (actor->unk5F4 != 0) {
-            fn_801D55CC();
+            fn_801D55CC(actor->unk5F4);
             actor->unk5F4 = 0;
         }
     
     } else {
-        AiStateMachine* anim = actor->ai;
-        if (HasCondition(&actor->conditions, 0x0c) != 0) {
-            ConditionSetBit(&actor->conditions, 0x0c, 0);
-            ConditionSetBit(&actor->conditions, 0x0e, 1);
-            fn_8008F4E8(actor->zone, 0);
-            fn_8008F378(actor->zone);
-            fn_8008F4EC(actor->zone, 0);
-        }
-        int count = AnimBankGetSetCount(actor->context->value14,
-                                        actor->context->value1C,
-                                        lbl_803AAAD8[anim->state].unk00);
-        if (count != 0 && count >= 0) {
-            anim->unk04 = fn_800A1BC8(actor->context->value14,
-                                      actor->context->value1C,
-                                      lbl_803AAAD8[anim->state].unk00, 0, 0);
-            fn_8008F230(actor->zone, 0, 1, 100.0f);
-            ConditionSetBit(&actor->conditions, 0, 0);
-            fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
-            if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
-                fn_8016EEF4(anim->unk28);
-                anim->unk28 = -1;
-            }
-        }
+        DogActorPlayStateAnim(actor, 0, 0, 1);
     }
 
     fn_800A7B08(&actor->conditions, 4, 0);
@@ -1201,7 +1181,6 @@ int GeistA85BCEnterState17(Actor* actor) {
 // facing direction and restarts the animation set, picking the clip from that
 // direction or at random. Returns 1. Name is a guess.
 int GeistA875CEnterState16(Actor* actor) {
-    AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
     ai->state = 0x10;
     ai->unk14 = 0x10;
@@ -1211,35 +1190,7 @@ int GeistA875CEnterState16(Actor* actor) {
     if (ai->unk30 == 3)
         ai->unk30 = 0;
 
-    int dir = ai->unk30;
-    anim = actor->ai;
-    if (HasCondition(&actor->conditions, 0x0c) != 0) {
-        ConditionSetBit(&actor->conditions, 0x0c, 0);
-        ConditionSetBit(&actor->conditions, 0x0e, 1);
-        fn_8008F4E8(actor->zone, 0);
-        fn_8008F378(actor->zone);
-        fn_8008F4EC(actor->zone, 0);
-    }
-
-    int count = AnimBankGetSetCount(actor->context->value14,
-                                    actor->context->value1C,
-                                    lbl_803AAAD8[anim->state].unk00);
-    if (count != 0) {
-        if (dir < 0)
-            dir = rand() % count;
-        else if (dir > count)
-            return 1;
-        anim->unk04 = fn_800A1BC8(actor->context->value14,
-                                  actor->context->value1C,
-                                  lbl_803AAAD8[anim->state].unk00, dir, 0);
-        fn_8008F230(actor->zone, 0, 1, 100.0f);
-        ConditionSetBit(&actor->conditions, 0, 0);
-        fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
-        if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
-            fn_8016EEF4(anim->unk28);
-            anim->unk28 = -1;
-        }
-    }
+    DogActorPlayStateAnim(actor, ai->unk30, 0, 1);
     return 1;
 }
 
