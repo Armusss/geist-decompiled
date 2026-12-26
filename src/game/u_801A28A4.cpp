@@ -242,8 +242,9 @@ void GeistA28A4StateDetach(int self)
 
 // Allocates the 0x24-byte state buffer, installs the handlers and enters the
 // initial state chosen by the actor query at 0x801A5E00.
-void GeistA28A4StateAttach(int self)
+void GeistA28A4StateAttach(void* owner)
 {
+    int self = (int)owner;
     char* mem = (char*)VAlloc(0x24);
 
     if (mem == 0) {
@@ -269,8 +270,9 @@ void GeistA28A4StateAttach(int self)
 
 // Allocates the 0x24-byte dog-fetch state buffer, installs the state
 // callbacks and enters the initial state chosen by fn_801A5E00.
-void GeistA28A4DogFetchInit(int self)
+void GeistA28A4DogFetchInit(void* owner)
 {
+    int self = (int)owner;
     char* mem = (char*)VAlloc(0x24);
 
     if (mem == 0) {
@@ -294,7 +296,7 @@ void GeistA28A4DogFetchInit(int self)
     mem[0x16] = 0;
     mem[0x14] = (u8)GeistA28A4DogFetchPickState(self);
 
-    lbl_803AAA08[(u8)mem[0x14]].enter(self);
+    lbl_803AAA08[((u8*)mem)[0x14]].enter(self);
 
     lbl_804D3090 = AssetFind(0xF1754BF2, 0x46B8BB2);
     lbl_804D3094 = AssetFind(0xF1754BF2, 0x68539EA1);
