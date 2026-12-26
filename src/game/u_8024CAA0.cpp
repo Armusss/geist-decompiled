@@ -298,7 +298,7 @@ struct CamQuery {
 // Owner-side rail callback object reachable from CamObj::f44.
 struct Obj44 {
     u8 pad00[0x0c];
-    int (*fn0c)(CamObj* obj, CamActor* actor, QueryResult* res);  // 0x0c
+    int (*fn0c)(const CamObj* obj, CamActor* actor, QueryResult* res);  // 0x0c
     void* field10;                                                // 0x10
 };
 
@@ -364,8 +364,10 @@ extern u32 lbl_804D3044;
 // Per-frame move along the actor's rail: aim the actor at either its owner or
 // its own target, then either report a contact (message 0x407) or create a
 // hazard spline. 0x8024CF24.
-bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
+bool ScannableRailMove(float scale, const void* objp, CamActor* actor) {
     s32 rx, ry, rz;
+    Vec3i* hitPos;
+    const CamObj* obj = (const CamObj*)objp;
     u8 color[4];
     QueryCtx ctx;
     Vec3 euler;
@@ -480,7 +482,8 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
             return obj->f44->fn0c(obj, actor, &res) == 0;
         }
 
-        fn_8016F120(obj->f2c, &res.pos);
+        hitPos = &res.pos;
+        fn_8016F120(obj->f2c, hitPos);
 
         if (res.found) {
             float speed;
@@ -503,7 +506,7 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
             msg.rx = (s32)actor->rot.x;
             msg.ry = (s32)actor->rot.y;
             msg.rz = (s32)actor->rot.z;
-            msg.pos = res.pos;
+            msg.pos = *hitPos;
             msg.zero48 = res.a;
             msg.m44 = res.c;
             msg.normal = res.normal;
@@ -517,19 +520,19 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
 
         if (handled) {
             if ((int)(actor->unkcc >> 24) != 2 || fn_80049940() != 0) {
-                fn_802C28EC(&res.pos, &res.normal, 0x86, actor);
+                fn_802C28EC(hitPos, &res.normal, 0x86, actor);
                 return false;
             }
 
             actor->fc4 = 0.0f;
             actor->flags |= 0x10;
-            fn_80289CEC(&res.pos, &res.normal);
+            fn_80289CEC(hitPos, &res.normal);
             color[0] = 0xff;
             color[1] = 0xff;
             color[2] = 0xff;
             color[3] = 0xff;
-            fn_802C2AEC(&res.pos, &res.normal, color, lbl_804D3044, 200, 0, 1, 50.0f, 256.0f, 200.0f, 8.0f);
-            fn_80184194(res.b, &res.pos, 0xe5b84c95);
+            fn_802C2AEC(hitPos, &res.normal, color, lbl_804D3044, 200, 0, 1, 50.0f, 256.0f, 200.0f, 8.0f);
+            fn_80184194(res.b, hitPos, 0xe5b84c95);
 
             float t = (float)rand() / 32767.0f;
             float ang = (float)(rand() % 360);
@@ -547,9 +550,9 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
             actor->f74 = v2c.x;
             actor->f78 = v2c.y;
             actor->f7c = v2c.z;
-            actor->vel.x = (float)res.pos.x;
-            actor->vel.y = (float)res.pos.y;
-            actor->vel.z = (float)res.pos.z;
+            actor->vel.x = (float)hitPos->x;
+            actor->vel.y = (float)hitPos->y;
+            actor->vel.z = (float)hitPos->z;
             fn_800E1098(&actor->end, &actor->rot, 100.0f);
             actor->end.x += actor->vel.x;
             actor->end.y += actor->vel.y;
@@ -558,9 +561,9 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
         }
 
         if ((int)(actor->unkcc >> 24) == 2) {
-            sp.x = (float)res.pos.x;
-            sp.y = (float)res.pos.y;
-            sp.z = (float)res.pos.z;
+            sp.x = (float)hitPos->x;
+            sp.y = (float)hitPos->y;
+            sp.z = (float)hitPos->z;
             fn_80158C3C(&sp, 0x140aeb1e, -1, -1, -1, -1, -1);
             HazardCreateSpline((Actor*)actor, (int)actor->unkcc, &sp, 0x20ee36, 200.0f, 1000.0f, 500.0f,
                                500.0f, 0.75f, 0.25f, 300.0f);
