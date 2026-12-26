@@ -128,7 +128,7 @@ struct PlaceF;
 void ActorSetPlacement(Actor* actor, PlaceF* place);
 int TrailCreate(TrailDesc* desc);
 int ActorFn80022FD8(Actor* actor);
-void ActorFn800231A8(Actor* actor);
+int ActorFn800231A8(Actor* actor);
 u32 AssetFind(u32 table, u32 key);
 
 int lbl_804D3460 = 1;

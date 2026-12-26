@@ -279,7 +279,7 @@ struct SpawnDesc {
 extern "C" {
 void* memset(void* dst, int val, u32 n);
 int SendMsg(int to, int msg, void* data);
-void FxStart(void* fx, int a, int b);
+int FxStart(void* fx, int a, int b);
 void PADRecalibrate(u32 mask);
 void VISetBlack(int black);
 void VIFlush(void);
@@ -301,7 +301,7 @@ int fn_80049940(void);
 void fn_80170E60(int a);
 void fn_80173DF8(int a);
 void fn_800BA7EC(int a);
-void fn_8017BA10(void);
+int fn_8017BA10(void);
 void fn_8001BAA8(int a);
 void fn_8006811C(Actor* a, u32 hash);
 void fn_80158AAC(int a, Actor* actor, int b);

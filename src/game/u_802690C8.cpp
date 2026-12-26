@@ -175,7 +175,7 @@ void fn_8016D4EC(Vec3* out, Vec3* in);
 float fn_800E1020(Vec3* v);
 float fn_800A1418(float x);
 void fn_800E1098(Vec3* out, Vec3* in, float length);
-void fn_800E0CB8(IVec3* out, IVec3* in);
+int fn_800E0CB8(IVec3* out, IVec3* in);
 int rand(void);
 }
 int FollowBoneMatrix(void* self, Mtx34* mtx, int flag);

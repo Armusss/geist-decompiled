@@ -185,7 +185,7 @@ int TrailCreate(TrailDesc* desc);                                  // 0x801DEA28
 void ActorGetMatrix(Mtx34* mtx, const Actor* a);                         // 0x800F0D6C
 void ActorRender(Actor* a);                                        // 0x800E0A90
 int ActorFn80022FD8(Actor* a);                                     // 0x8022FD8
-void ActorFn800231A8(Actor* a);                                    // 0x80231A8
+int ActorFn800231A8(Actor* a);                                    // 0x80231A8
 Actor* GetPlayer(void);                                            // 0x80049948
 int PlayerInHost(Actor* player);                                   // 0x80049750
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);   // 0x800E4C64
