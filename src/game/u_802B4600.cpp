@@ -200,7 +200,7 @@ void fn_800A025C(float* out, Mtx34* m, int axis);
 void fn_8008F4F0(int anim, int a, float f);
 void fn_80037EC0(int model, int a, int b, int c, int d, int e, int f);
 void fn_8008E824(int anim, int a, float f);
-void fn_800E1098(float f, void* in, void* out);
+void fn_800E1098(void* in, void* out, float f);
 float fn_800E1020(void* v);
 void fn_8016D4EC(float* a, float* b);
 void fn_8016EDD8(int handle, int* pos);
@@ -665,8 +665,8 @@ int CrabUpdateStrafe(Actor* a) {
         fn_8008E824(a->anim, 1, k);
         fn_8008E824(a->anim, 2, k);
     }
-    fn_800E1098(1200.0f, dirA, axisA);
-    fn_800E1098(1200.0f, dirB, axisB);
+    fn_800E1098(dirA, axisA, 1200.0f);
+    fn_800E1098(dirB, axisB, 1200.0f);
     fn_800A025C(right, &mtx, 0);
     if (CrabTriple(axisB, axisA, right) < 0.0f) {
         flip = 1;
@@ -691,12 +691,12 @@ int CrabUpdateStrafe(Actor* a) {
             float side[3];
 
             fn_800A025C(side, &mtx, 0);
-            fn_800E1098(0.0010000000474974513f * -b->strafe * a->dt, side, side);
+            fn_800E1098(side, side, 0.0010000000474974513f * -b->strafe * a->dt);
             a->vx += side[0];
             a->vy += side[1];
             a->vz += side[2];
         }
-        fn_800E1098(speed, &a->vx, &a->vx);
+        fn_800E1098(&a->vx, &a->vx, speed);
     }
     if (b->fx != -1) {
         fn_8016EDD8(b->fx, &a->x);

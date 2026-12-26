@@ -573,7 +573,7 @@ extern "C" int  fn_800BAF40(void* owner);
 extern "C" int  fn_800BB218(void* owner, int filter, float* origin, float* direction, void* context,
                             float* outScale, int* outA, int* outB, float speed);
 extern "C" void fn_800BC5A8(void* owner, float* position);
-extern "C" void fn_800E1098(float length, float* direction, float* out);
+extern "C" void fn_800E1098(float* direction, float* out, float length);
 extern "C" void FollowGetTargetPos(void* state, float* out);
 void FollowSetTargetObj(void* state, void* target);
 extern "C" int  fn_8016325C(void* object);
@@ -614,7 +614,7 @@ int HostLungeUpdate(void* owner)
                 direction[0] = target[0] - host->x84;
                 direction[1] = target[1] - host->y88;
                 direction[2] = target[2] - host->z8c;
-                fn_800E1098(lbl_804DA61C, direction, direction);
+                fn_800E1098(direction, direction, lbl_804DA61C);
                 target[0] = target[0] + direction[0];
                 target[1] = target[1] + direction[1];
                 target[2] = target[2] + direction[2];
@@ -2086,7 +2086,7 @@ float HostAccumLinkDirection(void* owner, float* out)
     *out = offset.x;
     out[1] = offset.y;
     out[2] = offset.z;
-    fn_800E1098(180.0f, out, out);
+    fn_800E1098(out, out, 180.0f);
     return lbl_804DA5F0;
 }
 
@@ -2117,7 +2117,7 @@ int HostAddLinkOffset(void* object, void* data)
     delta.x = x;
     delta.y = y;
     delta.z = z;
-    fn_800E1098(lbl_804DA5F0, (float*)&delta, (float*)&delta);
+    fn_800E1098((float*)&delta, (float*)&delta, lbl_804DA5F0);
 
     offset->x += delta.x;
     offset->y += delta.y;
@@ -2149,6 +2149,6 @@ float HostFollowTargetDirection(void* owner, float* out)
     out[0] = x;
     out[1] = y;
     out[2] = z;
-    fn_800E1098(180.0f, out, out);
+    fn_800E1098(out, out, 180.0f);
     return lbl_804DA5F0;
 }

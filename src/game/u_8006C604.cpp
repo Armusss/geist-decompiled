@@ -1117,7 +1117,7 @@ extern "C" int fn_8003A1F0(int, int, int);
 extern "C" void fn_8009F63C(void*, void*);
 extern "C" void fn_8009F44C(void*, void*, void*);
 extern "C" float fn_800E1020(float*);
-extern "C" void fn_800E1098(float, float*, float*);
+extern "C" void fn_800E1098(float*, float*, float);
 extern "C" void fn_8008F4EC(int, int);
 extern "C" int fn_800F94C8(int);
 extern "C" int fn_800C64E4(void);
@@ -1241,7 +1241,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
                 delta.z = -1.0f;
             }
 
-            fn_800E1098(0.75f, &delta.x, &delta.x);
+            fn_800E1098(&delta.x, &delta.x, 0.75f);
             PlayerCollisionMove(p, &delta.x);
 
             if (fn_800E1020(&delta.x) > 1.0f)
@@ -1864,19 +1864,19 @@ void PlayerCollisionMove(void* owner, float* motion)
 
     ActorAim(&raw.x, (Actor*)p, 0);
     VecSet(&ref0, raw.x, raw.y, raw.z);
-    fn_800E1098(*(float*)(*(int*)(p + 0x738) + 0x6c), &ref0.x, &ref0.x);
+    fn_800E1098(&ref0.x, &ref0.x, *(float*)(*(int*)(p + 0x738) + 0x6c));
 
     ActorAim(&raw.x, (Actor*)p, 1);
     VecSet(&ref1, raw.x, raw.y, raw.z);
-    fn_800E1098(*(float*)(*(int*)(p + 0x738) + 0x6c), &ref1.x, &ref1.x);
+    fn_800E1098(&ref1.x, &ref1.x, *(float*)(*(int*)(p + 0x738) + 0x6c));
 
     ActorAim(&raw.x, (Actor*)p, 2);
     VecSet(&ref2, raw.x, raw.y, raw.z);
     if (*(u32*)(p + 0x7b4) & 0x80000)
-        fn_800E1098(1.0f + *(float*)(*(int*)(p + 0x738) + 0x6c), &ref2.x, &ref2.x);
+        fn_800E1098(&ref2.x, &ref2.x, 1.0f + *(float*)(*(int*)(p + 0x738) + 0x6c));
     else
-        fn_800E1098(0.5f * *(float*)(*(int*)(p + 0x738) + 0x70) + *(float*)(*(int*)(p + 0x738) + 0x6c),
-                    &ref2.x, &ref2.x);
+        fn_800E1098(&ref2.x,
+                    &ref2.x, 0.5f * *(float*)(*(int*)(p + 0x738) + 0x70) + *(float*)(*(int*)(p + 0x738) + 0x6c));
 
     accX = accY = accZ = 0.0f;
     sMotion.x = motion[0];
@@ -2073,7 +2073,7 @@ void PlayerCollisionMove(void* owner, float* motion)
                                     DebugPrintf("Correcting %.2f %.2f dir\n", corr.x, corr.y);
                                 }
 
-                                fn_800E1098(amount, &corr.x, &corr.x);
+                                fn_800E1098(&corr.x, &corr.x, amount);
                                 accX += corr.x;
                                 accY += corr.y;
                                 accZ += corr.z;
@@ -3020,7 +3020,7 @@ int PlayerUpdateMotionSeek(float dt, Player* p)
     fn_800A0030(&vel, &mtx, &p->ground.velocity.x);
 
     if (fn_800E1020(&vel.x) > limit)
-        fn_800E1098(limit, &vel.x, &vel.x);
+        fn_800E1098(&vel.x, &vel.x, limit);
 
     fn_800A0168(&inv, &p->viewMtx);
     VecSet(&move, 0.0f, lbl_804D4548, 0.0f);
@@ -3650,7 +3650,7 @@ int PlayerUpdateGunSway(Player* p, int useInput, float dt)
         {
             float half = 0.75f * p->pushSpeed;
 
-            fn_800E1098(half * (p->pushTimer / p->pushTime) + half, &p->ground.velocity.x, &p->pushDir.x);
+            fn_800E1098(&p->ground.velocity.x, &p->pushDir.x, half * (p->pushTimer / p->pushTime) + half);
             p->ground.velocity.z = p->pushSpeed * (p->pushTimer / p->pushTime) / p->pushDrop;
         }
     }
@@ -4129,8 +4129,8 @@ extern "C" void fn_80074018(u8* p, int mode, float dt)
         {
             float push = 0.75f * *(float*)(p + 0x27D8);
 
-            fn_800E1098(push * (*(float*)(p + 0x27E0) / *(float*)(p + 0x27DC)) + push, (float*)(p + 0x650),
-                        (float*)(p + 0x27E8));
+            fn_800E1098((float*)(p + 0x650), (float*)(p + 0x27E8),
+                        push * (*(float*)(p + 0x27E0) / *(float*)(p + 0x27DC)) + push);
             *(float*)(p + 0x658) = *(float*)(p + 0x27D8) * (*(float*)(p + 0x27E0) / *(float*)(p + 0x27DC)) /
                                    *(float*)(p + 0x27E4);
         }
@@ -4582,7 +4582,7 @@ static inline void PlayerGroundVelocity(Vec3* out, u8* p, float dt)
     n.z = 0.000244140625f * *(int*)(p + 0x60C);
     VecCross(&side, (Vec3*)(p + 0x650), &n);
     VecCross(out, &n, &side);
-    fn_800E1098(dt * fn_800E1020((float*)(p + 0x650)), &out->x, &out->x);
+    fn_800E1098(&out->x, &out->x, dt * fn_800E1020((float*)(p + 0x650)));
     out->z = Max(0.0f, out->z);
 }
 

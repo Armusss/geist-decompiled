@@ -1349,7 +1349,7 @@ void BoneGetMatrix(Mtx34* mtx, void* bone);
 void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 extern "C" void fn_800A0168(Mtx34* a, Mtx34* b);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* mtx, Vec3* in);
-extern "C" void fn_800E1098(float scale, Vec3* out, Vec3* in);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float scale);
 extern "C" void fn_8008F4E8(int handle, int a);
 extern "C" void fn_8008F378(int handle);
 extern "C" void fn_8008F4EC(int handle, int a);
@@ -1385,7 +1385,7 @@ void StoneMenUpdate(void* owner)
     dir.x = (float)aim[0];
     dir.y = (float)aim[1];
     dir.z = (float)aim[2];
-    fn_800E1098(1.0f, &dir, &dir);
+    fn_800E1098(&dir, &dir, 1.0f);
     fn_800913EC(self->field0D4, &step, self->field138);
     animData = ModelAnimate(self->field0CC, (char*)self->field0F0, 1);
     AnimApply(self->field0D4, (char*)self->field0F0, (int)animData, self->field0D0);

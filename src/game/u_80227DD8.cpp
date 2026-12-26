@@ -285,7 +285,7 @@ extern "C" float fn_800C5920(Vec3* pos);
 extern "C" void fn_8016D4EC(Vec3* out, Vec3* angles);
 extern "C" void fn_800A0030(Vec3* out, PlaceF* m, Vec3* in);
 extern "C" void fn_800A0168(PlaceF* out, PlaceF* in);
-extern "C" void fn_800E1098(float scale, Vec3* out, Vec3* in);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float scale);
 extern "C" int rand(void);
 extern "C" Actor* fn_80228D0C(int count, PlaceF* place);
 extern "C" float __fres(float);
@@ -394,7 +394,7 @@ extern "C" void fn_80227DD8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 
 
         PlaceF place;
         LinkInfoInit(&place);
-        fn_800E1098(lift, &place.pos, normal);
+        fn_800E1098(&place.pos, normal, lift);
         VecAdd(place.pos, *pos);
 
         Actor* actor;
@@ -419,22 +419,22 @@ extern "C" void fn_80227DD8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 
             fn_8016D4EC(&n, &angles);
             Vec3 c0;
             fn_800A0030(&c0, &basis, &n);
-            fn_800E1098(half, &c0, &c0);
+            fn_800E1098(&c0, &c0, half);
             angles.z += 90.0f;
             fn_8016D4EC(&n, &angles);
             Vec3 c1;
             fn_800A0030(&c1, &basis, &n);
-            fn_800E1098(half, &c1, &c1);
+            fn_800E1098(&c1, &c1, half);
             angles.z += 90.0f;
             fn_8016D4EC(&n, &angles);
             Vec3 c2;
             fn_800A0030(&c2, &basis, &n);
-            fn_800E1098(half, &c2, &c2);
+            fn_800E1098(&c2, &c2, half);
             angles.z += 90.0f;
             fn_8016D4EC(&n, &angles);
             Vec3 c3;
             fn_800A0030(&c3, &basis, &n);
-            fn_800E1098(half, &c3, &c3);
+            fn_800E1098(&c3, &c3, half);
 
             SetVertex(actor, 0, c0, 0.0f, 0.0f, r, g, b);
             SetVertex(actor, 1, c1, 0.0f, 1.0f, r, g, b);

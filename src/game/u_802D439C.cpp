@@ -138,7 +138,7 @@ void DrawDisableTexOffsets(void);
 extern "C" {
 void fn_802A3778(Vec3* pos, int id);
 void fn_800A0100(void* mtx);
-void fn_800E1098(float scale, Vec3* out, Vec3* in);
+void fn_800E1098(Vec3* out, Vec3* in, float scale);
 int fn_80211470(void* particles, int stride, int count, float dt);
 void fn_80211638(float life, float a, float b, float c, Particle* part,
                  Vec3* pos, Vec3* dir, int d, int e);
@@ -209,7 +209,7 @@ int GhostGunUpdate(const void* pp, Actor* a, float dt) {
     coords[4] = (int)a->pos.y;
     coords[5] = (int)a->pos.z;
 
-    fn_800E1098(2000.0f, &spawn, &a->dir);
+    fn_800E1098(&spawn, &a->dir, 2000.0f);
     spawn.x += a->pos.x;
     spawn.y += a->pos.y;
     spawn.z += a->pos.z;

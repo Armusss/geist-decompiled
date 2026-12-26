@@ -178,7 +178,7 @@ void fn_801ED8CC(int kind, SweepHit* hit, int time, int c, IVec3* dir, int d, in
 int fn_80183DD0(SweepHit* hit, SweepCtx* ctx);
 int rand(void);
 float fn_800E1020(Vec3* v);                                     // 0x800E1020: length
-void fn_800E1098(float len, Vec3* out, Vec3* in);               // 0x800E1098: scale to length
+void fn_800E1098(Vec3* out, Vec3* in, float len);               // 0x800E1098: scale to length
 void fn_8007C5C8(float dt, Vec3* pos, int a);                   // 0x8007C5C8
 float fn_800A127C(float deg);                                   // 0x800A127C
 float fn_800A1418(float deg);                                   // 0x800A1418
@@ -396,7 +396,7 @@ int fn_80181DDC(const void* behp, Projectile* p, float dt) {
         to.x -= p->spawn.pos.x;
         to.y -= p->spawn.pos.y;
         to.z -= p->spawn.pos.z;
-        fn_800E1098(speed, &p->spawn.dir, &to);
+        fn_800E1098(&p->spawn.dir, &to, speed);
     }
     Mtx34 m;
     Vec3 rot;
@@ -520,12 +520,12 @@ int fn_80181DDC(const void* behp, Projectile* p, float dt) {
                 fn_8016D440(&q, &v);
                 fn_8016D648(&q, &q, &tilt);
                 fn_8016D4EC(&p->spawn.dir, &q);
-                fn_800E1098(0.5f * speed, &p->spawn.dir, &p->spawn.dir);
+                fn_800E1098(&p->spawn.dir, &p->spawn.dir, 0.5f * speed);
                 p->spawn.rot = q;
                 p->start.x = hit.pos.x;
                 p->start.y = hit.pos.y;
                 p->start.z = hit.pos.z;
-                fn_800E1098(100.0f, &p->spawn.pos, &p->spawn.dir);
+                fn_800E1098(&p->spawn.pos, &p->spawn.dir, 100.0f);
                 p->spawn.pos.x += p->start.x;
                 p->spawn.pos.y += p->start.y;
                 p->spawn.pos.z += p->start.z;
@@ -720,12 +720,12 @@ int fn_80182BB0(const void* behp, Projectile* p) {
                 fn_8016D440(&q, &v);
                 fn_8016D648(&q, &q, &tilt);
                 fn_8016D4EC(&p->spawn.dir, &q);
-                fn_800E1098(0.5f * speed, &p->spawn.dir, &p->spawn.dir);
+                fn_800E1098(&p->spawn.dir, &p->spawn.dir, 0.5f * speed);
                 p->spawn.rot = q;
                 p->start.x = hit.pos.x;
                 p->start.y = hit.pos.y;
                 p->start.z = hit.pos.z;
-                fn_800E1098(100.0f, &p->spawn.pos, &p->spawn.dir);
+                fn_800E1098(&p->spawn.pos, &p->spawn.dir, 100.0f);
                 p->spawn.pos.x += p->start.x;
                 p->spawn.pos.y += p->start.y;
                 p->spawn.pos.z += p->start.z;

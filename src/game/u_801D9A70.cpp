@@ -275,7 +275,7 @@ void ActorAimOffset3D(void* owner, float* pos, float* yaw, float* dist);
 Owner* GetPlayer();
 float __fabsf(float x);
 extern "C" {
-void fn_800E1098(float scale, Vec3* io, Vec3* in);
+void fn_800E1098(Vec3* io, Vec3* in, float scale);
 int fn_8020B97C(void* obj);
 int fn_80162940(void* set, int i);
 void fn_80162610(Creature* c, void* set, int i);
@@ -1095,7 +1095,7 @@ extern "C" int fn_801DB48C(void* p) {
         d.x = aim[0];
         d.y = aim[1];
         d.z = aim[2];
-        fn_800E1098(1350.0f, &d, &d);
+        fn_800E1098(&d, &d, 1350.0f);
         to.x += d.x;
         to.y += d.y;
         to.z += d.z;
@@ -1638,7 +1638,7 @@ extern "C" int fn_801DCA38(void* p) {
             dir.x = c->pos.x - dir.x;
             dir.y = c->pos.y - dir.y;
             dir.z = c->pos.z - dir.z;
-            fn_800E1098(2000.0f, &dir, &dir);
+            fn_800E1098(&dir, &dir, 2000.0f);
             to.x = dir.x + c->pos.x;
             to.y = dir.y + c->pos.y;
             to.z = dir.z + c->pos.z;

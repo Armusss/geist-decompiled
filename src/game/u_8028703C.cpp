@@ -619,7 +619,7 @@ void ActorGetMatrix(Mtx34* out, const Actor* actor);
 
 extern "C" Mtx34* fn_800C6448(void);
 extern "C" void fn_800A025C(float* out, Mtx34* mtx, int axis);
-extern "C" void fn_800E1098(float angle, float* out, float* in);
+extern "C" void fn_800E1098(float* out, float* in, float angle);
 extern "C" float fn_800E1020(float* v);
 extern "C" int fn_800201E4(int ownerInfo, float* dir, u32 flags,
                            void (*callback)(void), void* state);
@@ -678,7 +678,7 @@ int AramPageUpdateNodeState(u32 handle, int* data)
             vec1[1] = vec0[1] * lbl_804DA4A0 + mtx.m[2][2];
             vec1[2] = vec0[2] * lbl_804DA4A0 + mtx.m[2][3];
 
-            fn_800E1098(node->f5C, vec2, vec0);
+            fn_800E1098(vec2, vec0, node->f5C);
             vec2[0] = vec2[0] + vec1[0];
             vec2[1] = vec2[1] + vec1[1];
             vec2[2] = vec2[2] + vec1[2];
@@ -700,9 +700,9 @@ int AramPageUpdateNodeState(u32 handle, int* data)
                 vec1[1] = vec2[1] - mtx.m[0][1];
                 vec1[2] = vec2[2] - mtx.m[0][2];
                 node->f60 = fn_800E1020(vec1);
-                fn_800E1098(node->f60, vec1, vec0);
+                fn_800E1098(vec1, vec0, node->f60);
             } else {
-                fn_800E1098(node->f5C, vec1, vec0);
+                fn_800E1098(vec1, vec0, node->f5C);
             }
 
             fn_8001A30C(node->f64, ownerInfo, &mtx.m[2][1], vec1, 0x12000000,

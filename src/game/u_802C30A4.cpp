@@ -189,7 +189,7 @@ void BossHitFeedback(BossMsg* m);
 
 extern "C" {
 void fn_8009F7A8(Mtx34* out, Vec3* dir);
-void fn_800E1098(double scale, Vec3* in, Vec3* out);
+void fn_800E1098(Vec3* in, Vec3* out, double scale);
 int fn_800C7E80(Vec3* pos);
 }
 void MtxGetEuler(Vec3* out, const Mtx34* m);
@@ -684,7 +684,7 @@ void BossHitFeedback(BossMsg* m) {
     pos.x = (float)((int*)m)[6];
     pos.y = (float)((int*)m)[7];
     pos.z = (float)((int*)m)[8];
-    fn_800E1098(2000.0f, &dir, &dir);
+    fn_800E1098(&dir, &dir, 2000.0f);
     pos.x += dir.x;
     pos.y += dir.y;
     pos.z += dir.z;
