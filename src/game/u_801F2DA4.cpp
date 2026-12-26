@@ -201,7 +201,7 @@ extern void AnimBankUnref(u32 a, u32 b);
 extern void AnimBankActivate(u32 a, u32 b);
 extern int Fn800F7DEC(int a, int b, int c, int d, void* e);
 extern int HasCondition(void* flags, int bit);
-extern void ConditionSetBit(void* flags, int bit, int on);
+extern int ConditionSetBit(void* flags, int bit, int on);
 extern int MemFlagIsSet(void* flags, int bit);
 extern void VFree(void* p);
 extern void* VAlloc(int size);
