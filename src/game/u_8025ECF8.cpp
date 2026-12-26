@@ -110,9 +110,8 @@ struct ShellData {
 // Second per-type block (at actor+0xC8).
 struct ShellData2 {
     char pad0[0x18];
-    float f18;          // 0x18
-    float f1C;          // 0x1C
-    char pad20[0x0C];
+    Vec3 pos;           // 0x18
+    char pad24[8];
     float heading;      // 0x2C
 };
 
@@ -296,7 +295,7 @@ extern u32 lbl_804D3760;
 extern u32 lbl_804D3764;
 extern u32 lbl_804D3768;
 int ShellCrabMsg(int msg, int* data);
-int ShellCrabUpdate(Actor* a);
+int ShellCrabUpdate(void* self);
 
 int ShellRollDustStart(Actor* a, Vec3* euler);
 // The 0x411/0x412 query: where the node named `asset` is.
@@ -1250,58 +1249,91 @@ int ShellCrabMsg(int msg, int* data) {
 extern "C" {
 int fn_8008EA9C(int anim, int slot);
 void fn_80090390(int anim, int slot);
-void fn_80037EC0(int model, u32 hash, int a, int r, int g, int bl, int al);
+void fn_80037EC0(int model, u32 hash, int a, u8 r, u8 g, u8 bl, u8 al);
 void fn_800E1098(float limit, Vec3* out, Vec3* in);
 }
 
-static inline float ShellRandJitter(float scale) {
-    float r = (float)rand() / 32767.0f;
-    float v = 0.5f * scale + scale * r;
-    return v > 1.0f ? v : 1.0f;
+extern float lbl_804D36E0;  // speed of the drift to the owner's place
+extern float lbl_804D36F0;  // rumble fading per second
+extern float lbl_804D3734;  // life of a dust emitter
+
+// Ages the dust emitters and destroys the ones that ran out.
+static inline void ShellEmittersUpdate(Actor* a) {
+    ShellBeh* b = a->beh;
+
+    for (EmitterTimer* e = b->emitters->Begin(); e != b->emitters->End(); e++) {
+        e->time += a->dt;
+    }
+    while (b->emitters->Count() != 0 && (float)b->emitters->Begin()->time > lbl_804D3734) {
+        EmitterDestroy(b->emitters->Begin()->handle);
+        b->emitters->Erase((char*)b->emitters->Begin(), sizeof(EmitterTimer));
+    }
+}
+
+// Eases the weights of the three extra animation slots.
+static inline void ShellBlendUpdate(Actor* a) {
+    ShellBeh* b = a->beh;
+
+    for (int i = 0; i < 3; i++) {
+        if (fn_8008EA9C(a->anim, i + 2) == 1 && b->blend[i] < b->ceil[i]) {
+            b->blend[i] += 0.001 * a->dt * b->rate[i];
+            b->blend[i] = FMin(b->blend[i], b->ceil[i]);
+            fn_8008F4F0(a->anim, i + 2, b->blend[i]);
+        } else if (fn_8008EA9C(a->anim, i + 2) == 2) {
+            b->blend[i] += 0.001 * a->dt * -b->rate[i];
+            if (b->blend[i] <= 0.0f) {
+                b->blend[i] = 0.0f;
+                fn_80090390(a->anim, i + 2);
+            } else {
+                fn_8008F4F0(a->anim, i + 2, b->blend[i]);
+            }
+        }
+    }
 }
 
 // Per-frame update: eases the tint and voice effects, trails the player, ages the dust emitters,
 // eases the three blend weights and picks the next state.
-int ShellCrabUpdate(Actor* a) {
+int ShellCrabUpdate(void* self) {
+    Actor* a = (Actor*)self;
     ShellBeh* b = a->beh;
     int next = -1;
-    int i;
-    int tint;
 
     if (b->i54 < b->i50) {
-        b->i54 = (int)(0.5f * a->dt + (float)b->i54);
-        if (b->i50 < b->i54) {
+        b->i54 += 0.5f * a->dt;
+        if (b->i54 > b->i50) {
             b->i54 = b->i50;
         }
-    } else if (b->i50 < b->i54) {
-        b->i54 = (int)-(0.5f * a->dt - (float)b->i54);
+    } else if (b->i54 > b->i50) {
+        b->i54 -= 0.5f * a->dt;
         if (b->i54 < b->i50) {
             b->i54 = b->i50;
         }
     }
     if (b->i7C != -1) {
-        b->f80 = -(0.001f * a->dt * 50.0f - b->f80);
-        if (0.0f <= b->f80) {
-            float v1 = ShellRandJitter(b->f80);
-            float v2 = ShellRandJitter(b->f80);
-            fn_8007EE6C(b->i7C, (int)v2, (int)v1, 0, 0, 0);
-        } else {
+        b->f80 -= 0.001f * a->dt * lbl_804D36F0;
+        if (b->f80 < 0.0f) {
             FontRelease(b->i7C);
             b->i7C = -1;
+        } else {
+            float y = FMax(b->f80 * RandUnit() + 0.5f * b->f80, 1.0f);
+            float x = FMax(b->f80 * RandUnit() + 0.5f * b->f80, 1.0f);
+            fn_8007EE6C(b->i7C, (int)x, (int)y, 0, 0, 0);
         }
     }
-    tint = (0xFF - b->i54) & 0xFF;
+    u8 tint = 0xFF - b->i54;
     fn_80037EC0(a->model, b->hash4C, 1, 0xFF, tint, tint, 0xFF);
     if (b->state != 0x28 && b->state != 0x2E && b->state != 0x2A && b->state != 0x2C &&
         b->state != 0x2B && b->state != 0x2D && b->state != 0x29 && b->state != 0x24) {
         Vec3 d;
-        float lim;
-        d.x = a->data2->f18 - a->eye.x;
-        d.y = a->data2->f1C - a->eye.y;
+        d.x = a->data2->pos.x;
+        d.y = a->data2->pos.y;
+        d.z = a->data2->pos.z;
+        d.x -= a->eye.x;
+        d.y -= a->eye.y;
+        d.z -= a->eye.z;
         d.z = 0.0f;
-        lim = 0.001f * a->dt * 100.0f;
-        if (lim < fn_800E1020(&d)) {
-            fn_800E1098(lim, &d, &d);
+        if (fn_800E1020(&d) > 0.001f * a->dt * lbl_804D36E0) {
+            fn_800E1098(0.001f * a->dt * lbl_804D36E0, &d, &d);
         }
         a->eye.x += d.x;
         a->eye.y += d.y;
@@ -1310,63 +1342,33 @@ int ShellCrabUpdate(Actor* a) {
         a->i28 = (int)a->eye.y;
         a->i2C = (int)a->eye.z;
     }
-    {
-        ShellBeh* nb = a->beh;
-        int* rec;
-        for (rec = (int*)(nb->emitters->mUnk0C); rec != (int*)(nb->emitters->mUnk0C + nb->emitters->mLength); rec += 2) {
-            rec[1] = (int)((float)rec[1] + a->dt);
-        }
-        while (((u32)nb->emitters->mLength >> 3) != 0) {
-            int* first = (int*)nb->emitters->mUnk0C;
-            if ((float)first[1] <= 600.0f) {
-                break;
-            }
-            EmitterDestroy(first[0]);
-            nb->emitters->Erase((char*)nb->emitters->Begin(), sizeof(EmitterTimer));
-        }
-    }
-    for (i = 0; i < 3; i++) {
-        if (fn_8008EA9C(a->anim, i + 2) == 1 && b->blend[i] < b->ceil[i]) {
-            float v = (float)(0.001 * (double)a->dt * (double)b->rate[i] + (double)b->blend[i]);
-            b->blend[i] = v;
-            if (b->blend[i] >= b->ceil[i]) {
-                b->blend[i] = b->ceil[i];
-            }
-            fn_8008F4F0(a->anim, i + 2, b->blend[i]);
-        } else if (fn_8008EA9C(a->anim, i + 2) == 2) {
-            b->blend[i] = (float)(0.001 * (double)a->dt * -(double)b->rate[i] + (double)b->blend[i]);
-            if (b->blend[i] > 0.0f) {
-                fn_8008F4F0(a->anim, i + 2, b->blend[i]);
-            } else {
-                b->blend[i] = 0.0f;
-                fn_80090390(a->anim, i + 2);
-            }
-        }
-    }
+    ShellEmittersUpdate(a);
+    ShellBlendUpdate(a);
     if (b->state != 0x2F && b->state != 0x30) {
-        if (HasCondition(a->conditions, 9) == 0) {
-            if (HasCondition(a->conditions, 4) == 0 || HasCondition(a->conditions, 9) != 0 ||
-                HasCondition(a->conditions, 10) != 0) {
-                if (b->state != 2 && HasCondition(a->conditions, 0xD) != 0) {
-                    fn_80264D5C(a);
-                    next = b->state;
-                }
-            } else if (b->state == 0) {
-                ConditionSetBit(a->conditions, 4, 0);
-                next = 2;
-            } else if (b->state == 0x24) {
-                ConditionSetBit(a->conditions, 4, 0);
-                next = (b->flags & 4) ? 0x29 : 0x25;
-            } else if ((u32)(b->state - 0x2B) > 1) {
-                ConditionSetBit(a->conditions, 4, 0);
-            }
-        } else {
+        if (HasCondition(a->conditions, 9)) {
             ConditionSetBit(a->conditions, 10, 1);
             next = 0x2F;
             if (b->fx != -1) {
                 fn_8016EEF4(b->fx);
                 b->fx = -1;
             }
+        } else if (HasCondition(a->conditions, 4) && !HasCondition(a->conditions, 9) && !HasCondition(a->conditions, 10)) {
+            if (b->state == 0) {
+                ConditionSetBit(a->conditions, 4, 0);
+                next = 2;
+            } else if (b->state == 0x24) {
+                ConditionSetBit(a->conditions, 4, 0);
+                if (b->flags & 4) {
+                    next = 0x29;
+                } else {
+                    next = 0x25;
+                }
+            } else if (!(b->state == 0x2B || b->state == 0x2C)) {
+                ConditionSetBit(a->conditions, 4, 0);
+            }
+        } else if (b->state != 2 && HasCondition(a->conditions, 0xD)) {
+            fn_80264D5C(a);
+            next = b->state;
         }
     }
     if (next < 0 || next == b->state) {
@@ -1777,7 +1779,7 @@ void ShellCrabInit(int owner, Actor* a) {
         return;
     }
     a->beh = b;
-    a->cb110 = ShellCrabUpdate;
+    a->cb110 = (int (*)(Actor*))ShellCrabUpdate;
     a->cb118 = fn_800CDD10;
     b->owner = owner;
     b->f5C = 0.0f;
