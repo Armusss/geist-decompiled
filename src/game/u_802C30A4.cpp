@@ -398,6 +398,17 @@ static inline void CopyLine(Buffer* out, const char* text)
     fn_8028C188(out, line.mData, line.mLength);
 }
 
+// Puts the node into the first free slot.
+static inline void BossTakeSlot(BossState* s, int node) {
+    for (int i = 0; i < 4; i++) {
+        if (s->slots[i] == -1) {
+            s->slots[i] = node;
+            s->phaseAngle = 0;
+            break;
+        }
+    }
+}
+
 static inline int BossDraw(BossMsg* m) {
     Boss* b = m->boss;
     BossState* s = b->state;
@@ -406,8 +417,9 @@ static inline int BossDraw(BossMsg* m) {
     int model = fn_800AFD20(b);
     Mtx34* a = fn_8003A1F0(model, b->bone, ModelAnimate(b->model, 0, 0));
     Skin* skin = (Skin*)((u8*)m + 0x10);
-    if (s->mode % 2 != 0)
+    if (s->mode % 2 != 0) {
         skin = SkinBlendTint(skin, 0, 0, 0, 1.0f);
+    }
     if (b->phase == 6) {
         float total = (float)fn_800BA84C(9);
         v = (total - b->phaseTimer) / total;
@@ -435,23 +447,15 @@ int BossMsgHandler(int msg, BossMsg* m) {
     case 0x41D: {
         BossState* s = m->boss->state;
         switch ((int)m->arg1) {
-        case 0x42E653B:
-        {
+        case 0x42E653B: {
             int node = m->dmg;
             if (node == -1) {
                 memset(s->slots, -1, 0x10);
             } else {
-                int i;
-                for (i = 0; i < 4; i++) {
-                    if (s->slots[i] == -1) {
-                        s->slots[i] = node;
-                        s->phaseAngle = 0;
-                        break;
-                    }
-                }
+                BossTakeSlot(s, node);
             }
-        }
             return 1;
+        }
         default:
             return 0;
         }
