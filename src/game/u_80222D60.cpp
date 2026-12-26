@@ -40,7 +40,7 @@ void PlayerSetValue4(void* p, int v);
 void PlayerSetActionMode(void* p, int mode);
 void PlayerSetHeldSlotIndex(void* p, int v);
 int PlayerGetHeldSlotIndex(void* p);
-void PlayerSelectCollisionUpdate(float dt, void* p);
+void PlayerSelectCollisionUpdate(void* p, float dt);
 void fn_800769A0(void* p, float dt);
 int fn_800A384C(void* o);
 int fn_800A1BC8(int a, int b, int c, int d, int e);
