@@ -156,7 +156,7 @@ struct MoveOwner {
     float aimYawGoal;  // 0x2B0
     u8 pad2B4[0xC];
     int state2C0;      // 0x2C0
-    u32 unk2C4;        // 0x2C4: handed to fn_800BB218
+    int unk2C4;        // 0x2C4: handed to fn_800BB218
     u8 pad2C8[0x330];
     struct PoseSnapList* snaps; // 0x5F8: saved poses
     u8 pad5FC[0x8];
@@ -1606,16 +1606,18 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     float result = 1.0f;
 
     if (o->state2C0 != 1 && o->unk2C4 == -1) {
-        o->vel[0] = o->vel[1] = o->vel[2] = 0.0f;
+        o->vel[0] = 0.0f;
+        o->vel[1] = 0.0f;
+        o->vel[2] = 0.0f;
         o->type26C = 0;
         return 0.0f;
     }
 
-    Vec3 step;
-    Vec3 start;
-    Vec3 target;
     Vec3 probe;
     Vec3 end;
+    Vec3 target;
+    Vec3 step;
+    Vec3 start;
     float t = o->time138 / 1000.0f;
     step.x = o->vel[0] * t;
     step.y = o->vel[1] * t;
@@ -1647,10 +1649,17 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     float ax = __fabsf(limit.x);
     if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) && step.x * step.x + step.y * step.y + step.z * step.z
                                       > diff.x * diff.x + diff.y * diff.y + diff.z * diff.z) {
-        end = limit;
-        target = limit;
+        end.x = limit.x;
+        end.y = limit.y;
+        end.z = limit.z;
+        target.x = limit.x;
+        target.y = limit.y;
+        target.z = limit.z;
     }
 
+    float frac;
+    int cell;
+    int side;
     if (fn_80049940() == 0 && fn_800BA7FC(0x2B) == 0) {
         float hitT;
         MoveOwner* other;
@@ -1683,13 +1692,9 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     }
 
     if (o->state2C0 != 1) {
-        float frac;
-        int cell;
-        int side;
-
         ConditionUpdateBit(o->cond270, 7, 0);
         if (fn_800BB218(o, o->unk2C4, &start, &target.x, o, &frac, &cell, &side, o->radius900)) {
-            float length = fn_800E1020(&step.x) * (1.0f - frac);
+            float length = (1.0f - frac) * fn_800E1020(&step.x);
             float frac2;
             int cell2;
             int side2;
@@ -1720,7 +1725,7 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
             } else {
                 end = target;
             }
-            result = result < frac ? result : frac;
+            result = MinF(result, frac);
         } else {
             end = target;
         }
