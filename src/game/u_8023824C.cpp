@@ -576,10 +576,10 @@ int FollowScanBestTarget(void* p) {
         }
         MsgData msg;
         SendMsg(target, 0x400, &msg);
-        u8* obj = (u8*)msg.obj;
-        if (obj == 0 || (int)msg.unk04[2] == 0) {
+        if (msg.obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
+        u8* obj = (u8*)msg.obj;
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
             continue;
         }
@@ -638,10 +638,10 @@ int FollowScanRandomTarget(void* p) {
         }
         MsgData msg;
         SendMsg(target, 0x400, &msg);
-        u8* obj = (u8*)msg.obj;
-        if (obj == 0 || (int)msg.unk04[2] == 0) {
+        if (msg.obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
+        u8* obj = (u8*)msg.obj;
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
             continue;
         }
@@ -677,10 +677,10 @@ int FollowScanNearestTarget(void* p) {
         }
         MsgData msg;
         SendMsg(target, 0x400, &msg);
-        u8* obj = (u8*)msg.obj;
-        if (obj == 0 || (int)msg.unk04[2] == 0) {
+        if (msg.obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
+        u8* obj = (u8*)msg.obj;
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
             continue;
         }
