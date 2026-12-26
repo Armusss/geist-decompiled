@@ -1567,8 +1567,10 @@ static inline float MaxF(float a, float b) {
     return a > b ? a : b;
 }
 
-static inline float ClampF(float v, float lo, float hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
+// The same helper as in u_801BF578 and u_80248FC8: retail keeps -limit in the register of the result.
+static inline float ClampMotion(float value, float limit) {
+    float lo = -limit;
+    return value < lo ? lo : (value > limit ? limit : value);
 }
 
 void BossRefreshStates(Boss* b) {
@@ -1611,8 +1613,7 @@ void BossRefreshStates(Boss* b) {
         } else if (in2 < -1.0f) {
             b->turn.x += MaxF(-(turnYaw * b->dt / 1000.0f), in2);
         }
-        float maxYaw = *(float*)((u8*)b->cfg + 8);
-        b->turn.x = ClampF(b->turn.x, -maxYaw, maxYaw);
+        b->turn.x = ClampMotion(b->turn.x, *(float*)((u8*)b->cfg + 8));
         if (__fabsf(in1) > 1.1920929e-07f)
             b->unk258 = *(float*)((u8*)b + 0x2B0);
         if (HasCondition(&b->flags270, 0) != 0) {
