@@ -666,6 +666,28 @@ extern "C" void fn_800CAD0C(MoveOwner* o, u8 stop) {
         fn_800E1098(o->vel, o->vel, speed);
     }
 }
+// Tells whether a vector is (nearly) zero: the zero test of the shared VecNormalize block as a helper of its
+// own (same inline as in u_8002A274, u_8006C604 and u_801AE50C); fn_800CDD10 has the test without the rest.
+static inline int VecIsZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
+static inline void VecSub(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+// Member by member: retail keeps the three values in registers (fn_800CDD10); a struct copy loads them again.
+static inline void VecCopy(Vec3* out, const Vec3* in) {
+    out->x = in->x;
+    out->y = in->y;
+    out->z = in->z;
+}
+
 // Square-root normalize, C stand-in for the VecNormalize asm block (only usable once the unit matches).
 static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
     float len;
@@ -1641,20 +1663,11 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     Vec3 limit;
     Vec3 diff;
     fn_800BB8B8(o, &limit);
-    diff.x = limit.x - o->x84;
-    diff.y = limit.y - o->y88;
-    diff.z = limit.z - o->z8C;
-    float az = __fabsf(limit.z);
-    float ay = __fabsf(limit.y);
-    float ax = __fabsf(limit.x);
-    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) && step.x * step.x + step.y * step.y + step.z * step.z
+    VecSub(&diff, &limit, (Vec3*)&o->x84);
+    if (!VecIsZero(&limit) && step.x * step.x + step.y * step.y + step.z * step.z
                                       > diff.x * diff.x + diff.y * diff.y + diff.z * diff.z) {
-        end.x = limit.x;
-        end.y = limit.y;
-        end.z = limit.z;
-        target.x = limit.x;
-        target.y = limit.y;
-        target.z = limit.z;
+        VecCopy(&end, &limit);
+        VecCopy(&target, &limit);
     }
 
     float frac;
@@ -1694,11 +1707,12 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     if (o->state2C0 != 1) {
         ConditionUpdateBit(o->cond270, 7, 0);
         if (fn_800BB218(o, o->unk2C4, &start, &target.x, o, &frac, &cell, &side, o->radius900)) {
-            float length = (1.0f - frac) * fn_800E1020(&step.x);
+            float length = fn_800E1020(&step.x);
             float frac2;
             int cell2;
             int side2;
 
+            length *= 1.0f - frac;
             frac = 0.0f;
             ConditionUpdateBit(o->cond270, 7, 1);
             fn_800BAFF8(o, &step, cell, side, &target, frac, length);
