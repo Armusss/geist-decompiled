@@ -360,8 +360,8 @@ int fn_800CF4B4(int msg, void* data) {
         SubsysAnimQuery* m = (SubsysAnimQuery*)data;
         SubsysActor* a;
 
+        q.actor = m->actor;
         a = m->actor;
-        q.actor = a;
         q.ownerId = OwnerId((Owner*)a);
         m->actor->msgFn(0x400, &q);
         if (ActorPlayAnim(OwnerId((Owner*)a), StrHashSeed("QUERY", m->anim), m->from) != 0) {
