@@ -1186,8 +1186,8 @@ int BossHitTick(Boss* b) {
 
 // Tints the four parts and the heart: pulsing while armoured, red flash when hit.
 void BossUpdateParts(Boss* b, BossState* s) {
-    int anyPart = 0;
     int i;
+    int anyPart = 0;
     float pulseScale = s->hitTimer < lbl_804D3A04
         ? 14.0f * fn_800A127C(45.0f * ((lbl_804D3A04 - s->hitTimer) / lbl_804D3A04)) + 1.0f
         : 1.0f;
@@ -1221,12 +1221,11 @@ void BossUpdateParts(Boss* b, BossState* s) {
             }
             if (s->partFlash[i] >= 0.0f) {
                 float f = FlashFrac(s->partFlash[i]);
-                float inv = 1.0f - f;
-                int v = (int)(255.0f * f + (float)r * inv);
+                    int v = (int)(255.0f * f + (float)r * (1.0f - f));
                 r = ClampByte(v);
-                v = (int)((float)g * inv);
+                v = (int)((float)g * (1.0f - f));
                 g = ClampByte(v);
-                v = (int)((float)bl * inv);
+                v = (int)((float)bl * (1.0f - f));
                 bl = ClampByte(v);
             }
         }
@@ -1245,12 +1244,11 @@ void BossUpdateParts(Boss* b, BossState* s) {
         }
         if (s->heartFlash >= 0.0f) {
             float f = FlashFrac(s->heartFlash);
-            float inv = 1.0f - f;
-            int v = (int)(255.0f * f + (float)r * inv);
+            int v = (int)(255.0f * f + (float)r * (1.0f - f));
             r = ClampByte(v);
-            v = (int)((float)g * inv);
+            v = (int)((float)g * (1.0f - f));
             g = ClampByte(v);
-            v = (int)((float)bl * inv);
+            v = (int)((float)bl * (1.0f - f));
             bl = ClampByte(v);
         }
         fn_80037EC0(b->model, lbl_804D3AB0, 1, r, g, bl, 0xFF);
