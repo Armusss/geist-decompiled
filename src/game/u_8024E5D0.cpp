@@ -205,6 +205,16 @@ extern float lbl_804D35DC;
 extern const float lbl_804D9D70;
 extern const float lbl_804D9D74;
 
+// Inline: retail reads both arguments before the message is filled in.
+static inline void HostSendKilled(int actor, int source)
+{
+    HostMsg41eOut out;
+    out.unk08 = source;
+    out.hash = 0x7c3f4e3e;
+    out.unk04 = actor;
+    SendMsg(0x4B000000, 0xc14, &out);
+}
+
 int HostStateMsgHandler(int msg, void* data)
 {
     HostMsg* p = (HostMsg*)data;
@@ -237,11 +247,7 @@ int HostStateMsgHandler(int msg, void* data)
                 break;
             }
             if (a->unk904 > lbl_804D9D74 && p->value.f >= a->unk904) {
-                HostMsg41eOut out;
-                out.hash = 0x7c3f4e3e;
-                out.unk04 = a->unk038;
-                out.unk08 = p->unk08;
-                SendMsg(0x4B000000, 0xc14, &out);
+                HostSendKilled(a->unk038, p->unk08);
             }
         }
         return 0;
