@@ -8,8 +8,9 @@ typedef unsigned char u8;
 #include "game/string.h"
 #include "game/types.h"
 
-extern "C" double sqrt(double x);
 float __fabsf(float x);
+
+extern "C" double sqrt(double x);
 
 struct SlipSlot {
     int id;                // 0x00 actor handle (type in the top byte)
@@ -116,6 +117,7 @@ struct SlipMsg40D {
     int pad0;
     int arg4;
     int arg8;
+    int padC;
 };
 
 // The player actor (only the fields read here).
@@ -154,6 +156,7 @@ struct SlipMsg40B {
     int unk4;
     int unk8;
     int unkC;
+    int unk10;
 };
 
 class Actor;
@@ -188,6 +191,7 @@ inline unsigned int StrHash(const char* s, unsigned int h) {
     return h;
 }
 
+
 // Stand-in for the shared VecNormalize asm helper (game/vecnorm.h, as in u_800265C8): that helper may only be
 // used once the unit fully matches. Returns the length.
 inline float VecNormalize(Vec3* dst, const Vec3* src) {
@@ -211,10 +215,10 @@ inline float VecNormalize(Vec3* dst, const Vec3* src) {
 }
 
 // The zero test of VecNormalize on its own (retail repeats the same code in fn_800EF334).
-inline int VecIsZero(const Vec3* v) {
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
+inline int VecIsZero(Vec3* v) {
     float ax = __fabsf(v->x);
+    float ay = __fabsf(v->y);
+    float az = __fabsf(v->z);
     return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
 }
 
@@ -395,11 +399,27 @@ static inline int SlipMoveHost(SlipOwner* o, SlipSlot* slots, int i) {
     return 1;
 }
 
+// Message 0xC14, sent when there is a receiver. Inline: retail reads the ids before the test of the receiver.
+static inline void SlipSendEvent(int to, int kind, int id, u32 hash) {
+    if (to != -1) {
+        SlipMsgC14 m;
+        m.id = id;
+        m.hash = hash;
+        m.arg4 = kind;
+        SendMsg(to, 0xC14, &m);
+    }
+}
+
 // 0x800EF334: message handler. The actor comes in the message data; `handle` is its id.
 extern "C" int fn_800EF334(int handle, int msg, void* data, int arg) {
     SlipHandlerMsg* m = (SlipHandlerMsg*)data;
     SlipOwner* o = m->owner;
     SlipData* slots = (SlipData*)o->slots;
+    SlipMsg40B q;
+    Vec3 dir;
+    Vec3 diff;
+    SlipMsgQuad info;
+    SlipMsg40D joint;
 
     switch (msg) {
         case 0x400:
@@ -424,14 +444,16 @@ extern "C" int fn_800EF334(int handle, int msg, void* data, int arg) {
                     return 0;
                 }
                 SlipPlayer* p = (SlipPlayer*)GetPlayer();
-                Vec3 dir;
-                Vec3 diff;
                 fn_800A025C(&dir, &p->mtx, 1);
                 dir.z = 0.0f;
                 VecNormalize(&dir, &dir);
-                diff.x = (float)(o->pos[0] - p->pos[0]);
-                diff.y = (float)(o->pos[1] - p->pos[1]);
-                diff.z = (float)(o->pos[2] - p->pos[2]);
+                IVec3 delta;
+                delta.x = o->pos[0] - p->pos[0];
+                delta.y = o->pos[1] - p->pos[1];
+                delta.z = o->pos[2] - p->pos[2];
+                diff.x = (float)delta.x;
+                diff.y = (float)delta.y;
+                diff.z = (float)delta.z;
                 diff.z = 0.0f;
                 VecNormalize(&diff, &diff);
                 if (VecIsZero(&dir) || VecIsZero(&diff)) {
@@ -440,7 +462,6 @@ extern "C" int fn_800EF334(int handle, int msg, void* data, int arg) {
                 if (dir.x * diff.x + dir.y * diff.y + dir.z * diff.z < 0.707f) {
                     return 0;
                 }
-                SlipMsg40B q;
                 if (o->info != 0) {
                     q.unk4 = o->info->unk18;
                     q.unkC = -1;
@@ -458,14 +479,7 @@ extern "C" int fn_800EF334(int handle, int msg, void* data, int arg) {
                 return 1;
             }
             if (m->argC == lbl_804D2C48) {
-                if (m->arg8 != -1) {
-                    SlipMsgC14 release;
-                    release.id = o->handle;
-                    release.hash = 0x9A9CD162;
-                    release.arg4 = 0;
-                    SendMsg(m->arg8, 0xC14, &release);
-                }
-                SlipMsgQuad info;
+                SlipSendEvent(m->arg8, 0, o->handle, 0x9A9CD162);
                 SendMsg(m->arg8, 0x1C00, &info);
                 int index = -1;
                 for (int i = 0; i < 4; i++) {
@@ -477,34 +491,33 @@ extern "C" int fn_800EF334(int handle, int msg, void* data, int arg) {
                 if (index == -1) {
                     return 0;
                 }
-                SlipSlot* s = &slots->slot[index];
-                s->id = m->arg8;
-                s->unk4 = m->arg10.i;
-                s->unk8 = m->arg14.i;
-                s->unkC = fn_800F9614(info.words[2]);
-                s->timer10 = (float)s->unkC;
-                s->font14 = -1;
+                slots->slot[index].id = m->arg8;
+                slots->slot[index].unk4 = m->arg10.i;
+                slots->slot[index].unk8 = m->arg14.i;
+                slots->slot[index].unkC = fn_800F9614(info.words[2]);
+                slots->slot[index].timer10 = (float)slots->slot[index].unkC;
+                slots->slot[index].font14 = -1;
                 ActorPlayAnim(handle, m->argC, m->arg8);
                 if ((int)((u32)m->arg8 >> 24) == 2) {
-                    SlipMsg40D joint;
                     joint.arg4 = 1;
                     joint.arg8 = 2;
                     SendMsg(m->arg8, 0x40D, &joint);
                     SendMsg(0x4E000000, 0x40D, &joint);
-                    s->state = (void*)fn_800F016C;
+                    slots->slot[index].state = (void*)fn_800F016C;
                     fn_8016F120(o->info->fxB8, o->pos);
                 } else {
-                    s->state = 0;
+                    slots->slot[index].state = 0;
                     SlipMoveHost(o, slots->slot, index);
                 }
                 return 1;
             }
             break;
         case 0x41E:
-            if (m->arg4 == (int)0xDFFA4206) {
+            switch (m->arg4) {
+            case 0xDFFA4206: {
                 u8* joints = ModelAnimate(o->model, 0, 0);
                 SlipPlayer* p = (SlipPlayer*)GetPlayer();
-                if (!PlayerInHost((Actor*)p) || (p->host != 0 && (p->host->id >> 24) == 0x13)) {
+                if (!PlayerInHost((Actor*)p) || (p->host != 0 && (int)(p->host->id >> 24) == 0x13)) {
                     if (ActorIsActive((Actor*)o) && !(slots->flags90 & 1)) {
                         if (joints[lbl_804D2C58] != 0xFF && fn_800388A4(o->model, lbl_804D2C54)) {
                             m->argC = 1;
@@ -520,6 +533,7 @@ extern "C" int fn_800EF334(int handle, int msg, void* data, int arg) {
                     m->argC = 0;
                 }
                 return 1;
+            }
             }
             break;
         case 1:
