@@ -825,7 +825,7 @@ extern int                   lbl_804D56F4;
 extern float                 lbl_804D56F8;
 extern signed char           lbl_804D56FC;
 
-extern "C" int fn_800C5B6C(float distance, void* pos);
+extern "C" int fn_800C5B6C(void* pos, float distance);
 void PerturbDirectionRandom(float* out, float* dir, float amount);
 void SetParticleDrawTransform(float scale, float radius, float* mtx,
                               float* pos, float* dir);
@@ -853,7 +853,7 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
         lbl_804D56F8 = 256.0f;
     }
 
-    if (fn_800C5B6C(lbl_804D56F8, pos) == 0)
+    if (fn_800C5B6C(pos, lbl_804D56F8) == 0)
         return 0;
 
     switch ((u8)type)
@@ -993,7 +993,7 @@ extern "C" int fn_80289CEC(int* a, int* b)
         lbl_804D56EC = 256.0f;
     }
 
-    if (fn_800C5B6C(lbl_804D56EC, &pa) == 0)
+    if (fn_800C5B6C(&pa, lbl_804D56EC) == 0)
         return 0;
 
     handle = VAlloc(0x68);
@@ -1043,7 +1043,7 @@ extern "C" int fn_80289EB4(int* a, int* b, u8 type)
         lbl_804D56E4 = 256.0f;
     }
 
-    if (fn_800C5B6C(lbl_804D56E4, &pa) == 0)
+    if (fn_800C5B6C(&pa, lbl_804D56E4) == 0)
         return 0;
 
     handle = VAlloc(0x68);

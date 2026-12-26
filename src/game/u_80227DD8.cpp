@@ -279,7 +279,7 @@ extern int lbl_804D5420;
 extern int lbl_804D5424;
 extern int lbl_804D5428;
 
-extern "C" int fn_800C5B6C(float radius, Vec3* pos);
+extern "C" int fn_800C5B6C(Vec3* pos, float radius);
 extern "C" float fn_800C5A44(Vec3* normal);
 extern "C" float fn_800C5920(Vec3* pos);
 extern "C" void fn_8016D4EC(Vec3* out, Vec3* angles);
@@ -367,7 +367,7 @@ extern "C" void fn_80227DD8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 
                             float life, float fadeOut) {
     float lift = 3.0f;
 
-    if (fn_800C5B6C(size, pos) == 0) {
+    if (fn_800C5B6C(pos, size) == 0) {
         return;
     }
     if (fn_800C5A44(normal) > 0.0f) {
