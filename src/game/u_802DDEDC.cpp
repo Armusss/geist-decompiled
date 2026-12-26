@@ -1429,11 +1429,9 @@ static void CardSaveOpenFile(CardSave* c) {
     }
 }
 
-// Unreferenced in the DOL: its string sits in the pool just before CARDGuide1SaveFile's (the pool keeps
-// the strings of dead-stripped functions).
-static const char* FuncSaveStatName(void) {
-    return "Illegal state in FUNC_SAVE_STAT\n";
-}
+// Unreferenced in the DOL: only the string is left of the code that used it (it sits in the pool just before
+// CARDGuide1SaveFile's strings).
+static const char* sSaveStatError = "Illegal state in FUNC_SAVE_STAT\n";
 
 int CardGuide1SaveFile(CardSave* c) {
     u32* data;
