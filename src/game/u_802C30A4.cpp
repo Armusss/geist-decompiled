@@ -175,7 +175,7 @@ void* memset(void* p, int c, u32 n);
 int FxFind(const char* name);
 int MemFlagIsSet(void* set, int i);
 int HasCondition(void* set, int i);
-void ConditionSetBit(void* set, int i, int v);
+int ConditionSetBit(void* set, int i, int v);
 int AssetFind(u32 a, u32 b);
 int GetPlayer(void);
 void ModelNodeSetup(int model, int id, int a, int b);
@@ -196,7 +196,7 @@ void MtxGetEuler(Vec3* out, const Mtx34* m);
 
 void VFree(void* p);
 extern "C" {
-void fn_8016EEF4(int fx);
+int fn_8016EEF4(int fx);
 void fn_8006DB74(double v);
 }
 void ConditionUpdateBit(void* set, int i, int v);
@@ -871,7 +871,7 @@ int BossUpdate(void* owner) {
 
     // Drop the rings that are gone from the front of the list.
     Msg400 ring0;
-    while ((u32)s->list.mLength >> 2 != 0 && !SendMsg(*(int*)s->list.mUnk0C, 0x400, &ring0)) {
+    while (s->list.Count() != 0 && !SendMsg(*(int*)s->list.mUnk0C, 0x400, &ring0)) {
         s->list.Erase(s->list.mUnk0C, 4);
     }
 
@@ -885,8 +885,8 @@ int BossUpdate(void* owner) {
         pos.z += lbl_804D3A1C;
         s->maxFloat70 = 1000.0f * (lbl_804D3A2C / lbl_804D3A30);
         ring = BossSpawnRing(b, &pos);
-        *(int*)s->list.Insert(s->list.mUnk0C + s->list.mLength, 4) = ring;
-        BossSendSetting(*(int*)(s->list.mUnk0C + s->list.mLength - 4), 0xCD52CF56, 1);
+        *(int*)s->list.Insert((char*)s->list.End(), 4) = ring;
+        BossSendSetting((int)s->list.End()[-1], 0xCD52CF56, 1);
     }
 
     // Pending ring attacks: each sets off the ring closest to the player's height.
@@ -898,10 +898,10 @@ int BossUpdate(void* owner) {
             int nearest = -1;
             u32 n;
 
-            for (n = 0; n < (u32)s->list.mLength >> 2; n++) {
+            for (n = 0; n < s->list.Count(); n++) {
                 Msg400 info;
 
-                if (SendMsg(((int*)s->list.mUnk0C)[n], 0x400, &info) && info.state != 0) {
+                if (SendMsg((int)s->list[n], 0x400, &info) && info.state != 0) {
                     int dist = ((Boss*)info.actor)->ipos[2] - player->ipos[2];
 
                     if (__abs(dist) < best) {
@@ -911,7 +911,7 @@ int BossUpdate(void* owner) {
                 }
             }
             if (nearest != -1) {
-                BossSendSetting(((int*)s->list.mUnk0C)[nearest], 0x170B68B4, 0);
+                BossSendSetting((int)s->list[nearest], 0x170B68B4, 0);
                 ConditionSetBit(&b->flags270, 0x31, 0);
                 FxStart(lbl_804D3AB8, 0, 0);
             }
