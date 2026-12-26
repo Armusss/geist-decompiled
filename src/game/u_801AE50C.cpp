@@ -569,9 +569,16 @@ extern "C" int fn_801AE50C(void* oArg) {
             from.z = msg.place.pos.z;
             SendMsg(target->handle, 0x411, &msg);
 
-            delta.x = msg.place.pos.x - from.x;
-            delta.y = msg.place.pos.y - from.y;
-            delta.z = msg.place.pos.z - from.z;
+            IVec3 to;
+            to.x = msg.place.pos.x;
+            to.y = msg.place.pos.y;
+            to.z = msg.place.pos.z;
+            to.x -= from.x;
+            to.y -= from.y;
+            to.z -= from.z;
+            delta.x = to.x;
+            delta.y = to.y;
+            delta.z = to.z;
             fn_8016D440(&euler, &delta);
             st->rot.x = euler.x;
         }
