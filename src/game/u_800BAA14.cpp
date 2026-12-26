@@ -494,7 +494,7 @@ extern "C" int fn_800BAF78(Vec3* out, int route, int leg, int index) {
 
 // NavLinkSteer: turn a movement along a route edge: the move is replaced by one along the edge, as long as the move
 // times the cosine between them (at least a quarter).
-extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out, float t, float left) {
+extern "C" int fn_800BAFF8(float t, float left, Actor* actor, Vec3* dir, int leg, int edge, Vec3* out) {
     RouteInfo* route = gRouteList[actor->navCurRoute];
     Vec3* v0 = &route->verts[route->legs[leg].verts[edge]];
     Vec3* v1 = &route->verts[route->legs[leg].verts[(edge + 1) % route->legs[leg].count]];
@@ -3397,7 +3397,7 @@ extern "C" float fn_800C4A30(Actor* actor) {
     ConditionUpdateBit(actor->flags, 7, 0);
     if (fn_800BB218(actor, actor->navCurRoute, &from, &hit, actor, &t, &leg, &edge, actor->radius)) {
         ConditionUpdateBit(actor->flags, 7, 1);
-        fn_800BAFF8(actor, &move, leg, edge, &hit, t, fn_800E1020(&move) * (1.0f - t));
+        fn_800BAFF8(t, fn_800E1020(&move) * (1.0f - t), actor, &move, leg, edge, &hit);
         move.x *= t;
         move.y *= t;
         move.z *= t;

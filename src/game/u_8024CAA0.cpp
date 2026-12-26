@@ -122,13 +122,9 @@ float DistPointLineSq(const float* p, const float* a, const float* b, float* t,
 void EulerNormalize(Vec3* a, Vec3* b);
 Player* GetPlayer();
 
-extern float lbl_804D9C90;
-extern float lbl_804D9C94;
-extern float lbl_804D9C98;
-extern float lbl_804D9C9C;
-extern float lbl_804D9CA0;
-extern s32 lbl_804D35C8;
-extern s32 lbl_804D35CC;
+// How fast the actor turns towards the camera line, up/down and sideways.
+s32 lbl_804D35C8 = 80;      // 0x804D35C8
+s32 lbl_804D35CC = 150;     // 0x804D35CC
 
 // Advances an actor's aim and rotation toward a camera and, when the actor is
 // close enough, reports contact through message 0x407. 0x8024CAA0.
@@ -298,7 +294,7 @@ struct CamQuery {
 // Owner-side rail callback object reachable from CamObj::f44.
 struct Obj44 {
     u8 pad00[0x0c];
-    int (*fn0c)(CamObj* obj, CamActor* actor, QueryResult* res);  // 0x0c
+    int (*fn0c)(const CamObj* obj, CamActor* actor, QueryResult* res);  // 0x0c
     void* field10;                                                // 0x10
 };
 
@@ -341,31 +337,15 @@ extern "C" void fn_802C2AEC(Vec3i* pos, Vec3i* normal, u8* color, u32 g,
                             int a, int b, int c, float f1, float f2, float f3,
                             float f4);
 
-extern float lbl_804D9CB0;
-extern float lbl_804D9CB4;
-extern float lbl_804D9CB8;
-extern float lbl_804D9CBC;
-extern float lbl_804D9CC0;
-extern float lbl_804D9CC4;
-extern float lbl_804D9CC8;
-extern float lbl_804D9CCC;
-extern float lbl_804D9CD0;
-extern float lbl_804D9CD4;
-extern float lbl_804D9CD8;
-extern float lbl_804D9CDC;
-extern float lbl_804D9CE0;
-extern float lbl_804D9CE4;
-extern float lbl_804D9CE8;
-extern float lbl_804D9CEC;
-extern float lbl_804D9CF0;
-extern float lbl_804D9CF4;
 extern u32 lbl_804D3044;
 
 // Per-frame move along the actor's rail: aim the actor at either its owner or
 // its own target, then either report a contact (message 0x407) or create a
 // hazard spline. 0x8024CF24.
-bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
+bool ScannableRailMove(float scale, const void* objp, CamActor* actor) {
     s32 rx, ry, rz;
+    Vec3i* hitPos;
+    const CamObj* obj = (const CamObj*)objp;
     u8 color[4];
     QueryCtx ctx;
     Vec3 euler;
@@ -480,7 +460,8 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
             return obj->f44->fn0c(obj, actor, &res) == 0;
         }
 
-        fn_8016F120(obj->f2c, &res.pos);
+        hitPos = &res.pos;
+        fn_8016F120(obj->f2c, hitPos);
 
         if (res.found) {
             float speed;
@@ -503,7 +484,7 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
             msg.rx = (s32)actor->rot.x;
             msg.ry = (s32)actor->rot.y;
             msg.rz = (s32)actor->rot.z;
-            msg.pos = res.pos;
+            msg.pos = *hitPos;
             msg.zero48 = res.a;
             msg.m44 = res.c;
             msg.normal = res.normal;
@@ -517,19 +498,19 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
 
         if (handled) {
             if ((int)(actor->unkcc >> 24) != 2 || fn_80049940() != 0) {
-                fn_802C28EC(&res.pos, &res.normal, 0x86, actor);
+                fn_802C28EC(hitPos, &res.normal, 0x86, actor);
                 return false;
             }
 
             actor->fc4 = 0.0f;
             actor->flags |= 0x10;
-            fn_80289CEC(&res.pos, &res.normal);
+            fn_80289CEC(hitPos, &res.normal);
             color[0] = 0xff;
             color[1] = 0xff;
             color[2] = 0xff;
             color[3] = 0xff;
-            fn_802C2AEC(&res.pos, &res.normal, color, lbl_804D3044, 200, 0, 1, 50.0f, 256.0f, 200.0f, 8.0f);
-            fn_80184194(res.b, &res.pos, 0xe5b84c95);
+            fn_802C2AEC(hitPos, &res.normal, color, lbl_804D3044, 200, 0, 1, 50.0f, 256.0f, 200.0f, 8.0f);
+            fn_80184194(res.b, hitPos, 0xe5b84c95);
 
             float t = (float)rand() / 32767.0f;
             float ang = (float)(rand() % 360);
@@ -547,9 +528,9 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
             actor->f74 = v2c.x;
             actor->f78 = v2c.y;
             actor->f7c = v2c.z;
-            actor->vel.x = (float)res.pos.x;
-            actor->vel.y = (float)res.pos.y;
-            actor->vel.z = (float)res.pos.z;
+            actor->vel.x = (float)hitPos->x;
+            actor->vel.y = (float)hitPos->y;
+            actor->vel.z = (float)hitPos->z;
             fn_800E1098(&actor->end, &actor->rot, 100.0f);
             actor->end.x += actor->vel.x;
             actor->end.y += actor->vel.y;
@@ -558,9 +539,9 @@ bool ScannableRailMove(float scale, CamObj* obj, CamActor* actor) {
         }
 
         if ((int)(actor->unkcc >> 24) == 2) {
-            sp.x = (float)res.pos.x;
-            sp.y = (float)res.pos.y;
-            sp.z = (float)res.pos.z;
+            sp.x = (float)hitPos->x;
+            sp.y = (float)hitPos->y;
+            sp.z = (float)hitPos->z;
             fn_80158C3C(&sp, 0x140aeb1e, -1, -1, -1, -1, -1);
             HazardCreateSpline((Actor*)actor, (int)actor->unkcc, &sp, 0x20ee36, 200.0f, 1000.0f, 500.0f,
                                500.0f, 0.75f, 0.25f, 300.0f);
@@ -702,27 +683,6 @@ struct RailFxMsg {
     u8 pad0c[0x34];     // 0x0c
 };
 
-extern float lbl_804D9CF8;
-extern float lbl_804D9CFC;
-extern float lbl_804D9D00;
-extern float lbl_804D9D04;
-extern float lbl_804D9D08;
-extern float lbl_804D9D0C;
-extern float lbl_804D9D10;
-extern float lbl_804D9D14;
-extern float lbl_804D9D18;
-extern float lbl_804D9D1C;
-extern float lbl_804D9D20;
-extern float lbl_804D9D24;
-extern float lbl_804D9D28;
-extern float lbl_804D9D2C;
-extern float lbl_804D9D30;
-extern float lbl_804D9D34;
-extern float lbl_804D9D38;
-extern float lbl_804D9D3C;
-extern float lbl_804D9D40;
-extern float lbl_804D9D44;
-extern u8 lbl_803BEB48[];
 
 extern "C" void* fn_80027A8C(float scale, int mode, Vec3* a, Vec3* b,
                              void* data, int flags, int count);
@@ -730,6 +690,35 @@ extern "C" void fn_800E0E9C(Vec3i* out, Vec3i* in, int amount);
 s32 EmitterCreate(EmitterDesc* desc);
 void EmitterSetEnabled(u32 emitter, int enabled);
 void ActorAim(int* out, const Actor* actor, int mode);
+
+int ScannableRailEffectsStart(int owner, CamActor* actor);
+extern "C" int fn_80183DD0(void* hit, void* ctx);
+extern "C" int fn_80184080(void* hit, void* ctx);
+
+// Behaviour descriptor of a projectile (u_80185A9C.cpp keeps the table of all of them).
+struct BehDesc {
+    u32 hash;                                                       // 0x00
+    int (*start)(int owner, CamActor* actor);                       // 0x04
+    bool (*update)(float dt, const void* obj, CamActor* actor);     // 0x08
+    void* blocked;                                                  // 0x0C
+    int (*hit)(void* hit, void* ctx);                               // 0x10
+    void (*stop)(int owner, CamActor* actor);                       // 0x14
+    void (*draw)(int mode, CamActor* actor);                        // 0x18
+    int (*msg)(int msg, void* data);                                // 0x1C
+    u32 flags;                                                      // 0x20
+};
+
+BehDesc lbl_803BEB00 = {    // 0x803BEB00
+    0x6D57DA0A, ScannableRailEffectsStart, ScannableRailMove, 0, fn_80183DD0,
+    RailFireloopDestroy, ScannableDrawRail, 0, 4,
+};
+BehDesc lbl_803BEB24 = {    // 0x803BEB24
+    0xF2BEA07D, RailFireloopStart, (bool (*)(float, const void*, CamActor*))CamRailUpdate, 0, fn_80184080,
+    RailFireloopDestroy, ScannableDrawRail, 0, 0,
+};
+
+// Colour of the fire-loop effect.
+float lbl_803BEB48[4] = { 0.4f, 0.4f, 1.0f, 1.0f };     // 0x803BEB48
 
 // Starts the scannable rail's fire-loop effect: the remote effect first, then
 // the two local emitters placed at the actor's aim points. 0x8024DBF8.

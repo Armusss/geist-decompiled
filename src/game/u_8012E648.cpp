@@ -537,7 +537,7 @@ extern "C" void fn_80162610(void* o, void* state, int value);
 
 extern "C" int fn_800BB218(FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part, float radius);
 extern "C" int fn_800BF2D0(Vec3* pos);
-extern "C" void fn_800BAFF8(void* o, Vec3* dir, int hit, int part, Vec3* to, float frac, float rest);
+extern "C" void fn_800BAFF8(float frac, float rest, void* o, Vec3* dir, int hit, int part, Vec3* to);
 extern "C" void fn_800BC5A8(void* o, Vec3* pos);
 extern "C" void fn_800CCA88(void* o, int* side);
 extern "C" float fn_800E1020(Vec3* v);
@@ -652,7 +652,7 @@ extern "C" int fn_8012F350(FoeObj* o, FoeBeh* b) {
         if (fn_800BB218(o, o->cell2C4, &o->fpos, &to, o, &frac, &hitA, &hitB, o->f900) != 0) {
             float rest = fn_800E1020(&dir);
             rest *= 1.0f - frac;
-            fn_800BAFF8(o, &dir, hitA, hitB, &to, frac, rest);
+            fn_800BAFF8(frac, rest, o, &dir, hitA, hitB, &to);
         }
         int cell = fn_800BF2D0(&o->fpos);
         int other = fn_800BF2D0(&to);

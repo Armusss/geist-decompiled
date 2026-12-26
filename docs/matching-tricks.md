@@ -580,3 +580,17 @@ retail files put the array destructor right after the last file function, where 
 - `i * sizeof(T)` (unsigned) as index ranks the strength-reduced offset below the named locals (fn_800C9D3C); `MaxI(count - 1, 0)` as inline gives srawi/andc on its own copy.
 - The last element of a pointer/length buffer as `End() - 1` gives `addi rX,len,-size; add rX,base,rX`.
 - Stack slots: locals of the function scope lie from the top down in declaration order, so the slot addresses give the order (fn_800CDD10 382 -> 29 with int instead of u32 for a -1 test).
+
+## Branch layout, late constants and variable ranks (p107, 2026-12-25)
+- **`beq X; b END; X:` (a branch over a branch)** is the LAST term of an `a || b` whose body is only `return`/`break`: `if (home == 0 || (beh->flags & 1) != 0) return;`. Two separate ifs give
+  a plain `bne END` (TurretAimUpdate; fn_800F6D54 has the same shape).
+- **`beq THEN; ..; beq THEN; b BODY`**: the reply is `void* msg[8]` and the taken branch starts with `src = (T*)msg[0];`. The cast is a copy that only colouring removes, so the branch is not
+  empty when branches are laid out (EnemyCopyState). A candidate for OverlayTick.
+- **`x / 2.0f` is not `x * 0.5f`**: the division becomes a multiplication late, so the operand order is `x * c` and the constant ranks differently (RepelPush, GhostShotDrawSprite).
+- Float ranks: a clamp or sign written as if/else into a named result ranks after the named single-assignment locals; the ternary form ranks before them (TurretAimUpdate).
+- A parameter changed in place (`lift = scale * (..lift..)`) keeps its saved register; a new local gets another one (RepelPush).
+- Reading ALL uses of an address-taken field through one pointer local avoids a second address temp (ScannableRailMove).
+- An inline that takes the converted value as its argument (`SqrtF(double)`) frees the conversion's stack slot for the next one (HazardZoneNodeCheck).
+- An unrolled loop with its own loop-scoped counter gives `li rX,0` instead of a copy of a shared counter's zero (fn_800CA1B0).
+- Copying a vector to an IVec3 local, `-=` in place and then converting reverses the volatile temp order of `to - from` (fn_801AE50C).
+- `mr r29,r3` before the other parameter moves means a typed pointer parameter; `T* self = (T*)owner` puts it after them.

@@ -569,9 +569,16 @@ extern "C" int fn_801AE50C(void* oArg) {
             from.z = msg.place.pos.z;
             SendMsg(target->handle, 0x411, &msg);
 
-            delta.x = msg.place.pos.x - from.x;
-            delta.y = msg.place.pos.y - from.y;
-            delta.z = msg.place.pos.z - from.z;
+            IVec3 to;
+            to.x = msg.place.pos.x;
+            to.y = msg.place.pos.y;
+            to.z = msg.place.pos.z;
+            to.x -= from.x;
+            to.y -= from.y;
+            to.z -= from.z;
+            delta.x = to.x;
+            delta.y = to.y;
+            delta.z = to.z;
             fn_8016D440(&euler, &delta);
             st->rot.x = euler.x;
         }
@@ -684,14 +691,16 @@ struct PhysObj {
 };
 
 int EnemyCopyState(PhysObj* o) {
-    PhysObj* msg[8];
+    void* msg[8];
+    PhysObj* src;
     if (o == 0) {
         return 0;
     }
-    if (!(SendMsg(o->link->handle, 0x400, msg) != 0 && msg[0] != 0)) {
+    if (SendMsg(o->link->handle, 0x400, msg) != 0 && msg[0] != 0) {
+        src = (PhysObj*)msg[0];
+    } else {
         return 1;
     }
-    PhysObj* src = msg[0];
     o->vel[0] = src->vel[0];
     o->vel[1] = src->vel[1];
     o->vel[2] = src->vel[2];
@@ -1105,6 +1114,12 @@ static inline int EnemyNearestSpot(EnemyObj* o) {
     return found;
 }
 
+// -1.0f or 1.0f (the same block stands twice in fn_801AF7EC).
+static inline float SignOf(float v) {
+    float size = __fabsf(v);
+    return v / size;
+}
+
 // An angle in degrees with whole turns removed (the same block appears twice in fn_801AF7EC).
 static inline float EnemyWrapDegrees(float a) {
     return a - 360.0f * (float)(int)(a / 360.0f);
@@ -1217,8 +1232,8 @@ extern "C" int fn_801AF7EC(void* oArg) {
         fn_8016D440(&angles, &dir);
         Vec3 turn;
         fn_8016D614(&turn, &angles, (Vec3*)&o->pitch);
-        turn.z = 4.0f * (turn.z / __fabsf(turn.z));
-        turn.x = 4.0f * (turn.x / __fabsf(turn.x));
+        turn.z = 4.0f * SignOf(turn.z);
+        turn.x = 4.0f * SignOf(turn.x);
         if (EnemyWrapDegrees(0.3f * d->f48) < lbl_804D319C) {
             turn.x *= -1.0f;
         }
@@ -1229,9 +1244,9 @@ extern "C" int fn_801AF7EC(void* oArg) {
         fn_8016D4EC(&dir, &angles);
         fn_800E1098(&dir, &dir, length);
         IVec3 step;
-        step.x = (int)dir.x;
         step.y = (int)dir.y;
         step.z = (int)dir.z;
+        step.x = (int)dir.x;
         boxes[bestIndex][3] = eye.x + step.x;
         boxes[bestIndex][4] = eye.y + step.y;
         boxes[bestIndex][5] = eye.z + step.z;
@@ -1243,12 +1258,12 @@ extern "C" int fn_801AF7EC(void* oArg) {
         dir.x = (float)boxes[bestIndex][3];
         dir.y = (float)boxes[bestIndex][4];
         dir.z = (float)boxes[bestIndex][5];
-        int dx = o->pos.x - eye.x;
-        int dy = o->pos.y - eye.y;
-        int dz = o->pos.z - eye.z;
-        dir.x += (float)dx;
-        dir.y += (float)dy;
-        dir.z += (float)dz;
+        step.x = o->pos.x - eye.x;
+        step.y = o->pos.y - eye.y;
+        step.z = o->pos.z - eye.z;
+        dir.x += (float)step.x;
+        dir.y += (float)step.y;
+        dir.z += (float)step.z;
         FollowSetTargetVec(&o->follow, &dir);
     }
     return 0;

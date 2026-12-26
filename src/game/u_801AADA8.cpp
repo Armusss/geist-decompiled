@@ -757,8 +757,7 @@ extern "C" float fn_800E1020(Vec3* vec);
 extern "C" int fn_800BB218(Actor* actor, s32 id, Vec3* from, Vec3* to,
                            Actor* owner, float* outDist, int* outA, int* outB,
                            float scale);
-extern "C" void fn_800BAFF8(Actor* actor, Vec3* vec, int a, int b, Vec3* other,
-                            float f1, float f2);
+extern "C" void fn_800BAFF8(float f1, float f2, Actor* actor, Vec3* vec, int a, int b, Vec3* other);
 extern "C" void fn_800BC5A8(Actor* actor, Vec3* vec);
 extern "C" float fabsf(float);
 
@@ -1056,7 +1055,7 @@ int FSHSVEFollowProcess(void* owner)
                             &outDist, &outA, &outB, actor->unk900) != 0) {
                 float scale = fn_800E1020(&delta);
                 scale *= 1.0f - outDist;
-                fn_800BAFF8(actor, &delta, outA, outB, &aim, outDist, scale);
+                fn_800BAFF8(outDist, scale, actor, &delta, outA, outB, &aim);
             }
             if (fn_800BF2D0(&aim) == fn_800BF2D0(&actor->unk84)) {
                 ConditionUpdateBit(actor->unk270, 0x1d, 1);

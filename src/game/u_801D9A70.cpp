@@ -284,7 +284,7 @@ int fn_8016325C(void* set);
 void fn_800C9ED0(Creature* c);
 void fn_800CCA88(Creature* c, int* out);
 int fn_800BB218(Creature* a, int b, void* from, void* to, Creature* c, float* t, int* hitA, int* hitB, float f);
-void fn_800BAFF8(Creature* c, Vec3* dir, int a, int b, Vec3* to, float f1, float f2);
+void fn_800BAFF8(float f1, float f2, Creature* c, Vec3* dir, int a, int b, Vec3* to);
 int fn_800BF2D0(void* pos);
 float fn_800E1020(Vec3* v);
 int rand(void);
@@ -1645,7 +1645,7 @@ extern "C" int fn_801DCA38(void* p) {
             if (fn_800BB218(c, c->maxHp, &c->pos, &to, c, &t, &hitA, &hitB, c->unk900) != 0) {
                 float len = fn_800E1020(&dir);
                 len *= 1.0f - t;
-                fn_800BAFF8(c, &dir, hitA, hitB, &to, t, len);
+                fn_800BAFF8(t, len, c, &dir, hitA, hitB, &to);
             }
             if (fn_800BF2D0(&to) == fn_800BF2D0(&c->pos)) {
                 ConditionUpdateBit(&c->flags270, 0x1D, 1);

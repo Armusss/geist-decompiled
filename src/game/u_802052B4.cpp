@@ -183,11 +183,10 @@ struct MsgC15 {
     u8  a;          // 0x0f
 };
 
-// Shared light definition used by the turret's glow.
-struct FxLightDef {
-    u8  unk00[0x14];    // 0x00
-    s32 fxId;           // 0x14
-    u8  unk18[0x48];    // 0x18
+// Name/asset pair of the turret's light table at lbl_803BA220.
+struct FxEntry {
+    u32   id;     // 0x00
+    void* asset;  // 0x04
 };
 
 extern "C" void* lbl_804D33A4;
@@ -195,7 +194,7 @@ extern "C" void* lbl_804D33A8;
 extern "C" void* lbl_804D33AC;
 extern "C" void* lbl_804D33B0;
 extern "C" void* lbl_804D33B4;
-extern "C" FxLightDef lbl_803BA220;
+extern "C" FxEntry lbl_803BA220[12];
 
 void* FxFind(const char* name);
 extern "C" int FxStart(void* fx, int a, int b);
@@ -324,6 +323,7 @@ struct EmitterDesc {
     s32   fdc;        // 0xdc
     s32   fe0;        // 0xe0
     s32   fe4;        // 0xe4
+    s32   fe8;        // 0xe8
 };
 
 
@@ -340,12 +340,6 @@ int TurretWeaponMessage(void* data);
 int TurretQueryState(void* data);
 int TurretGunCommand(void* data);
 void TurretMuzzleFx(Actor* self);
-
-// Name/asset pair of the turret's light table at lbl_803BA220.
-struct FxEntry {
-    u32   id;     // 0x00
-    void* asset;  // 0x04
-};
 
 // Payload shared by the turret's 0xc14 and 0x41e sub-messages.
 struct TurretSubMsg {
@@ -380,27 +374,53 @@ extern "C" int fn_8020DF98(void* msg);
 extern "C" void fn_8028BF80(String* s, const char* fmt, ...);
 extern "C" void fn_8028C188(s32* out, char* text, s32 len);
 
-// Track/aim the turret at the actor that owns it.
-void TurretAimUpdate(void* owner, float dt)
-{
-    Actor* self = (Actor*)owner;
-    TurretBeh* beh = self->beh;
+static inline float Min(float a, float b) { return a < b ? a : b; }
 
+// The same block stands four times in TurretAimUpdate.
+static inline float Clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+
+// Limits x to the size of limit (twice in TurretAimUpdate).
+static inline float ClampAbs(float x, float limit)
+{
+    float size = fabsf(limit);
+    float r;
+
+    if (x < -size) {
+        r = -size;
+    } else if (x > size) {
+        r = size;
+    } else {
+        r = x;
+    }
+    return r;
+}
+
+// Track/aim the turret at the actor that owns it.
+void TurretAimUpdate(Actor* self, float dt)
+{
+    TurretBeh* beh;
+    Actor* home;
+    Mtx34 mSelf;
+    Mtx34 mHome;
+    Mtx34 mCur;
+    Vec3 dir;
+    Vec3 euler;
+    Vec3 spin;
+    Vec3 turned;
+    IVec3 aim;
+
+    beh = self->beh;
     if (beh->disabled != 0) {
         return;
     }
-    Actor* home = (Actor*)OwnerGetInfo(beh->ownerId);
-    if (home == 0) {
+    home = (Actor*)OwnerGetInfo(beh->ownerId);
+    if (home == 0 || (beh->flags & 1) != 0) {
         return;
     }
-    if (beh->flags & 1) {
-        return;
-    }
-    if ((beh->ownerId >> 24) == 2 && PlayerInHost(home) == 0) {
+    if ((int)(beh->ownerId >> 24) == 2 && PlayerInHost(home) == 0) {
         return;
     }
 
-    Vec3 spin;
     fn_8016D68C(&spin, &beh->rot);
 
     if (fn_80212730(self->id) == -1) {
@@ -408,7 +428,7 @@ void TurretAimUpdate(void* owner, float dt)
         save.x = self->mat[9];
         save.y = self->mat[10];
         save.z = self->mat[11];
-        PlacementToMatrix((Mtx34*)self->mat, &beh->place);
+        PlacementToMatrix((Mtx34*)self, &beh->place);
         self->mat[9] = save.x;
         self->mat[10] = save.y;
         self->mat[11] = save.z;
@@ -420,7 +440,6 @@ void TurretAimUpdate(void* owner, float dt)
         save.x = self->mat[9];
         save.y = self->mat[10];
         save.z = self->mat[11];
-        IVec3 aim;
         fn_8009F190(&aim, home2);
         aim.z += 0x800;
         WrapAngle(&aim, &aim);
@@ -430,88 +449,62 @@ void TurretAimUpdate(void* owner, float dt)
         self->mat[11] = save.z;
     }
 
-    Mtx34 mSelf;
-    Mtx34 mHome;
     ActorGetMatrix(&mSelf, self);
     ActorGetMatrix(&mHome, home);
 
-    Vec3 dir;
     dir.x = mHome.pos[0] - mSelf.pos[0];
     dir.y = mHome.pos[1] - mSelf.pos[1];
     dir.z = mHome.pos[2] - mSelf.pos[2];
     fn_800A0030(&dir, &mSelf, &dir);
 
-    Vec3 euler;
     fn_8016D440(&euler, &dir);
     fn_8016D614(&euler, &euler, &beh->rot);
     EulerNormalize(&euler, &euler);
 
-    float sz = 0.0f;
-    if (fabsf(euler.z) >= 1.1920929e-07f) {
-        sz = euler.z / fabsf(euler.z);
+    float signZ;
+    float signX;
+    float turnZ = euler.z;
+    if (fabsf(turnZ) < 1.1920929e-07f) {
+        signZ = 0.0f;
+    } else {
+        signZ = turnZ / fabsf(turnZ);
     }
-    float sx = 0.0f;
-    if (fabsf(euler.x) >= 1.1920929e-07f) {
-        sx = euler.x / fabsf(euler.x);
+    float turnX = euler.x;
+    if (fabsf(turnX) < 1.1920929e-07f) {
+        signX = 0.0f;
+    } else {
+        signX = turnX / fabsf(turnX);
     }
+    ActorClass* cls = self->cls;
+    float stepZ = signZ * (0.2f * cls->f40 * dt);
+    float stepX = signX * (0.2f * cls->f38 * dt);
+    stepZ = ClampAbs(stepZ, turnZ);
+    stepX = ClampAbs(stepX, turnX);
+    float maxZ = Min(cls->f3c / 2.0f, 180.0f);
+    float maxX = Min(cls->f34 / 2.0f, 180.0f);
 
-    float limZ = fabsf(euler.z);
-    float limX = fabsf(euler.x);
-    float dz = sz * (0.2f * self->cls->f40 * dt);
-    float dx = sx * (0.2f * self->cls->f38 * dt);
-    if (dz < -limZ) {
-        dz = -limZ;
-    } else if (dz > limZ) {
-        dz = limZ;
-    }
-    if (dx < -limX) {
-        dx = -limX;
-    } else if (dx > limX) {
-        dx = limX;
-    }
-
-    float maxZ = self->cls->f3c * 0.5f;
-    if (maxZ >= 1.8e+02f) {
-        maxZ = 1.8e+02f;
-    }
-    float maxX = self->cls->f34 * 0.5f;
-    if (maxX >= 1.8e+02f) {
-        maxX = 1.8e+02f;
-    }
-
-    beh->rot.z += dz;
+    beh->rot.z += stepZ;
     if (self->cls->typeId != 0x6B87B566) {
-        beh->rot.x += dx;
+        beh->rot.x += stepX;
     }
     EulerNormalize(&beh->rot, &beh->rot);
-    if (beh->rot.z < -maxZ) {
-        beh->rot.z = -maxZ;
-    } else if (beh->rot.z > maxZ) {
-        beh->rot.z = maxZ;
-    }
-    if (beh->rot.x < -maxX) {
-        beh->rot.x = -maxX;
-    } else if (beh->rot.x > maxX) {
-        beh->rot.x = maxX;
-    }
+    beh->rot.z = Clamp(beh->rot.z, -maxZ, maxZ);
+    beh->rot.x = Clamp(beh->rot.x, -maxX, maxX);
 
     fn_8016D614(&spin, &beh->rot, &spin);
-    Vec3 turned;
     fn_8016D68C(&turned, &beh->rot);
     fn_8016D4EC(&dir, &turned);
 
-    Mtx34 mCur;
     ActorGetMatrix(&mCur, self);
     fn_800A0168(&mCur, &mCur);
     fn_800A0030(&dir, &mCur, &dir);
     fn_8009F7A8(&mSelf, &dir);
 
-    PlaceF place;
-    place.pos.x = (float)self->mat[9];
-    place.pos.y = (float)self->mat[10];
-    place.pos.z = (float)self->mat[11];
-    PlacementToMatrix((Mtx34*)self->mat, &place);
-    ActorSetPlacement(self, &place);
+    mSelf.pos[0] = (float)self->mat[9];
+    mSelf.pos[1] = (float)self->mat[10];
+    mSelf.pos[2] = (float)self->mat[11];
+    PlacementToMatrix((Mtx34*)self, (PlaceF*)&mSelf);
+    ActorSetPlacement(self, (PlaceF*)&mSelf);
 }
 
 // Handler for the turret's light/weapon sub-messages (message 0xc14).
@@ -539,18 +532,52 @@ static inline void TurretPlayStateAnim(Actor* self)
     }
 }
 
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h, as in u_800BAA14), which may only be
+// used once the whole unit matches.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+
+// Inline: retail tests the actor again here, although the caller has just done so.
+static inline void TurretSetFlag44(Actor* self)
+{
+    TurretBeh* beh = self->beh;
+
+    if (self != 0 && beh != 0) {
+        beh->unk44 = 1;
+    }
+}
+
 // Fire control: periodically aim, test the line of sight and trigger the
 // next animation step of the turret.
 void TurretFireUpdate(void* owner, float dt)
 {
     Actor* self = (Actor*)owner;
     TurretBeh* beh = self->beh;
-    int dead = 0;
+    int stop = 0;
 
-    if ((int)beh->ownerId == 0 || (int)beh->ownerId == -1 || beh->fieldB4 == -1 ||
-        beh->fieldB8 != 1 || (beh->flags & 1) != 0) {
-        dead = 1;
-    } else {
+    if ((int)beh->ownerId != 0 && (int)beh->ownerId != -1 && beh->fieldB4 != -1 && beh->fieldB8 == 1 &&
+        (beh->flags & 1) == 0) {
         beh->timer -= dt;
         if (beh->timer <= 0.0f) {
             beh->timer += 1e+02f;
@@ -561,69 +588,32 @@ void TurretFireUpdate(void* owner, float dt)
 
             Actor* target = (Actor*)OwnerGetInfo(beh->ownerId);
             if ((int)(beh->ownerId >> 24) == 2 && PlayerInHost(target) == 0) {
-                dead = 1;
+                stop = 1;
             }
-            if (!dead) {
-                int aimv[3];
-                ActorAim(aimv, (Actor*)msg.mtx, 1);
-
+            if (stop == 0) {
+                IVec3 aim;
                 Vec3 v;
-                v.x = 0.00024414062f * (float)aimv[0];
-                v.y = 0.00024414062f * (float)aimv[1];
-                v.z = 0.00024414062f * (float)aimv[2];
-
-                int n = 0;
-                if (fabsf(v.x) > 1.1920929e-07f) {
-                    n++;
-                }
-                if (fabsf(v.y) > 1.1920929e-07f) {
-                    n++;
-                }
-                if (fabsf(v.z) > 1.1920929e-07f) {
-                    n++;
-                }
-                if (n == 0) {
-                    v.x = 0.0f;
-                    v.y = 0.0f;
-                    v.z = 0.0f;
-                } else {
-                    float inv = 1.0f / sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
-                    v.x *= inv;
-                    v.y *= inv;
-                    v.z *= inv;
-                }
-
                 Vec3 dir;
-                dir.x = (float)(target->mat[9] - msg.mtx[9]);
-                dir.y = (float)(target->mat[10] - msg.mtx[10]);
-                dir.z = (float)(target->mat[11] - msg.mtx[11]);
 
-                int m = 0;
-                if (fabsf(dir.x) > 1.1920929e-07f) {
-                    m++;
-                }
-                if (fabsf(dir.y) > 1.1920929e-07f) {
-                    m++;
-                }
-                if (fabsf(dir.z) > 1.1920929e-07f) {
-                    m++;
-                }
-                if (m == 0) {
-                    dir.x = 0.0f;
-                    dir.y = 0.0f;
-                    dir.z = 0.0f;
-                } else {
-                    float inv = 1.0f / sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-                    dir.x *= inv;
-                    dir.y *= inv;
-                    dir.z *= inv;
-                }
+                ActorAim((int*)&aim, (Actor*)msg.mtx, 1);
+                v.x = 0.00024414062f * (float)aim.x;
+                v.y = 0.00024414062f * (float)aim.y;
+                v.z = 0.00024414062f * (float)aim.z;
+                VecNormalizeC(&v, &v);
 
-                if (v.z * dir.z + v.x * dir.x + v.y * dir.y < 0.978f) {
-                    dead = 1;
+                aim.x = target->mat[9] - msg.mtx[9];
+                aim.y = target->mat[10] - msg.mtx[10];
+                aim.z = target->mat[11] - msg.mtx[11];
+                dir.x = (float)aim.x;
+                dir.y = (float)aim.y;
+                dir.z = (float)aim.z;
+                VecNormalizeC(&dir, &dir);
+
+                if (v.x * dir.x + v.y * dir.y + v.z * dir.z < 0.978f) {
+                    stop = 1;
                 }
             }
-            if (!dead) {
+            if (stop == 0) {
                 s32 seg[6];
                 seg[0] = self->mat[9];
                 seg[1] = self->mat[10];
@@ -632,17 +622,15 @@ void TurretFireUpdate(void* owner, float dt)
                 seg[4] = target->mat[10];
                 seg[5] = target->mat[11];
                 if (fn_8001F928(self, seg, 0x9000A200, (void*)TurretVisible, 0) != 0) {
-                    dead = 1;
+                    stop = 1;
                 }
             }
-            if (!dead) {
-                ActorClass* cls = self->cls;
-                int idx = (cls->typeId == 0x9EC9500A) ? 6 : 5;
-                if (cls->data[idx] != fn_8008EBE0(self->stream, 0) ||
-                    fn_8008EA9C(self->stream, 0) != 1) {
+            if (stop == 0) {
+                int anim = self->cls->typeId == 0x9EC9500A ? 6 : 5;
+                if (self->cls->data[anim] != fn_8008EBE0(self->stream, 0) || fn_8008EA9C(self->stream, 0) != 1) {
                     self->beh->unk44 = 0;
                     MsgC10 m;
-                    m.id = cls->data[idx];
+                    m.id = self->cls->data[anim];
                     m.unk08 = 0;
                     m.unk0c = 1;
                     m.unk10 = 0x1000;
@@ -652,14 +640,15 @@ void TurretFireUpdate(void* owner, float dt)
                 }
             }
         }
+    } else {
+        stop = 1;
     }
 
-    if (dead) {
-        ActorClass* cls = self->cls;
-        if (cls->typeId == 0x6B87B566) {
+    if (stop != 0) {
+        if (self->cls->typeId == 0x6B87B566) {
             TurretPlayStateAnim(self);
-        } else if (self != 0 && self->beh != 0) {
-            self->beh->unk44 = 1;
+        } else {
+            TurretSetFlag44(self);
         }
     }
 }
@@ -694,16 +683,6 @@ static inline void TurretPlayOpen(Actor* self, int anim)
     }
 }
 
-// Inline: retail tests the actor again here, although the caller has just done so.
-static inline void TurretSetFlag44(Actor* self)
-{
-    TurretBeh* beh = self->beh;
-
-    if (self != 0 && beh != 0) {
-        beh->unk44 = 1;
-    }
-}
-
 static inline float Max(float a, float b) { return a > b ? a : b; }
 
 static inline float Clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
@@ -715,7 +694,7 @@ static inline void TurretSetLightAlpha(TurretBeh* beh, int alpha)
     m.r = m.g = m.b = 0xFF;
     m.a = alpha;
     m.unk08 = 1;
-    m.fx = lbl_803BA220.fxId;
+    m.fx = (s32)lbl_803BA220[2].asset;
     SendMsg(beh->lightId, 0xC15, &m);
 }
 
@@ -829,7 +808,7 @@ void TurretUpdate(Actor* self, float dt)
             MsgC02 m;
             m.unk08 = 0;
             m.unk0c = 1;
-            m.fx = lbl_803BA220.fxId;
+            m.fx = (s32)lbl_803BA220[2].asset;
             SendMsg(beh->lightId, 0xC02, &m);
             TurretSetLightAlpha(beh, 0);
             fn_8016EEF4(beh->fxHandle);
@@ -840,7 +819,7 @@ void TurretUpdate(Actor* self, float dt)
             MsgC02 m;
             m.unk08 = 1;
             m.unk0c = 1;
-            m.fx = lbl_803BA220.fxId;
+            m.fx = (s32)lbl_803BA220[2].asset;
             SendMsg(beh->lightId, 0xC02, &m);
 
             int lit = (int)(float)floor(4096.0f * (1.0f - level));
@@ -992,11 +971,16 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
     Actor* self = m->self;
     TurretBeh* beh = self->beh;
 
-    if (m->id == 0x403548d0) {
+    switch (m->id) {
+    case 0x403548D0:
         beh->flags |= 2;
         m->timer = 0.0f;
-    } else if (m->id == -0x4603bd0b) {
+        break;
+    case (int)0xB9FC42F5:
         m->timer = 1e+06f;
+        break;
+    case 0x6CA5F172:
+        break;
     }
 
     if (beh->f10 > 0.0f && (beh->flags & 8) == 0) {
@@ -1006,11 +990,9 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
             SendMsg(self->id, 0xc05, msgbuf);
             beh->mode = 3;
             beh->f40 = 0.0f;
-            if (self != 0 && self->beh != 0) {
-                self->beh->unk44 = 1;
-            }
+            TurretSetFlag44(self);
             ActorPlayAnim(self->id, 0xdc04e3d5, m->anim);
-            if (0 < self->cls->data[10]) {
+            if (self->cls->data[10] > 0) {
                 TurretMuzzleFx(self);
                 fn_800E69C0(self, self->cls->data[10]);
 
@@ -1043,12 +1025,12 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.f9c = 0;
                 desc.fa4 = 0;
                 desc.fac = 0.0f;
-                desc.fb0 = 0.0f;
                 desc.fb4 = 0.0f;
+                desc.fb0 = 0.0f;
                 desc.fb8 = 0.333333f;
                 desc.fbc = 0.0f;
-                desc.fc0 = 0.0f;
                 desc.fc4 = 0.0f;
+                desc.fc0 = 0.0f;
                 desc.fc8 = 1.33333f;
                 desc.fcc[0] = 0xff;
                 desc.fcc[1] = 0xff;
@@ -1065,17 +1047,6 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.fe4 = 0;
                 beh->emitter1 = (s32)EmitterCreate(&desc);
                 EmitterSetEnabled((u32)beh->emitter1, 1);
-
-                beh->beaconPos.x = (float)self->mat[9];
-                beh->beaconPos.y = (float)self->mat[10];
-                beh->beaconPos.z = (float)self->mat[11];
-                beh->beaconRot.x = 0.0f;
-                beh->beaconRot.y = 0.0f;
-                beh->beaconRot.z = 0.0f;
-                beh->beaconF = 1.0f;
-                beh->beaconI = 0;
-                beh->beaconG = 0.9f;
-                beh->beaconH = 0.0f;
 
                 desc.pos.x = (float)self->mat[9];
                 desc.pos.y = (float)self->mat[10];
@@ -1104,13 +1075,22 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.f98 = 1;
                 desc.f9c = 1;
                 desc.fa0 = (s32)&beh->beaconPos;
+                beh->beaconPos = desc.pos;
+                beh->beaconRot.x = 0.0f;
+                beh->beaconRot.y = 0.0f;
+                beh->beaconRot.z = 0.0f;
+                beh->beaconF = 1.0f;
+                beh->beaconI = 0;
+                beh->beaconG = 0.9f;
+                beh->beaconH = 0.0f;
                 desc.fa4 = 0;
-                desc.fb0 = 1e+01f;
+                desc.fac = 0.0f;
                 desc.fb4 = 0.0f;
+                desc.fb0 = 1e+01f;
                 desc.fb8 = 2.333333f;
                 desc.fbc = 0.0f;
-                desc.fc0 = 0.0f;
                 desc.fc4 = 0.5f;
+                desc.fc0 = 0.0f;
                 desc.fc8 = 2.0f;
                 desc.fcc[0] = 0x19;
                 desc.fcc[1] = 0x19;
@@ -1129,17 +1109,7 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 EmitterSetEnabled((u32)beh->emitter2, 1);
             }
         }
-        float t = beh->f10;
-        float maxv = self->cls->f30;
-        float r;
-        if (t < 0.0f) {
-            r = 0.0f;
-        } else if (t > maxv) {
-            r = maxv;
-        } else {
-            r = t;
-        }
-        beh->f10 = r;
+        beh->f10 = Clamp(beh->f10, 0.0f, self->cls->f30);
         beh->f14 = 0.0f;
     }
     return 1;
@@ -1162,7 +1132,7 @@ int TurretWeaponMessage(void* data)
             mat.pos[0] = ((Vec3*)self->field80)->x;
             mat.pos[1] = ((Vec3*)self->field80)->y;
             mat.pos[2] = ((Vec3*)self->field80)->z;
-            PlacementToMatrix(&mat, (PlaceF*)self->field80);
+            PlacementToMatrix((Mtx34*)self, (PlaceF*)&mat);
             self->fieldE0 = mat;
             ModelAnimate(self->model, (char*)self->field9c, 1);
             ModelSetMatrix(self->model, &mat, (char*)self->field9c);
@@ -1177,25 +1147,24 @@ int TurretWeaponMessage(void* data)
         break;
 
     case 0x7BF91F20: {
-        FxEntry* entry = (FxEntry*)&lbl_803BA220;
         int i;
 
         for (i = 0; i < 12; i++) {
-            entry[i].asset = (void*)AssetFind(0xD9044CBB, entry[i].id);
+            lbl_803BA220[i].asset = (void*)AssetFind(0xD9044CBB, lbl_803BA220[i].id);
         }
 
         fxMsg.unk08 = 0;
         fxMsg.unk0c = 1;
         for (i = 0; i < 12; i++) {
-            fxMsg.fx = (s32)entry[i].asset;
+            fxMsg.fx = (s32)lbl_803BA220[i].asset;
             SendMsg(msg->target, 0xc02, &fxMsg);
         }
 
         MsgC15 m;
-        m.fx = (s32)entry[2].asset;
-        m.unk08 = 1;
         m.r = m.g = m.b = 0xff;
         m.a = 0;
+        m.unk08 = 1;
+        m.fx = (s32)lbl_803BA220[2].asset;
         SendMsg(msg->target, 0xc15, &m);
 
         SendMsg(msg->target, 0x401, &t);
@@ -1456,9 +1425,6 @@ int ModelFindBone(int model, int bone);
 int TurretInit(Actor* self)
 {
     TurretBeh* beh;
-    int state;
-    int idx;
-    int v;
 
     if (self->beh == 0) {
         beh = (TurretBeh*)VAlloc(0x10c);
@@ -1471,30 +1437,15 @@ int TurretInit(Actor* self)
         return 0;
     }
 
+    TurretBeh* b = self->beh;
     beh->f3c = 0.0f;
     beh->f40 = 0.0f;
-    if (self != 0 && self->beh != 0 && self->beh->ownerId != 0) {
-        TurretBeh* b = self->beh;
-        b->ownerId = 0;
-        if (self->beh->ownerId == 0 || self->beh->ownerId == 0xFFFFFFFF) {
-            beh->mode = 1;
-            beh->ownerId = 0;
-            ModelNodeSetup(self->model, fn_800398A8("Light_On"), 1, 1);
-            ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 0, 1);
-            if (self != 0 && self->beh != 0) {
-                beh->unk44 = 1;
-            }
-        } else {
-            beh->mode = 2;
-            ModelNodeSetup(self->model, fn_800398A8("Light_On"), 0, 1);
-            ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 1, 1);
-        }
-    }
+    TurretSetOwner(self, 0);
 
     fn_8016D6A8(&beh->rot);
     beh->field98 = 0;
     if (self->cls->f1c == 0x942B64F0) {
-        beh->flags &= ~8;
+        b->flags &= ~8;
     }
     beh->f48 = self->cls->f3c;
     beh->f4c = (2.0f * self->cls->f3c) / self->cls->f40;
@@ -1516,25 +1467,7 @@ int TurretInit(Actor* self)
     }
     beh->f38 = 0.0f;
 
-    state = self->beh->state;
-    if (state == 1 || state == 2 || state == 3) {
-        idx = 0x11;
-    } else {
-        idx = 8;
-    }
-    v = fn_8008EBE0(self->stream, 0);
-    if (self->cls->data[idx] != v || fn_8008EA9C(self->stream, 0) != 1) {
-        self->beh->unk44 = 0;
-
-        MsgC10 m;
-        m.id = self->cls->data[idx];
-        m.unk08 = 0;
-        m.unk0c = 1;
-        m.unk10 = 0x1000;
-        m.fn = 0;
-        m.owner = 0;
-        SendMsg(self->id, 0xC10, &m);
-    }
+    TurretPlayStateAnim(self);
 
     lbl_804D33A4 = FxFind("StaticWhite");
     beh->fxHandle = -1;

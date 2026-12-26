@@ -1334,6 +1334,10 @@ game/u_80248FC8.cpp:
 
 game/u_8024CAA0.cpp:
 	.text       start:0x8024CAA0 end:0x8024E0D4
+	.rodata     start:0x8034A528 end:0x8034A588
+	.data       start:0x803BEB00 end:0x803BEB58
+	.sdata      start:0x804D35C8 end:0x804D35D0
+	.sdata2     start:0x804D9C90 end:0x804D9D48
 
 game/u_8024E0D4.cpp:
 	.text       start:0x8024E0D4 end:0x8024E374

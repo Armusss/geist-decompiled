@@ -1757,8 +1757,7 @@ int HostFollowOffsetResetEnter(void* owner)
 // Shared helpers used by the follow-line carry update (still fn_ placeholders).
 extern "C" void  fn_800E0E9C(void* out, const void* in, int value);
 extern "C" float fn_800E1020(const void* vec);
-extern "C" void  fn_800BAFF8(void* owner, float* vec, int outA, int outB,
-                             float* position, float scale, float amount);
+extern "C" void  fn_800BAFF8(float scale, float amount, void* owner, float* vec, int outA, int outB, float* position);
 
 // 0x802938A8: follow-line check update of the carrier's behaviour. Tracks the
 // follow target, drives the weapon's attack mode and, once the movement helper
@@ -1848,8 +1847,7 @@ int HostFollowLineCarryUpdate(void* owner)
                         (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
             float norm = fn_800E1020(&offset);
             norm *= lbl_804DA5F0 - scale;
-            fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
-                        scale, norm);
+            fn_800BAFF8(scale, norm, host, (float*)&offset, outA, outB, (float*)&position);
         }
 
         int x = (int)position.x;
@@ -1965,8 +1963,7 @@ int HostRecoilAction(void* owner)
                         (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
             float norm = fn_800E1020(&offset);
             norm *= lbl_804DA5F0 - scale;
-            fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
-                        scale, norm);
+            fn_800BAFF8(scale, norm, host, (float*)&offset, outA, outB, (float*)&position);
         }
 
         int x = (int)position.x;
