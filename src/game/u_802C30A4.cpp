@@ -549,15 +549,12 @@ int BossSetupHit(BossMsg* m) {
     switch (m->p14) {
     case 0x403548D0:
         if (MemFlagIsSet(&b->flags270, 10) == 0) {
+            int i;
             if (node == lbl_804D3AB4) {
-                if (s->partHp[0] > 0.0f)
-                    return 1;
-                if (s->partHp[1] > 0.0f)
-                    return 1;
-                if (s->partHp[2] > 0.0f)
-                    return 1;
-                if (s->partHp[3] > 0.0f)
-                    return 1;
+                for (i = 0; i < 4; i++) {
+                    if (s->partHp[i] > 0.0f)
+                        return 1;
+                }
                 if (s->heartHp <= 0.0f)
                     return 1;
                 {
@@ -580,7 +577,6 @@ int BossSetupHit(BossMsg* m) {
                     return 1;
                 }
             } else {
-                int i;
                 for (i = 0; i < 4; i++) {
                     if (node == sPartNodesC[i]) {
                         if (s->partHp[i] <= 0.0f)
@@ -599,14 +595,12 @@ int BossSetupHit(BossMsg* m) {
                         if (s->partHp[i] <= 0.0f) {
                             int any = 0;
                             ConditionSetBit(&b->flags270, 4, 1);
-                            if (s->partHp[0] > 0.0f)
-                                any = 1;
-                            else if (s->partHp[1] > 0.0f)
-                                any = 1;
-                            else if (s->partHp[2] > 0.0f)
-                                any = 1;
-                            else if (s->partHp[3] > 0.0f)
-                                any = 1;
+                            for (int k = 0; k < 4; k++) {
+                                if (s->partHp[k] > 0.0f) {
+                                    any = 1;
+                                    break;
+                                }
+                            }
                             if (!any) {
                                 ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CE60), 0, 1);
                                 ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CF1A), 0, 1);
@@ -620,6 +614,7 @@ int BossSetupHit(BossMsg* m) {
                         return 1;
                     }
                 }
+                return 1;
             }
         } else {
             s->stunHp -= *(float*)&m->dmg;
