@@ -245,8 +245,8 @@ void fn_80184704(int* pos, int* vec, int a, void* actor);
 float fn_800E1020(Vec3* v);
 void fn_80184A70(Vec3* a, Vec3* b, Vec3* out);
 void fn_80289CEC(int* pos, int* vec);
-void fn_802C2AEC(int* pos, int* vec, float f1, float f2, float f3, float f4, void* color, int mgr,
-                 int a, int b, int c);
+void fn_802C2AEC(int* pos, int* vec, void* color, int mgr, int a, int b, int c, float f1,
+                 float f2, float f3, float f4);
 float fn_800A127C(float);
 float fn_800A1418(float);
 float fn_800A1394(float);
@@ -543,8 +543,8 @@ int FearRivetUpdate(FearRivet* self, Actor* actor) {
                 color.g = 255;
                 color.b = 255;
                 color.a = 255;
-                fn_802C2AEC(hitInfo.pos, hitInfo.vec, 50.0f, 96.0f, 200.0f, 8.0f, &color, lbl_804D3044, 200,
-                            50, 1);
+                fn_802C2AEC(hitInfo.pos, hitInfo.vec, &color, lbl_804D3044, 200, 50, 1, 50.0f, 96.0f,
+                            200.0f, 8.0f);
                 f = (float)rand() / 32767.0f;
                 angle = (float)(rand() % 360);
                 d = fn_800A127C(15.0f * f + 10.0f);
