@@ -252,9 +252,8 @@ float fn_800A1418(float);
 float fn_800A1394(float);
 void fn_800A0094(Vec3* out, Vec3* in);
 void fn_800A0100(Mtx34* mtx);
-void fn_8013B6F8(float, int, int);
-void fn_8013B608(float* mtx, Vec3* pos, int a, int b, int c, int d, int e, int f, int g,
-                 int alpha);
+void Draw3DBeginLine(int texture, void* xf, float width);
+void DrawLine(float* a, float* b, u8 r0, u8 g0, u8 b0, u8 a0, u8 r1, u8 g1, u8 b1, u8 a1);
 int fn_8001A1B4(int* pos);
 char* fn_8001A194(int id);
 int fn_8001A14C(void* obj, int id);
@@ -620,7 +619,6 @@ void FearRivetDraw(FearRivet* self, Actor* actor) {
     Vec3 p;
     Mtx34 mtx;
     float* wp;
-    int alpha;
 
     ActorGetMatrix(&mtx, actor);
     wp = &mtx.m[2][1];
@@ -629,9 +627,8 @@ void FearRivetDraw(FearRivet* self, Actor* actor) {
     p.x += wp[0];
     p.y += wp[1];
     p.z += wp[2];
-    fn_8013B6F8(4.0f, -4, 0);
-    alpha = (int)(((self->unk14 - actor->unkC4) / 1000.0f) * 255.0f);
-    fn_8013B608(wp, &p, 0x6B, 0xF, 6, 0, 0xFF, 0, 0, alpha & 0xFF);
+    Draw3DBeginLine(-4, 0, 4.0f);
+    DrawLine(wp, &p.x, 0x6B, 0xF, 6, 0, 0xFF, 0, 0, (int)(255.0f * ((self->unk14 - actor->unkC4) / 1000.0f)));
     DrawDisableTexOffsets();
 }
 
