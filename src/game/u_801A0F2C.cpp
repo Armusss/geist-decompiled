@@ -89,7 +89,7 @@ extern "C" void fn_80026660(int id, int (*fn)(int, int, void*), int arg);
 extern "C" int rand(void);
 
 void DebugPrintf(const char* fmt, ...);
-void ActorFn80022D98(Actor* actor, int a);
+int ActorFn80022D98(Actor* actor, int a);
 void ModelNodeSetup(int a, int b, int c, int d);
 int OwnerId(Owner* o);
 int HasCondition(void* list, int which);

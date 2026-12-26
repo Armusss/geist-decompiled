@@ -16,7 +16,7 @@
 
 void VFree(void* p);
 void* VAlloc(int size);
-void Fn800F840C(int emitter, int a, int b);
+int Fn800F840C(int emitter, int a, int b);
 int Fn80175D60(unsigned long arg);
 int PlayerGetPossessor(int arg);
 int AssetFind(u32 table, u32 key);
@@ -29,7 +29,7 @@ int OwnerIsFollowing(void* owner);
 void MineSetFlagByOwner(int owner, int on);
 extern "C" void fn_800F86A0(int h);
 extern "C" int fn_800F7D28(int a, int b);
-extern "C" void fn_800F825C(int emitter, int id, int count);
+extern "C" int fn_800F825C(int emitter, int id, int count);
 extern "C" int fn_800F80DC(int a);
 extern "C" int fn_800F8A30(int a);
 extern "C" void* fn_800EB21C(int id);
@@ -39,7 +39,7 @@ extern "C" int fn_80116DC4(void* owner);
 extern "C" void fn_80163824(int player, u32 id, int a, int b, int c);
 extern "C" void fn_80163854(int player, int a, int b);
 extern "C" int SendMsg(int to, int msg, void* data);
-extern "C" void fn_8012C7B4(int def, Vec3* pos, Vec3* rot, int owner, float f, int a, int b, int c, void* shot);
+extern "C" int fn_8012C7B4(int def, Vec3* pos, Vec3* rot, int owner, float f, int a, int b, int c, void* shot);
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
 static const char* sActionNames[] = {

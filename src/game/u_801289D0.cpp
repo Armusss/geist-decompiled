@@ -169,8 +169,8 @@ struct Actor {
 
 extern "C" int fn_800B93DC(int* list, int a, int* out, int b, int c);
 extern "C" int fn_800A2DE8(void* desc, int a, int b, int c);
-extern "C" void fn_800A3990(int id);
-extern "C" void fn_800A31A0();
+extern "C" void* fn_800A3990(int id);
+extern "C" int fn_800A31A0(void* agent);
 extern "C" void fn_8016D6A8(void* m);
 int MinigameAddBot();
 void MinigameRemovePlayer(int id);
@@ -204,8 +204,7 @@ void BotEngineStart(const char** names) {
             bot = fn_800A2DE8(&spawn, 0, 0, 0);
             if (bot != -1) {
                 if (MinigameAddBot() == -1) {
-                    fn_800A3990(bot);
-                    fn_800A31A0();
+                    fn_800A31A0(fn_800A3990(bot));
                 } else {
                     lbl_8039F788.slot[lbl_8039F788.count++] = bot;
                     int tag;
@@ -228,8 +227,7 @@ void BotEngineShutdown() {
             int* slot = &lbl_8039F788.slot[lbl_8039F788.count - 1];
             id = *slot;
             MinigameRemovePlayer(id);
-            fn_800A3990(id);
-            fn_800A31A0();
+            fn_800A31A0(fn_800A3990(id));
             lbl_8039F788.count--;
             *slot = -1;
         }

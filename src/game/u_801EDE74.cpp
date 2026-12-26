@@ -184,7 +184,7 @@ struct PlayerSlotEntry {
     s32 value44;                        // 0x44
 };
 extern "C" PlayerSlotEntry lbl_803B9378[];
-extern "C" void fn_8008E824(void*, int);
+extern "C" void fn_8008E824(void* set, int index, float speed);
 extern "C" float fabsf(float);
 float __fabsf(float x);
 int PlayerHeldItemSlotCheck(void*, float);
@@ -890,7 +890,7 @@ void PlayerGunZoomItemQueryUpdate(void* pv, float f)
 
     maxAbs = __fabsf(p->field38c) > __fabsf(p->field394) ? __fabsf(p->field38c) : __fabsf(p->field394);
     if (0.0f != maxAbs)
-        fn_8008E824(p->field7c, 0);
+        fn_8008E824(p->field7c, 0, maxAbs);
 
     if (0.0f == p->field7d8) {
         PlayerSetHeldSlotMode(p, 0);

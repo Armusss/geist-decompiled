@@ -162,7 +162,7 @@ int fn_800B26B8(Actor* actor);                          // 0x800B26B8
 void fn_800B5028(Actor* actor);                         // 0x800B5028
 void fn_800B6CAC(Actor* actor, void (*fn)(Actor*));     // 0x800B6CAC
 int fn_800BEF9C(int a);                                 // 0x800BEF9C
-int fn_800C725C(Actor* actor);                          // 0x800C725C
+int fn_800C725C(Actor* actor, void* msg);                          // 0x800C725C
 void fn_800C748C(Actor* actor);                         // 0x800C748C
 void fn_800CC984(Actor* actor);                         // 0x800CC984
 void fn_800CE96C(Actor* actor);                         // 0x800CE96C
@@ -400,7 +400,7 @@ int HostRideMsg(int msg, void* data) {
         return 0;
     }
     case 0x1800:
-        fn_800C725C(actor);
+        fn_800C725C(actor, data);
         return 1;
     case 0x40A:
         return HostRidePlayQuery(actor, data);

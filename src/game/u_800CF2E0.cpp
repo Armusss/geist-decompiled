@@ -106,6 +106,13 @@ int fn_800CFF24(SubsysActor* c);
 int fn_800CFEA4(SubsysActor* c);
 }
 
+// Creature types that get the flag in fn_800CFB78 (0x8039B8F8), and their number.
+u32 lbl_8039B8F8[] = {
+    0x3585F2ED, 0xF63E7769, 0x70E9C213, 0x745A81AE, 0x570B183D,
+    0x8FA80B9E, 0xBEA8CA88, 0x0BE90C1A, 0xF83F8EF6, 0x80F3B697,
+};
+int lbl_804D2BB8 = 10;
+
 // The four states (0x8039B920): 0 idle, 1 follow, 2 reported, 3 attack.
 SubsysState lbl_8039B920[4] = {
     { (SubsysStateFunc)fn_800D022C, (SubsysStateFunc)fn_800D0224, (SubsysStateFunc)fn_800D0138, "" },
@@ -113,8 +120,6 @@ SubsysState lbl_8039B920[4] = {
     { (SubsysStateFunc)fn_800CFD84, (SubsysStateFunc)fn_800CFC78, (SubsysStateFunc)fn_800CFC80, "" },
     { (SubsysStateFunc)fn_800CFF2C, (SubsysStateFunc)fn_800CFF24, (SubsysStateFunc)fn_800CFEA4, "" },
 };
-extern u32 lbl_8039B8F8[];
-extern int lbl_804D2BB8;
 
 void* VAlloc(int size);
 int HasCondition(void* set, int i);
@@ -239,6 +244,17 @@ inline int QueryGet(int* out, int target, u32 hash) {
     return r;
 }
 
+// Asks an asset for its target object (hash 0x040EFE5F, answer kind 2).
+inline int QueryGetTarget(int asset) {
+    QueryMsg q;
+
+    q.hash = 0x040EFE5F;
+    *(int*)&q.result = 0;
+    q.unk8 = 2;
+    SendMsg(asset, 0x41E, &q);
+    return *(int*)&q.result;
+}
+
 //@@800CF2E0
 extern "C" void fn_800CF2E0(void) {
 }
@@ -360,8 +376,8 @@ int fn_800CF4B4(int msg, void* data) {
         SubsysAnimQuery* m = (SubsysAnimQuery*)data;
         SubsysActor* a;
 
+        q.actor = m->actor;
         a = m->actor;
-        q.actor = a;
         q.ownerId = OwnerId((Owner*)a);
         m->actor->msgFn(0x400, &q);
         if (ActorPlayAnim(OwnerId((Owner*)a), StrHashSeed("QUERY", m->anim), m->from) != 0) {
@@ -557,15 +573,7 @@ int fn_800CFD84(void* owner) {
     if ((u32)c->unkC8[3] >> 24) {
         int to = AssetFind(-1, c->unkC8[3]);
 
-        {
-            QueryMsg q;
-
-            q.hash = 0x040EFE5F;
-            *(int*)&q.result = 0;
-            q.unk8 = 2;
-            SendMsg(to, 0x41E, &q);
-            to = *(int*)&q.result;
-        }
+        to = QueryGetTarget(to);
         SendMsg(fn_800B8D68(to, 0, 0), 0x416, reply);
         fn_800BC56C(c, (void*)reply[0]);
         fn_801BE9FC(c);

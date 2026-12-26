@@ -304,7 +304,7 @@ void fn_8015A050();
 void* fn_8015A0A4(void*, short);
 void fn_8015A10C(int);
 void fn_8015A1A0(f32, int);
-void fn_8015A4AC(f32, f32, void*, void*, int, int, void*);
+void fn_8015A4AC(void* dst, f32 a, void* src, int active, int arg, f32 b, void* vec);
 int fn_8015A570(f32, f32, u8, u8, u8, u8, u8, u8, u8, u8, int, int);
 int fn_8015A78C(u8, u8, u8, u8, u8, u8, u8, u8);
 void fn_8015A934(void*, int, unsigned);

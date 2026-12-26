@@ -680,7 +680,7 @@ config.libs = [
             Object(NonMatching, "game/u_800C5028.cpp"),  # anim table, pending msgs, camera slots
             Object(NonMatching, "game/u_800C6E8C.cpp"),  # aim helpers, render, type registry (split from u_800C5028)
             Object(NonMatching, "game/u_800C99E8.cpp"),  # movement helpers + list classes (split from u_800C5028)
-            Object(NonMatching, "game/u_800CF2E0.cpp"),  # subsystem with AppMain hooks (split from u_800C5028)
+            Object(Matching, "game/u_800CF2E0.cpp"),  # subsystem with AppMain hooks (split from u_800C5028)
             Object(Matching, "game/Progress.cpp"),  # guess
             Object(Matching, "game/u_800D0BF4.cpp"),  # "Powerup" actor
             Object(NonMatching, "game/u_800D14A8.cpp"),  # zone lists, dash, linked actors
@@ -855,7 +855,7 @@ config.libs = [
             Object(Matching, "game/u_80225E34.cpp"),  # guess (was u_80226DE8; starts at the player states)
             Object(NonMatching, "game/u_80227DD8.cpp"),  # split from u_80226DE8
             Object(NonMatching, "game/u_8022A180.cpp"),  # split from u_80226DE8
-            Object(NonMatching, "game/u_8022BA30.cpp"),  # split from u_80226DE8
+            Object(Matching, "game/u_8022BA30.cpp"),  # split from u_80226DE8
             Object(NonMatching, "game/u_8022CE78.cpp"),  # split from u_80226DE8
             Object(Matching, "game/Streamer.cpp"),  # (helper-game-b)
             Object(NonMatching, "game/u_8022ED88.cpp"),  # split from u_80226DE8

@@ -90,7 +90,7 @@ extern int lbl_804D25CC;
 extern "C" {
 void fn_801D8FC8(void);
 void fn_80008C00(const char* msg);
-void fn_800891C8(void);
+void fn_800891C8(int count);
 void fn_8010D024(void);
 void fn_8010CF00(void);
 void fn_80010AEC(int id, int alpha);
@@ -123,17 +123,14 @@ static inline int TextureIndex(int id) {
 
 // Total and resident streaming memory.
 void fn_8000F2F0(int* resident, int* total) {
-    TexSlot* s = lbl_804D4138;
-    int n = lbl_804D413C;
     int r = 0;
     int t = 0;
 
-    for (int i = 0; i < n; i++) {
-        t += s->size;
-        if (s->state == 1 || s->state == 4) {
-            r += s->size;
+    for (int i = 0; i < lbl_804D413C; i++) {
+        t += lbl_804D4138[i].size;
+        if (lbl_804D4138[i].state == 1 || lbl_804D4138[i].state == 4) {
+            r += lbl_804D4138[i].size;
         }
-        s++;
     }
     if (resident != 0) {
         *resident = r;
@@ -802,21 +799,29 @@ int fn_80010448(int id, int alpha) {
     return 0;
 }
 
-// Slice of the file buffer: valid only if both the remaining size and the count are positive.
-static inline void* Slice(void* p, int avail, int n) {
-    if (avail > 0 && n > 0) {
-        return p;
+// True when `length` bytes can be taken from the `avail` bytes left in the file.
+static inline bool FileHasBlock(int avail, int length)
+{
+    return avail > 0 && length > 0;
+}
+
+// The next entry of a texture's chain: the index is the low 12 bits, 0xFFF ends the chain.
+static inline int TexLink(int link)
+{
+    int index = link & 0xFFF;
+    if (index != 0xFFF) {
+        link = index;
     }
-    return 0;
+    return link;
 }
 
 // File handler for the texture bank: header (version 7), entry table, slot table, extra data.
 int TextureFileLoad(void* file, int size) {
-    int* hdr = (int*)file;
-    if (size < 1) {
-        hdr = 0;
-    }
-    char* body = (char*)file + 0x10;
+    char* extra = 0;
+    int* hdr = (int*)(size > 0 ? file : 0);
+    int rest = size - 0x10;
+    char* body = (char*)file;
+    body += 0x10;
     if (hdr[0] < 7) {
         fn_80008C00("Texture version mismatch (old data)");
         return 0;
@@ -826,48 +831,41 @@ int TextureFileLoad(void* file, int size) {
         return 0;
     }
     lbl_804D4134 = hdr[1];
-    lbl_804D4130 = (TexEntry*)Slice(body, size - 0x10, lbl_804D4134 * 0x24);
-    int rest = size - 0x10 - lbl_804D4134 * 0x24;
-    char* slots = body + lbl_804D4134 * 0x24;
+    int length = lbl_804D4134 * 0x24;
+    lbl_804D4130 = (TexEntry*)(FileHasBlock(rest, length) ? body : 0);
+    rest -= length;
+    body += length;
     lbl_804D413C = hdr[2];
-    lbl_804D4138 = (TexSlot*)Slice(slots, rest, lbl_804D413C * 0x18);
-    rest -= lbl_804D413C * 0x18;
+    length = lbl_804D413C * 0x18;
+    lbl_804D4138 = (TexSlot*)(FileHasBlock(rest, length) ? body : 0);
     lbl_804D4138->state = 4;
-    char* extra = 0;
+    body += length;
+    rest -= length;
     if (hdr[3] != 0) {
-        extra = (char*)Slice(slots + lbl_804D413C * 0x18, rest, hdr[3]);
+        extra = FileHasBlock(rest, hdr[3]) ? body : 0;
     }
     for (int i = 0; i < lbl_804D4134; i++) {
-        TexEntry* e = &lbl_804D4130[i];
-        e->unk20 = (int)extra + e->unk20;
-        e->res = (TexRes*)((char*)lbl_804D4138 + (int)e->res * 0x18);
+        lbl_804D4130[i].unk20 = (int)extra + lbl_804D4130[i].unk20;
+        lbl_804D4130[i].res = (TexRes*)((char*)lbl_804D4138 + (int)lbl_804D4130[i].res * 0x18);
     }
     for (int i = 0; i < lbl_804D4134; i++) {
-        TexEntry* e = &lbl_804D4130[i];
-        if (e->width != 0) {
-            int v = e->link;
-            if ((v & 0xFFF) != 0xFFF) {
-                v = v & 0xFFF;
-            }
+        if (lbl_804D4130[i].width != 0) {
+            int v = TexLink(lbl_804D4130[i].link);
             while (v != -1) {
-                TexEntry* c = &lbl_804D4130[v];
-                if (c->kind == 1) {
-                    e->flags |= 0x100;
+                if (lbl_804D4130[v].kind == 1) {
+                    lbl_804D4130[i].flags |= 0x100;
                 }
-                if (c->unk02 != 1) {
-                    e->unk02 = c->unk02;
+                if (lbl_804D4130[v].unk02 != 1) {
+                    lbl_804D4130[i].unk02 = lbl_804D4130[v].unk02;
                 }
-                if ((c->flags & 0x600) != 0) {
-                    c->flags |= 0x20;
+                if ((lbl_804D4130[v].flags & 0x600) != 0) {
+                    lbl_804D4130[v].flags |= 0x20;
                 }
-                v = c->link;
-                if ((v & 0xFFF) != 0xFFF) {
-                    v = v & 0xFFF;
-                }
+                v = TexLink(lbl_804D4130[v].link);
             }
         }
     }
-    fn_800891C8();
+    fn_800891C8(lbl_804D4134);
     return 1;
 }
 
