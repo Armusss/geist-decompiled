@@ -1197,10 +1197,12 @@ int GeistA28A4FollowSlotEnter(int actor)
 void FollowOffsetUpdate(void* p);
 extern "C" void fn_800C748C(int actor);
 
-int GeistA28A4FollowOffsetStateUpdate(int actor)
+int GeistA28A4FollowOffsetStateUpdate(void* owner)
 {
-    if ((void*)actor == 0)
+    if (owner == 0)
         return 0;
+
+    int actor = (int)owner;
 
     if (GeistA28A4RefreshFollowSlot(actor))
         return 1;
@@ -1208,7 +1210,7 @@ int GeistA28A4FollowOffsetStateUpdate(int actor)
         return 1;
     if (*(int*)(actor + 0x220) == 2) {
         *(int*)(actor + 0x10c) = (int)&fn_800C748C;
-        if (FollowGetTargetObj((void*)(actor + 0x270)) != *(int*)(actor + 0x22c)) {
+        if ((void*)FollowGetTargetObj((void*)(actor + 0x270)) != *(void**)(actor + 0x22c)) {
             FollowSetTargetObj((void*)(actor + 0x270), *(void**)(actor + 0x22c));
             if (*(int*)(actor + 0x21c) != 0) {
                 *(int*)(actor + 0x288) = *(int*)(actor + 0x21c);
