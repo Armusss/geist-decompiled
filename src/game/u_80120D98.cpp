@@ -241,6 +241,7 @@ static inline void HazardSetSprite(Actor* self, s32 index) {
 
 // Message handler of the hazard actor.
 s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data, s32 arg) {
+    s32 color;
     Actor* owner = data->owner;
 
     switch (msg) {
@@ -263,7 +264,8 @@ s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data, s32 arg) {
         }
         switch (data->hash) {
         case 0x9BD4EF06:
-            HazardSetSprite(owner, data->value);
+            color = data->value;
+            HazardSetSprite(owner, color);
             return 1;
         case 0xE982E1E0:
             lbl_804D2E18 = data->value;
