@@ -373,27 +373,41 @@ extern "C" int fn_8020DF98(void* msg);
 extern "C" void fn_8028BF80(String* s, const char* fmt, ...);
 extern "C" void fn_8028C188(s32* out, char* text, s32 len);
 
+static inline float Min(float a, float b) { return a < b ? a : b; }
+
+// The same block stands four times in TurretAimUpdate.
+static inline float Clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+
 // Track/aim the turret at the actor that owns it.
 void TurretAimUpdate(void* owner, float dt)
 {
+    TurretBeh* beh;
+    Actor* home;
     Actor* self = (Actor*)owner;
-    TurretBeh* beh = self->beh;
+    Mtx34 mSelf;
+    Mtx34 mHome;
+    Mtx34 mCur;
+    Vec3 dir;
+    Vec3 euler;
+    Vec3 spin;
+    Vec3 turned;
+    IVec3 aim;
 
+    beh = self->beh;
     if (beh->disabled != 0) {
         return;
     }
-    Actor* home = (Actor*)OwnerGetInfo(beh->ownerId);
+    home = (Actor*)OwnerGetInfo(beh->ownerId);
     if (home == 0) {
         return;
     }
     if (beh->flags & 1) {
         return;
     }
-    if ((beh->ownerId >> 24) == 2 && PlayerInHost(home) == 0) {
+    if ((int)(beh->ownerId >> 24) == 2 && PlayerInHost(home) == 0) {
         return;
     }
 
-    Vec3 spin;
     fn_8016D68C(&spin, &beh->rot);
 
     if (fn_80212730(self->id) == -1) {
@@ -401,7 +415,7 @@ void TurretAimUpdate(void* owner, float dt)
         save.x = self->mat[9];
         save.y = self->mat[10];
         save.z = self->mat[11];
-        PlacementToMatrix((Mtx34*)self->mat, &beh->place);
+        PlacementToMatrix((Mtx34*)self, &beh->place);
         self->mat[9] = save.x;
         self->mat[10] = save.y;
         self->mat[11] = save.z;
@@ -413,7 +427,6 @@ void TurretAimUpdate(void* owner, float dt)
         save.x = self->mat[9];
         save.y = self->mat[10];
         save.z = self->mat[11];
-        IVec3 aim;
         fn_8009F190(&aim, home2);
         aim.z += 0x800;
         WrapAngle(&aim, &aim);
@@ -423,88 +436,65 @@ void TurretAimUpdate(void* owner, float dt)
         self->mat[11] = save.z;
     }
 
-    Mtx34 mSelf;
-    Mtx34 mHome;
     ActorGetMatrix(&mSelf, self);
     ActorGetMatrix(&mHome, home);
 
-    Vec3 dir;
     dir.x = mHome.pos[0] - mSelf.pos[0];
     dir.y = mHome.pos[1] - mSelf.pos[1];
     dir.z = mHome.pos[2] - mSelf.pos[2];
     fn_800A0030(&dir, &mSelf, &dir);
 
-    Vec3 euler;
     fn_8016D440(&euler, &dir);
     fn_8016D614(&euler, &euler, &beh->rot);
     EulerNormalize(&euler, &euler);
 
-    float sz = 0.0f;
-    if (fabsf(euler.z) >= 1.1920929e-07f) {
-        sz = euler.z / fabsf(euler.z);
-    }
-    float sx = 0.0f;
-    if (fabsf(euler.x) >= 1.1920929e-07f) {
-        sx = euler.x / fabsf(euler.x);
-    }
+    float turnX;
+    float turnZ;
+    float signZ;
+    float signX;
 
-    float limZ = fabsf(euler.z);
-    float limX = fabsf(euler.x);
-    float dz = sz * (0.2f * self->cls->f40 * dt);
-    float dx = sx * (0.2f * self->cls->f38 * dt);
-    if (dz < -limZ) {
-        dz = -limZ;
-    } else if (dz > limZ) {
-        dz = limZ;
+    turnZ = euler.z;
+    if (fabsf(turnZ) < 1.1920929e-07f) {
+        signZ = 0.0f;
+    } else {
+        signZ = turnZ / fabsf(turnZ);
     }
-    if (dx < -limX) {
-        dx = -limX;
-    } else if (dx > limX) {
-        dx = limX;
+    turnX = euler.x;
+    if (fabsf(turnX) < 1.1920929e-07f) {
+        signX = 0.0f;
+    } else {
+        signX = turnX / fabsf(turnX);
     }
+    ActorClass* cls = self->cls;
+    float stepZ = signZ * (0.2f * cls->f40 * dt);
+    float stepX = signX * (0.2f * cls->f38 * dt);
+    stepZ = Clamp(stepZ, -fabsf(turnZ), fabsf(turnZ));
+    stepX = Clamp(stepX, -fabsf(turnX), fabsf(turnX));
+    float maxZ = Min(cls->f3c / 2.0f, 180.0f);
+    float maxX = Min(cls->f34 / 2.0f, 180.0f);
 
-    float maxZ = self->cls->f3c * 0.5f;
-    if (maxZ >= 1.8e+02f) {
-        maxZ = 1.8e+02f;
-    }
-    float maxX = self->cls->f34 * 0.5f;
-    if (maxX >= 1.8e+02f) {
-        maxX = 1.8e+02f;
-    }
-
-    beh->rot.z += dz;
+    beh->rot.z += stepZ;
     if (self->cls->typeId != 0x6B87B566) {
-        beh->rot.x += dx;
+        beh->rot.x += stepX;
     }
     EulerNormalize(&beh->rot, &beh->rot);
-    if (beh->rot.z < -maxZ) {
-        beh->rot.z = -maxZ;
-    } else if (beh->rot.z > maxZ) {
-        beh->rot.z = maxZ;
-    }
-    if (beh->rot.x < -maxX) {
-        beh->rot.x = -maxX;
-    } else if (beh->rot.x > maxX) {
-        beh->rot.x = maxX;
-    }
+    beh->rot.z = Clamp(beh->rot.z, -maxZ, maxZ);
+    beh->rot.x = Clamp(beh->rot.x, -maxX, maxX);
 
     fn_8016D614(&spin, &beh->rot, &spin);
-    Vec3 turned;
     fn_8016D68C(&turned, &beh->rot);
     fn_8016D4EC(&dir, &turned);
 
-    Mtx34 mCur;
     ActorGetMatrix(&mCur, self);
     fn_800A0168(&mCur, &mCur);
     fn_800A0030(&dir, &mCur, &dir);
     fn_8009F7A8(&mSelf, &dir);
 
-    PlaceF place;
-    place.pos.x = (float)self->mat[9];
-    place.pos.y = (float)self->mat[10];
-    place.pos.z = (float)self->mat[11];
-    PlacementToMatrix((Mtx34*)self->mat, &place);
-    ActorSetPlacement(self, &place);
+    mSelf.pos[0] = (float)self->mat[9];
+    mSelf.pos[1] = (float)self->mat[10];
+    mSelf.pos[2] = (float)self->mat[11];
+    PlacementToMatrix((Mtx34*)self, (PlaceF*)&mSelf);
+    ActorSetPlacement(self, (PlaceF*)&mSelf);
 }
 
 // Handler for the turret's light/weapon sub-messages (message 0xc14).
