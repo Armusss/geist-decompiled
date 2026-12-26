@@ -259,7 +259,7 @@ void Vec3Set(Vec3* out, float x, float y, float z);
 void MtxSetEuler(Mtx34* out, const Vec3* euler);
 int EmitterSubLookup(int handle, int arg, Emitter** out, int flag);
 int EmitterResolveHandle(int arg, Emitter** out);
-extern "C" int fn_800C5210(u32 handle);
+extern "C" int fn_800C5210(u32 handle, int msg, void* data);
 extern "C" int fn_80084540(u32 handle, int arg, Emitter** out, int* result);
 int EmitterMsgHandler(u32 arg, int msg, int* data);
 void EmitterSubScaleParams(EmitterSub* sub);
@@ -1868,7 +1868,7 @@ int EmitterSubLookup(int handle, int arg, Emitter** out, int flag)
         return 0;
     }
     *out = entry;
-    result = fn_800C5210(id);
+    result = fn_800C5210(id, arg, out);
     if (result == 0) {
         result = fn_80084540(id, arg, out, &result);
         if (result == 0) {
