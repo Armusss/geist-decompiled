@@ -733,16 +733,14 @@ void PlayerAimUpdate(Player* p, float dt) {
                     if (driver->flags254 & 1)
                         block->axis[AXIS_LOOK] = -block->axis[AXIS_LOOK];
                     bob = wave * lbl_804D2894;
-                    keep = lbl_804D2890 + bob;
-                    keep *= driver->aim.ratio;
+                    keep = (lbl_804D2890 + bob) * driver->aim.ratio;
                     strafeMix = 1.0f - keep;
                 } else if (p->target != NULL && (int)(p->target->id >> 24) == 0x13) {
                     block = &other;
                     AimInputFromPad(block, (Actor*)p->target, p);
                     hostFires = 1;
                     bob = wave * lbl_804D28A4;
-                    strafeMix = lbl_804D28A0 + bob;
-                    strafeMix *= p->aim.ratio;
+                    strafeMix = (lbl_804D28A0 + bob) * p->aim.ratio;
                     keep = 1.0f - strafeMix;
                 } else if (type == 0x13) {
                     if (p->unk2798 == -1 && fn_802A1D04() == 3)
