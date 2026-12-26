@@ -1881,3 +1881,11 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   lbl_804D2EDC in r23, a plain local is folded); fn_800B93DC (emit helper with u32*& out: 47); Msx fn_8016F818 (i=0 is
   li in retail), fn_801719BC; FearActor register-only near matches; u_8008DCDC fn_800925C8 iv/name swap; NavItemMsg
   trailing cmpwi 0xC00; u_800A6F18 Distance2D/3D and OwnerValue need the asm square root (file not finished).
+
+- 2026-12-26 p117 (opus-1, Sonnet 5.6): u_80080F88 AnimTrackBindResourceSub matches (binders read header words through a
+  ReadField(header, offset, out) template; BindResource/Id 3 diffs: retail copies name before the id test). ZoneLineFilter
+  131 -> 7 (bone scan inline takes the model), ExtrasHudDraw 24 -> 9, u_8023824C follow scans 77/96/118 -> 10/28/72 (msg.obj
+  tested before the copy), HostBehaviourEnterPulseState 12 -> 9. RulesPlayerMsg: retail reuses two conversion temp slots,
+  ours six. FearActor fn_8004A370 needs the two-register FastSqrt (file not finishable). Tried, no gain: HudTimerSet,
+  GhostActorFrameUpdate, Msx SongQAdd, HuntBotPick, ClearEntryFlags, BarrierActorMsg, ItemStorePickClosestHandle,
+  ScreenEffectSlotReserveAndCopy, fn_800BFD6C.
