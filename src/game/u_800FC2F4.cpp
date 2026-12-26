@@ -294,28 +294,21 @@ int SysCheckMemory(void) {
         fn_800872BC(0x40000, "Minigame : GameType FEAR_HUNT (evac detected)");
         return 3;
     }
-    {
-        int mode = fn_80142E94();
-        if (mode == 2) {
-            fn_800872BC(0x40000, "Default Minigame : GameType FEAR_STORY_MODE");
-        } else {
-            if (mode < 2) {
-                if (mode == 0) {
-                    fn_800872BC(0x40000, "Minigame : GameType FEAR_DM");
-                    return 2;
-                }
-                if (mode >= 0) {
-                    fn_800872BC(0x40000, "Minigame : GameType FEAR_CTH");
-                    return 1;
-                }
-            } else if (mode == 4) {
-                fn_800872BC(0x40000, "Default Minigame : GameType FEAR_STORY_MODE");
-                return 0;
-            }
-            fn_800872BC(0x40000, "Minigame : GameType FEAR_STORY_MODE");
-        }
+    switch (fn_80142E94()) {
+    case 0:
+        fn_800872BC(0x40000, "Minigame : GameType FEAR_DM");
+        return 2;
+    case 1:
+        fn_800872BC(0x40000, "Minigame : GameType FEAR_CTH");
+        return 1;
+    default:
+        fn_800872BC(0x40000, "Minigame : GameType FEAR_STORY_MODE");
+        return 0;
+    case 2:
+    case 4:
+        fn_800872BC(0x40000, "Default Minigame : GameType FEAR_STORY_MODE");
+        return 0;
     }
-    return 0;
 }
 
 static inline int PlayerSlotOf(int handle) {
