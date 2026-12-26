@@ -168,9 +168,7 @@ struct Actor {
     char pad3C[4];
     void* ptr40;        // 0x40
     char pad44[0x40];
-    float f84;          // 0x84
-    float f88;          // 0x88
-    float f8C;          // 0x8C
+    Vec3 eye;           // 0x84
     char pad90[0x34];
     ShellData* data;    // 0xC4
     ShellData2* data2;  // 0xC8
@@ -424,9 +422,9 @@ inline void ShellShakePlayers(Actor* a) {
         ShellPlayer* p = ActorGet(i);
         Vec3 d;
 
-        d.x = p->eye.x - a->f84;
-        d.y = p->eye.y - a->f88;
-        d.z = p->eye.z - a->f8C;
+        d.x = p->eye.x - a->eye.x;
+        d.y = p->eye.y - a->eye.y;
+        d.z = p->eye.z - a->eye.z;
         float t = 1.0f - (fn_800E1020(&d) - lbl_804D5504) / (lbl_804D372C - lbl_804D5504);
         t = FLimit(t, 0.0f, 1.0f);
         if (t > 0.0f) {
@@ -613,9 +611,9 @@ extern "C" int fn_802600AC(int msg_, void* aArg) {
                     at.y = (int)fy;
                     at.z = (int)fz;
                 }
-                fx -= a->f84;
-                fy -= a->f88;
-                fz -= a->f8C;
+                fx -= a->eye.x;
+                fy -= a->eye.y;
+                fz -= a->eye.z;
 
                 side.x = up.y * fz - up.z * fy;
                 side.y = up.z * fx - up.x * fz;
@@ -725,9 +723,9 @@ extern "C" int fn_80260788(int msg_, void* aArg) {
                     at.y = (int)fy;
                     at.z = (int)fz;
                 }
-                fx -= a->f84;
-                fy -= a->f88;
-                fz -= a->f8C;
+                fx -= a->eye.x;
+                fy -= a->eye.y;
+                fz -= a->eye.z;
 
                 side.x = up.y * fz - up.z * fy;
                 side.y = up.z * fx - up.x * fz;
@@ -980,7 +978,7 @@ void ShellTablesInit(void) {
 // One emitter spawn group and one particle record, as read by EmitterCreate.
 struct ShellEmitGroup {
     u32 asset;          // 0x00
-    int alpha;          // 0x04
+    u8 alpha;           // 0x04
 };
 
 struct ShellParticle {
@@ -1051,7 +1049,7 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     Vec3 p;
     ShellEmitter e;
     ShellEmitter e2;
-    float h = fn_800CC2D0(a, 0, 0, 0);
+    double h = fn_800CC2D0(a, 0, 0, 0);
     ShellHandleRec* rec;
     u32 handle;
     int i;
@@ -1064,9 +1062,7 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     right.z *= -1.0f;
     fn_800A02C0(&m, &right, 2);
     fn_800A02C0(&m, &up, 1);
-    p.x = a->f84;
-    p.y = a->f88;
-    p.z = a->f8C;
+    p = a->eye;
     p.z = h;
     e.pos = p;
     BoneSetMatrix(e.rot, &m);
@@ -1383,19 +1379,19 @@ int ShellCrabUpdate(Actor* a) {
         b->state != 0x2B && b->state != 0x2D && b->state != 0x29 && b->state != 0x24) {
         Vec3 d;
         float lim;
-        d.x = a->data2->f18 - a->f84;
-        d.y = a->data2->f1C - a->f88;
+        d.x = a->data2->f18 - a->eye.x;
+        d.y = a->data2->f1C - a->eye.y;
         d.z = 0.0f;
         lim = 0.001f * a->dt * 100.0f;
         if (lim < fn_800E1020(&d)) {
             fn_800E1098(lim, &d, &d);
         }
-        a->f84 += d.x;
-        a->f88 += d.y;
-        a->f8C += d.z;
-        a->i24 = (int)a->f84;
-        a->i28 = (int)a->f88;
-        a->i2C = (int)a->f8C;
+        a->eye.x += d.x;
+        a->eye.y += d.y;
+        a->eye.z += d.z;
+        a->i24 = (int)a->eye.x;
+        a->i28 = (int)a->eye.y;
+        a->i2C = (int)a->eye.z;
     }
     {
         ShellBeh* nb = a->beh;
@@ -1578,9 +1574,9 @@ int ShellEnterBoneSnap(Actor* a, int next) {
     place.pos.y = a->bones->pos.y;
     place.pos.z = a->bones->pos.z;
     PlacementToMatrix((Mtx34*)a, &place);
-    a->f84 = place.pos.x;
-    a->f88 = place.pos.y;
-    a->f8C = place.pos.z;
+    a->eye.x = place.pos.x;
+    a->eye.y = place.pos.y;
+    a->eye.z = place.pos.z;
     ConditionSetBit(a->conditions, 0x33, 0);
     b->next = next;
     b->flags &= ~4;
@@ -1603,12 +1599,12 @@ int ShellEnterBoneSnapMsg(Actor* a, int next) {
     place.pos.y = a->bones->pos.y;
     place.pos.z = a->bones->pos.z;
     PlacementToMatrix((Mtx34*)a, &place);
-    a->f84 = place.pos.x;
-    a->f88 = place.pos.y;
-    a->f8C = place.pos.z;
-    d.x = a->f84;
-    d.y = a->f88;
-    d.z = a->f8C;
+    a->eye.x = place.pos.x;
+    a->eye.y = place.pos.y;
+    a->eye.z = place.pos.z;
+    d.x = a->eye.x;
+    d.y = a->eye.y;
+    d.z = a->eye.z;
     d.x -= b->posX;
     d.y -= b->posY;
     d.z -= b->posZ;
@@ -1748,9 +1744,9 @@ extern "C" int fn_80261480(Actor* a) {
     Vec3 axis;
     Vec3 angles;
 
-    d.x = a->f84 - b->posX;
-    d.y = a->f88 - b->posY;
-    d.z = a->f8C - b->posZ;
+    d.x = a->eye.x - b->posX;
+    d.y = a->eye.y - b->posY;
+    d.z = a->eye.z - b->posZ;
     float len = fn_800E1020(&d);
     fn_8016D440(&left, &d);
     left.z -= b->fB8;
@@ -1819,20 +1815,20 @@ extern "C" int fn_80261480(Actor* a) {
         }
         fn_8016D4EC(&d, &angles);
         fn_800E1098(len, &d, &d);
-        a->f84 = d.x + b->posX;
-        a->f88 = d.y + b->posY;
-        a->f8C = d.z + b->posZ;
+        a->eye.x = d.x + b->posX;
+        a->eye.y = d.y + b->posY;
+        a->eye.z = d.z + b->posZ;
         VecCross(&after, &lbl_803C0054, &d);
         fn_8009F7A8((Mtx34*)&place, &after);
-        place.pos.x = a->f84;
-        place.pos.y = a->f88;
-        place.pos.z = a->f8C;
+        place.pos.x = a->eye.x;
+        place.pos.y = a->eye.y;
+        place.pos.z = a->eye.z;
         PlacementToMatrix((Mtx34*)a, &place);
         MtxGetEuler(&a->euler, (Mtx34*)&place);
         Bone* bone = a->bones;
-        bone->pos.x = a->f84;
-        bone->pos.y = a->f88;
-        bone->pos.z = a->f8C;
+        bone->pos.x = a->eye.x;
+        bone->pos.y = a->eye.y;
+        bone->pos.z = a->eye.z;
     }
     ShellShakePlayers(a);
     fn_8016EDD8(b->fx, &a->i24);
@@ -1966,9 +1962,9 @@ extern "C" int fn_80261D58(Actor* a) {
     float step = fn_800E1020(&delta);
     step *= b->f88;
     if (step > 0.0f) {
-        d.x = a->f84 - b->posX;
-        d.y = a->f88 - b->posY;
-        d.z = a->f8C - b->posZ;
+        d.x = a->eye.x - b->posX;
+        d.y = a->eye.y - b->posY;
+        d.z = a->eye.z - b->posZ;
         float len = fn_800E1020(&d);
         float radius;
         Actor* target = (Actor*)FollowGetTargetObj(a->conditions);
@@ -1998,34 +1994,34 @@ extern "C" int fn_80261D58(Actor* a) {
         lean *= -FSign(angle);
         fn_8016D440(&angles, &d);
         angles.z += angle;
-        dust.x = a->f84;
-        dust.y = a->f88;
-        dust.z = a->f8C;
+        dust.x = a->eye.x;
+        dust.y = a->eye.y;
+        dust.z = a->eye.z;
         fn_8016D4EC(&d, &angles);
         fn_800E1098(len, &d, &d);
-        a->f84 = d.x + b->posX;
-        a->f88 = d.y + b->posY;
-        a->f8C = d.z + b->posZ;
+        a->eye.x = d.x + b->posX;
+        a->eye.y = d.y + b->posY;
+        a->eye.z = d.z + b->posZ;
         VecCross(&after, &lbl_803C0048, &d);
         fn_8016D440(&angles, &after);
         angles.z += lean;
         EulerNormalize(&angles, &angles);
         fn_8016D4EC(&after, &angles);
         fn_8009F7A8((Mtx34*)&place, &after);
-        place.pos.x = a->f84;
-        place.pos.y = a->f88;
-        place.pos.z = a->f8C;
+        place.pos.x = a->eye.x;
+        place.pos.y = a->eye.y;
+        place.pos.z = a->eye.z;
         PlacementToMatrix((Mtx34*)a, &place);
         MtxGetEuler(&a->euler, (Mtx34*)&place);
         Bone* bone = a->bones;
-        bone->pos.x = a->f84;
-        bone->pos.y = a->f88;
-        bone->pos.z = a->f8C;
+        bone->pos.x = a->eye.x;
+        bone->pos.y = a->eye.y;
+        bone->pos.z = a->eye.z;
 
         // The dust flies back along the path, and up.
-        dust.x -= a->f84;
-        dust.y -= a->f88;
-        dust.z -= a->f8C;
+        dust.x -= a->eye.x;
+        dust.y -= a->eye.y;
+        dust.z -= a->eye.z;
         VecNormalizeC(&dust, &dust);
         dust.z += 0.4f;
         VecNormalizeC(&dust, &dust);
@@ -2496,9 +2492,9 @@ int ShellEnter28(Actor* a) {
     b->flags |= 4;
     b->flags &= ~2;
     b->flags &= ~8;
-    b->posX = a->f84;
-    b->posY = a->f88;
-    b->posZ = a->f8C;
+    b->posX = a->eye.x;
+    b->posY = a->eye.y;
+    b->posZ = a->eye.z;
     fn_80090138(a->anim);
     b->fx = fn_8016F120(lbl_804D3740, &a->i24);
     return 1;
@@ -3127,9 +3123,9 @@ extern "C" void fn_80264D5C(Actor* a) {
             MtxGetEuler(&a->euler, (Mtx34*)&place);
             PlacementToMatrix((Mtx34*)a, &place);
             Bone* bone = a->bones;
-            a->f84 = bone->pos.x;
-            a->f88 = bone->pos.y;
-            a->f8C = bone->pos.z;
+            a->eye.x = bone->pos.x;
+            a->eye.y = bone->pos.y;
+            a->eye.z = bone->pos.z;
             bone = a->bones;
             a->i24 = (int)bone->pos.x;
             a->i28 = (int)bone->pos.y;
@@ -3140,7 +3136,7 @@ extern "C" void fn_80264D5C(Actor* a) {
         float ground = fn_800CC2D0(a, 0, 0, 0);
 
         if (-999999.0f != ground) {
-            a->f8C = ground + a->bones->pos.z;
+            a->eye.z = ground + a->bones->pos.z;
             a->bones->pos.z = 0.0f;
         }
         ShellSetVelocity(a, &move);
@@ -3161,13 +3157,13 @@ extern "C" void fn_80264D5C(Actor* a) {
             float ground = fn_800CC2D0(a, 0, 0, 0);
 
             if (-999999.0f != ground) {
-                a->f8C = ground + a->bones->pos.z;
+                a->eye.z = ground + a->bones->pos.z;
                 b->ground = ground;
             }
         } else {
-            a->f8C = b->ground + a->bones->pos.z;
+            a->eye.z = b->ground + a->bones->pos.z;
         }
-        a->i2C = (int)a->f8C;
+        a->i2C = (int)a->eye.z;
         Bone* bone = a->bones;
         bone->pos.x = 0.0f;
         bone->pos.y = 0.0f;
