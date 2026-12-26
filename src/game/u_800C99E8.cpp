@@ -1409,84 +1409,119 @@ extern "C" void fn_800CCA88(void* owner, int* side) {
 }
 extern "C" int fn_800CD5B8(PosRecord* t, int* out);
 
-// Squared distance of two fixed-point positions.
-static inline int MoveDistSq(const IVec3* a, const IVec3* b) {
-    int x = a->x - b->x;
-    int y = a->y - b->y;
-    int z = a->z - b->z;
-    return x * x + y * y + z * z;
+// Squared distance from a hit to the point x, y, z.
+static inline int MoveDistSq(const IVec3* a, int x, int y, int z) {
+    int dy = a->y - y;
+    int dx = a->x - x;
+    int dz = a->z - z;
+    return dx * dx + dy * dy + dz * dz;
 }
 
-// The point `length` units from `pos` toward `to`, as floats. Retail repeats the block four times in fn_800CCFE8.
-static inline void MovePointToward(const IVec3* pos, const IVec3* to, int length, Vec3* out) {
+// The point `length` units from x, y, z along dx, dy, dz. Retail repeats the block four times in fn_800CCFE8.
+static inline void MoveStepToward(IVec3* step, int x, int y, int z, int dx, int dy, int dz, int length) {
+    step->x = dx;
+    step->y = dy;
+    step->z = dz;
+    fn_800E0E9C(step, step, length);
+    step->x += x;
+    step->y += y;
+    step->z += z;
+}
+
+// Whether the point `length` units along dx, dy, dz lies in no navigation zone.
+static inline int MoveStepBlocked(int x, int y, int z, int dx, int dy, int dz, int length) {
+    Vec3 point;
     IVec3 step;
 
-    step.x = to->x - pos->x;
-    step.y = to->y - pos->y;
-    step.z = to->z - pos->z;
-    fn_800E0E9C(&step, &step, length);
-    step.x += pos->x;
-    step.y += pos->y;
-    step.z += pos->z;
-    out->x = step.x;
-    out->y = step.y;
-    out->z = step.z;
+    MoveStepToward(&step, x, y, z, dx, dy, dz, length);
+    point.x = step.x;
+    point.y = step.y;
+    point.z = step.z;
+    return fn_800BF2D0(&point) == -1;
+}
+
+// Heads for the point `length` units along dx, dy, dz.
+static inline void MoveStepStart(MoveOwner* o, int x, int y, int z, int dx, int dy, int dz, int length) {
+    IVec3 step;
+    Vec3 point;
+
+    MoveStepToward(&step, x, y, z, dx, dy, dz, length);
+    point.x = step.x;
+    point.y = step.y;
+    point.z = step.z;
+    fn_800BC5A8(o, &point);
+    ConditionUpdateBit(o->cond270, 0x17, 1);
 }
 
 // Picks a side (1/2) by casting 8000 units both ways from the owner's middle and heads `length` units that way.
-extern "C" void fn_800CCFE8(MoveOwner* o, int* side, int length) {
+extern "C" void fn_800CCFE8(void* self, int* side, int length) {
     Mtx34 mtx;
+    IVec3 segA[2];
+    IVec3 segB[2];
+    IVec3 v;
+    IVec3 hitA;
+    IVec3 hitB;
+    int x, y, z;
+    int bx, by, bz;
+    int stateA;
+    int stateB;
+    float distA;
+    float distB;
+    MoveOwner* o = (MoveOwner*)self;
 
     fn_8009F63C(&mtx, o);
-    IVec3 pos = *(IVec3*)o->pos;
-    pos.z -= o->height / 2;
+    x = o->pos[0];
+    y = o->pos[1];
+    z = o->pos[2];
+    z -= o->height / 2;
 
-    IVec3 v;
     v.x = -8000;
     v.y = 0;
     v.z = 0;
     fn_8009F44C(&v, &mtx, &v);
-    IVec3 other;
-    other.x = pos.x - v.x;
-    other.y = pos.y - v.y;
-    other.z = pos.z - v.z;
-    v.x += pos.x;
-    v.y += pos.y;
-    v.z += pos.z;
+    bx = -v.x;
+    by = -v.y;
+    bz = -v.z;
+    v.x += x;
+    v.y += y;
+    v.z += z;
+    bx += x;
+    by += y;
+    bz += z;
 
-    IVec3 segA[2];
-    IVec3 segB[2];
-    segA[0] = pos;
+    segA[0].x = x;
+    segA[0].y = y;
+    segA[0].z = z;
     segA[1] = v;
-    segB[0] = pos;
-    segB[1] = other;
+    segB[0].x = x;
+    segB[0].y = y;
+    segB[0].z = z;
+    segB[1].x = bx;
+    segB[1].y = by;
+    segB[1].z = bz;
 
-    float distA;
-    float distB;
-    int stateA = 0;
-    int stateB = 0;
-    IVec3 hitA;
-    IVec3 hitB;
-    Vec3 point;
+    stateA = 0;
+    stateB = 0;
 
     if (fn_8001F928(o, segA, 0x20000000, (int (*)(int*, int*))fn_800CD5B8, (GroundHit*)&hitA)) {
         stateA = 1;
-        distA = MoveDistSq(&hitA, &pos);
+        distA = MoveDistSq(&hitA, x, y, z);
     } else {
         distA = 3.4028235e38f;
     }
-    MovePointToward(&pos, &v, length, &point);
-    if (fn_800BF2D0(&point) == -1) {
+    if (MoveStepBlocked(x, y, z, v.x - x, v.y - y, v.z - z, length)) {
         stateA = -1;
     }
     if (fn_8001F928(o, segB, 0x20000000, (int (*)(int*, int*))fn_800CD5B8, (GroundHit*)&hitB)) {
         stateB = 1;
-        distB = MoveDistSq(&hitB, &pos);
+        distB = MoveDistSq(&hitB, x, y, z);
     } else {
         distB = 3.4028235e38f;
     }
-    MovePointToward(&pos, &other, length, &point);
-    if (fn_800BF2D0(&point) == -1) {
+    bx -= x;
+    by -= y;
+    bz -= z;
+    if (MoveStepBlocked(x, y, z, bx, by, bz, length)) {
         stateB = -1;
     }
 
@@ -1504,14 +1539,10 @@ extern "C" void fn_800CCFE8(MoveOwner* o, int* side, int length) {
         }
     }
     if (*side == 1 && stateA != -1) {
-        MovePointToward(&pos, &v, length, &point);
-        fn_800BC5A8(o, &point);
-        ConditionUpdateBit(o->cond270, 0x17, 1);
+        MoveStepStart(o, x, y, z, v.x - x, v.y - y, v.z - z, length);
         distB = distA;
     } else if (*side == 2 && stateB != -1) {
-        MovePointToward(&pos, &other, length, &point);
-        fn_800BC5A8(o, &point);
-        ConditionUpdateBit(o->cond270, 0x17, 1);
+        MoveStepStart(o, x, y, z, bx, by, bz, length);
     } else {
         distB = 0.0f;
         *side = 0;
