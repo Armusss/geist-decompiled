@@ -1411,10 +1411,10 @@ extern "C" int fn_800CD5B8(PosRecord* t, int* out);
 
 // Squared distance from a hit to the point x, y, z.
 static inline int MoveDistSq(const IVec3* a, int x, int y, int z) {
-    int dy = a->y - y;
-    int dx = a->x - x;
-    int dz = a->z - z;
-    return dx * dx + dy * dy + dz * dz;
+    x = a->x - x;
+    y = a->y - y;
+    z = a->z - z;
+    return x * x + y * y + z * z;
 }
 
 // The point `length` units from x, y, z along dx, dy, dz. Retail repeats the block four times in fn_800CCFE8.
