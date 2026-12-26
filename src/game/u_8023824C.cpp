@@ -271,13 +271,13 @@ struct NameQuery {
 // The 0x41E lookup.  Retail shows it inlined at every user: the reply String is
 // built and destroyed around the send, and the handle is read before the
 // destructor's null test.
-static inline void* LookupQuery(int target, u32 hash, u32 kind) {
+static inline int LookupQuery(int target, u32 hash, u32 kind) {
     NameQuery query;
     query.hash = hash;
     *(void**)&query.result = 0;
     query.unk08 = kind;
     SendMsg(target, 0x41E, &query);
-    return *(void**)&query.result;
+    return (int)*(void**)&query.result;
 }
 
 // The same lookup when the caller also needs to know whether it was handled.
@@ -309,8 +309,8 @@ int FollowSearchStateUpdate(void* p) {
     }
     switch (state->stateId) {
     case 0x3147A953: {
-        void* handle = LookupQuery(state->msgTarget, 0x33032FA9, 0);
-        if ((int)handle == 1) {
+        int handle = LookupQuery(state->msgTarget, 0x33032FA9, 0);
+        if (handle == 1) {
             int target;
             int found = LookupQuerySent(state->msgTarget, 0x7C18FE9E, 0, &target);
             if (found != 0 && target != -1) {
@@ -395,7 +395,7 @@ static inline int FollowPickRandomTarget(void* p) {
         return 0;
     }
     Owner* owner = (Owner*)p;
-    void* handle;
+    int handle;
     int count;
     FollowState* state = owner->state;
     state->stateKind = 2;
@@ -432,9 +432,9 @@ static inline int FollowPickRandomTarget(void* p) {
         break;
     }
     u32 entries[16];
-    if (handle == (void*)0xE2C7F0EF) {
+    if (handle == 0xE2C7F0EF) {
         count = fn_800B93DC(table, 3, entries, 0x10, 1);
-    } else if (handle == (void*)0x3D23AB6C) {
+    } else if (handle == 0x3D23AB6C) {
         count = fn_800B93DC(table, 1, entries, 0x10, 1);
     }
     state->msgTarget = (int)entries[Rand() % count];
@@ -569,8 +569,8 @@ int FollowScanBestTarget(void* p) {
         return -1;
     }
     for (int i = 0; i < count; i++) {
-        int handle = (int)LookupQuery(entries[i], 0x33032FA9, 0);
-        int target = (int)LookupQuery(entries[i], 0x7C18FE9E, 0);
+        int handle = LookupQuery(entries[i], 0x33032FA9, 0);
+        int target = LookupQuery(entries[i], 0x7C18FE9E, 0);
         if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
@@ -631,8 +631,8 @@ int FollowScanRandomTarget(void* p) {
     int end = start + count;
     for (int i = start; i < end; i++) {
         int id = (int)entries[i % count];
-        int handle = (int)LookupQuery(id, 0x33032FA9, 0);
-        int target = (int)LookupQuery(id, 0x7C18FE9E, 0);
+        int handle = LookupQuery(id, 0x33032FA9, 0);
+        int target = LookupQuery(id, 0x7C18FE9E, 0);
         if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
@@ -670,8 +670,8 @@ int FollowScanNearestTarget(void* p) {
         return -1;
     }
     for (int i = 0; i < count; i++) {
-        int handle = (int)LookupQuery(entries[i], 0x33032FA9, 0);
-        int target = (int)LookupQuery(entries[i], 0x7C18FE9E, 0);
+        int handle = LookupQuery(entries[i], 0x33032FA9, 0);
+        int target = LookupQuery(entries[i], 0x7C18FE9E, 0);
         if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
@@ -788,9 +788,9 @@ int FollowSelectTarget(void* p, void* s) {
             int id = slots[index * 3];
             int handle;
             if (((u32)id >> 24) == 1) {
-                handle = (int)LookupQuery(id, 0x1C1A4CC9, 0);
+                handle = LookupQuery(id, 0x1C1A4CC9, 0);
             } else {
-                handle = (int)LookupQuery(id, 0x6C47D293, 0);
+                handle = LookupQuery(id, 0x6C47D293, 0);
             }
             if (handle == -1 || handle == 0) {
                 MsgDataEx msg;
@@ -1019,7 +1019,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
     }
     msg->unk54 = 1;
     float value = 0.0f;
-    int handle = (int)LookupQuery(0x4B000000, 0x0E83B88B, 0);
+    int handle = LookupQuery(0x4B000000, 0x0E83B88B, 0);
     if (handle == 0 && msg->handle != OwnerId(owner)) {
         int team = PlayerTeam(HandleToPlayer(msg->handle));
         if (PlayerTeam(HandleToPlayer(OwnerId(owner))) == team) {
@@ -1092,7 +1092,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
                 fn_80090390(owner->unkD4, 0);
             }
             ConditionSetBit(&owner->followTarget, 9, 1);
-            int target = (int)LookupQuery(0x4B000000, 0x2D88B734, 0);
+            int target = LookupQuery(0x4B000000, 0x2D88B734, 0);
             if (target != 0) {
                 fn_8013F4B8(owner, owner->unk38);
             }
@@ -1325,8 +1325,9 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
     }
     if ((fn_80116E08(owner) != 0 || PlayerInHost(GetPlayer()) == 0) &&
         HasCondition(&owner->followTarget, 10) == 0) {
+        float* color;
         int player = HandleToPlayer(OwnerId(owner));
-        float* color = fn_800FD424(PlayerTeam(player));
+        color = fn_800FD424(PlayerTeam(player));
 
         Vector3f pos;
         pos.x = (float)owner->x;
@@ -1334,17 +1335,18 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
         pos.z = (float)owner->z;
         pos.z += 450.0f;
 
-        void* found = LookupQuery(0x4B000000, 0x896F8C7F, 0);
+        int found = LookupQuery(0x4B000000, 0x896F8C7F, 0);
         if (found == 0) {
             int drawId = fn_801409EC(5);
             ItemColorDrawQuad(drawId, (int)&pos, 0x60, 0x60, color);
         }
 
-        void* target = LookupQuery(0x4B000000, 0xBDEDC248, 0);
+        int target = LookupQuery(0x4B000000, 0xBDEDC248, 0);
         if (target != 0) {
             int rank;
             StatRank(0xE2D6A9C0, 0, &rank, 1, 1);
-            if (StatGet(0xE2D6A9C0, 0, player) == StatGet(0xE2D6A9C0, 0, rank)) {
+            float score = StatGet(0xE2D6A9C0, 0, player);
+            if (score == StatGet(0xE2D6A9C0, 0, rank)) {
                 int drawId = fn_801409EC(2);
                 ItemColorDrawQuadRange(drawId, (int)&pos, 0xC0, 0xC0, color);
             }
