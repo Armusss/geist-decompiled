@@ -779,6 +779,11 @@ game/u_80180F18.cpp:
 
 game/u_80181644.cpp:
 	.text       start:0x80181644 end:0x8018424C
+	.rodata     start:0x80346FE8 end:0x80347010
+	.data       start:0x803A8690 end:0x803A86E8
+	.bss        start:0x80495700 end:0x80495790
+	.sdata      start:0x804D3018 end:0x804D3020
+	.sdata2     start:0x804D82E8 end:0x804D8350
 
 game/u_8018424C.cpp:
 	.text       start:0x8018424C end:0x80184CD4
