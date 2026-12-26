@@ -477,7 +477,7 @@ void fn_80095210(u8 r, u8 g, u8 b, u8 a, float scale);
 void fn_80095344(u8 r, u8 g, u8 b, u8 a, float scale);
 void fn_80095490(void);
 void fn_80095570(u8 r, u8 g, u8 b, u8 a, float scale);
-void fn_800958CC(u8 alpha, float time);
+void fn_800958CC(float time, u8 alpha);
 void fn_80096C74(float a, float b);
 void fn_80097FF0(int r, int g, int b, int a, int texArg);
 void fn_80098244(int r, int g, int b);
@@ -546,7 +546,7 @@ static inline void WeatherDrawCustom(void) {
         fn_80096B30(lbl_804D2CF4, lbl_804D2CF8, lbl_804D2CFC);
     }
     for (int i = 0; i < lbl_804D2CE8; i++) {
-        fn_800958CC(0xFF, (float)lbl_804D4AA8);
+        fn_800958CC((float)lbl_804D4AA8, 0xFF);
     }
 }
 
@@ -560,7 +560,7 @@ extern "C" void fn_800F4F0C(void) {
     }
     cam = fn_800C5E6C();
     if (sZoneMode[cam] != 2 && lbl_804D4AB0 == 1) {
-        fn_800958CC(lbl_804D2C7C, (float)lbl_804D4AA8);
+        fn_800958CC((float)lbl_804D4AA8, lbl_804D2C7C);
     }
     switch (sZoneCur[cam][sZoneMode[cam]]) {
     case 2:
@@ -687,7 +687,7 @@ extern "C" void fn_800F4F0C(void) {
         fn_80095344(0x10, 0x10, 0x10, 0xFF, 1.0f / 175.0f);
         break;
     case 15:
-        fn_800958CC(lbl_804D2C7C, (float)lbl_804D4AA8);
+        fn_800958CC((float)lbl_804D4AA8, lbl_804D2C7C);
         fn_800980F8(0, 1.0f);
         fn_800944D8();
         fn_80094150(0xA5);
@@ -869,7 +869,7 @@ extern "C" void fn_800F4F0C(void) {
         return;
     }
     if (lbl_804D4AB0 == 2) {
-        fn_800958CC(lbl_804D2C7C, (float)lbl_804D4AA8);
+        fn_800958CC((float)lbl_804D4AA8, lbl_804D2C7C);
     }
     if (lbl_804D4AEC) {
         WeatherOffset offset;
