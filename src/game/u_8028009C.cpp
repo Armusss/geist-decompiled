@@ -566,8 +566,9 @@ void MusicMarkUnlocked(int key) {
 
 // Draws the movie / music hint list in the corner and, while a movie is selected, its title.
 void ExtrasHudDraw(int alpha) {
-    int y = 0x17C;
     int played;
+    int i;
+    int y = 0x17C;
     int lines;
     if (gMovieBits != NULL && gMovieCount != 0) {
         played = BitsetCount(gMovieBits, gMovieCount, 1);
@@ -578,7 +579,6 @@ void ExtrasHudDraw(int alpha) {
     if (gMovieBits == NULL) {
         gMenuInPage = 0;
     } else if (gMovieBusy == 0) {
-        int i;
         sFade++;
         sFade = sFade > 0xFF ? 0xFF : sFade;
         lines = gHudLines - 1;
