@@ -570,8 +570,9 @@ static inline void TurretSetFlag44(Actor* self)
 
 // Fire control: periodically aim, test the line of sight and trigger the
 // next animation step of the turret.
-void TurretFireUpdate(Actor* self, float dt)
+void TurretFireUpdate(void* owner, float dt)
 {
+    Actor* self = (Actor*)owner;
     TurretBeh* beh = self->beh;
     int stop = 0;
 
