@@ -2384,10 +2384,11 @@ void AimBehUpdate(void* owner, void* behArg) {
     }
 }
 
-void AimBehScan(Actor* a, void* behArg) {
+void AimBehScan(void* owner, void* behArg) {
     if (behArg == NULL) {
         return;
     }
+    Actor* a = (Actor*)owner;
     Beh* beh = (Beh*)behArg;
     BehUpdate(a, beh);
     BehSelectRange(a, beh, 0);
