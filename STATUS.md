@@ -149,6 +149,8 @@ Only items the original shows as unanswered. The original does not record answer
   QueuePopEach callback, TextSetOrigin, ClockEmitParticlePage*, TextSetColor; "Actor" names three objects (renaming P5Actor
   symbols, 2026-11-16); fn_8003F15C is declared with the float 4th in u_802B2680/u_802D439C but last in u_80085CDC
   (declarations to reconcile).
+- 2026-12-26 (p114): may float abs be an asm inline (`asm { fabs r, x }`), also inside the shared VecNormalize? Seven units wait for it (section 5, p114).
+- 2026-12-26 (p114): u_80181644 40.0f as a one-element const array (byte-exact, but the array form is a guess).
 - u_8012071C force_active and the SAM renames were listed pending on 2026-11-15 and approved the same day (opus-names).
 
 ## 4. Known recurring unsolved shapes
@@ -1520,6 +1522,19 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
   AllyUpdateState1 17 and AllyTargetFilter 66 with the shared normalize, not changed.
 - u_8018D2D4: GhostShotUpdateAll 91.4->97.1 (end drift is a one-pass loop; left: dt is spilled where retail spills 1.1920929e-7). GhostShotDrawAll 58, five forms tried, not kept.
 - Open riddle SpeedApproach: retail gives fabs(diff) the lower register, the square the next. The same block is all that is left in fn_801C7D78 (12) and CordAdvance (12).
+
+### 2026-12-26 sonnet-1 p114 (Phase 2; u_80121BB4 and u_80125B38 + u_80125DE4 linked; seven more units ready as a patch)
+- u_80121BB4 23/23 linked (six approved BufferArray renames, FastSqrt). u_80125DE4 merged into u_80125B38 (shared key slot, bits and string pool) and linked, 9/9:
+  PickupKeyMessage 2->0 (0x405 case is an inline), PickupKeyCmdMsg 29->0 (`__FP5ActorPi` -> `__FP5ActorP11KeyEventMsg`).
+- **Finding, NOT approved yet: float abs in the original looks like a small inline with a one-line asm body** (`register float r; asm { fabs r, x }`), and VecNormalize calls it for
+  x, y, z and returns 0.0f for a zero vector. With it linkObjSys, u_801CC6D0, u_8022A180, u_801C02FC, u_801EDE74, u_8022ED88 and u_80210D80 match completely and link
+  (main.dol identical). Nothing of it is in the tree. Patch: ~/geist-work/ds/sonnet-1-scratch/fabs/link7.patch. It also solves the SpeedApproach riddle of p110.
+- With the same helper, scratch only: fn_800EF334 0, fn_800CDD10 14->0, fn_800CADE0 25->14, TweenApply 29->0 (lerp inline), AllyUpdateState1 17->0, AllyTargetFilter 66->34,
+  fn_8017DF34 17->0, fn_80264D5C 19->9, CordAdvance 0 (u_80248FC8 52/52, but its constant pool holds constants of stripped functions, so it cannot link).
+- u_800EEFAC: fn_800EF334 82.6->85.5, fn_800EFF88 83->21 (registers). u_801AE50C: fn_801B3DE8 97.9->99.2 (0 with the two-register FastSqrt), fn_801AF7EC 10 in scratch, fn_801AEEF0 open.
+- u_80181644 40.0f: a dead local leaves no constant; a one-element const array at the trail constants gives the exact pool, but the array is a guess. Decision open.
+- First-member riddle (fn_801AEEF0, fn_800CCA88, fn_800CCFE8): only x is loaded again before `v.x += ..`. Tried: direct, VecSub with const / plain pointers, in-place inline, float[3].
+- u_80237690 fn_802376BC 107: word loop, second counter, inlines, slot by index, pool struct, Get() are all worse (176-179). TweenMsg stays 5.
 
 ## 6. Archive
 
