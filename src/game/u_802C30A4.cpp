@@ -879,12 +879,36 @@ int BossUpdate(void* owner) {
     s->maxFloat70 -= b->dt;
     if (s->maxFloat70 < 0.0f) {
         Vec3 pos;
+        int mask[1];
+        float speed;
+        float z;
+        int first;
+        int k;
         int ring;
 
         pos = b->pos;
         pos.z += lbl_804D3A1C;
         s->maxFloat70 = 1000.0f * (lbl_804D3A2C / lbl_804D3A30);
-        ring = BossSpawnRing(b, &pos);
+        mask[0] = 0;
+        first = Rand() % 24;
+        for (k = 0; k < lbl_804D3A3C; k++) {
+            int bit = first + k;
+    
+            while (bit < 0) {
+                bit += 24;
+            }
+            while (bit >= 24) {
+                bit -= 24;
+            }
+            mask[bit / 32] |= 1 << (bit & 31);
+        }
+        speed = lbl_804D3A4C + (lbl_804D3A50 - lbl_804D3A4C) * RandUnit();
+        if (Rand() % 2) {
+            speed *= -1.0f;
+        }
+        z = b->pos.z + lbl_804D3A1C;
+        ring = fn_802D1640(lbl_804D3A20, lbl_804D3A24, 3400.0f, lbl_804D3A34, 0.0f, lbl_804D3A28, speed, lbl_804D3A30, b, &pos,
+                           0xF62EAC61, mask[0], 1, z, lbl_804D3A2C * (float)lbl_804D3A40 + z, lbl_804D3A38);
         *(int*)s->list.Insert((char*)s->list.End(), 4) = ring;
         BossSendSetting((int)s->list.End()[-1], 0xCD52CF56, 1);
     }
