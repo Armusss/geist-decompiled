@@ -2,7 +2,8 @@
 // Names are descriptive guesses based on what the code does.
 
 #include "game/string.h"
-#include <math.h>
+extern "C" double floor(double x);
+float __fabsf(float x);
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -65,6 +66,7 @@ struct EmitterForce {
     s32   type;  // 0x1c
     float f20;   // 0x20
     float f24;   // 0x24
+    s32   f28;   // 0x28, not set here
 };
 
 // Behaviour state of the turret.
@@ -100,7 +102,6 @@ struct TurretBeh {
     s32   emitter1;     // 0xbc
     s32   emitter2;     // 0xc0
     EmitterForce beacon; // 0xc4
-    u8    unkec[0x04];  // 0xec
     int fxHandle;       // 0xf0
     float fxTimer;      // 0xf4
     s32   fxEmitter0;   // 0xf8
@@ -174,13 +175,6 @@ struct MsgC02 {
 };
 
 // Payload of light message 0xC15.
-// String tables unreferenced in the DOL, but their strings open this file's pool at 0x80349508 (the
-// "gunopen" literal is at +0x61 and "Light_Off" at +0x57, before any code that uses them).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
-};
-static const char* sGunNames[] = {"Security Camera", "Light_Off"};
-
 struct MsgC15 {
     u32 unk00;      // 0x00
     s32 fx;         // 0x04
@@ -197,12 +191,57 @@ struct FxEntry {
     void* asset;  // 0x04
 };
 
-extern "C" void* lbl_804D33A4;
-extern "C" void* lbl_804D33A8;
-extern "C" void* lbl_804D33AC;
-extern "C" void* lbl_804D33B0;
-extern "C" void* lbl_804D33B4;
-extern "C" FxEntry lbl_803BA220[12];
+// String table unreferenced in the DOL, but its strings open this file's pool at 0x80349508.
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+float lbl_804D33A0 = 1.0f;            // 0x804D33A0, range field of the link message
+void* lbl_804D33A4 = (void*)-1;       // 0x804D33A4, the "StaticWhite" effect
+// Textures of the muzzle emitters, looked up when a turret is created.
+s32 lbl_804D33A8 = -1;                // 0x804D33A8
+s32 lbl_804D33AC = -1;                // 0x804D33AC
+s32 lbl_804D33B0 = -1;                // 0x804D33B0
+s32 lbl_804D33B4 = -1;                // 0x804D33B4
+
+// The turret's light effects; the assets are looked up when first needed.
+FxEntry lbl_803BA220[12] = {          // 0x803BA220
+    { 0xF82A4C88, 0 },
+    { 0x0D1F43C6, 0 },
+    { 0x183E921E, 0 },
+    { 0x12D4E15B, 0 },
+    { 0x9CB2C2E1, 0 },
+    { 0xF9A5988D, 0 },
+    { 0x8DD60093, 0 },
+    { 0x8072421B, 0 },
+    { 0x6EF77334, 0 },
+    { 0x6FF6F29A, 0 },
+    { 0xF6D4A9F7, 0 },
+    { 0x091DE5FB, 0 },
+};
+
+int TurretPossessableMsg(Actor* self, int msg, void* data, int arg);
+void TurretUpdate(Actor* self, float dt);
+int TurretInit(Actor* self);
+void TurretDestroy(Actor* a);
+
+// Actor type record, registered by u_800C6E8C.
+struct ActorType {
+    int unk0;
+    const char* name;
+    int (*msg)(Actor* actor, int msg, void* data, int arg);
+    void (*update)(Actor* actor, float dt);
+    int (*init)(Actor* actor);
+    void* unk14;
+    void (*destroy)(Actor* actor);
+    void* unk1C[5];
+};
+ActorType lbl_803BA280 = {            // 0x803BA280
+    0, "Security Camera", TurretPossessableMsg, TurretUpdate, TurretInit, 0, TurretDestroy,
+};
+
+// Unreferenced in the DOL as well: "Light_Off" is pooled right behind the type's name, before any code that uses it.
+static const char* sLightNames[] = {"Light_Off"};
 
 void* FxFind(const char* name);
 extern "C" int FxStart(void* fx, int a, int b);
@@ -289,49 +328,52 @@ struct TurretWeaponMsg {
 
 // Particle emitter definition passed to EmitterCreate.
 struct EmitterDesc {
-    Vec3  pos;        // 0x00
-    float f0c;        // 0x0c
-    float f10;        // 0x10
-    float f14;        // 0x14
-    float f18;        // 0x18
-    s32   f1c;        // 0x1c
-    s32   f20;        // 0x20
-    float f24;        // 0x24
-    s32   f28;        // 0x28
-    s32   f2c;        // 0x2c
-    u8    f30;        // 0x30
-    u8    pad31[0x3b];// 0x31
-    float f6c;        // 0x6c
-    float f70;        // 0x70
-    float f74;        // 0x74
-    float f78;        // 0x78
-    s32   f7c;        // 0x7c
-    float f80;        // 0x80
-    float f84;        // 0x84
-    s32   f88;        // 0x88
-    float f8c;        // 0x8c
-    float f90;        // 0x90
-    float f94;        // 0x94
-    s32   f98;        // 0x98
-    s32   f9c;        // 0x9c
+    Vec3  pos;         // 0x00
+    float rot[4];      // 0x0c, quaternion
+    s32   f1c;         // 0x1c
+    s32   f20;         // 0x20
+    float f24;         // 0x24
+    s32   f28;         // 0x28
+    s32   f2c;         // 0x2c
+    u8    f30;         // 0x30
+    u8    pad31[3];    // 0x31
+    s32   f34;         // 0x34
+    u8    f38;         // 0x38
+    u8    pad39[3];    // 0x39
+    s32   f3c;         // 0x3c
+    u8    f40;         // 0x40
+    u8    pad41[0x2b]; // 0x41
+    float f6c;         // 0x6c
+    float f70;         // 0x70
+    float f74;         // 0x74
+    float f78;         // 0x78
+    s32   f7c;         // 0x7c
+    float f80;         // 0x80
+    float f84;         // 0x84
+    s32   f88;         // 0x88
+    float f8c;         // 0x8c
+    float f90;         // 0x90
+    float f94;         // 0x94
+    s32   f98;         // 0x98
+    s32   f9c;         // 0x9c
     EmitterForce* fa0; // 0xa0
-    s32   fa4;        // 0xa4
-    float fa8;        // 0xa8
-    float fac;        // 0xac
-    float fb0;        // 0xb0
-    float fb4;        // 0xb4
-    float fb8;        // 0xb8
-    float fbc;        // 0xbc
-    float fc0;        // 0xc0
-    float fc4;        // 0xc4
-    float fc8;        // 0xc8
-    u8    fcc[8];     // 0xcc
-    s32   fd4;        // 0xd4
-    s32   fd8;        // 0xd8
-    s32   fdc;        // 0xdc
-    s32   fe0;        // 0xe0
-    s32   fe4;        // 0xe4
-    s32   fe8;        // 0xe8
+    s32   fa4;         // 0xa4
+    float fa8;         // 0xa8
+    float fac;         // 0xac
+    float fb0;         // 0xb0
+    float fb4;         // 0xb4
+    float fb8;         // 0xb8
+    float fbc;         // 0xbc
+    float fc0;         // 0xc0
+    float fc4;         // 0xc4
+    float fc8;         // 0xc8
+    u8    fcc[8];      // 0xcc
+    s32   fd4;         // 0xd4
+    s32   fd8;         // 0xd8
+    s32   fdc;         // 0xdc
+    s32   fe0;         // 0xe0
+    s32   fe4;         // 0xe4
+    s32   fe8;         // 0xe8
 };
 
 
@@ -390,7 +432,7 @@ static inline float Clamp(float x, float lo, float hi) { return x < lo ? lo : x 
 // Limits x to the size of limit (twice in TurretAimUpdate).
 static inline float ClampAbs(float x, float limit)
 {
-    float size = fabsf(limit);
+    float size = __fabsf(limit);
     float r;
 
     if (x < -size) {
@@ -401,6 +443,14 @@ static inline float ClampAbs(float x, float limit)
         r = x;
     }
     return r;
+}
+
+// True when a turn is too small to have a direction. Evidence for the ordinary function: the same test stands twice in
+// TurretAimUpdate, and its constant leads the file's constant pool, before the 0.0f a sign block alone pools first; the
+// out-of-line copy is dropped by the linker.
+bool TurnIsZero(float turn)
+{
+    return __fabsf(turn) < 1.1920929e-07f;
 }
 
 // Track/aim the turret at the actor that owns it.
@@ -472,16 +522,16 @@ void TurretAimUpdate(Actor* self, float dt)
     float signZ;
     float signX;
     float turnZ = euler.z;
-    if (fabsf(turnZ) < 1.1920929e-07f) {
+    if (TurnIsZero(turnZ)) {
         signZ = 0.0f;
     } else {
-        signZ = turnZ / fabsf(turnZ);
+        signZ = turnZ / __fabsf(turnZ);
     }
     float turnX = euler.x;
-    if (fabsf(turnX) < 1.1920929e-07f) {
+    if (TurnIsZero(turnX)) {
         signX = 0.0f;
     } else {
-        signX = turnX / fabsf(turnX);
+        signX = turnX / __fabsf(turnX);
     }
     ActorClass* cls = self->cls;
     float stepZ = signZ * (0.2f * cls->f40 * dt);
@@ -540,31 +590,45 @@ static inline void TurretPlayStateAnim(Actor* self)
     }
 }
 
-// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h, as in u_800BAA14), which may only be
-// used once the whole unit matches.
-static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+// The approved VecNormalize asm block of include/game/vecnorm.h, verbatim (this unit's own Mtx34, whose position is a
+// separate member, does not go with the header's types).
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
     float len;
     float az = __fabsf(src->z);
     float ay = __fabsf(src->y);
     float ax = __fabsf(src->x);
+    register float x, y, z, sq, t, w;
+    register const Vec3* s;
+    register Vec3* d;
     if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
         dst->x = 0.0f;
         dst->y = 0.0f;
         dst->z = 0.0f;
-        len = 0.0f;
     } else {
-        float x = src->x;
-        float y = src->y;
-        float z = src->z;
-        float r = __frsqrte(x * x + y * y + z * z);
-        dst->x = x * r;
-        dst->y = y * r;
-        dst->z = z * r;
-        len = __fres(r);
+        asm {
+            lwz s, src
+            lwz d, dst
+            lfs x, 0(s)
+            lfs y, 4(s)
+            lfs z, 8(s)
+            fmul sq, x, x
+            fmul t, y, y
+            fmul w, z, z
+            fadd sq, sq, t
+            fadd sq, sq, w
+            ps_rsqrte sq, sq
+            fmul x, x, sq
+            fmul y, y, sq
+            fmul z, z, sq
+            ps_res t, sq
+            stfs x, 0(d)
+            stfs y, 4(d)
+            stfs z, 8(d)
+            stfs t, len
+        }
     }
     return len;
 }
-
 
 // Inline: retail tests the actor again here, although the caller has just done so.
 static inline void TurretSetFlag44(Actor* self)
@@ -576,11 +640,19 @@ static inline void TurretSetFlag44(Actor* self)
     }
 }
 
+// Forgets the owner and restores the default range; inlined into TurretInit. Evidence for the ordinary function: 750.0f
+// is used only by TurretInit, but sits in the constant pool between TurretAimUpdate's and TurretFireUpdate's constants,
+// so code of this place used it. Which of TurretInit's statements belonged to it is our guess.
+void TurretClearOwner(TurretBeh* beh)
+{
+    beh->ownerId = 0;
+    beh->fA8 = 7.5e+02f;
+}
+
 // Fire control: periodically aim, test the line of sight and trigger the
 // next animation step of the turret.
-void TurretFireUpdate(void* owner, float dt)
+void TurretFireUpdate(Actor* self, float dt)
 {
-    Actor* self = (Actor*)owner;
     TurretBeh* beh = self->beh;
     int stop = 0;
 
@@ -607,7 +679,7 @@ void TurretFireUpdate(void* owner, float dt)
                 v.x = 0.00024414062f * (float)aim.x;
                 v.y = 0.00024414062f * (float)aim.y;
                 v.z = 0.00024414062f * (float)aim.z;
-                VecNormalizeC(&v, &v);
+                VecNormalize(&v, &v);
 
                 aim.x = target->mat[9] - msg.mtx[9];
                 aim.y = target->mat[10] - msg.mtx[10];
@@ -615,7 +687,7 @@ void TurretFireUpdate(void* owner, float dt)
                 dir.x = (float)aim.x;
                 dir.y = (float)aim.y;
                 dir.z = (float)aim.z;
-                VecNormalizeC(&dir, &dir);
+                VecNormalize(&dir, &dir);
 
                 if (v.x * dir.x + v.y * dir.y + v.z * dir.z < 0.978f) {
                     stop = 1;
@@ -1008,10 +1080,10 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.pos.x = (float)self->mat[9];
                 desc.pos.y = (float)self->mat[10];
                 desc.pos.z = (float)self->mat[11];
-                desc.f0c = 0.0208975f;
-                desc.f10 = 0.00731893f;
-                desc.f14 = -0.190315f;
-                desc.f18 = 0.981473f;
+                desc.rot[0] = 0.0208975f;
+                desc.rot[1] = 0.00731893f;
+                desc.rot[2] = -0.190315f;
+                desc.rot[3] = 0.981473f;
                 desc.f1c = 0;
                 desc.f20 = 2;
                 desc.f24 = 3.0f;
@@ -1059,10 +1131,10 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
                 desc.pos.x = (float)self->mat[9];
                 desc.pos.y = (float)self->mat[10];
                 desc.pos.z = (float)self->mat[11];
-                desc.f0c = 0.0f;
-                desc.f10 = -0.965926f;
-                desc.f14 = -0.258819f;
-                desc.f18 = 1.5e-07f;
+                desc.rot[0] = 0.0f;
+                desc.rot[1] = -0.965926f;
+                desc.rot[2] = -0.258819f;
+                desc.rot[3] = 1.5e-07f;
                 desc.f1c = 0;
                 desc.f20 = 2;
                 desc.f24 = -1.0f;
@@ -1461,8 +1533,7 @@ int TurretInit(Actor* self)
     beh->f4c = (2.0f * self->cls->f3c) / self->cls->f40;
     beh->f9c = self->cls->f44;
     beh->fA0 = 1e+04f;
-    beh->ownerId = 0;
-    beh->fA8 = 7.5e+02f;
+    TurretClearOwner(beh);
     beh->fieldB8 = 1;
     fn_8016D6A8(&beh->rot2);
     ActorGetMatrix((Mtx34*)&beh->place, self);
@@ -1481,10 +1552,10 @@ int TurretInit(Actor* self)
 
     lbl_804D33A4 = FxFind("StaticWhite");
     beh->fxHandle = -1;
-    lbl_804D33A8 = (void*)AssetFind(0xF2E2BEB8, 0xDE1813E0);
-    lbl_804D33AC = (void*)AssetFind(0xF2E2BEB8, 0x513EB38C);
-    lbl_804D33B0 = (void*)AssetFind(0xF2E2BEB8, 0x514CCB0D);
-    lbl_804D33B4 = (void*)AssetFind(0xF2E2BEB8, 0x515AE28E);
+    lbl_804D33A8 = AssetFind(0xF2E2BEB8, 0xDE1813E0);
+    lbl_804D33AC = AssetFind(0xF2E2BEB8, 0x513EB38C);
+    lbl_804D33B0 = AssetFind(0xF2E2BEB8, 0x514CCB0D);
+    lbl_804D33B4 = AssetFind(0xF2E2BEB8, 0x515AE28E);
     beh->fxTimer = 0.0f;
     beh->fxEmitter0 = -1;
     beh->fxEmitter1 = -1;
@@ -1538,8 +1609,6 @@ int TurretGunStateMsg(int msg, void* data)
 // units; the function names are placeholders from symbols.txt.
 // ---------------------------------------------------------------------------
 
-extern "C" float lbl_804D33A0;
-
 void LinkInfoClear(void* info);
 int Fn800F8A98(u32 type);
 void Fn800F7F5C(int owner, int fx, int msg, int id, void* info, float range);
@@ -1548,8 +1617,6 @@ void Fn800F840C(int a, int handle, int value);
 extern "C" int fn_80027A58(int a, Vec3* pos, void* rot, int seed, int count);
 extern "C" int rand(void);
 extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int row);
-extern "C" void* fn_800D3D88(void* desc);
-extern "C" void fn_800D3430(void* handle, int value);
 void BoneSetMatrix(void* out, Mtx34* m);
 
 // Link information handed to the effect system (message 0x20ee36).
@@ -1565,75 +1632,7 @@ struct TurretLinkInfo {
     s32   f5c;      // 0x5c (never set here; the stack frame shows the room for it)
 };
 
-struct Vec4 {
-    float x, y, z, w;
-};
-
-// Emitter definition used by the muzzle effects; the first 0x1c bytes are a
-// position followed by a 4-float rotation filled in from the actor matrix.
-struct EmitterDescFx {
-    Vec3  pos;         // 0x00
-    float rot[4];      // 0x0c
-    s32   f1c;         // 0x1c
-    s32   f20;         // 0x20
-    float f24;         // 0x24
-    s32   f28;         // 0x28
-    void* f2c;         // 0x2c
-    u8    f30;         // 0x30
-    u8    pad31[3];    // 0x31
-    void* f34;         // 0x34
-    u8    f38;         // 0x38
-    u8    pad39[3];    // 0x39
-    void* f3c;         // 0x3c
-    u8    f40;         // 0x40
-    u8    pad41[0x2b]; // 0x41
-    float f6c;         // 0x6c
-    float f70;         // 0x70
-    float f74;         // 0x74
-    float f78;         // 0x78
-    s32   f7c;         // 0x7c
-    float f80;         // 0x80
-    float f84;         // 0x84
-    s32   f88;         // 0x88
-    float f8c;         // 0x8c
-    float f90;         // 0x90
-    float f94;         // 0x94
-    s32   f98;         // 0x98
-    s32   f9c;         // 0x9c
-    s32   fa0;         // 0xa0
-    s32   fa4;         // 0xa4
-    float fa8;         // 0xa8
-    float fac;         // 0xac
-    float fb0;         // 0xb0
-    float fb4;         // 0xb4
-    float fb8;         // 0xb8
-    float fbc;         // 0xbc
-    float fc0;         // 0xc0
-    float fc4;         // 0xc4
-    float fc8;         // 0xc8
-    u8    fcc[8];      // 0xcc
-    s32   fd4;         // 0xd4
-    s32   fd8;         // 0xd8
-    s32   fdc;         // 0xdc
-    s32   fe0;         // 0xe0
-    s32   fe4;         // 0xe4
-    s32   fe8;         // 0xe8
-};
-
-// Anchor shared by the second muzzle emitter.
-struct FxAnchor {
-    Vec3  pos;   // 0x00
-    float a;     // 0x0c
-    float b;     // 0x10
-    float c;     // 0x14
-    float d;     // 0x18
-    s32   e;     // 0x1c
-    float f;     // 0x20
-    float g;     // 0x24
-    u8    pad28[0x08]; // 0x28
-};
-
-extern "C" FxAnchor lbl_8049E0C0;
+EmitterForce lbl_8049E0C0;     // 0x8049E0C0
 
 // Fills the link record from the turret towards its possessor. Retail tests
 // the owner again here, right after the caller's test.
@@ -1699,7 +1698,7 @@ int TurretGunOpenMsg(int msg, void* data)
 
             int seed = (int)(800.0f * RandUnit() + 1800.0f);
             float green = 0.3f * RandUnit() + 0.4f;
-            Vec4 rot;
+            Quat rot;
             rot.x = 1.0f;
             rot.y = green;
             rot.z = 0.0f;
@@ -1728,7 +1727,7 @@ void TurretMuzzleFx(Actor* self)
     fn_800A025C(&trans, &m, 2);
     fn_8009F7A8(&m, &trans);
 
-    EmitterDescFx desc;
+    EmitterDesc desc;
     desc.pos.x = m.pos[0];
     desc.pos.y = m.pos[1];
     desc.pos.z = m.pos[2];
@@ -1776,10 +1775,10 @@ void TurretMuzzleFx(Actor* self)
     desc.fe0 = 0;
     desc.fe4 = 0;
 
-    beh->fxEmitter0 = (s32)fn_800D3D88(&desc);
-    fn_800D3430((void*)beh->fxEmitter0, 1);
+    beh->fxEmitter0 = (s32)EmitterCreate(&desc);
+    EmitterSetEnabled(beh->fxEmitter0, 1);
 
-    EmitterDescFx desc2;
+    EmitterDesc desc2;
     desc2.pos.x = m.pos[0];
     desc2.pos.y = m.pos[1];
     desc2.pos.z = m.pos[2];
@@ -1808,18 +1807,18 @@ void TurretMuzzleFx(Actor* self)
     desc2.f94 = 4.5e+02f;
     desc2.f98 = 0;
     desc2.f9c = 1;
-    desc2.fa0 = (s32)&lbl_8049E0C0;
+    desc2.fa0 = &lbl_8049E0C0;
 
     lbl_8049E0C0.pos.x = m.pos[0];
     lbl_8049E0C0.pos.y = m.pos[1];
     lbl_8049E0C0.pos.z = m.pos[2];
-    lbl_8049E0C0.a = -1.0f;
-    lbl_8049E0C0.b = 0.0f;
-    lbl_8049E0C0.c = 0.0f;
-    lbl_8049E0C0.d = 0.0f;
-    lbl_8049E0C0.e = 0;
-    lbl_8049E0C0.f = 8.009f;
-    lbl_8049E0C0.g = 0.0f;
+    lbl_8049E0C0.rot.x = -1.0f;
+    lbl_8049E0C0.rot.y = 0.0f;
+    lbl_8049E0C0.rot.z = 0.0f;
+    lbl_8049E0C0.rot.w = 0.0f;
+    lbl_8049E0C0.type = 0;
+    lbl_8049E0C0.f20 = 8.009f;
+    lbl_8049E0C0.f24 = 0.0f;
 
     desc2.fa4 = 0;
     desc2.fac = 0.0f;
@@ -1844,6 +1843,6 @@ void TurretMuzzleFx(Actor* self)
     desc2.fe0 = 0;
     desc2.fe4 = 0;
 
-    beh->fxEmitter1 = (s32)fn_800D3D88(&desc2);
-    fn_800D3430((void*)beh->fxEmitter1, 1);
+    beh->fxEmitter1 = (s32)EmitterCreate(&desc2);
+    EmitterSetEnabled(beh->fxEmitter1, 1);
 }
