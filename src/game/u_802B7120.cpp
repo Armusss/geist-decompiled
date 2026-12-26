@@ -702,8 +702,7 @@ void ActorInitCollection802B8308(Actor* a)
 
     a->cb104 = ActorStateTick802B7FD0;
     state = (PickupState*)VAlloc(0x44);
-    if (state != 0)
-        new (state) PickupState();
+    new (state) PickupState();
     if (state == 0) {
         a->extra = 0;
         return;
@@ -715,6 +714,7 @@ void ActorInitCollection802B8308(Actor* a)
     a->cb5fc = fn_800CC984;
     a->cb600 = fn_800CC984;
 
+    state = (PickupState*)a->extra;
     state->state = 1;
     state->list.unk14 = 0;
     state->f04 = 0.0f;
