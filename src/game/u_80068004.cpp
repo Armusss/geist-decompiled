@@ -1164,18 +1164,24 @@ void AimInputInit(AimBlock* aim, int pad) {
 
 // Stick value from a signed offset with a dead zone, clamped to -1..1. Retail repeats this block for both
 // axes.
-static inline void PadAxis(float* out, float value, float dead, float range) {
-    float sign = (value < 0.0f) ? -1.0f : 1.0f;
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
 
-    *out = (__fabsf(value) - dead) / range * sign;
-    *out = (*out < -1.0f) ? -1.0f : ((*out > 1.0f) ? 1.0f : *out);
+static inline void PadAxis(float* out, float value, float dead, float range) {
+    float sign = value < 0.0f ? -1.0f : 1.0f;
+
+    value = __fabsf(value);
+    value = (value - dead) / range;
+    *out = value * sign;
+    *out = ClampF(*out, -1.0f, 1.0f);
 }
 
 // Asks `to` for a value by hash (message 0x41E). Retail repeats the query with both destructor null checks.
 static inline int PadQuery(int to, u32 hash) {
     QueryMsg q;
-    *(int*)&q.result = 0;
     q.hash = hash;
+    *(int*)&q.result = 0;
     q.unk8 = 0;
     SendMsg(to, 0x41E, &q);
     return *(int*)&q.result;
@@ -1185,12 +1191,11 @@ static inline int PadQuery(int to, u32 hash) {
 // target.
 void AimInputFromPad(AimBlock* block, Actor* actor, Player* view) {
     PadActor* self = (PadActor*)actor;
+    Mtx34 mtx;
+    Vec3 local;
     int aim[3];
     Vec3 dir;
     Vec3 to;
-    Vec3 local;
-    Mtx34 mtx;
-    float dot;
     int i;
 
     ActorAim(aim, (Actor*)view, 0);
@@ -1207,7 +1212,7 @@ void AimInputFromPad(AimBlock* block, Actor* actor, Player* view) {
     to.z = 0.0f;
     VecNormalizeC(&to, &to);
 
-    dot = dir.x * to.x + dir.y * to.y + dir.z * to.z;
+    float dot = dir.x * to.x + dir.y * to.y + dir.z * to.z;
 
     for (i = 0; i < 38; i++) {
         block->input[i] = 0;
@@ -1227,8 +1232,20 @@ void AimInputFromPad(AimBlock* block, Actor* actor, Player* view) {
     fn_800A0030(&local, &mtx, (Vec3*)self->conditions);
     VecNormalizeC(&local, &local);
 
-    block->axis[0] = (local.x < 0.0f) ? -1.0f : ((local.x > 0.0f) ? 1.0f : 0.0f);
-    block->axis[2] = (local.y > 0.0f) ? 1.0f : ((local.y < 0.0f) ? -1.0f : 0.0f);
+    if (local.x < 0.0f) {
+        block->axis[0] = -1.0f;
+    } else if (local.x > 0.0f) {
+        block->axis[0] = 1.0f;
+    } else {
+        block->axis[0] = 0.0f;
+    }
+    if (local.y > 0.0f) {
+        block->axis[2] = 1.0f;
+    } else if (local.y < 0.0f) {
+        block->axis[2] = -1.0f;
+    } else {
+        block->axis[2] = 0.0f;
+    }
 
     block->input[8] = PadQuery(self->id, 0x77AF3940);
     block->input[9] = PadQuery(self->id, 0xCB366D36);

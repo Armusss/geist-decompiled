@@ -594,3 +594,21 @@ retail files put the array destructor right after the last file function, where 
 - An unrolled loop with its own loop-scoped counter gives `li rX,0` instead of a copy of a shared counter's zero (fn_800CA1B0).
 - Copying a vector to an IVec3 local, `-=` in place and then converting reverses the volatile temp order of `to - from` (fn_801AE50C).
 - `mr r29,r3` before the other parameter moves means a typed pointer parameter; `T* self = (T*)owner` puts it after them.
+
+## Callee types, inlines, loops and file boundaries (p110, 2026-12-26)
+- An ignored result still counts: a callee that really returns int shifts the scheduling window. Check the callee's definition first. u8 parameters: no `& 0xFF` at the call.
+- **Constants loaded into saved registers in front of straight-line code with calls** mean a one-pass counted loop (`for (n = 0; n < 1; n++)`), not do/while(0) (GhostShotUpdateAll).
+  Members at fixed offsets with one constant loaded first: a small loop, fully unrolled (BossSetupHit).
+- A value with 18 or more neighbours is coloured first; one more live parameter can decide it (HazardMsgHandler's fourth parameter).
+- A callback taking `void*` with `T* o = (T*)self;`: the cast local ranks above the parameters, and below the other locals when declared last (ShellCrabUpdate, fn_800CCFE8).
+- Values ranked like the caller's named locals mean the block is written in place, not an inline. A message case that is an inline gives single copies of call results (BossMsgHandler).
+- A second load of the same member pointer in the middle of a function points to a separate inline (ShellEmittersUpdate).
+- Coordinates never on the stack are int scalars, or a Vec3 whose address is never taken; such members rank below the named scalars (fn_800CADE0).
+- `r = f(expr with r)` makes a temp copy; `v = expr; r = f(v);` stores straight into r. An operand named before a test is loaded before the branch.
+- `!(s == A || s == A + 1)` folds into one unsigned range test; `!= && !=` does not.
+- extern "C" functions: the int/float parameter interleaving decides the load order at the callers; the store order in the body shows it (fn_802D1640).
+- Pool order: a constant assigned to a local is pooled before the constant of the test in front of it. extern "C" functions defined without an earlier declaration get their constants late.
+- **Zero blocks after a file's .data** are duplicate weak vtables: the linker keeps the first copy and leaves the later ones as zeros. For String write `inline int String::GetSpan() { return 1; }`
+  after the includes (u_80294548). Same block at 803C4C8C (u_802BB1F4), 8039EC2C (u_80142E88), 803C44D0.
+- File boundaries: a constant repeated in .sdata2, a second string pool, template functions at the end of a block, an 8-byte pad.
+- C stand-ins for VecNormalize/FastSqrt hide the real state: measure with the shared asm helper, then put the stand-in back before committing.

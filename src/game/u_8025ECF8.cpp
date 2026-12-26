@@ -6,6 +6,7 @@
 // Names are descriptive guesses; unmatched against retail so far.
 
 #include "game/types.h"
+#include "game/emittertimer.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -44,49 +45,6 @@ Vec3 gSpitRatesB = { 0.0f, 0.0f, 0.0f };    // 0x803BFB64
 struct Bone {
     char pad0[0x10];
     Vec3 pos;
-};
-
-// Growable character buffer (code at 0x8028B1E4-0x8028C5xx).
-class Buffer {
-public:
-    Buffer();                                  // 0x8028BA9C
-    virtual ~Buffer();                         // 0x8028B9C0
-    virtual void Release(char* p);
-
-    char* mData;
-    int mLength;
-    int mUnk0C;
-    int mOwned;
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
-
-void* VAlloc(int size);                                         // 0x8009DA68
-void VFree(void* p);                                            // 0x8009DA3C
-
-// Name buffer of the crab: two stacked classes, each with its own vtable (0x803C0060 / 0x803C0080).
-class String : public Buffer {
-public:
-    String();                                  // 0x8028C500
-    String(const char* s);                     // 0x8028C400
-    virtual ~String() {}
-};
-
-String operator+(const String& a, const String& b); // 0x800225C8
-
-class ShellNameBase : public Buffer {
-public:
-    ShellNameBase() {}
-    virtual ~ShellNameBase() { Free(); }
-    static void* operator new(unsigned long n) { return VAlloc(n); }
-    static void operator delete(void* p) { VFree(p); }
-};
-
-class ShellName : public ShellNameBase {
-public:
-    ShellName() {}
-    virtual ~ShellName() {}
 };
 
 struct Actor;
@@ -128,7 +86,7 @@ struct ShellBeh {
     float f94;          // 0x94
     float f98;          // 0x98
     float ground;       // 0x9C: last ground height
-    ShellName* name;   // 0xA0
+    EmitterTimerList* emitters;   // 0xA0
     float fA4;          // 0xA4
     float posX;         // 0xA8
     float posY;         // 0xAC
@@ -152,9 +110,8 @@ struct ShellData {
 // Second per-type block (at actor+0xC8).
 struct ShellData2 {
     char pad0[0x18];
-    float f18;          // 0x18
-    float f1C;          // 0x1C
-    char pad20[0x0C];
+    Vec3 pos;           // 0x18
+    char pad24[8];
     float heading;      // 0x2C
 };
 
@@ -338,7 +295,7 @@ extern u32 lbl_804D3760;
 extern u32 lbl_804D3764;
 extern u32 lbl_804D3768;
 int ShellCrabMsg(int msg, int* data);
-int ShellCrabUpdate(Actor* a);
+int ShellCrabUpdate(void* self);
 
 int ShellRollDustStart(Actor* a, Vec3* euler);
 // The 0x411/0x412 query: where the node named `asset` is.
@@ -923,42 +880,6 @@ Vec3 gEaseTangentOut = { -1.0f, 0.0f, 0.0f };  // 0x803C003C
 Vec3 lbl_803C0048 = { 0.0f, 0.0f, 1.0f };      // 0x803C0048: up, used by fn_80261D58
 Vec3 lbl_803C0054 = { 0.0f, 0.0f, 1.0f };      // 0x803C0054: up, used by fn_80261480
 
-void ShellNameArrayClear(void* begin, void* end);
-void ShellNameArrayNop(void* begin, void* end);
-// Base Commit/Append (0x8028BC2C / 0x8028BC28) of the Buffer classes in u_8028A8D4.cpp, which the
-// array overrides here call directly. Class and member names are guesses.
-class ScreenEffectBuffer {
-public:
-    void Commit(int start, unsigned long size);
-    void Append(unsigned char* data, unsigned long size);
-};
-
-// Array helpers for the 8-byte-element name table (compiler-style construct/destruct loops).
-void ShellNameArrayConstruct(void* self, void* begin, u32 size) {
-    ((ScreenEffectBuffer*)self)->Commit((int)begin, size);
-    ShellNameArrayClear(begin, (char*)begin + (size & ~7));
-}
-
-void ShellNameArrayDestruct(void* self, void* begin, u32 size) {
-    char* p = (char*)begin;
-    ShellNameArrayNop(p, p + (size & ~7));
-    ((ScreenEffectBuffer*)self)->Append((unsigned char*)begin, size);
-}
-
-int ShellReturnEight(void) {
-    return 8;
-}
-
-void ShellNameArrayClear(void* begin, void* end) {
-    for (char* p = (char*)begin; p < (char*)end; p += 8) {
-    }
-}
-
-void ShellNameArrayNop(void* begin, void* end) {
-    for (char* p = (char*)begin; p < (char*)end; p += 8) {
-    }
-}
-
 inline void VecDivide(Vec3* out, const Vec3* v, float f) {
     out->x = v->x / f;
     out->y = v->y / f;
@@ -1035,11 +956,6 @@ void EmitterSetEnabled(u32 e, int on);                          // 0x800D3430
 extern "C" void BoneSetMatrix(float* out, Mtx34* m);            // 0x800A0AC4
 extern "C" void fn_800A02C0(Mtx34* m, Vec3* v, int col);
 
-struct ShellHandleRec {
-    u32 handle;
-    int unk;
-};
-
 // Spawns the two roll-dust emitters at the actor's feet and records their handles.
 int ShellRollDustStart(Actor* a, Vec3* euler) {
     ShellBeh* b = a->beh;
@@ -1050,7 +966,7 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     ShellEmitter e;
     ShellEmitter e2;
     double h = fn_800CC2D0(a, 0, 0, 0);
-    ShellHandleRec* rec;
+    EmitterTimer* rec;
     u32 handle;
     int i;
 
@@ -1117,9 +1033,9 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     e.iE4 = 0;
     handle = EmitterCreate(&e);
     EmitterSetEnabled(handle, 1);
-    rec = (ShellHandleRec*)((Buffer*)b->name)->Insert((char*)(b->name->mUnk0C + b->name->mLength), 8);
+    rec = (EmitterTimer*)b->emitters->Insert((char*)b->emitters->End(), sizeof(EmitterTimer));
     rec->handle = handle;
-    rec->unk = 0;
+    rec->time = 0;
 
     e2.pos = p;
     BoneSetMatrix(e2.rot, &m);
@@ -1174,9 +1090,9 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     e2.iE4 = 0;
     handle = EmitterCreate(&e2);
     EmitterSetEnabled(handle, 1);
-    rec = (ShellHandleRec*)((Buffer*)b->name)->Insert((char*)(b->name->mUnk0C + b->name->mLength), 8);
+    rec = (EmitterTimer*)b->emitters->Insert((char*)b->emitters->End(), sizeof(EmitterTimer));
     rec->handle = handle;
-    rec->unk = 0;
+    rec->time = 0;
     return 0;
 }
 
@@ -1192,9 +1108,9 @@ extern int lbl_804D375C;
 
 // Releases every emitter handle in the name buffer, the voice fx and the font text.
 static inline void ShellReleaseEffects(ShellBeh* b) {
-    while (((u32)b->name->mLength >> 3) != 0) {
-        EmitterDestroy(*(int*)b->name->mUnk0C);
-        ((Buffer*)b->name)->Erase((char*)b->name->mUnk0C, 8);
+    while (((u32)b->emitters->mLength >> 3) != 0) {
+        EmitterDestroy(*(int*)b->emitters->mUnk0C);
+        b->emitters->Erase((char*)b->emitters->Begin(), sizeof(EmitterTimer));
     }
     if (b->fx != -1) {
         fn_8016EEF4(b->fx);
@@ -1296,9 +1212,9 @@ static inline int ShellMsgFree(int* data) {
 static inline int ShellMsgReset(int* data) {
     ShellBeh* b = ((Actor*)data[0])->beh;
     if (data[1] == 0) {
-        while (((u32)b->name->mLength >> 3) != 0) {
-            EmitterDestroy(*(int*)b->name->mUnk0C);
-            ((Buffer*)b->name)->Erase((char*)b->name->mUnk0C, 8);
+        while (((u32)b->emitters->mLength >> 3) != 0) {
+            EmitterDestroy(*(int*)b->emitters->mUnk0C);
+            b->emitters->Erase((char*)b->emitters->Begin(), sizeof(EmitterTimer));
         }
     }
     if (b->fx != -1) {
@@ -1333,58 +1249,91 @@ int ShellCrabMsg(int msg, int* data) {
 extern "C" {
 int fn_8008EA9C(int anim, int slot);
 void fn_80090390(int anim, int slot);
-void fn_80037EC0(int model, u32 hash, int a, int r, int g, int bl, int al);
+void fn_80037EC0(int model, u32 hash, int a, u8 r, u8 g, u8 bl, u8 al);
 void fn_800E1098(float limit, Vec3* out, Vec3* in);
 }
 
-static inline float ShellRandJitter(float scale) {
-    float r = (float)rand() / 32767.0f;
-    float v = 0.5f * scale + scale * r;
-    return v > 1.0f ? v : 1.0f;
+extern float lbl_804D36E0;  // speed of the drift to the owner's place
+extern float lbl_804D36F0;  // rumble fading per second
+extern float lbl_804D3734;  // life of a dust emitter
+
+// Ages the dust emitters and destroys the ones that ran out.
+static inline void ShellEmittersUpdate(Actor* a) {
+    ShellBeh* b = a->beh;
+
+    for (EmitterTimer* e = b->emitters->Begin(); e != b->emitters->End(); e++) {
+        e->time += a->dt;
+    }
+    while (b->emitters->Count() != 0 && (float)b->emitters->Begin()->time > lbl_804D3734) {
+        EmitterDestroy(b->emitters->Begin()->handle);
+        b->emitters->Erase((char*)b->emitters->Begin(), sizeof(EmitterTimer));
+    }
+}
+
+// Eases the weights of the three extra animation slots.
+static inline void ShellBlendUpdate(Actor* a) {
+    ShellBeh* b = a->beh;
+
+    for (int i = 0; i < 3; i++) {
+        if (fn_8008EA9C(a->anim, i + 2) == 1 && b->blend[i] < b->ceil[i]) {
+            b->blend[i] += 0.001 * a->dt * b->rate[i];
+            b->blend[i] = FMin(b->blend[i], b->ceil[i]);
+            fn_8008F4F0(a->anim, i + 2, b->blend[i]);
+        } else if (fn_8008EA9C(a->anim, i + 2) == 2) {
+            b->blend[i] += 0.001 * a->dt * -b->rate[i];
+            if (b->blend[i] <= 0.0f) {
+                b->blend[i] = 0.0f;
+                fn_80090390(a->anim, i + 2);
+            } else {
+                fn_8008F4F0(a->anim, i + 2, b->blend[i]);
+            }
+        }
+    }
 }
 
 // Per-frame update: eases the tint and voice effects, trails the player, ages the dust emitters,
 // eases the three blend weights and picks the next state.
-int ShellCrabUpdate(Actor* a) {
+int ShellCrabUpdate(void* self) {
+    Actor* a = (Actor*)self;
     ShellBeh* b = a->beh;
     int next = -1;
-    int i;
-    int tint;
 
     if (b->i54 < b->i50) {
-        b->i54 = (int)(0.5f * a->dt + (float)b->i54);
-        if (b->i50 < b->i54) {
+        b->i54 += 0.5f * a->dt;
+        if (b->i54 > b->i50) {
             b->i54 = b->i50;
         }
-    } else if (b->i50 < b->i54) {
-        b->i54 = (int)-(0.5f * a->dt - (float)b->i54);
+    } else if (b->i54 > b->i50) {
+        b->i54 -= 0.5f * a->dt;
         if (b->i54 < b->i50) {
             b->i54 = b->i50;
         }
     }
     if (b->i7C != -1) {
-        b->f80 = -(0.001f * a->dt * 50.0f - b->f80);
-        if (0.0f <= b->f80) {
-            float v1 = ShellRandJitter(b->f80);
-            float v2 = ShellRandJitter(b->f80);
-            fn_8007EE6C(b->i7C, (int)v2, (int)v1, 0, 0, 0);
-        } else {
+        b->f80 -= 0.001f * a->dt * lbl_804D36F0;
+        if (b->f80 < 0.0f) {
             FontRelease(b->i7C);
             b->i7C = -1;
+        } else {
+            float y = FMax(b->f80 * RandUnit() + 0.5f * b->f80, 1.0f);
+            float x = FMax(b->f80 * RandUnit() + 0.5f * b->f80, 1.0f);
+            fn_8007EE6C(b->i7C, (int)x, (int)y, 0, 0, 0);
         }
     }
-    tint = (0xFF - b->i54) & 0xFF;
+    u8 tint = 0xFF - b->i54;
     fn_80037EC0(a->model, b->hash4C, 1, 0xFF, tint, tint, 0xFF);
     if (b->state != 0x28 && b->state != 0x2E && b->state != 0x2A && b->state != 0x2C &&
         b->state != 0x2B && b->state != 0x2D && b->state != 0x29 && b->state != 0x24) {
         Vec3 d;
-        float lim;
-        d.x = a->data2->f18 - a->eye.x;
-        d.y = a->data2->f1C - a->eye.y;
+        d.x = a->data2->pos.x;
+        d.y = a->data2->pos.y;
+        d.z = a->data2->pos.z;
+        d.x -= a->eye.x;
+        d.y -= a->eye.y;
+        d.z -= a->eye.z;
         d.z = 0.0f;
-        lim = 0.001f * a->dt * 100.0f;
-        if (lim < fn_800E1020(&d)) {
-            fn_800E1098(lim, &d, &d);
+        if (fn_800E1020(&d) > 0.001f * a->dt * lbl_804D36E0) {
+            fn_800E1098(0.001f * a->dt * lbl_804D36E0, &d, &d);
         }
         a->eye.x += d.x;
         a->eye.y += d.y;
@@ -1393,63 +1342,33 @@ int ShellCrabUpdate(Actor* a) {
         a->i28 = (int)a->eye.y;
         a->i2C = (int)a->eye.z;
     }
-    {
-        ShellBeh* nb = a->beh;
-        int* rec;
-        for (rec = (int*)(nb->name->mUnk0C); rec != (int*)(nb->name->mUnk0C + nb->name->mLength); rec += 2) {
-            rec[1] = (int)((float)rec[1] + a->dt);
-        }
-        while (((u32)nb->name->mLength >> 3) != 0) {
-            int* first = (int*)nb->name->mUnk0C;
-            if ((float)first[1] <= 600.0f) {
-                break;
-            }
-            EmitterDestroy(first[0]);
-            ((Buffer*)nb->name)->Erase((char*)nb->name->mUnk0C, 8);
-        }
-    }
-    for (i = 0; i < 3; i++) {
-        if (fn_8008EA9C(a->anim, i + 2) == 1 && b->blend[i] < b->ceil[i]) {
-            float v = (float)(0.001 * (double)a->dt * (double)b->rate[i] + (double)b->blend[i]);
-            b->blend[i] = v;
-            if (b->blend[i] >= b->ceil[i]) {
-                b->blend[i] = b->ceil[i];
-            }
-            fn_8008F4F0(a->anim, i + 2, b->blend[i]);
-        } else if (fn_8008EA9C(a->anim, i + 2) == 2) {
-            b->blend[i] = (float)(0.001 * (double)a->dt * -(double)b->rate[i] + (double)b->blend[i]);
-            if (b->blend[i] > 0.0f) {
-                fn_8008F4F0(a->anim, i + 2, b->blend[i]);
-            } else {
-                b->blend[i] = 0.0f;
-                fn_80090390(a->anim, i + 2);
-            }
-        }
-    }
+    ShellEmittersUpdate(a);
+    ShellBlendUpdate(a);
     if (b->state != 0x2F && b->state != 0x30) {
-        if (HasCondition(a->conditions, 9) == 0) {
-            if (HasCondition(a->conditions, 4) == 0 || HasCondition(a->conditions, 9) != 0 ||
-                HasCondition(a->conditions, 10) != 0) {
-                if (b->state != 2 && HasCondition(a->conditions, 0xD) != 0) {
-                    fn_80264D5C(a);
-                    next = b->state;
-                }
-            } else if (b->state == 0) {
-                ConditionSetBit(a->conditions, 4, 0);
-                next = 2;
-            } else if (b->state == 0x24) {
-                ConditionSetBit(a->conditions, 4, 0);
-                next = (b->flags & 4) ? 0x29 : 0x25;
-            } else if ((u32)(b->state - 0x2B) > 1) {
-                ConditionSetBit(a->conditions, 4, 0);
-            }
-        } else {
+        if (HasCondition(a->conditions, 9)) {
             ConditionSetBit(a->conditions, 10, 1);
             next = 0x2F;
             if (b->fx != -1) {
                 fn_8016EEF4(b->fx);
                 b->fx = -1;
             }
+        } else if (HasCondition(a->conditions, 4) && !HasCondition(a->conditions, 9) && !HasCondition(a->conditions, 10)) {
+            if (b->state == 0) {
+                ConditionSetBit(a->conditions, 4, 0);
+                next = 2;
+            } else if (b->state == 0x24) {
+                ConditionSetBit(a->conditions, 4, 0);
+                if (b->flags & 4) {
+                    next = 0x29;
+                } else {
+                    next = 0x25;
+                }
+            } else if (!(b->state == 0x2B || b->state == 0x2C)) {
+                ConditionSetBit(a->conditions, 4, 0);
+            }
+        } else if (b->state != 2 && HasCondition(a->conditions, 0xD)) {
+            fn_80264D5C(a);
+            next = b->state;
         }
     }
     if (next < 0 || next == b->state) {
@@ -1469,10 +1388,10 @@ void ShellCrabFree(Actor* a) {
             FontRelease(b->i7C);
             b->i7C = -1;
         }
-        while (((u32)b->name->mLength >> 3) != 0) {
+        while (((u32)b->emitters->mLength >> 3) != 0) {
             fn_8028B2D4();
         }
-        delete b->name;
+        delete b->emitters;
         VFree(a->beh);
         a->cb110 = 0;
         a->beh = 0;
@@ -1758,8 +1677,9 @@ extern "C" int fn_80261480(Actor* a) {
     fn_80264D5C(a);
     BoneGetMatrix((Mtx34*)&place, a->bones);
     fn_800A025C(&after, (Mtx34*)&place, 1);
-    if ((after.y * before.z - after.z * before.y) * d.x + (after.z * before.x - after.x * before.z) * d.y +
-            (after.x * before.y - after.y * before.x) * d.z > 0.0f) {
+    Vec3 turn;
+    VecCross(&turn, &after, &before);
+    if (VecDot(&turn, &d) > 0.0f) {
         if (left.z > 0.0f) {
             left.z -= 360.0f;
         }
@@ -1776,7 +1696,8 @@ extern "C" int fn_80261480(Actor* a) {
             turns += 7539.8228f;
         }
         b->f70 = arc / turns;
-        float stretch = arc / (turns - 7539.8228f);
+        turns -= 7539.8228f;
+        float stretch = arc / turns;
         if (1.0f - b->f70 > stretch - 1.0f) {
             b->f70 = stretch;
         }
@@ -1792,13 +1713,15 @@ extern "C" int fn_80261480(Actor* a) {
     }
     if (step > 0.0f) {
         FollowGetTargetObj(a->conditions);
-        float diff = FLimit(b->dist, lbl_804D36D0, lbl_804D36D4) - len;
+        float dist = b->dist;
+        dist = FLimit(dist, lbl_804D36D0, lbl_804D36D4);
+        float diff = dist - len;
         float time = arc / (step / (0.001f * a->dt));
         SpeedApproach(a, &b->f6C, diff, 1000.0f, 5000.0f);
         b->f6C = diff / time;
-        len += 0.001f * (b->f6C * a->dt);
+        float radius = len + 0.001f * (b->f6C * a->dt);
         if (done) {
-            len = b->dist;
+            radius = b->dist;
         }
 
         float angle = 360.0f * (step / (6.2831855f * b->dist));
@@ -1814,7 +1737,7 @@ extern "C" int fn_80261480(Actor* a) {
             angles.z = b->fB8;
         }
         fn_8016D4EC(&d, &angles);
-        fn_800E1098(len, &d, &d);
+        fn_800E1098(radius, &d, &d);
         a->eye.x = d.x + b->posX;
         a->eye.y = d.y + b->posY;
         a->eye.z = d.z + b->posZ;
@@ -1860,7 +1783,7 @@ void ShellCrabInit(int owner, Actor* a) {
         return;
     }
     a->beh = b;
-    a->cb110 = ShellCrabUpdate;
+    a->cb110 = (int (*)(Actor*))ShellCrabUpdate;
     a->cb118 = fn_800CDD10;
     b->owner = owner;
     b->f5C = 0.0f;
@@ -1880,7 +1803,7 @@ void ShellCrabInit(int owner, Actor* a) {
     b->f8C = 0.0f;
     b->i40 = 0;
     b->i58 = 0;
-    b->name = new ShellName();
+    b->emitters = new EmitterTimerList();
     b->animA = -1;
     b->animB = -1;
     b->animC = -1;

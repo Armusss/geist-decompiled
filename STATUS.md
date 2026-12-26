@@ -1504,6 +1504,22 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
 - Tried, unsolved: BotEngineStart, fn_8029A5E4, SensorSeeActor, HostRideBMsg, PlayerGunZoom, OverlayTick, fn_801BBE28,
   HostDie, MirrorObjRegister, FearRivetDraw, PickupKeyCmdMsg, RideInit, fn_802D35B8, fn_8003C008, GfxSetTint,
   TextureReleaseAll.
+### 2026-12-26 sonnet-1 p110 (Phase 2; u_802052B4, u_80120D98, u_8012318C, u_80125B38, u_80294548, u_802997DC linked)
+- u_802052B4 14/14 linked: TurretWeaponUpdate 8->0 (EmitterSetEnabled returns int). `TurretFireUpdate__FPvf` -> `__FP5Actorf`. TurnIsZero and TurretClearOwner are ordinary helpers inferred
+  from the constant pool order; which statements TurretClearOwner held is a guess.
+- u_80120D98 was four files: 80120D98 (shield), 80121BB4 (spline zones), 8012318C (tracking), 80125B38 (HOST_KEY, really the start of u_80125DE4). Evidence: repeated constants in .sdata2,
+  second POSSESS string pool, Buffer template functions at a file's end, 8-byte pads. HazardMsgHandler 26->0, `__FP5ActoriP13HazardMsgData` -> `..Datai`.
+  u_80121BB4 is open at 21/23 (all 23 with FastSqrt); linking needs six invented base names replaced by BufferArray members.
+- u_80294548 (56) and u_802997DC (14) linked. The 0x64 zero bytes are three duplicate weak vtables that the linker leaves as zeros, plus 4 pad. Seven approved renames in u_8025ECF8.
+- u_801AE50C not linked: fn_801AF7EC 10, fn_801AEEF0 11 (only the FIRST member of a vector is loaded again / not substituted; no matching example in the game).
+- u_802C30A4: BossUpdate, BossSetupHit, BossMsgHandler 0; BossPartInit 30, BossRefreshStates 9, BossUpdateParts 16, BossHitFeedback 6 with the shared normalize.
+  fn_802D1640's parameters now stand in the order its body stores them (definition and callers).
+- u_800C99E8: fn_800CC308 318->0; fn_800CCFE8 97.2 (first-member riddle); fn_800CADE0 91.4 (25 with the shared normalize).
+- u_8025ECF8: ShellCrabUpdate 0 (`__FP5Actor` -> `__FPv`); with the shared normalize fn_80261480 84, fn_80261D58 41; fn_80264D5C 19.
+- u_80068004 AimInputFromPad 78.3 (5 with the shared normalize). u_802A9824: AllyUpdate 99.2 (0 with a FastSqrt that uses a second register), AllyMsg one register;
+  AllyUpdateState1 17 and AllyTargetFilter 66 with the shared normalize, not changed.
+- u_8018D2D4: GhostShotUpdateAll 91.4->97.1 (end drift is a one-pass loop; left: dt is spilled where retail spills 1.1920929e-7). GhostShotDrawAll 58, five forms tried, not kept.
+- Open riddle SpeedApproach: retail gives fabs(diff) the lower register, the square the next. The same block is all that is left in fn_801C7D78 (12) and CordAdvance (12).
 
 ## 6. Archive
 

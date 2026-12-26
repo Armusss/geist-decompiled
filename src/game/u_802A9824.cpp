@@ -5,6 +5,7 @@
 // variable messages 0x41E (read) / 0x41D (set) and walk, aim or interact with it.
 // Names are descriptive guesses; unmatched against retail so far.
 
+#include "game/bufarray.h"
 #include "game/string.h"
 #include "game/msg.h"
 #include "game/types.h"
@@ -115,15 +116,7 @@ struct AllySkinEntry {
     int id;
     int unk04;
 };
-struct AllySkin {
-    int unk00;
-    int unk04;
-    u32 count;              // 0x08 (count << 3)
-    AllySkinEntry* entries; // 0x0C
-
-    u32 Count() const { return count >> 3; }
-    AllySkinEntry& Entry(u32 i) { return entries[i]; }
-};
+typedef BufferArray<AllySkinEntry> AllySkin;
 
 // The actor the companion rides or follows: placement, attach matrix and eye position.
 struct AllySource {
@@ -174,7 +167,7 @@ struct Actor {
     u8 pad2C8[0x5EC - 0x2C8];
     OwnerRec* owner;        // 0x5EC
     u8 pad5F0[0x5F8 - 0x5F0];
-    struct AllySkin* skin;  // 0x5F8
+    AllySkin* skin;  // 0x5F8
     u8 pad5FC[0x8FC - 0x5FC];
     float unk8FC;           // 0x8FC
     float unk900;           // 0x900
@@ -1132,7 +1125,7 @@ static inline void AllyDrawSkin(Actor* a, Skin* tint) {
     anim = ModelAnimate(a->model, NULL, 0);
     for (i = 0; i < a->skin->Count(); i++) {
         float glow = 1.0f;
-        bone = fn_8003A1F0(skin, a->skin->Entry(i).id, anim);
+        bone = fn_8003A1F0(skin, (*a->skin)[i].id, anim);
         if (HasCondition(a->conds, 10) != 0) {
             return;
         }
@@ -1450,10 +1443,13 @@ static inline void AllyDrainPlayers(Actor* a) {
     for (int i = 0; i < ActorCount(); i++) {
         Actor* o = (Actor*)ActorGet(i);
         if (PlayerInHost(o) != 0) {
-            float dx = a->fpos[0] - (float)o->pos[0];
-            float dy = a->fpos[1] - (float)o->pos[1];
-            float dz = a->fpos[2] - (float)o->pos[2];
-            float dist = dx * dx + dy * dy + dz * dz;
+            float x = (float)o->pos[0];
+            float y = (float)o->pos[1];
+            float z = (float)o->pos[2];
+            x = a->fpos[0] - x;
+            y = a->fpos[1] - y;
+            z = a->fpos[2] - z;
+            float dist = x * x + y * y + z * z;
             if (dist < lbl_804D26F4) {
                 float drain = (lbl_804D26F0 - FastSqrt(dist)) / lbl_804D26F0;
                 drain *= 20.0f;
@@ -1465,10 +1461,10 @@ static inline void AllyDrainPlayers(Actor* a) {
 
 // Per-frame update of the companion.
 int AllyUpdate(void* owner) {
-    Actor* a = (Actor*)owner;
-    if (a == NULL) {
+    if (owner == NULL) {
         return 0;
     }
+    Actor* a = (Actor*)owner;
     AllyBeh* b = a->beh;
     int canGo;
     fn_800C99E8(a, 0x4B, 0x96, 2, 2, 25.0f);
@@ -1525,7 +1521,7 @@ int AllyUpdate(void* owner) {
     }
     if (b->state == -1) {
         b->state = AllyPickState(a);
-        gAllyStates[b->state].enter(a);
+        gAllyStates[b->state].enter(owner);
     }
     if (a->owner->controller != -1) {
         if ((int)((u32)a->owner->controller >> 24) == 2) {
@@ -1561,7 +1557,7 @@ int AllyUpdate(void* owner) {
     if (a->owner->controller == -1 && b->unk04 > 0.0f) {
         b->unk04 = b->unk04 - a->dt;
     }
-    canGo = gAllyStates[b->state].update(a);
+    canGo = gAllyStates[b->state].update(owner);
     if (*(int*)((char*)a + 0x128) != -0x508DA753) {
         return 1;
     }
@@ -1570,8 +1566,8 @@ int AllyUpdate(void* owner) {
         int next = AllyPickState(a);
         if (gAllyStates[b->state].canLeave(a) != 0) {
             int old = b->state;
-            if (gAllyStates[next].enter(a) == 0) {
-                gAllyStates[old].enter(a);
+            if (gAllyStates[next].enter(owner) == 0) {
+                gAllyStates[old].enter(owner);
             }
             ConditionSetBit(a->conds, 0x40, 0);
             ConditionSetBit(a->conds, 0x41, 0);

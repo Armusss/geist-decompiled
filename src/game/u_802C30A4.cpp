@@ -156,13 +156,13 @@ extern float lbl_804D39FC;
 
 extern "C" {
 int ModelAnimate(int model, char* bone, int b);
-int fn_8003A1F0(int a, int b, int c);
+Mtx34* fn_8003A1F0(int model, int pose, int map);
 int ModelBoneHitSweep(int from, int to, int model, int c, int* d, int* e, Vec3* point, Vec3* normal, u32* flags, int* hit);
 int fn_800AFD20(Boss* b);
 struct Skin;
 Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
 int fn_800BA84C(int i);
-void fn_8003F15C(int b, int c, int d, void* e, int f, float a);
+void fn_8003F15C(int model, Mtx34* bones, int count, void* lights, int params, float alpha);
 void fn_8000F550(void* ids, int n);
 void TextureLoad(s16* ids, int n);
 void ModelLoadIds(s16* ids, int n);
@@ -175,7 +175,7 @@ void* memset(void* p, int c, u32 n);
 int FxFind(const char* name);
 int MemFlagIsSet(void* set, int i);
 int HasCondition(void* set, int i);
-void ConditionSetBit(void* set, int i, int v);
+int ConditionSetBit(void* set, int i, int v);
 int AssetFind(u32 a, u32 b);
 int GetPlayer(void);
 void ModelNodeSetup(int model, int id, int a, int b);
@@ -188,15 +188,15 @@ void BossPartInit(Boss* b);
 void BossHitFeedback(BossMsg* m);
 
 extern "C" {
-void fn_8009F7A8(Mtx34* out, Vec3* dir);
-void fn_800E1098(Vec3* in, Vec3* out, double scale);
-int fn_800C7E80(Vec3* pos);
+void fn_8009F7A8(Mtx34* out, const Vec3* dir);
+void fn_800E1098(Vec3* out, const Vec3* in, float length);
+Boss* fn_800C7E80(struct SpawnDesc* desc);
 }
 void MtxGetEuler(Vec3* out, const Mtx34* m);
 
 void VFree(void* p);
 extern "C" {
-void fn_8016EEF4(int fx);
+int fn_8016EEF4(int fx);
 void fn_8006DB74(double v);
 }
 void ConditionUpdateBit(void* set, int i, int v);
@@ -256,7 +256,7 @@ void* VAlloc(int size);
 void fn_80090634(int anim, int a, int b, int c);
 int rand(void);
 float fn_8008E5CC(int anim, int slot);
-void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
+void fn_80037EC0(u32 handle, int texture, int set, u8 r, u8 g, u8 b, u8 a);
 void fn_800381F8(int model, int a, int r, int g, int b, int al);
 void fn_800CDD10(void);
 }
@@ -361,8 +361,8 @@ extern const float lbl_804DAEB0;
 extern const float lbl_804DAEB4;
 
 extern "C" {
-int fn_802D1640(float a, float b, float c, float d, float e, float f, float g, float h, Boss* owner, Vec3* pos,
-                u32 hash, int mask, int one, float i, float j, float k);
+int fn_802D1640(Boss* owner, Vec3* pos, float rStart, float rEnd, u32 hash, float f84, u32 mask, float growTime,
+                float delay, float width, float spin, float rise, int flag, float low, float high, float fB4);
 }
 extern int lbl_804D3A3C;
 extern int lbl_804D3A40;
@@ -398,6 +398,53 @@ static inline void CopyLine(Buffer* out, const char* text)
     fn_8028C188(out, line.mData, line.mLength);
 }
 
+// Message 0x41D: 0x042E653B puts a node into the first free slot, or clears the slots (-1).
+static inline int BossCommand(BossMsg* m) {
+    BossState* s = m->boss->state;
+    switch ((int)m->arg1) {
+    case 0x42E653B:
+        if (m->dmg == -1) {
+            memset(s->slots, -1, 0x10);
+        } else {
+            for (int i = 0; i < 4; i++) {
+                if (s->slots[i] == -1) {
+                    s->slots[i] = m->dmg;
+                    s->phaseAngle = 0;
+                    break;
+                }
+            }
+        }
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static inline int BossDraw(BossMsg* m) {
+    int* draw;       // the message's colour block
+    Skin* skin;
+    Boss* b = m->boss;
+    BossState* s = b->state;
+    float v = 1.0f;
+    b->lastDamage = 0.0f;
+    int model = fn_800AFD20(b);
+    Mtx34* a = fn_8003A1F0(model, b->bone, ModelAnimate(b->model, 0, 0));
+    draw = &m->hitIndex;
+    skin = (Skin*)draw;
+    if (s->mode % 2 != 0) {
+        skin = SkinBlendTint((Skin*)draw, 0, 0, 0, 1.0f);
+    }
+    if (b->phase == 6) {
+        float total = (float)fn_800BA84C(9);
+        v = (total - b->phaseTimer) / total;
+        v = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+        if (v == 0.0f)
+            return 1;
+    }
+    fn_8003F15C(model, a, b->skin, skin, 0, v);
+    return 1;
+}
+
 int BossMsgHandler(int msg, BossMsg* m) {
     switch (msg) {
     case 0x41E: {
@@ -411,30 +458,8 @@ int BossMsgHandler(int msg, BossMsg* m) {
             return 0;
         }
     }
-    case 0x41D: {
-        BossState* s = m->boss->state;
-        switch ((int)m->arg1) {
-        case 0x42E653B:
-        {
-            int node = m->dmg;
-            if (node == -1) {
-                memset(s->slots, -1, 0x10);
-            } else {
-                int i;
-                for (i = 0; i < 4; i++) {
-                    if (s->slots[i] == -1) {
-                        s->slots[i] = node;
-                        s->phaseAngle = 0;
-                        break;
-                    }
-                }
-            }
-        }
-            return 1;
-        default:
-            return 0;
-        }
-    }
+    case 0x41D:
+        return BossCommand(m);
     case 1: {
         Boss* b = m->boss;
         if (b->state->type != 5)
@@ -450,7 +475,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
         if ((m->flags & 0x20000000) != 0)
             return 1;
         {
-            int c = fn_8003A1F0(b->model, b->bone, ModelAnimate(b->model, 0, 0));
+            Mtx34* c = fn_8003A1F0(b->model, b->bone, ModelAnimate(b->model, 0, 0));
             int* box = m->arg1;
             u32 tmp;
             Vec3 normal;
@@ -463,7 +488,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
             hi.x = (float)box[3];
             hi.y = (float)box[4];
             hi.z = (float)box[5];
-            if (ModelBoneHitSweep((int)&lo, (int)&hi, b->model, c, &m->p14, &m->p18, &out, &normal, &tmp,
+            if (ModelBoneHitSweep((int)&lo, (int)&hi, b->model, (int)c, &m->p14, &m->p18, &out, &normal, &tmp,
                                   &m->hitIndex) != 0) {
                 ((int*)m)[12] = (int)out.x;
                 ((int*)m)[13] = (int)out.y;
@@ -480,26 +505,8 @@ int BossMsgHandler(int msg, BossMsg* m) {
         return 0xFFF0BDC1;
     case 0x407:
         return BossSetupHit(m);
-    case 0: {
-        Boss* b = m->boss;
-        BossState* s = b->state;
-        float v = 1.0f;
-        b->lastDamage = 0.0f;
-        int model = fn_800AFD20(b);
-        int a = fn_8003A1F0(model, b->bone, ModelAnimate(b->model, 0, 0));
-        void* p = (u8*)m + 0x10;
-        if (s->mode % 2 != 0)
-            p = SkinBlendTint((Skin*)p, 0, 0, 0, 1.0f);
-        if (b->phase == 6) {
-            float total = (float)fn_800BA84C(9);
-            float t = (total - b->phaseTimer) / total;
-            v = Clamp01(t);
-            if (v == 0.0f)
-                return 1;
-        }
-        fn_8003F15C(model, a, b->skin, p, 0, v);
-        return 1;
-    }
+    case 0:
+        return BossDraw(m);
     case 0xC14:
         switch (m->dmg) {
         case 0x7BDA2B92:
@@ -549,15 +556,12 @@ int BossSetupHit(BossMsg* m) {
     switch (m->p14) {
     case 0x403548D0:
         if (MemFlagIsSet(&b->flags270, 10) == 0) {
+            int i;
             if (node == lbl_804D3AB4) {
-                if (s->partHp[0] > 0.0f)
-                    return 1;
-                if (s->partHp[1] > 0.0f)
-                    return 1;
-                if (s->partHp[2] > 0.0f)
-                    return 1;
-                if (s->partHp[3] > 0.0f)
-                    return 1;
+                for (i = 0; i < 4; i++) {
+                    if (s->partHp[i] > 0.0f)
+                        return 1;
+                }
                 if (s->heartHp <= 0.0f)
                     return 1;
                 {
@@ -580,7 +584,6 @@ int BossSetupHit(BossMsg* m) {
                     return 1;
                 }
             } else {
-                int i;
                 for (i = 0; i < 4; i++) {
                     if (node == sPartNodesC[i]) {
                         if (s->partHp[i] <= 0.0f)
@@ -599,14 +602,12 @@ int BossSetupHit(BossMsg* m) {
                         if (s->partHp[i] <= 0.0f) {
                             int any = 0;
                             ConditionSetBit(&b->flags270, 4, 1);
-                            if (s->partHp[0] > 0.0f)
-                                any = 1;
-                            else if (s->partHp[1] > 0.0f)
-                                any = 1;
-                            else if (s->partHp[2] > 0.0f)
-                                any = 1;
-                            else if (s->partHp[3] > 0.0f)
-                                any = 1;
+                            for (int k = 0; k < 4; k++) {
+                                if (s->partHp[k] > 0.0f) {
+                                    any = 1;
+                                    break;
+                                }
+                            }
                             if (!any) {
                                 ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CE60), 0, 1);
                                 ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CF1A), 0, 1);
@@ -620,6 +621,7 @@ int BossSetupHit(BossMsg* m) {
                         return 1;
                     }
                 }
+                return 1;
             }
         } else {
             s->stunHp -= *(float*)&m->dmg;
@@ -637,9 +639,6 @@ int BossSetupHit(BossMsg* m) {
     }
     return 1;
 }
-
-// Spawns the hit spark for the hit in `m`, and records it in the boss's hit-effect slots.
-
 
 // C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the whole
 // unit matches.
@@ -660,56 +659,61 @@ static inline void BossVecNormalize(Vec3* dst, const Vec3* src) {
     }
 }
 
-void BossHitFeedback(BossMsg* m) {
-    int* other = (int*)m->arg1;
-    BossState* s = m->boss->state;
-    int slot = -1;
-    Vec3 dir;
-    Vec3 pos;
-    Vec3 euler;
-    Mtx34 look;
-    int spawned;
-    float best;
+// Description of an actor to spawn (0x38 bytes).
+struct SpawnDesc {
+    Vec3 pos;       // 0x00
+    Vec3 rot;       // 0x0C
+    int unk18;      // 0x18
+    int unk1C;      // 0x1C
+    int unk20;      // 0x20
+    int unk24;      // 0x24
+    int unk28;      // 0x28
+    u8 pad2C[0xC];
+};
 
-    dir.z = (float)(other[0x2C / 4] - ((int*)m)[8]);
-    dir.x = (float)(other[0x24 / 4] - ((int*)m)[6]);
-    dir.y = (float)(other[0x28 / 4] - ((int*)m)[7]);
-    best = 999989.0f;
+// Spawns the hit spark for the hit in `m`, and records it in the boss's hit-effect slots.
+void BossHitFeedback(BossMsg* m) {
+    BossState* s = m->boss->state;
+    Boss* other = (Boss*)m->arg1;
+    int slot = -1;
+    float best = 999989.0f;
+    SpawnDesc desc;
+    Mtx34 look;
+    Vec3 dir;
+
+    int dx = other->ipos[0] - m->p18;
+    int dy = other->ipos[1] - m->model1C;
+    int dz = other->ipos[2] - m->other20;
+    dir.x = (float)dx;
+    dir.y = (float)dy;
+    dir.z = (float)dz;
     BossVecNormalize(&dir, &dir);
     fn_8009F7A8(&look, &dir);
-    MtxGetEuler(&euler, &look);
+    desc.unk28 = -1;
+    desc.unk1C = lbl_804D3AC0;
+    desc.unk18 = 0;
+    MtxGetEuler(&desc.rot, &look);
+    desc.pos.x = (float)m->p18;
+    desc.pos.y = (float)m->model1C;
+    desc.pos.z = (float)m->other20;
     dir.x = -dir.x;
     dir.y = -dir.y;
     dir.z = -dir.z;
-    pos.x = (float)((int*)m)[6];
-    pos.y = (float)((int*)m)[7];
-    pos.z = (float)((int*)m)[8];
     fn_800E1098(&dir, &dir, 2000.0f);
-    pos.x += dir.x;
-    pos.y += dir.y;
-    pos.z += dir.z;
-    spawned = fn_800C7E80(&pos);
-    if (spawned != 0) {
-        BossSendSetting(*(int*)(spawned + 0x38), 0x6220F224, 1);
-        {
-            float* timers = s->hitTimers;
-            if (timers[0] < best) {
-                slot = 0;
-                best = timers[0];
+    desc.pos.x += dir.x;
+    desc.pos.y += dir.y;
+    desc.pos.z += dir.z;
+    Boss* spawned = fn_800C7E80(&desc);
+    if (spawned != NULL) {
+        BossSendSetting(spawned->handle, 0x6220F224, 1);
+        for (int i = 0; i < 4; i++) {
+            if (s->hitTimers[i] < best) {
+                best = s->hitTimers[i];
+                slot = i;
             }
-            if (timers[1] < best) {
-                slot = 1;
-                best = timers[1];
-            }
-            if (timers[2] < best) {
-                slot = 2;
-                best = timers[2];
-            }
-            if (timers[3] < best)
-                slot = 3;
         }
         if (slot != -1) {
-            s->hitIds[slot] = *(int*)(spawned + 0x38);
+            s->hitIds[slot] = spawned->handle;
             s->hitTimers[slot] = 800.0f;
         }
     }
@@ -729,37 +733,6 @@ extern float lbl_804D3A84, lbl_804D3A88, lbl_804D3A8C, lbl_804D3A90, lbl_804D3A9
 // 0..1 (same helper as in u_80064FD4). Retail repeats it in every random pick of BossUpdate, each time loading the
 // divisor after the rand call.
 static inline float RandUnit() { return (float)rand() / 32767.0f; }
-
-// Starts one ring at `pos`, with lbl_804D3A3C neighbouring gaps out of 24 and a random turning speed. The same block
-// is in BossUpdate and BossPartInit; its mask lies below the caller's position on the stack, as an inline's local does.
-static inline int BossSpawnRing(Boss* b, Vec3* pos) {
-    int mask[1];
-    float speed;
-    float z;
-    int first;
-    int k;
-
-    mask[0] = 0;
-    first = Rand() % 24;
-    for (k = 0; k < lbl_804D3A3C; k++) {
-        int bit = first + k;
-
-        while (bit < 0) {
-            bit += 24;
-        }
-        while (bit >= 24) {
-            bit -= 24;
-        }
-        mask[bit / 32] |= 1 << (bit & 31);
-    }
-    speed = lbl_804D3A4C + (lbl_804D3A50 - lbl_804D3A4C) * RandUnit();
-    if (Rand() % 2) {
-        speed *= -1.0f;
-    }
-    z = b->pos.z + lbl_804D3A1C;
-    return fn_802D1640(lbl_804D3A20, lbl_804D3A24, 3400.0f, lbl_804D3A34, 0.0f, lbl_804D3A28, speed, lbl_804D3A30, b, pos,
-                       0xF62EAC61, mask[0], 1, z, lbl_804D3A2C * (float)lbl_804D3A40 + z, lbl_804D3A38);
-}
 
 // Per-frame boss update: runs the state table callbacks, the burn marks, the quake cycle, the falling rings and the
 // ring attacks, and counts the hit flash timers down.
@@ -871,7 +844,7 @@ int BossUpdate(void* owner) {
 
     // Drop the rings that are gone from the front of the list.
     Msg400 ring0;
-    while ((u32)s->list.mLength >> 2 != 0 && !SendMsg(*(int*)s->list.mUnk0C, 0x400, &ring0)) {
+    while (s->list.Count() != 0 && !SendMsg(*(int*)s->list.mUnk0C, 0x400, &ring0)) {
         s->list.Erase(s->list.mUnk0C, 4);
     }
 
@@ -879,14 +852,37 @@ int BossUpdate(void* owner) {
     s->maxFloat70 -= b->dt;
     if (s->maxFloat70 < 0.0f) {
         Vec3 pos;
+        int mask[1];
+        float speed;
+        int first;
+        int k;
         int ring;
 
         pos = b->pos;
         pos.z += lbl_804D3A1C;
         s->maxFloat70 = 1000.0f * (lbl_804D3A2C / lbl_804D3A30);
-        ring = BossSpawnRing(b, &pos);
-        *(int*)s->list.Insert(s->list.mUnk0C + s->list.mLength, 4) = ring;
-        BossSendSetting(*(int*)(s->list.mUnk0C + s->list.mLength - 4), 0xCD52CF56, 1);
+        mask[0] = 0;
+        first = Rand() % 24;
+        for (k = 0; k < lbl_804D3A3C; k++) {
+            int bit = first + k;
+    
+            while (bit < 0) {
+                bit += 24;
+            }
+            while (bit >= 24) {
+                bit -= 24;
+            }
+            mask[bit / 32] |= 1 << (bit & 31);
+        }
+        speed = lbl_804D3A4C + (lbl_804D3A50 - lbl_804D3A4C) * RandUnit();
+        if (Rand() % 2) {
+            speed *= -1.0f;
+        }
+        ring = fn_802D1640(b, &pos, lbl_804D3A20, lbl_804D3A24, 0xF62EAC61, 3400.0f, mask[0], lbl_804D3A34, 0.0f,
+                           lbl_804D3A28, speed, lbl_804D3A30, 1, b->pos.z + lbl_804D3A1C,
+                           b->pos.z + lbl_804D3A1C + lbl_804D3A2C * (float)lbl_804D3A40, lbl_804D3A38);
+        *(int*)s->list.Insert((char*)s->list.End(), 4) = ring;
+        BossSendSetting((int)s->list.End()[-1], 0xCD52CF56, 1);
     }
 
     // Pending ring attacks: each sets off the ring closest to the player's height.
@@ -894,14 +890,14 @@ int BossUpdate(void* owner) {
         s->attackC -= b->dt;
         if (s->attackC <= 0.0f) {
             Boss* player = (Boss*)GetPlayer();
-            int best = 0x7FFFFFFF;
-            int nearest = -1;
             u32 n;
+            int nearest = -1;
+            int best = 0x7FFFFFFF;
 
-            for (n = 0; n < (u32)s->list.mLength >> 2; n++) {
+            for (n = 0; n < s->list.Count(); n++) {
                 Msg400 info;
 
-                if (SendMsg(((int*)s->list.mUnk0C)[n], 0x400, &info) && info.state != 0) {
+                if (SendMsg((int)s->list[n], 0x400, &info) && info.state != 0) {
                     int dist = ((Boss*)info.actor)->ipos[2] - player->ipos[2];
 
                     if (__abs(dist) < best) {
@@ -911,7 +907,7 @@ int BossUpdate(void* owner) {
                 }
             }
             if (nearest != -1) {
-                BossSendSetting(((int*)s->list.mUnk0C)[nearest], 0x170B68B4, 0);
+                BossSendSetting((int)s->list[nearest], 0x170B68B4, 0);
                 ConditionSetBit(&b->flags270, 0x31, 0);
                 FxStart(lbl_804D3AB8, 0, 0);
             }
@@ -1090,7 +1086,7 @@ int BossFadeTick(Boss* b) {
         if (t < 0.1f) {
             s->fade = Clamp01(10.0f * t);
             int a = ClampByte((int)(s->fade * (float)(0xFF - lbl_804D39F0)));
-            fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
+            fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a);
             BossUpdateParts(b, s);
         } else if (t > 0.8f) {
             s->fade = 1.0f - Clamp01(5.0f * (t - 0.8f));
@@ -1124,7 +1120,7 @@ int BossStunTick(Boss* b) {
         float t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
         s->fade = 1.0f - t;
         int a = ClampByte((int)(255.0f - s->fade * (float)(0xFF - lbl_804D39F0)));
-        fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
+        fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a);
     }
     BossUpdateParts(b, s);
     return s->type;
@@ -1176,7 +1172,7 @@ int BossHitTick(Boss* b) {
     if (s->type == 4) {
         s->fade = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
         int a = ClampByte((int)(255.0f - s->fade * (float)(0xFF - lbl_804D39F0)));
-        fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
+        fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a);
     }
     BossUpdateParts(b, s);
     if (b->health < 0.4f * (float)b->cfg->maxHealth) {
@@ -1192,8 +1188,8 @@ int BossHitTick(Boss* b) {
 
 // Tints the four parts and the heart: pulsing while armoured, red flash when hit.
 void BossUpdateParts(Boss* b, BossState* s) {
-    int anyPart = 0;
     int i;
+    int anyPart = 0;
     float pulseScale = s->hitTimer < lbl_804D3A04
         ? 14.0f * fn_800A127C(45.0f * ((lbl_804D3A04 - s->hitTimer) / lbl_804D3A04)) + 1.0f
         : 1.0f;
@@ -1219,23 +1215,23 @@ void BossUpdateParts(Boss* b, BossState* s) {
             g = 0;
             bl = 0;
         } else {
-            float t;
             if (s->partHp[i] > 0.0f) {
                 r = g = bl = pulse;
                 anyPart = 1;
             } else {
                 r = g = bl = 0;
             }
-            t = s->partFlash[i];
-            if (t >= 0.0f) {
-                float f = FlashFrac(t);
-                float inv = 1.0f - f;
-                r = ClampByte((int)(255.0f * f + (float)r * inv));
-                g = ClampByte((int)((float)g * inv));
-                bl = ClampByte((int)((float)bl * inv));
+            if (s->partFlash[i] >= 0.0f) {
+                float f = FlashFrac(s->partFlash[i]);
+                    int v = (int)(255.0f * f + (float)r * (1.0f - f));
+                r = ClampByte(v);
+                v = (int)((float)g * (1.0f - f));
+                g = ClampByte(v);
+                v = (int)((float)bl * (1.0f - f));
+                bl = ClampByte(v);
             }
         }
-        fn_80037EC0(b->model, sPartNodesA[i], 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
+        fn_80037EC0(b->model, sPartNodesA[i], 1, r, g, bl, 0xFF);
     }
     if (anyPart) {
         fn_80037EC0(b->model, lbl_804D3AB0, 1, 200, 200, 200, 0xFF);
@@ -1243,21 +1239,21 @@ void BossUpdateParts(Boss* b, BossState* s) {
         int r;
         int g;
         int bl;
-        float t;
         if (s->heartHp > 0.0f) {
             r = g = bl = pulse;
         } else {
             r = g = bl = 0;
         }
-        t = s->heartFlash;
-        if (t >= 0.0f) {
-            float f = FlashFrac(t);
-            float inv = 1.0f - f;
-            r = ClampByte((int)(255.0f * f + (float)r * inv));
-            g = ClampByte((int)((float)g * inv));
-            bl = ClampByte((int)((float)bl * inv));
+        if (s->heartFlash >= 0.0f) {
+            float f = FlashFrac(s->heartFlash);
+            int v = (int)(255.0f * f + (float)r * (1.0f - f));
+            r = ClampByte(v);
+            v = (int)((float)g * (1.0f - f));
+            g = ClampByte(v);
+            v = (int)((float)bl * (1.0f - f));
+            bl = ClampByte(v);
         }
-        fn_80037EC0(b->model, lbl_804D3AB0, 1, r & 0xFF, g & 0xFF, bl & 0xFF, 0xFF);
+        fn_80037EC0(b->model, lbl_804D3AB0, 1, r, g, bl, 0xFF);
     }
 }
 
@@ -1405,7 +1401,7 @@ int BossEnterIdle(Boss* b) {
     s->next = 5;
     BossPlayStateAnim(b, 0, true);
     s->fade = 1.0f;
-    fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, lbl_804D39F0 & 0xFF);
+    fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, lbl_804D39F0);
     return 1;
 }
 
@@ -1499,19 +1495,42 @@ int BossEnterIdleBase(Boss* b) {
 void BossPartInit(Boss* b) {
     int i;
     BossState* s = b->state;
-    while ((u32)s->list.mLength >> 2 != 0) {
+    while (s->list.Count() != 0) {
         BossSendSetting(*(int*)s->list.mUnk0C, 0x1FF464, 1);
         s->list.Erase(s->list.mUnk0C, 4);
     }
     for (i = 0; i < lbl_804D3A40; i++) {
         Vec3 pos;
+        int mask[1];
+        float speed;
+        int first;
+        int k;
         int fx;
 
         pos = b->pos;
         pos.z += lbl_804D3A2C * (float)i + lbl_804D3A1C;
-        fx = BossSpawnRing(b, &pos);
-        *(int*)s->list.Insert(s->list.mUnk0C + s->list.mLength, 4) = fx;
-        BossSendSetting(((int*)s->list.mUnk0C)[i], 0xCD52CF56, 1);
+        mask[0] = 0;
+        first = Rand() % 24;
+        for (k = 0; k < lbl_804D3A3C; k++) {
+            int bit = first + k;
+    
+            while (bit < 0) {
+                bit += 24;
+            }
+            while (bit >= 24) {
+                bit -= 24;
+            }
+            mask[bit / 32] |= 1 << (bit & 31);
+        }
+        speed = lbl_804D3A4C + (lbl_804D3A50 - lbl_804D3A4C) * RandUnit();
+        if (Rand() % 2) {
+            speed *= -1.0f;
+        }
+        fx = fn_802D1640(b, &pos, lbl_804D3A20, lbl_804D3A24, 0xF62EAC61, 3400.0f, mask[0], lbl_804D3A34, 0.0f,
+                           lbl_804D3A28, speed, lbl_804D3A30, 1, b->pos.z + lbl_804D3A1C,
+                           b->pos.z + lbl_804D3A1C + lbl_804D3A2C * (float)lbl_804D3A40, lbl_804D3A38);
+        *(int*)s->list.Insert((char*)s->list.End(), 4) = fx;
+        BossSendSetting((int)s->list[i], 0xCD52CF56, 1);
     }
     s->maxFloat70 = 1000.0f * (lbl_804D3A2C / lbl_804D3A30);
 }
@@ -1538,6 +1557,18 @@ static inline void BossSetVelocity(Boss* b, const Vec3* delta) {
         b->velocity.y = 0.0f;
         b->velocity.z = 0.0f;
     }
+}
+
+static inline float MinF(float a, float b) {
+    return a < b ? a : b;
+}
+
+static inline float MaxF(float a, float b) {
+    return a > b ? a : b;
+}
+
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
 }
 
 void BossRefreshStates(Boss* b) {
@@ -1567,25 +1598,21 @@ void BossRefreshStates(Boss* b) {
         offset.y = 0.0f;
         offset.z = 0.0f;
         float in1 = *(float*)((u8*)b + 0x284);
-        float turn = *(float*)((u8*)b->cfg + 0xC4);
         float in2 = *(float*)((u8*)b + 0x27C);
+        float turn = *(float*)((u8*)b->cfg + 0xC4);
         float turnYaw = 0.4f * turn;
         if (in1 > 1.1920929e-07f) {
-            float lim = (turn * b->dt) / 1000.0f;
-            b->turn.z += lim < in1 ? lim : in1;
+            b->turn.z += MinF(turn * b->dt / 1000.0f, in1);
         } else if (in1 < -1.0f) {
-            float lim = -((turn * b->dt) / 1000.0f);
-            b->turn.z += lim > in1 ? lim : in1;
+            b->turn.z += MaxF(-(turn * b->dt / 1000.0f), in1);
         }
         if (in2 > 1.1920929e-07f) {
-            float lim = (turnYaw * b->dt) / 1000.0f;
-            b->turn.x += lim < in2 ? lim : in2;
+            b->turn.x += MinF(turnYaw * b->dt / 1000.0f, in2);
         } else if (in2 < -1.0f) {
-            float lim = -((turnYaw * b->dt) / 1000.0f);
-            b->turn.x += lim > in2 ? lim : in2;
+            b->turn.x += MaxF(-(turnYaw * b->dt / 1000.0f), in2);
         }
         float maxYaw = *(float*)((u8*)b->cfg + 8);
-        b->turn.x = b->turn.x < -maxYaw ? -maxYaw : (b->turn.x > maxYaw ? maxYaw : b->turn.x);
+        b->turn.x = ClampF(b->turn.x, -maxYaw, maxYaw);
         if (__fabsf(in1) > 1.1920929e-07f)
             b->unk258 = *(float*)((u8*)b + 0x2B0);
         if (HasCondition(&b->flags270, 0) != 0) {
@@ -1607,9 +1634,9 @@ void BossRefreshStates(Boss* b) {
         delta.y = 0.0f;
         delta.z = 0.0f;
         fn_800A0030(&delta, &rot, &delta);
-        place.m[2][1] += delta.x;
-        place.m[2][2] += delta.y;
-        place.m[2][3] += delta.z;
+        place.m[2][1] = delta.x + place.m[2][1];
+        place.m[2][2] = delta.y + place.m[2][2];
+        place.m[2][3] = delta.z + place.m[2][3];
         ModelSetMatrix(b->model, &place, (char*)b->bone);
     } else if (HasCondition(&b->flags270, 0xC) != 0) {
         fn_800CC2D0(b, 0, 0, 0);
@@ -1622,9 +1649,10 @@ void BossRefreshStates(Boss* b) {
                 b->unk258 = 0.0f;
                 PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
                 b->pos = ((BossBone*)b->bone)->pos;
-                b->ipos[0] = (int)((BossBone*)b->bone)->pos.x;
-                b->ipos[1] = (int)((BossBone*)b->bone)->pos.y;
-                b->ipos[2] = (int)((BossBone*)b->bone)->pos.z;
+                Vec3& root = ((BossBone*)b->bone)->pos;
+                b->ipos[0] = (int)root.x;
+                b->ipos[1] = (int)root.y;
+                b->ipos[2] = (int)root.z;
             } else {
                 Vec3Set(&e, b->turn.z, 0.0f, 0.0f);
                 EulerNormalize(&e, &e);

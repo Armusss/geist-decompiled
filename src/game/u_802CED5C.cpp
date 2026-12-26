@@ -698,9 +698,9 @@ void ActorFn800231A8(Actor* a);
 
 // Spawns a ring, registers it in the global ring list and returns its handle; every player is then given
 // blur and rumble settings by distance (unless the ring is a ray ring).
-extern "C" int fn_802D1640(float rStart, float rEnd, float f84, float growTime, float delay, float width,
-                           float spin, float rise, HitSource* owner, Vec3* pos, unsigned long hash,
-                           unsigned long mask, int flag, float low, float high, float fB4) {
+extern "C" int fn_802D1640(HitSource* owner, Vec3* pos, float rStart, float rEnd, unsigned long hash, float f84,
+                           unsigned long mask, float growTime, float delay, float width, float spin, float rise,
+                           int flag, float low, float high, float fB4) {
     RingObj* o;
     Placement place;
     int aim[3];

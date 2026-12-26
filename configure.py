@@ -722,7 +722,10 @@ config.libs = [
             Object(Matching, "game/u_80116B28.cpp"),  # guess
             Object(NonMatching, "game/u_8011818C.cpp"),  # guess
             Object(Matching, "game/u_8012071C.cpp", mw_version="GC/2.0"),  # stat table; only GC/2.0 matches its qsort comparators (STATUS G4)
-            Object(NonMatching, "game/u_80120D98.cpp"),  # guess
+            Object(Matching, "game/u_80120D98.cpp"),  # guess
+            Object(NonMatching, "game/u_80121BB4.cpp"),  # split from u_80120D98
+            Object(Matching, "game/u_8012318C.cpp"),  # split from u_80120D98
+            Object(Matching, "game/u_80125B38.cpp"),  # split from u_80120D98
             Object(NonMatching, "game/u_80125DE4.cpp"),  # guess
             Object(Matching, "game/u_80127D80.cpp"),  # split from u_80127D80 (pools/descriptors); starts 0x80127274
             Object(NonMatching, "game/u_801289D0.cpp"),  # split from u_80127D80 (pools/descriptors)
@@ -840,7 +843,7 @@ config.libs = [
             Object(NonMatching, "game/u_801FCA4C.cpp"),  # rivet update/draw, fear regions
             Object(NonMatching, "game/FearMap2.c"),  # guess
             Object(NonMatching, "game/u_80202AB8.cpp"),  # guess
-            Object(NonMatching, "game/u_802052B4.cpp"),  # guess
+            Object(Matching, "game/u_802052B4.cpp"),  # guess
             Object(Matching, "game/u_80208238.cpp"),  # pinned
             Object(NonMatching, "game/u_8020A650.cpp"),  # guess
             Object(NonMatching, "game/u_8020B77C.cpp"),  # pinned
@@ -936,7 +939,8 @@ config.libs = [
             Object(NonMatching, "game/u_8028C54C.cpp"),  # guess
             Object(NonMatching, "game/u_8028DA1C.cpp"),  # guess
             Object(NonMatching, "game/u_80290C58.cpp"),  # guess
-            Object(NonMatching, "game/u_80294548.cpp"),  # guess
+            Object(Matching, "game/u_80294548.cpp"),  # guess
+            Object(Matching, "game/u_802997DC.cpp"),  # split from u_80294548
             Object(Matching, "game/u_80299F0C.cpp"),  # "SpitAndSqueal" effect type (split from u_80294548)
             Object(NonMatching, "game/u_8029A5E4.cpp"),  # split from u_80294548
             Object(NonMatching, "game/u_8029B070.cpp", mw_version="GC/2.0"),  # split from u_80294548; GC/2.0 (user-approved 2026-11-28): copy constructor reads the source before the vptr store, a const-pointer load hoist only GC/2.0 does (10->0 on 2.0, STATUS G4)

@@ -1,34 +1,24 @@
-// u_80294548.cpp (0x80294548-0x80299F0C): the DemonCarrier host actor ("CarrierDemon_flame",
+// u_80294548.cpp (0x80294548-0x802997DC): the DemonCarrier host actor ("CarrierDemon_flame",
 // "DemonCarrier_ShootSpikes", ..., bones BONE_RIGHTREARLEG01 ...) and its behaviour table. The old u_80294548
 // range (0x80294548-0x8029C0AC) held four files; the other three are u_80299F0C.cpp (SpitAndSqueal effect),
 // u_8029A5E4.cpp and u_8029B070.cpp. Boundary evidence for the end at 0x80299F0C:
-// - .sdata2: this file's pool is 0x804DA650-0x804DA720 (0.0f at 0x804DA658, int-to-float double 0x804DA688);
-//   the next file has its own 0.0f at 0x804DA720. fn_80299994..fn_80299E60 (the last functions here) read the behaviour table
-//   0x803C3050, whose entries are this file's fn_802997DC..fn_8029994C.
+// - .sdata2: this file's pool is 0x804DA650-0x804DA718 (0.0f at 0x804DA658, int-to-float double 0x804DA688);
+//   the next file (u_802997DC.cpp, its sub-behaviour) has its own 0.0f at 0x804DA718.
 // - .rodata: string pool 0x8034B688-0x8034B7C0 starting with the ghost-action name table (POSSESS..SCAN); the
 //   next file's pool starts with its own copy of the table at 0x8034B7C0.
-// - .data 0x803C2C08-0x803C30B0, .sdata 0x804D3810-0x804D3848, .sbss 0x804D5708-0x804D5718 and .bss
+// - .data 0x803C2C08-0x803C3050, .sdata 0x804D3810-0x804D3848, .sbss 0x804D5708-0x804D5718 and .bss
 //   0x804A44F8-0x804A4598 are referenced only from this range.
-// No duplicated constant inside the range, so it stays one file.
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 #include <dolphin/types.h>
 #include "game/owner.h"
 #include "game/msg.h"
-#include "game/bufarray.h"
+#include "game/emittertimer.h"
 
-// An emitter and its remaining time, kept in two growable arrays.
-struct CarrierEmitter {
-    int handle;
-    int time;
-};
-// The arrays are created with `new`; like most of the game's arrays they have a second vtable that differs
-// only in the destructor.
-class CarrierList : public BufferArray<CarrierEmitter> {
-public:
-    CarrierList() {}
-    virtual ~CarrierList() {}
-};
+// Inline here, so that this file has its own copy of String's vtable, as retail had: the linker drops a second copy of
+// a weak vtable but leaves its bytes as zeros. .data 0x803C2FEC-0x803C304C is exactly three such 0x20-byte tables,
+// BufferArray<EmitterTimer>'s, EmitterTimerList's and String's (the kept copies are 0x803C0060, 0x803C0080, 0x80393D7C).
+inline int String::GetSpan() { return 1; }
 
 // The carrier's own state block at owner +0x134.
 struct CarrierData {
@@ -53,8 +43,8 @@ struct CarrierData {
     int unk48;          // 0x48
     int hazard;         // 0x4C
     int unk50;          // 0x50
-    CarrierList* emitters;     // 0x54
-    CarrierList* list;         // 0x58
+    EmitterTimerList* emitters;     // 0x54
+    EmitterTimerList* list;         // 0x58
     Vec3 unk5C;                // 0x5C
 };
 
@@ -281,16 +271,32 @@ void ModelNodeSetup(int model, int node, int a, int b);
 int ModelFindBone(int model, int id);
 void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
 extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
-extern float lbl_804D3840;
-extern float lbl_804D3844;
 extern "C" int fn_8008EA9C(int sound, int a);
 extern "C" int fn_8008E964(int sound);
 int ActorPlayAnim(int actor, unsigned long anim, int arg);
 void HazardMove(int hazard, Vec3* pos);
 void EmitterDestroy(int emitter);
 void fn_8007EE6C(int index, int a, int b, int c, int d, int e);
-extern int lbl_804D3810;
-extern int lbl_804D570C;
+
+// Tuning values and effect handles (.sdata 0x804D3810-0x804D3848).
+int lbl_804D3810 = 1;                 // 0x804D3810: draw the layers also when not fading
+void* lbl_804D3814 = (void*)-1;       // 0x804D3814: "CarrierDemon_flame"
+void* lbl_804D3818 = (void*)-1;       // 0x804D3818: "DemonCarrier_ShootSpikes"
+void* lbl_804D381C = (void*)-1;       // 0x804D381C: "DemonCarrier_Chillin"
+void* lbl_804D3820 = (void*)-1;       // 0x804D3820: "DemonCarrier_Walk"
+void* lbl_804D3824 = (void*)-1;       // 0x804D3824: "DemonCarrier_SustainDamage"
+void* lbl_804D3828 = (void*)-1;       // 0x804D3828: "DemonCarrier_SustainDamage"
+void* lbl_804D382C = (void*)-1;       // 0x804D382C: "CarrierDemon_Attack"
+float lbl_804D3830 = 1.5f;            // 0x804D3830
+float lbl_804D3834 = 0.5f;            // 0x804D3834: damage factors of three hit types
+float lbl_804D3838 = 1.0f;            // 0x804D3838
+float lbl_804D383C = 1.0f;            // 0x804D383C
+float lbl_804D3840 = 15.0f;           // 0x804D3840: strength of the blur
+float lbl_804D3844 = 50.0f;           // 0x804D3844: how fast the blur fades
+
+int lbl_804D5708;                     // 0x804D5708: hit texture
+int lbl_804D570C;                     // 0x804D570C: which layers to draw (1, 2)
+int lbl_804A44F8[7];                  // 0x804A44F8: particle textures
 
 // Draw parameters of fn_8003F15C.
 struct CarrierDraw {
@@ -358,14 +364,6 @@ struct Actor;
 int HazardCreate(Actor* owner, int id, Vec3* pos, int name, int target, float a, float b, float c, float d);
 extern "C" void fn_80212814(int hazard, int id, int a, int b, int c, int d);
 extern "C" void fn_800CDD10(void);
-extern float lbl_804D3830;
-extern void* lbl_804D3814;
-extern void* lbl_804D3818;
-extern void* lbl_804D381C;
-extern void* lbl_804D3820;
-extern void* lbl_804D3824;
-extern void* lbl_804D3828;
-extern void* lbl_804D382C;
 void* FxFind(const char* name);
 int ExtraGetId(ExtraHolder* h);
 void ActorGetMatrix(Mtx34* m, const Actor* a);
@@ -405,8 +403,6 @@ int Fn80161FF4(Owner* o, void* buf, float f);
 int OwnerId(Owner* o);
 extern "C" int fn_80162610(Owner* o, Beh* b, u32 key);
 extern "C" int fn_80295634(void* p);
-extern int lbl_804D5708;
-extern int lbl_804A44F8[7];
 
 // For-each callback: keep the highest owner id.
 extern "C" int fn_80294548(Owner* o, int* best);
@@ -473,7 +469,13 @@ struct EmitterDesc {
 };
 
 u32 EmitterCreate(EmitterDesc* desc);
-extern EmitterForce lbl_804A456C;
+// The two emitter forces of the hit effect (one 0x58-byte object).
+struct CarrierHitForces {
+    EmitterForce sparks;    // 0x00
+    EmitterForce cloud;     // 0x2C
+};
+CarrierHitForces lbl_804A4514;  // 0x804A4514
+EmitterForce lbl_804A456C;      // 0x804A456C: force of the flame emitters
 
 // Reply of message 0x412: where the owner's bone `asset` is.
 struct CarrierBoneQuery {
@@ -511,7 +513,8 @@ static inline void CarrierFlamePlace(EmitterDesc* desc, CarrierFlameMsg* msg, Ca
 }
 
 // Every so often (6, 12, 18 or 24 calls apart) starts a flame on a random leg and remembers its emitter.
-extern "C" void fn_80294564(CarrierData* d, void* p) {
+extern "C" void fn_80294564(CarrierData* d, void* p);
+void fn_80294564(CarrierData* d, void* p) {
     Owner* o = (Owner*)p;
     int leg = Rand() % 4;
     static int sDelay = 0;
@@ -599,8 +602,8 @@ extern "C" void fn_80294564(CarrierData* d, void* p) {
         msg.owner = desc.fe0;
         SendMsg(emitter, 0x415, &msg);
 
-        CarrierEmitter* e =
-            (CarrierEmitter*)d->list->Insert((char*)d->list->End(), sizeof(CarrierEmitter));
+        EmitterTimer* e =
+            (EmitterTimer*)d->list->Insert((char*)d->list->End(), sizeof(EmitterTimer));
 
         e->handle = emitter;
         e->time = 0x258;
@@ -620,7 +623,8 @@ static inline void CarrierBlurStart(Owner* o) {
 }
 
 // Message handler of the carrier in its normal form.
-extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
+extern "C" int fn_80294CBC(int msg, CarrierMsg* m);
+int fn_80294CBC(int msg, CarrierMsg* m) {
     Owner* o = m->owner;
     CarrierBehState* bs = (CarrierBehState*)o->state;
 
@@ -667,7 +671,7 @@ extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
         switch (m->result) {
         case (int)0xFCFCA566: {
             CarrierData* d = (CarrierData*)o->unk134;
-            CarrierEmitter* e;
+            EmitterTimer* e;
             for (e = d->list->Begin(); e != d->list->End(); e++) {
                 EmitterSetEnabled(e->handle, 0);
             }
@@ -743,7 +747,8 @@ static inline int CarrierDrawAttack(CarrierMsg* m) {
     return 1;
 }
 
-extern "C" int fn_8029509C(int msg, CarrierMsg* m) {
+extern "C" int fn_8029509C(int msg, CarrierMsg* m);
+int fn_8029509C(int msg, CarrierMsg* m) {
     Owner* o = m->owner;
 
     switch (msg) {
@@ -762,7 +767,8 @@ extern "C" int fn_8029509C(int msg, CarrierMsg* m) {
     return 0;
 }
 // Update: draws the carrier, fading the two effect layers by the behaviour timer while the player hosts someone.
-extern "C" int fn_80295398(CarrierMsg* m) {
+extern "C" int fn_80295398(CarrierMsg* m);
+int fn_80295398(CarrierMsg* m) {
     Owner* o = m->owner;
     CarrierBehState* bs = (CarrierBehState*)o->state;
     int anim;
@@ -806,10 +812,11 @@ extern "C" int fn_80295398(CarrierMsg* m) {
     return 1;
 }
 // Per-frame tick: ages the emitters and the blur, then runs the state table.
-extern "C" int fn_80295634(void* p) {
+extern "C" int fn_80295634(void* p);
+int fn_80295634(void* p) {
     Owner* o;
     CarrierData* d;
-    CarrierEmitter* e;
+    EmitterTimer* e;
     int next;
 
     if (p == 0) {
@@ -836,14 +843,14 @@ extern "C" int fn_80295634(void* p) {
     }
     while (d->emitters->Count() != 0 && (*d->emitters)[0].time < 0) {
         EmitterDestroy((*d->emitters)[0].handle);
-        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(CarrierEmitter));
+        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(EmitterTimer));
     }
     for (e = d->list->Begin(); e != d->list->End(); e++) {
         e->time = e->time - o->dt;
     }
     while (d->list->Count() != 0 && (*d->list)[0].time < 0) {
         EmitterDestroy((*d->list)[0].handle);
-        d->list->Erase((char*)d->list->Begin(), sizeof(CarrierEmitter));
+        d->list->Erase((char*)d->list->Begin(), sizeof(EmitterTimer));
     }
     HazardMove(d->hazard, &o->pos);
     if (d->blur != -1) {
@@ -876,7 +883,8 @@ extern "C" int fn_80295634(void* p) {
     return 1;
 }
 // Tear-down of the carrier's host data.
-extern "C" void fn_80295B1C(void* p) {
+extern "C" void fn_80295B1C(void* p);
+void fn_80295B1C(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
     int i;
@@ -899,12 +907,12 @@ extern "C" void fn_80295B1C(void* p) {
     }
     while (d->emitters->Count() != 0) {
         EmitterDestroy((*d->emitters)[0].handle);
-        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(CarrierEmitter));
+        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(EmitterTimer));
     }
     delete d->emitters;
     while (d->list->Count() != 0) {
         EmitterDestroy((*d->list)[0].handle);
-        d->list->Erase((char*)d->list->Begin(), sizeof(CarrierEmitter));
+        d->list->Erase((char*)d->list->Begin(), sizeof(EmitterTimer));
     }
     delete d->list;
     if (d->blur != -1) {
@@ -915,7 +923,8 @@ extern "C" void fn_80295B1C(void* p) {
     o->unk134 = 0;
 }
 // Set-up of the carrier's host data; loads its emitters, textures, effects and model.
-extern "C" void fn_80295CB4(int host, void* p) {
+extern "C" void fn_80295CB4(int host, void* p);
+void fn_80295CB4(int host, void* p) {
     Owner* o;
     CarrierData* d;
     CarriedData* c;
@@ -956,8 +965,8 @@ extern "C" void fn_80295CB4(int host, void* p) {
         d->unk5C.z = 0.0f;
         d->state = 0xC;
         d->next = 0xC;
-        d->emitters = new CarrierList;
-        d->list = new CarrierList;
+        d->emitters = new EmitterTimerList;
+        d->list = new EmitterTimerList;
         d->hazard = HazardCreate((Actor*)o, o->id, &o->pos, 0x53D456BE, o->id, o->unk900, 0.4f * o->unk900, 2000.0f,
                                  100.0f);
         fn_80212814(d->hazard, o->id, 0, 1, 0, 0);
@@ -1015,7 +1024,8 @@ extern "C" void fn_80295CB4(int host, void* p) {
     }
 }
 // Message handler of the carrier's state table: the attack ends.
-extern "C" int fn_80296168(int msg, void* p) {
+extern "C" int fn_80296168(int msg, void* p);
+int fn_80296168(int msg, void* p) {
     Owner* o = (Owner*)p;
 
     if (o == 0) {
@@ -1045,7 +1055,8 @@ extern "C" int fn_80296168(int msg, void* p) {
 }
 // Animation-end handler while the carrier puts its host down: the host leaves its behaviour, plays its own animation
 // once (condition 10), and the state table moves on to the next state.
-extern "C" int fn_802962FC(int msg, void* p) {
+extern "C" int fn_802962FC(int msg, void* p);
+int fn_802962FC(int msg, void* p) {
     if (p == 0) {
         return 0;
     }
@@ -1077,7 +1088,8 @@ extern "C" int fn_802962FC(int msg, void* p) {
     return 1;
 }
 // Message handler of the carrier's state table: attack and spike commands.
-extern "C" int fn_80296448(int msg, void* p) {
+extern "C" int fn_80296448(int msg, void* p);
+int fn_80296448(int msg, void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
 
@@ -1144,7 +1156,8 @@ extern "C" int fn_80296448(int msg, void* p) {
     }
     return 1;
 }
-extern "C" int fn_80296770(void* p, int next) {
+extern "C" int fn_80296770(void* p, int next);
+int fn_80296770(void* p, int next) {
     CarrierData* d;
     if (p == 0) {
         return 0;
@@ -1158,7 +1171,8 @@ extern "C" int fn_80296770(void* p, int next) {
     }
     return 1;
 }
-extern "C" int fn_802967DC(void* p, int next) {
+extern "C" int fn_802967DC(void* p, int next);
+int fn_802967DC(void* p, int next) {
     Owner* o = (Owner*)p;
     CarrierData* d;
     if (o == 0) {
@@ -1175,7 +1189,8 @@ extern "C" int fn_802967DC(void* p, int next) {
     ConditionSetBit(o->conditions, 4, 0);
     return 1;
 }
-extern "C" int fn_80296874(void* p) {
+extern "C" int fn_80296874(void* p);
+int fn_80296874(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
     if (o == 0) {
@@ -1246,7 +1261,8 @@ int fn_80296A10(void* p) {
     fn_80297CDC((Owner*)p);
     return d->state;
 }
-extern "C" int fn_80296A78(void* p) {
+extern "C" int fn_80296A78(void* p);
+int fn_80296A78(void* p) {
     CarrierData* d;
     Owner* carried;
     CarrierBehState* bs;
@@ -1284,7 +1300,8 @@ extern "C" int fn_80296A78(void* p) {
     fn_80297CDC(o);
     return d->state;
 }
-extern "C" int fn_80296BB4(void* p) {
+extern "C" int fn_80296BB4(void* p);
+int fn_80296BB4(void* p) {
     CarrierData* d;
     Owner* carried;
     CarrierBehState* bs;
@@ -1318,7 +1335,8 @@ extern "C" int fn_80296BB4(void* p) {
     fn_80297CDC(o);
     return d->state;
 }
-extern "C" int fn_80296CC0(void* p) {
+extern "C" int fn_80296CC0(void* p);
+int fn_80296CC0(void* p) {
     CarrierData* d;
     if (p == 0) {
         return 0;
@@ -1334,7 +1352,8 @@ extern "C" int fn_80296CC0(void* p) {
     fn_80297CDC((Owner*)p);
     return d->state;
 }
-extern "C" int fn_80296D44(void* p) {
+extern "C" int fn_80296D44(void* p);
+int fn_80296D44(void* p) {
     CarrierData* d;
     Owner* o = (Owner*)p;
     if (o == 0) {
@@ -1354,7 +1373,8 @@ extern "C" int fn_80296D44(void* p) {
     fn_80297CDC(o);
     return d->state;
 }
-extern "C" int fn_80296DFC(void* p) {
+extern "C" int fn_80296DFC(void* p);
+int fn_80296DFC(void* p) {
     CarrierData* d;
     Owner* o = (Owner*)p;
     if (o == 0) {
@@ -1386,7 +1406,8 @@ int fn_80296EB4(void* p) {
 }
 // State update: picks the next state from the behaviour mode (1: own animation, 2: the carried host's) and
 // times out to state 0.
-extern "C" int fn_80296EF4(void* p) {
+extern "C" int fn_80296EF4(void* p);
+int fn_80296EF4(void* p) {
     CarrierData* d;
     CarrierBehState* bs;
     Owner* carried;
@@ -1431,7 +1452,8 @@ extern "C" int fn_80296EF4(void* p) {
     return d->state;
 }
 // State update: picks the next state from the carried host's behaviour.
-extern "C" int fn_80297068(void* p) {
+extern "C" int fn_80297068(void* p);
+int fn_80297068(void* p) {
     CarrierData* d;
     Owner* carried;
     CarrierBehState* bs;
@@ -1482,7 +1504,8 @@ extern "C" int fn_80297068(void* p) {
 void RangeResetFields(void* p);
 extern "C" void fn_8016EEF4(int sound);
 int ActorPlayAnim(int actor, u32 anim, int arg);
-extern "C" int fn_80297208(void* p) {
+extern "C" int fn_80297208(void* p);
+int fn_80297208(void* p) {
     CarrierData* d;
     CarrierBehState* bs;
     Owner* o = (Owner*)p;
@@ -1513,7 +1536,8 @@ extern "C" int fn_80297208(void* p) {
     }
     return 1;
 }
-extern "C" int fn_8029730C(void* p) {
+extern "C" int fn_8029730C(void* p);
+int fn_8029730C(void* p) {
     CarrierData* d;
     CarrierBehState* bs;
     Owner* o = (Owner*)p;
@@ -1537,7 +1561,8 @@ extern "C" int fn_8029730C(void* p) {
     HazardSetActive(d->hazard, 0);
     return 1;
 }
-extern "C" int fn_802973E0(void* p) {
+extern "C" int fn_802973E0(void* p);
+int fn_802973E0(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
     if (o == 0) {
@@ -1555,7 +1580,8 @@ extern "C" int fn_802973E0(void* p) {
     ConditionSetBit(o->conditions, 0, 1);
     return 1;
 }
-extern "C" int fn_8029747C(void* p) {
+extern "C" int fn_8029747C(void* p);
+int fn_8029747C(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
     if (o == 0) {
@@ -1571,7 +1597,8 @@ extern "C" int fn_8029747C(void* p) {
     HazardSetActive(d->hazard, 1);
     return 1;
 }
-extern "C" int fn_80297514(void* p) {
+extern "C" int fn_80297514(void* p);
+int fn_80297514(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
     if (o == 0) {
@@ -1793,7 +1820,8 @@ int fn_80297AFC(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-extern "C" int fn_80297B54(void* p) {
+extern "C" int fn_80297B54(void* p);
+int fn_80297B54(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
     if (o == 0) {
@@ -1814,7 +1842,8 @@ extern "C" int fn_80297B54(void* p) {
 extern "C" int rand(void);
 int AnimBankGetSetCount(int bank, int set, int anim);
 // State 0: plays a random animation of the state's set; with none, falls through to state 12.
-extern "C" int fn_80297BF4(void* p) {
+extern "C" int fn_80297BF4(void* p);
+int fn_80297BF4(void* p) {
     CarrierData* d;
     CarrierInfo* info;
     int n;
@@ -2006,7 +2035,8 @@ void fn_80297CDC(Owner* o) {
     }
 }
 // Message handler of the state 11 effect actor: keeps the carried host at the carrier.
-extern "C" int fn_80298550(Owner* o) {
+extern "C" int fn_80298550(Owner* o);
+int fn_80298550(Owner* o) {
     CarriedData* c;
     CarrierData* d;
 
@@ -2112,15 +2142,6 @@ void fn_80298718(Owner* o, int a, int flags, float t) {
         d->prevAnim = d->anim;
     }
 }
-extern float lbl_804D3834;   // damage factors of three hit types
-extern float lbl_804D3838;
-extern float lbl_804D383C;
-// The two emitter forces of the hit effect (one 0x58-byte object).
-struct CarrierHitForces {
-    EmitterForce sparks;    // 0x00
-    EmitterForce cloud;     // 0x2C
-};
-extern CarrierHitForces lbl_804A4514;
 extern "C" int fn_800C5210(int to, int msg, void* data);
 extern "C" int fn_80084540(int to, int msg, void* data, void* out);
 extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
@@ -2143,7 +2164,7 @@ static inline void CarrierStartEmitter(CarrierData* d, EmitterDesc* desc, int ti
 
     EmitterSetEnabled(emitter, 1);
 
-    CarrierEmitter* e = (CarrierEmitter*)d->emitters->Insert((char*)d->emitters->End(), sizeof(CarrierEmitter));
+    EmitterTimer* e = (EmitterTimer*)d->emitters->Insert((char*)d->emitters->End(), sizeof(EmitterTimer));
 
     e->handle = emitter;
     e->time = time;
@@ -2151,7 +2172,8 @@ static inline void CarrierStartEmitter(CarrierData* d, EmitterDesc* desc, int ti
 
 // Hit handler of the carrier: scales the damage by the hit type, throws the hit particles and takes the health
 // off; breaks the armour when the health gets low.
-extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
+extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit);
+int fn_80298A60(Owner* o, ExtraMsg* hit) {
     int result = fn_800C5210(o->id, 0x407, hit);
     if (result != 0) {
         return result;
@@ -2427,7 +2449,8 @@ extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
 }
 
 // Hit handler of the carried host: damages the carrier.
-extern "C" int fn_80299588(Owner* o, ExtraMsg* hit) {
+extern "C" int fn_80299588(Owner* o, ExtraMsg* hit);
+int fn_80299588(Owner* o, ExtraMsg* hit) {
     Owner* carrier;
     CarrierData* d;
     float damage;
@@ -2472,249 +2495,7 @@ extern "C" int fn_80299588(Owner* o, ExtraMsg* hit) {
     }
     return 1;
 }
-// ---------------------------------------------------------------------------------------------------
-// The carrier's sub-behaviour: an eight-entry enter/exit/update table (0x803C3050) driven by the generic
-// behaviour runner, laid out like the imp's attack behaviour in u_80252F2C.cpp.
-
-struct CarrierBehData {
-    int state;   // 0x00
-    int next;    // 0x04
-    int unk8;    // 0x08
-    u32 flags;   // 0x0C
-    u8 pad10[0xC];
-};
-
-typedef void (*BehStateFunc)(void* owner, void* beh);
-
-struct BehState {
-    BehStateFunc enter;
-    BehStateFunc exit;
-    BehStateFunc update;
-};
-
-void BehUpdate(Owner* o, Beh* b);                         // 0x801632A8
-void BehDone(Beh* b);                                     // 0x80162EBC
-void BehReset(Beh* b);                                    // 0x801633D4
-void Fn8016295C(Owner* o, Beh* b);                        // 0x8016295C
-
-void CarrierBehState0Enter(void* owner, void* beh);
-void CarrierBehState0Exit(void* owner, void* beh);
-void CarrierBehState0Update(void* owner, void* beh);
-void CarrierBehState4Enter(void* owner, void* beh);
-void CarrierBehState4Exit(void* owner, void* beh);
-void CarrierBehState4Update(void* owner, void* beh);
-void CarrierBehState5Enter(void* owner, void* beh);
-void CarrierBehState5Exit(void* owner, void* beh);
-void CarrierBehState5Update(void* owner, void* beh);
-
-BehState gCarrierBehStates[8] = {
-    { CarrierBehState0Enter, CarrierBehState0Exit, CarrierBehState0Update },
-    { 0, 0, 0 },
-    { 0, 0, 0 },
-    { 0, 0, 0 },
-    { CarrierBehState4Enter, CarrierBehState4Exit, CarrierBehState4Update },
-    { CarrierBehState5Enter, CarrierBehState5Exit, CarrierBehState5Update },
-    { 0, 0, 0 },
-    { 0, 0, 0 },
-};
-
-// Leaves the current state, takes the requested one and enters it. Inlined three times into fn_80299994
-// (retail repeats the whole block in each case).
-static inline void CarrierBehApply(Owner* o, CarrierBehData* d) {
-    if (gCarrierBehStates[d->state].exit) {
-        gCarrierBehStates[d->state].exit(o, &o->beh);
-    }
-    d->state = d->next;
-    o->beh.state = d->next;
-    if (o->beh.callback) {
-        o->beh.callback(o, &o->beh, d->unk8);
-    }
-    if (gCarrierBehStates[d->state].enter) {
-        gCarrierBehStates[d->state].enter(o, &o->beh);
-    }
-}
-
 extern "C" void fn_802997B0(Owner* o, void* fx);
 void fn_802997B0(Owner* o, void* fx) {
     fn_8016F120(fx, &o->place.pos);
-}
-void CarrierBehState5Update(void* owner, void* beh) {
-    if (beh) {
-        Owner* o = (Owner*)owner;
-        Beh* b = (Beh*)beh;
-
-        BehUpdate(o, b);
-        Fn8016295C(o, b);
-    }
-}
-void CarrierBehState4Update(void* owner, void* beh) {
-    if (beh) {
-        Owner* o = (Owner*)owner;
-        Beh* b = (Beh*)beh;
-
-        BehUpdate(o, b);
-        Fn8016295C(o, b);
-    }
-}
-void CarrierBehState0Update(void* owner, void* beh) {
-    if (beh) {
-        Owner* o = (Owner*)owner;
-        Beh* b = (Beh*)beh;
-
-        BehUpdate(o, b);
-        Fn8016295C(o, b);
-    }
-}
-void CarrierBehState5Exit(void* owner, void* beh) {}
-void CarrierBehState4Exit(void* owner, void* beh) {}
-void CarrierBehState0Exit(void* owner, void* beh) {}
-void CarrierBehState5Enter(void* owner, void* beh) {
-    if (beh) {
-        Beh* b = (Beh*)beh;
-        CarrierBehData* d = ((CarrierBehData*)b->data);
-
-        d->flags = 0;
-        d->next = 0;
-        d->unk8 = 0;
-        BehDone(b);
-    }
-}
-void CarrierBehState4Enter(void* owner, void* beh) {
-    if (beh) {
-        Beh* b = (Beh*)beh;
-        CarrierBehData* d = ((CarrierBehData*)b->data);
-
-        d->flags = 0;
-        d->next = 0;
-        d->unk8 = 0;
-        BehDone(b);
-    }
-}
-void CarrierBehState0Enter(void* owner, void* beh) {
-    if (beh) {
-        Beh* b = (Beh*)beh;
-        CarrierBehData* d = ((CarrierBehData*)b->data);
-
-        d->flags = 0;
-        d->next = 0;
-        d->unk8 = 0;
-        BehDone(b);
-    }
-}
-extern "C" int fn_8029998C(void* owner, void* beh);
-int fn_8029998C(void* owner, void* beh) {
-    return 0;
-}
-// Command handler of the sub-behaviour.
-extern "C" int fn_80299994(void* owner, void* beh, int msg) {
-    Beh* b = (Beh*)beh;
-    Owner* o;
-    CarrierBehData* d;
-
-    if (!b) {
-        return 0;
-    }
-    d = (CarrierBehData*)b->data;
-    o = (Owner*)owner;
-    switch (msg) {
-    case 1:
-        d->next = 4;
-        d->unk8 = 1;
-        if (d->state == 0) {
-            CarrierBehApply(o, d);
-        }
-        break;
-    case 2:
-        d->next = 5;
-        d->unk8 = 2;
-        if (d->state == 0) {
-            CarrierBehApply(o, d);
-        }
-        break;
-    case 0x1B83833F: {
-        char buf[96];
-
-        Fn80161FF4(o, buf, 0.0f);
-        Fn800F7F5C(o->beh.unk58, o->beh.unk5C, 0x0D19E338, OwnerId(o), buf, 0.0f);
-        Fn800F7F5C(o->beh.unk58, o->beh.unk5C, 0x0D19E338, OwnerId(o), buf, 0.0f);
-        CarrierBehApply(o, d);
-        break;
-    }
-    case 0x20EE36: {
-        char buf[96];
-
-        if (Fn800F7DEC(o->beh.unk58, o->beh.unk5C, 0x20EE36, OwnerId(o), 0) == 0x04A3E183) {
-            if (!Fn80161FF4(o, buf, 0.0f)) {
-                return 0;
-            }
-            Fn800F7F5C(o->beh.unk58, o->beh.unk5C, 0x20EE36, OwnerId(o), buf, 0.0f);
-        }
-        break;
-    }
-    case 0xF829DB93: {
-        char buf[96];
-
-        if (Fn800F7DEC(o->beh.unk58, o->beh.unk5C, 0xF829DB93, OwnerId(o), 0) == 0x04A3E183) {
-            if (!Fn80161FF4(o, buf, 0.0f)) {
-                return 0;
-            }
-            Fn800F7F5C(o->beh.unk58, o->beh.unk5C, 0xF829DB93, OwnerId(o), buf, 0.0f);
-        }
-        break;
-    }
-    }
-    return 1;
-}
-extern "C" int fn_80299D50(void* owner, void* beh);
-int fn_80299D50(void* owner, void* beh) {
-    Beh* b = (Beh*)beh;
-    CarrierBehData* d;
-    Owner* o = (Owner*)owner;
-
-    if (!b) {
-        return 0;
-    }
-    d = ((CarrierBehData*)b->data);
-    if (HasCondition(o->conditions, 9) || HasCondition(o->conditions, 10) || HasCondition(o->conditions, 11)) {
-        d->flags = 0;
-        BehReset(b);
-        BehDone(b);
-    } else {
-        if (gCarrierBehStates[d->state].update) {
-            gCarrierBehStates[d->state].update(o, b);
-        }
-    }
-    return 1;
-}
-extern "C" int fn_80299E28(void* owner, void* beh);
-int fn_80299E28(void* owner, void* beh) {
-    if (!beh) {
-        return 0;
-    }
-    VFree(((CarrierBehData*)((Beh*)beh)->data));
-    return 1;
-}
-extern "C" int fn_80299E60(void* owner, void* beh);
-int fn_80299E60(void* owner, void* beh) {
-    Beh* b = (Beh*)beh;
-    CarrierBehData* d;
-
-    if (!b) {
-        return 0;
-    }
-    d = (CarrierBehData*)VAlloc(sizeof(CarrierBehData));
-    if (d == 0) {
-        b->data = 0;
-        return 0;
-    }
-    b->data = d;
-    b->state = 0;
-    d->state = 0;
-    d->next = 0;
-    d->unk8 = 0;
-    d->flags = 0;
-    if (gCarrierBehStates[d->state].enter) {
-        gCarrierBehStates[d->state].enter(owner, b);
-    }
-    return 1;
 }

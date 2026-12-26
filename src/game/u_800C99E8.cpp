@@ -722,34 +722,43 @@ static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
 extern "C" int fn_800CADE0(MoveOwner* o) {
     int result = 0;
     if (HasCondition(o->cond270, 0x26) && o->kind->leap[o->state288] > 0.0f) {
-        u8 blocked = 1;
-        Vec3 mid = {0.0f, 0.0f, 0.0f};
-        Vec3 up = {0.0f, 0.0f, 1.0f};
+        float reach;
+        Vec3 toTarget;
         Vec3 forward;
+        Vec3 pos;
+        Vec3 end;
+        Vec3 mid = {0.0f, 0.0f, 0.0f};
+        Vec3 target;
+        Vec3 toNear;
+        Vec3 toFar;
+        Vec3 side;
+        Vec3 up = {0.0f, 0.0f, 1.0f};
+        Vec3 unitForward;
+        Vec3 unitTarget;
+        float near;
+        float sign;
+        float lengthFar;
+        Vec3 farCenter;
+        Vec3 nearCenter;
+        u8 blocked = 1;
+
         fn_8016D4EC(&forward.x, o->dir);
         ConditionSetBit(o->cond270, 0x26, 0);
-        float reach = 57.29578f * o->kind->leap[o->state288] / o->kind->turnRate;
-        float near = 0.25f * reach;
-        Vec3 pos;
+        reach = 57.29578f * o->kind->leap[o->state288] / o->kind->turnRate;
+        near = 0.25f * reach;
         pos.x = o->x84;
         pos.y = o->y88;
         pos.z = o->z8C;
-        Vec3 target;
         fn_800BB8B8(o, &target);
-        Vec3 toTarget;
         toTarget.x = target.x - pos.x;
         toTarget.y = target.y - pos.y;
         toTarget.z = target.z - pos.z;
-        Vec3 unitForward;
         fn_800E1098(&unitForward.x, &forward.x, 1.0f);
-        Vec3 unitTarget;
         fn_800E1098(&unitTarget.x, &toTarget.x, 1.0f);
-        Vec3 side;
+        float dot = unitTarget.x * unitForward.x + unitTarget.y * unitForward.y + unitTarget.z * unitForward.z;
         side.x = toTarget.y * forward.z - toTarget.z * forward.y;
         side.y = toTarget.z * forward.x - toTarget.x * forward.z;
         side.z = toTarget.x * forward.y - toTarget.y * forward.x;
-        float dot = unitTarget.x * unitForward.x + unitTarget.y * unitForward.y + unitTarget.z * unitForward.z;
-        float sign;
         if (side.z > 0.0f) {
             sign = 1.0f;
             side.x = forward.y * up.z - forward.z * up.y;
@@ -762,27 +771,24 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
             side.z = up.x * forward.y - up.y * forward.x;
         }
         fn_800E1098(&side.x, &side.x, reach);
-        float farX = pos.x + side.x;
-        float farY = pos.y + side.y;
-        float farZ = pos.z + side.z;
+        farCenter.x = pos.x + side.x;
+        farCenter.y = pos.y + side.y;
+        farCenter.z = pos.z + side.z;
         fn_800E1098(&side.x, &side.x, near);
-        Vec3 toFar;
-        toFar.x = target.x - farX;
-        toFar.y = target.y - farY;
-        toFar.z = target.z - farZ;
-        float nearX = pos.x + side.x;
-        float nearY = pos.y + side.y;
-        float nearZ = pos.z + side.z;
-        float lengthFar = fn_800E1020(&toFar.x);
-        Vec3 toNear;
-        toNear.x = target.x - nearX;
-        toNear.y = target.y - nearY;
-        toNear.z = target.z - nearZ;
+        nearCenter.x = pos.x + side.x;
+        nearCenter.y = pos.y + side.y;
+        nearCenter.z = pos.z + side.z;
+        toFar.x = target.x - farCenter.x;
+        toFar.y = target.y - farCenter.y;
+        toFar.z = target.z - farCenter.z;
+        lengthFar = fn_800E1020(&toFar.x);
+        toNear.x = target.x - nearCenter.x;
+        toNear.y = target.y - nearCenter.y;
+        toNear.z = target.z - nearCenter.z;
         float lengthNear = fn_800E1020(&toNear.x);
         float ratioFar = reach / lengthFar;
         float ratioNear = near / lengthNear;
 
-        Vec3 end;
         if (ratioFar < 1.0f) {
             float angle = fn_800A109C(ratioFar);
             Vec3 angles;
@@ -791,14 +797,22 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
             EulerNormalize(&angles, &angles);
             fn_8016D4EC(&end.x, &angles.x);
             fn_800E1098(&end.x, &end.x, reach);
-            end.x += farX;
-            end.y += farY;
-            end.z += farZ;
-            if ((pos.x - end.x) * forward.x + (pos.y - end.y) * forward.y + (pos.z - end.z) * forward.z < 0.0f
+            end.x += farCenter.x;
+            end.y += farCenter.y;
+            end.z += farCenter.z;
+            float forwardX = forward.x;
+            float forwardY = forward.y;
+            float dx = end.x - target.x;
+            float dy = end.y - target.y;
+            Vec3 back;
+            back.x = pos.x - end.x;
+            back.y = pos.y - end.y;
+            back.z = pos.z - end.z;
+            if (back.x * forward.x + back.y * forward.y + back.z * forward.z < 0.0f
                 || dot > 0.999f) {
-                float slopeForward = forward.y / forward.x;
+                float slopeForward = forwardY / forwardX;
                 mid.z = 128.0f;
-                float slopeEnd = (end.y - target.y) / (end.x - target.x);
+                float slopeEnd = dy / dx;
                 float baseForward = pos.y - slopeForward * pos.x;
                 float baseEnd = end.y - slopeEnd * end.x;
                 mid.x = (baseEnd - baseForward) / (slopeForward - slopeEnd);
@@ -825,16 +839,23 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
             EulerNormalize(&angles, &angles);
             fn_8016D4EC(&end.x, &angles.x);
             fn_800E1098(&end.x, &end.x, near);
-            end.x += nearX;
-            end.y += nearY;
-            end.z += nearZ;
-            if ((pos.x - end.x) * (end.x - target.x) + (pos.y - end.y) * (end.y - target.y)
-                        + (pos.z - end.z) * (end.z - target.z)
+            end.x += nearCenter.x;
+            end.y += nearCenter.y;
+            end.z += nearCenter.z;
+            float forwardX = forward.x;
+            float forwardY = forward.y;
+            float dx = end.x - target.x;
+            float dy = end.y - target.y;
+            Vec3 back;
+            back.x = pos.x - end.x;
+            back.y = pos.y - end.y;
+            back.z = pos.z - end.z;
+            if (back.x * (end.x - target.x) + back.y * (end.y - target.y) + back.z * (end.z - target.z)
                     > 0.0f
                 || dot > 0.999f) {
-                float slopeForward = forward.y / forward.x;
+                float slopeForward = forwardY / forwardX;
                 mid.z = 128.0f;
-                float slopeEnd = (end.y - target.y) / (end.x - target.x);
+                float slopeEnd = dy / dx;
                 float baseForward = pos.y - slopeForward * pos.x;
                 float baseEnd = end.y - slopeEnd * end.x;
                 mid.x = (baseEnd - baseForward) / (slopeForward - slopeEnd);
@@ -855,8 +876,8 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
 
     if (HasCondition(o->cond270, 0x27)) {
         Vec3 heading;
-        fn_8016D4EC(&heading.x, o->dir);
         Vec3 toGoal;
+        fn_8016D4EC(&heading.x, o->dir);
         fn_800BB8B8(o, &toGoal);
         toGoal.x -= o->x84;
         toGoal.y -= o->y88;
@@ -874,14 +895,14 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
     }
     if (NeoAgentIsCurrent((int)o) && !HasCondition(o->cond270, 0x27) && !HasCondition(o->cond270, 0x28)
         && !HasCondition(o->cond270, 0x40)) {
+        Vec3 unitVel;
+        Vec3 unitGoal;
         Vec3 toGoal;
         fn_800BB8B8(o, &toGoal);
         toGoal.x -= o->x84;
         toGoal.y -= o->y88;
         toGoal.z -= o->z8C;
-        Vec3 unitVel;
         fn_800E1098(&unitVel.x, o->vel, 1.0f);
-        Vec3 unitGoal;
         fn_800E1098(&unitGoal.x, &toGoal.x, 1.0f);
         if (unitGoal.x * unitVel.x + unitGoal.y * unitVel.y + unitGoal.z * unitVel.z < 0.999f
             && fn_800BAF40(o) != -2 && fn_800BAF40(o) != -1) {
@@ -1129,7 +1150,7 @@ struct MoveKindOwner {
 extern "C" int fn_800CC21C(MoveKindOwner* o) {
     return IsMoveKind(*o->kind);
 }
-extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, int* owner);
+extern "C" float fn_800CC308(void* self, int rise, int sweep, int* surface, int* owner);
 extern "C" float fn_800CC2D0(MoveOwner* o, int sweep, int* surface, int* owner) {
     return fn_800CC308(o, 0, sweep, surface, owner);
 }
@@ -1154,8 +1175,16 @@ static inline void MoveGroundStore(MoveOwner* o, GroundHit* hit, int* surface, i
 // How often each actor type refreshes its ground height (frames).
 static int sFloorInterval[4] = {32, 8, 1, 1};
 
+// Same inline as in u_8029E714.
+static inline void IVec3Set(IVec3* v, int x, int y, int z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
 // Finds the ground below the owner (cached while snapRate <= 1) and keeps the owner it stands on informed.
-extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, int* owner) {
+extern "C" float fn_800CC308(void* self, int rise, int sweep, int* surface, int* owner) {
+    MoveOwner* o = (MoveOwner*)self;
     if (HasCondition(o->cond270, 0x3E)) {
         return -999999.0f;
     }
@@ -1176,68 +1205,51 @@ extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, in
         }
     }
 
-    IVec3 bottom;
-    IVec3 top;
+    IVec3 seg[2];
     GroundHit hit;
     memset(&hit, 0, sizeof(hit));
     o->floor918 = -999999.0f;
     hit.owner = -1;
 
-    top = *(IVec3*)o->pos;
-    bottom = *(IVec3*)o->pos;
-    top.z += rise;
-    bottom.z -= 20000;
+    seg[0] = *(IVec3*)o->pos;
+    seg[1] = *(IVec3*)o->pos;
+    seg[0].z += rise;
+    seg[1].z -= 20000;
     if (o->snapRate > 1.5f) {
-        top.z += __abs(o->data40->height);
+        seg[0].z += __abs(o->data40->height);
     }
     if (sweep != 0) {
-        if (fn_8001F928(o, &top, 0x14000000, fn_800CC8CC, &hit)) {
+        if (fn_8001F928(o, seg, 0x14000000, fn_800CC8CC, &hit)) {
             MoveGroundStore(o, &hit, surface, owner);
         } else {
-            top.z = o->pos[2] + __abs(o->data40->height);
-            if (fn_8001F928(o, &top, 0x14000000, fn_800CC8CC, &hit)) {
+            seg[0].z = o->pos[2] + __abs(o->data40->height);
+            if (fn_8001F928(o, seg, 0x14000000, fn_800CC8CC, &hit)) {
                 MoveGroundStore(o, &hit, surface, owner);
             }
         }
     } else {
-        if (fn_8001F718(o, &top, 0x4000000, &o->skip50, fn_800CC8CC, &hit)) {
+        if (fn_8001F718(o, seg, 0x4000000, &o->skip50, fn_800CC8CC, &hit)) {
             MoveGroundStore(o, &hit, surface, owner);
         }
     }
 
     if (fn_800BA7FC(0x21)) {
-        fn_80009170(&top, &bottom, 0xFF, 0xFF, 0);
+        fn_80009170(&seg[0], &seg[1], 0xFF, 0xFF, 0);
         if (-999999.0f != o->floor918) {
             IVec3 a;
             IVec3 b;
 
-            a.x = top.x + 100;
-            a.y = top.y + 100;
-            a.z = 100.0f + o->floor918;
-            b.x = top.x - 100;
-            b.y = top.y - 100;
-            b.z = o->floor918 - 100.0f;
+            IVec3Set(&a, seg[0].x + 100, seg[0].y + 100, 100.0f + o->floor918);
+            IVec3Set(&b, seg[0].x - 100, seg[0].y - 100, o->floor918 - 100.0f);
             fn_80009170(&a, &b, 0xFF, 0, 0);
-            a.x = top.x + 100;
-            a.y = top.y + 100;
-            a.z = o->floor918 - 100.0f;
-            b.x = top.x - 100;
-            b.y = top.y - 100;
-            b.z = 100.0f + o->floor918;
+            IVec3Set(&a, seg[0].x + 100, seg[0].y + 100, o->floor918 - 100.0f);
+            IVec3Set(&b, seg[0].x - 100, seg[0].y - 100, 100.0f + o->floor918);
             fn_80009170(&a, &b, 0xFF, 0, 0);
-            a.x = top.x + 100;
-            a.y = top.y - 100;
-            a.z = 100.0f + o->floor918;
-            b.x = top.x - 100;
-            b.y = top.y + 100;
-            b.z = o->floor918 - 100.0f;
+            IVec3Set(&a, seg[0].x + 100, seg[0].y - 100, 100.0f + o->floor918);
+            IVec3Set(&b, seg[0].x - 100, seg[0].y + 100, o->floor918 - 100.0f);
             fn_80009170(&a, &b, 0xFF, 0, 0);
-            a.x = top.x + 100;
-            a.y = top.y - 100;
-            a.z = o->floor918 - 100.0f;
-            b.x = top.x - 100;
-            b.y = top.y + 100;
-            b.z = 100.0f + o->floor918;
+            IVec3Set(&a, seg[0].x + 100, seg[0].y - 100, o->floor918 - 100.0f);
+            IVec3Set(&b, seg[0].x - 100, seg[0].y + 100, 100.0f + o->floor918);
             fn_80009170(&a, &b, 0xFF, 0, 0);
         }
     }
@@ -1418,84 +1430,119 @@ extern "C" void fn_800CCA88(void* owner, int* side) {
 }
 extern "C" int fn_800CD5B8(PosRecord* t, int* out);
 
-// Squared distance of two fixed-point positions.
-static inline int MoveDistSq(const IVec3* a, const IVec3* b) {
-    int x = a->x - b->x;
-    int y = a->y - b->y;
-    int z = a->z - b->z;
+// Squared distance from a hit to the point x, y, z.
+static inline int MoveDistSq(const IVec3* a, int x, int y, int z) {
+    x = a->x - x;
+    y = a->y - y;
+    z = a->z - z;
     return x * x + y * y + z * z;
 }
 
-// The point `length` units from `pos` toward `to`, as floats. Retail repeats the block four times in fn_800CCFE8.
-static inline void MovePointToward(const IVec3* pos, const IVec3* to, int length, Vec3* out) {
+// The point `length` units from x, y, z along dx, dy, dz. Retail repeats the block four times in fn_800CCFE8.
+static inline void MoveStepToward(IVec3* step, int x, int y, int z, int dx, int dy, int dz, int length) {
+    step->x = dx;
+    step->y = dy;
+    step->z = dz;
+    fn_800E0E9C(step, step, length);
+    step->x += x;
+    step->y += y;
+    step->z += z;
+}
+
+// Whether the point `length` units along dx, dy, dz lies in no navigation zone.
+static inline int MoveStepBlocked(int x, int y, int z, int dx, int dy, int dz, int length) {
+    Vec3 point;
     IVec3 step;
 
-    step.x = to->x - pos->x;
-    step.y = to->y - pos->y;
-    step.z = to->z - pos->z;
-    fn_800E0E9C(&step, &step, length);
-    step.x += pos->x;
-    step.y += pos->y;
-    step.z += pos->z;
-    out->x = step.x;
-    out->y = step.y;
-    out->z = step.z;
+    MoveStepToward(&step, x, y, z, dx, dy, dz, length);
+    point.x = step.x;
+    point.y = step.y;
+    point.z = step.z;
+    return fn_800BF2D0(&point) == -1;
+}
+
+// Heads for the point `length` units along dx, dy, dz.
+static inline void MoveStepStart(MoveOwner* o, int x, int y, int z, int dx, int dy, int dz, int length) {
+    IVec3 step;
+    Vec3 point;
+
+    MoveStepToward(&step, x, y, z, dx, dy, dz, length);
+    point.x = step.x;
+    point.y = step.y;
+    point.z = step.z;
+    fn_800BC5A8(o, &point);
+    ConditionUpdateBit(o->cond270, 0x17, 1);
 }
 
 // Picks a side (1/2) by casting 8000 units both ways from the owner's middle and heads `length` units that way.
-extern "C" void fn_800CCFE8(MoveOwner* o, int* side, int length) {
+extern "C" void fn_800CCFE8(void* self, int* side, int length) {
     Mtx34 mtx;
+    IVec3 segA[2];
+    IVec3 segB[2];
+    IVec3 v;
+    IVec3 hitA;
+    IVec3 hitB;
+    int x, y, z;
+    int bx, by, bz;
+    int stateA;
+    int stateB;
+    float distA;
+    float distB;
+    MoveOwner* o = (MoveOwner*)self;
 
     fn_8009F63C(&mtx, o);
-    IVec3 pos = *(IVec3*)o->pos;
-    pos.z -= o->height / 2;
+    x = o->pos[0];
+    y = o->pos[1];
+    z = o->pos[2];
+    z -= o->height / 2;
 
-    IVec3 v;
     v.x = -8000;
     v.y = 0;
     v.z = 0;
     fn_8009F44C(&v, &mtx, &v);
-    IVec3 other;
-    other.x = pos.x - v.x;
-    other.y = pos.y - v.y;
-    other.z = pos.z - v.z;
-    v.x += pos.x;
-    v.y += pos.y;
-    v.z += pos.z;
+    bx = -v.x;
+    by = -v.y;
+    bz = -v.z;
+    v.x += x;
+    v.y += y;
+    v.z += z;
+    bx += x;
+    by += y;
+    bz += z;
 
-    IVec3 segA[2];
-    IVec3 segB[2];
-    segA[0] = pos;
+    segA[0].x = x;
+    segA[0].y = y;
+    segA[0].z = z;
     segA[1] = v;
-    segB[0] = pos;
-    segB[1] = other;
+    segB[0].x = x;
+    segB[0].y = y;
+    segB[0].z = z;
+    segB[1].x = bx;
+    segB[1].y = by;
+    segB[1].z = bz;
 
-    float distA;
-    float distB;
-    int stateA = 0;
-    int stateB = 0;
-    IVec3 hitA;
-    IVec3 hitB;
-    Vec3 point;
+    stateA = 0;
+    stateB = 0;
 
     if (fn_8001F928(o, segA, 0x20000000, (int (*)(int*, int*))fn_800CD5B8, (GroundHit*)&hitA)) {
         stateA = 1;
-        distA = MoveDistSq(&hitA, &pos);
+        distA = MoveDistSq(&hitA, x, y, z);
     } else {
         distA = 3.4028235e38f;
     }
-    MovePointToward(&pos, &v, length, &point);
-    if (fn_800BF2D0(&point) == -1) {
+    if (MoveStepBlocked(x, y, z, v.x - x, v.y - y, v.z - z, length)) {
         stateA = -1;
     }
     if (fn_8001F928(o, segB, 0x20000000, (int (*)(int*, int*))fn_800CD5B8, (GroundHit*)&hitB)) {
         stateB = 1;
-        distB = MoveDistSq(&hitB, &pos);
+        distB = MoveDistSq(&hitB, x, y, z);
     } else {
         distB = 3.4028235e38f;
     }
-    MovePointToward(&pos, &other, length, &point);
-    if (fn_800BF2D0(&point) == -1) {
+    bx -= x;
+    by -= y;
+    bz -= z;
+    if (MoveStepBlocked(x, y, z, bx, by, bz, length)) {
         stateB = -1;
     }
 
@@ -1513,14 +1560,10 @@ extern "C" void fn_800CCFE8(MoveOwner* o, int* side, int length) {
         }
     }
     if (*side == 1 && stateA != -1) {
-        MovePointToward(&pos, &v, length, &point);
-        fn_800BC5A8(o, &point);
-        ConditionUpdateBit(o->cond270, 0x17, 1);
+        MoveStepStart(o, x, y, z, v.x - x, v.y - y, v.z - z, length);
         distB = distA;
     } else if (*side == 2 && stateB != -1) {
-        MovePointToward(&pos, &other, length, &point);
-        fn_800BC5A8(o, &point);
-        ConditionUpdateBit(o->cond270, 0x17, 1);
+        MoveStepStart(o, x, y, z, bx, by, bz, length);
     } else {
         distB = 0.0f;
         *side = 0;
