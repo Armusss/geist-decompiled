@@ -85,7 +85,7 @@ int SendMsg(int to, int msg, void* data);
 int fn_800FD3EC(void);
 void fn_8013FCF0(int a, int b, int c);
 void fn_8013E998(u32 hash, int* out);
-void fn_801403D0(float f, int a, int b);
+void fn_801403D0(int a, int b, float f);
 void fn_80140918(void);
 void fn_801408C8(void);
 void fn_800F8ED0(void);
@@ -586,7 +586,7 @@ void RulesDraw(Game* g, int sel) {
                 lbl_804D5494 = 1;
             }
             if (lbl_803BE310.timed != 0) {
-                fn_801403D0(lbl_804A28A0.timeLeft, 0, 0);
+                fn_801403D0(0, 0, lbl_804A28A0.timeLeft);
             }
             break;
         case 3:
