@@ -567,3 +567,16 @@ retail files put the array destructor right after the last file function, where 
 - `pos` changed through an inline `VecAdd(Vec3&, const Vec3&)` is reloaded afterwards; written in place it is not.
 - A constant stack shift with equal code is a trailing unused word in a message or description struct.
 - 0x407 hit messages are filled in one field order in every unit (source, owner, kind, damage, force, velocity, position, ...); a wrong order costs 100+ diffs.
+
+## Const pointers, hoisting and value sharing (p106, 2026-12-25)
+- **Loads that retail moves above the stores into a local message or vector** come from a `const T*` (a const parameter, or a cast from `const void*`): GC/1.3.2 only
+  lifts loads over stores through a const pointer (CamRailUpdate, the projectile updates of u_80181644).
+- **Raw `void*` or typed parameter**: `T* o = (T*)owner;` puts the `mr` after the first load (fn_800CDD10), a typed parameter puts it before (fn_80182BB0).
+- **Loop hoisting is one level deep**: an inline search that takes the owner (`o->known->Begin()` in the loop) reloads the list fields every turn, one that takes the list does not
+  (fn_800CEEC8, fn_800CF064).
+- **Mixed access stops sharing**: a local Vec3 read partly through an inline's pointer and partly by name is loaded twice. Use inlines for all of its reads, or for none (fn_800CDD10:
+  VecSub, VecIsZero and VecCopy on the same vector).
+- A struct copy `a = b;` loads the words again; copied member by member the values stay in registers.
+- `i * sizeof(T)` (unsigned) as index ranks the strength-reduced offset below the named locals (fn_800C9D3C); `MaxI(count - 1, 0)` as inline gives srawi/andc on its own copy.
+- The last element of a pointer/length buffer as `End() - 1` gives `addi rX,len,-size; add rX,base,rX`.
+- Stack slots: locals of the function scope lie from the top down in declaration order, so the slot addresses give the order (fn_800CDD10 382 -> 29 with int instead of u32 for a -1 test).
