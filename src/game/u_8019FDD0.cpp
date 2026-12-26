@@ -76,7 +76,7 @@ int SendMsg(int to, int msg, void* data);
 
 void fn_80009170(int* pos, int* end, int r, int g, int b);
 void fn_800091D4(Mtx34* a, Mtx34* b, Mtx33* out, int count);
-void fn_80009848(float fov, Mtx34* texMtx, Mtx34* mtx);
+void fn_80009848(Mtx34* texMtx, Mtx34* mtx, float fov);
 void fn_80009E44(int a, int b);
 void fn_8004320C(PlaceF* src, Mtx34* dst);
 void fn_8009F7A8(PlaceF* mtx, Vec3* up);
@@ -304,7 +304,7 @@ int ReflectRender(int index) {
             m180.m[2][3] = pz;
         }
         fn_800091D4(&m180, &m180, &tmp, 1);
-        fn_80009848(-lbl_804D5158, &lbl_80495D84[index].texMtx, &m180);
+        fn_80009848(&lbl_80495D84[index].texMtx, &m180, -lbl_804D5158);
 
         if (lbl_80495D84[index].actor2 != 0) {
             ActorGetMatrix((Mtx34*)&m1, lbl_80495D84[index].actor);
@@ -429,7 +429,7 @@ int ReflectRender(int index) {
             m180.m[0][2] *= -1.0f;
         }
         fn_800091D4(&m180, &m180, &tmp, 1);
-        fn_80009848(-lbl_804D5158, &lbl_80495D84[index].texMtx, &m180);
+        fn_80009848(&lbl_80495D84[index].texMtx, &m180, -lbl_804D5158);
 
         msg.unk4 = 1;
         SendMsg(lbl_80495D84[index].msgTarget, 0xC00, &msg);
