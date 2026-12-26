@@ -585,7 +585,7 @@ int fn_8029B140(void* self, u32 id);
 void fn_800C9ED0(void* o);
 void fn_800BC5A8(void* o, Vec3* pos);
 int fn_800BB218(void* o, int a, Vec3* from, Vec3* to, void* self, float* frac, int* hit, int* part, float radius);
-void fn_800BAFF8(void* o, Vec3* dir, int hit, int part, Vec3* to, float frac, float rest);
+void fn_800BAFF8(float frac, float rest, void* o, Vec3* dir, int hit, int part, Vec3* to);
 float fn_800E1020(Vec3* v);
 void fn_800E1098(Vec3* out, Vec3* in, float length);
 int fn_800BF2D0(Vec3* pos);
@@ -1792,7 +1792,7 @@ extern "C" int fn_802A0D2C(void* oArg) {
         if (fn_800BB218(o, o->i2C4, &m->pos, &aim, o, &frac, &hit, &part, m->f900) != 0) {
             float rest = fn_800E1020(&dir);
             rest *= 1.0f - frac;
-            fn_800BAFF8(o, &dir, hit, part, &aim, frac, rest);
+            fn_800BAFF8(frac, rest, o, &dir, hit, part, &aim);
         }
         if (fn_800BF2D0(&aim) == fn_800BF2D0(&m->pos)) {
             ConditionUpdateBit(o->conditions, 0x1D, 1);

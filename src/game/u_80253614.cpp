@@ -152,7 +152,7 @@ int fn_800B2454(Actor* actor, int kind);
 void fn_800B261C(Actor* actor, int kind, void* out);
 int fn_800B26B8(Actor* actor);
 int fn_800BAF40(Actor* actor);
-void fn_800BAFF8(Actor* actor, Vec3* dir, int a, int b, Vec3* to, float f1, float f2);
+void fn_800BAFF8(float f1, float f2, Actor* actor, Vec3* dir, int a, int b, Vec3* to);
 int fn_800BB218(Actor* actor, int flags, Vec3* from, Vec3* to, Actor* actor2, float* scale, int* a, int* b,
                 float dist);
 void fn_800BBCA8(Actor* actor);

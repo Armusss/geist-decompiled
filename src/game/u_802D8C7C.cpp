@@ -191,7 +191,7 @@ int  fn_800BF2D0(void* vec);
 void fn_800BC5A8(Owner* self, void* vec);
 int  fn_800BB218(Owner* self, int model, void* from, void* to, Owner* owner,
                  f32* scale, int* a, int* b, f32 radius);
-void fn_800BAFF8(Owner* self, void* a, int b, int c, void* d, f32 e, f32 f);
+void fn_800BAFF8(f32 e, f32 f, Owner* self, void* a, int b, int c, void* d);
 }
 
 void FollowOffsetUpdate(void* self);
@@ -1401,7 +1401,7 @@ u32 FollowApproachStateUpdate(Owner* owner)
                                 &scale, &ia, &ib, self->unk900) != 0) {
                     f32 t = fn_800E1020(&v);
                     t *= 1.0f - scale;
-                    fn_800BAFF8(self, &v, ia, ib, &p, scale, t);
+                    fn_800BAFF8(scale, t, self, &v, ia, ib, &p);
                 }
                 if (fn_800BF2D0(&p) == fn_800BF2D0(&self->unk084)) {
                     ConditionUpdateBit(self->unk270, 0x1d, 1);
