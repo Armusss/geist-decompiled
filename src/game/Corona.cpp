@@ -137,6 +137,7 @@ void Draw3DBeginPoint(int texture, void* arg, float size);
 void DrawPoint(float* pos, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 void DrawDisablePointOffsets(void);
 extern void* lbl_804D5454;      // gAsyncFifoBuf
+float __fabsf(float x);
 extern int lbl_803BDA78[5];
 extern int lbl_803BDA8C[5];
 
@@ -216,12 +217,9 @@ extern "C" void fn_80234BE0(float* pos, int texture) {
                     free = j;
                 }
             } else {
-                float dx = pos[0] - j->pos[0];
-                float dy = pos[1] - j->pos[1];
-                float dz = pos[2] - j->pos[2];
-                float az = __fabsf(dz);
-                float ay = __fabsf(dy);
-                float ax = __fabsf(dx);
+                float ax = __fabsf(pos[0] - j->pos[0]);
+                float ay = __fabsf(pos[1] - j->pos[1]);
+                float az = __fabsf(pos[2] - j->pos[2]);
                 if ((ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f) == 0) {
                     j->active = 1;
                     fn_80008AD8(j->state);
@@ -274,7 +272,9 @@ extern "C" void fn_80234F88(void) {
 
 // Async draw thread: replays the queued coronas through its own FIFO, then suspends until kicked again.
 extern "C" void* fn_80234FC8(void* arg) {
+    int i;
     CoronaSnap* snap = &sSnap;
+    DrawJob* job;
     void* rd;
     void* wr;
     u8 overhi, underlow, readIdle, cmdIdle, brkpt;
@@ -295,9 +295,9 @@ extern "C" void* fn_80234FC8(void* arg) {
         GXGetProjectionv(sProj);
         GXGetViewportv(sViewport);
         fn_80008C78(sMisc);
-        for (int i = 0; i < 0x40; i++) {
-            if (sJobs[i].valid != 0) {
-                fn_80235114(&sJobs[i]);
+        for (i = 0, job = sJobs; i < 0x40; i++, job++) {
+            if (job->valid != 0) {
+                fn_80235114(job);
             }
         }
         fn_80008D7C();
