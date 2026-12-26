@@ -682,12 +682,12 @@ extern "C" int fn_8016EDD8(int handle, int* pos) {
     if (idx > -1 && idx < 0x100) {
         SoundSlot* slot = &lbl_804D4FBC[idx];
         if (slot->kind != 0 && slot->music == 0) {
-            Vec3 p;
-            Vec3 dir = {0.0f, 0.0f, 0.0f};
             slot->pos[0] = pos[0];
             slot->pos[1] = pos[1];
             slot->pos[2] = pos[2];
             if (lbl_804D4FBC[idx].kind == 1) {
+                Vec3 p;
+                Vec3 dir = {0.0f, 0.0f, 0.0f};
                 fn_80175A90(&p, pos, &lbl_804D4FBC[idx].dist);
                 sndUpdateEmitter(&lbl_804D4FBC[idx].emitter, (SND_FVECTOR*)&p, (SND_FVECTOR*)&dir,
                                  (u8)lbl_804D4FBC[idx].volume, 0);
