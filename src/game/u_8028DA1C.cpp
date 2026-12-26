@@ -200,7 +200,7 @@ int fn_80049940(void);
 int fn_800BA7FC(int a);
 float fn_800E1020(void* v);
 void fn_800E1098(void* in, void* out, float f);
-int fn_800BB218(float f, Actor* a, int b, void* from, void* to, Actor* c, float* d, int* e, int* f2);
+int fn_800BB218(Actor* a, int b, void* from, void* to, Actor* c, float* d, int* e, int* f2, float f);
 void fn_800BAFF8(float a, float b, Actor* c, void* d, int e, int f, void* g);
 void fn_800BAF78(void* out, int a, int b, int c);
 void fn_800BB8B8(Actor* a, float* out);
@@ -861,7 +861,7 @@ float HostDriveSweep(Actor* a) {
                 int segB;
 
                 ConditionUpdateBit(a->st, 7, 0);
-                if (fn_800BB218(a->f900, a, a->i2C4, from, to, a, &part, &segA, &segB) == 0) {
+                if (fn_800BB218(a, a->i2C4, from, to, a, &part, &segA, &segB, a->f900) == 0) {
                     dest[0] = to[0];
                     dest[1] = to[1];
                     dest[2] = to[2];
@@ -886,7 +886,7 @@ float HostDriveSweep(Actor* a) {
                         int segC;
                         int segD;
 
-                        if (fn_800BB218(a->f900, a, a->i2C4, probe, to, a, &part2, &segC, &segD) == 0) {
+                        if (fn_800BB218(a, a->i2C4, probe, to, a, &part2, &segC, &segD, a->f900) == 0) {
                             dest[0] = to[0];
                             dest[1] = to[1];
                             dest[2] = to[2];

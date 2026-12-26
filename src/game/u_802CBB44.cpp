@@ -280,9 +280,9 @@ extern "C" int fn_800A1BC8(int a, int b, int id, int variant, int c);
 extern "C" int fn_8008F054(void);
 extern "C" void fn_8008EE1C(int handle, int frame, int a, Vec3* pos, void* work);
 extern "C" void fn_8009F63C(void* out, void* actor);
-extern "C" int fn_800BB218(double scale, void* a, int b, Vec3* localPos,
-                           Vec3* worldPos, void* c, int* out1, int* out2,
-                           int* out3);
+extern "C" int fn_800BB218(void* a, int b, Vec3* localPos, Vec3* worldPos,
+                           void* c, int* out1, int* out2, int* out3,
+                           double scale);
 void VFree(void* p);
 
 int ActorCollisionHitCallback(void* result, void* arg);
@@ -1092,8 +1092,8 @@ int StoneMenProbeWalkState(void* owner)
     worldPos.y = (float)(u32)sample.y * 1.1f + self->field088;
     worldPos.z = (float)(u32)sample.z * 1.1f + self->field08C;
 
-    if (fn_800BB218(self->field900, self, self->field2C4, &localPos, &worldPos,
-                    self, &out1, &out2, &out3) != 0) {
+    if (fn_800BB218(self, self->field2C4, &localPos, &worldPos, self,
+                    &out1, &out2, &out3, self->field900) != 0) {
         // Enter state 3 (the shared entry helper re-tests its argument).
         if (owner == 0)
             return 0;
@@ -1207,8 +1207,8 @@ int StoneMenBeginWalkState(void* owner)
     worldPos.y += self->field088;
     worldPos.z += self->field08C;
 
-    if (fn_800BB218(self->field900, self, self->field2C4, &localPos, &worldPos,
-                    self, &out1, &out2, &out3) != 0)
+    if (fn_800BB218(self, self->field2C4, &localPos, &worldPos, self,
+                    &out1, &out2, &out3, self->field900) != 0)
         return 0;
 
     fn_8016F120(lbl_804D3BE4[ctrl->field1C], &self->field024);
