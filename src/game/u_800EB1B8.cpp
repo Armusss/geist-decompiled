@@ -228,7 +228,7 @@ extern EffectKind gImpMeleeType;
 extern EffectKind gAsHeavyType;
 extern EffectKind lbl_803BD1F8;
 extern EffectKind lbl_803BD224;
-extern EffectKind lbl_803C0310;
+extern EffectKind gHermitSpitAmmoType;
 extern EffectKind lbl_803C49F0;
 
 // The "NULL" effect type (0x8039CC78): no handlers.
@@ -279,7 +279,7 @@ extern "C" void fn_800EB834(void) {
     EffectKindRegister(&gRivetEffectType);
     EffectKindRegister(&lbl_803BD1F8);
     EffectKindRegister(&lbl_803BD224);
-    EffectKindRegister(&lbl_803C0310);
+    EffectKindRegister(&gHermitSpitAmmoType);
     EffectKindRegister(&lbl_803C49F0);
     EffectKindRegister(&gStatueAmmoType);
     EffectKindRegister(&gDamageAreaType);
