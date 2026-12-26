@@ -197,7 +197,7 @@ int fn_80162610(Actor* a, void* sm, u32 msg);
 void fn_800CB8BC(Actor* a, int p1, int p2, int p3);
 void fn_8015A10C(int fx);
 void fn_80027690(int snd);
-void fn_8015A4AC(float a, float b, int fx, int pos, int c, int d, int e);
+void fn_8015A4AC(int fx, float a, int pos, int c, int d, float b, int e);
 void fn_800277B0(int snd, int pos, void* v, void* flags);
 int fn_80027A58(int a, int pos, void* v, int flags, int c);
 void fn_8016F120(int fx, void* pos);
@@ -511,7 +511,7 @@ int CordUpdate(void* aArg) {
     if (b->fx != 0 || b->sound != -1) {
         int bone = fn_8003A1F0(a->model, (int)a->pose, ModelAnimate(a->model, 0, 0));
         if (b->fx != 0) {
-            fn_8015A4AC(0.0f, 0.0f, b->fx, bone + lbl_804D35A4 * 0x30, 0, 0, 0);
+            fn_8015A4AC(b->fx, 0.0f, bone + lbl_804D35A4 * 0x30, 0, 0, 0.0f, 0);
         }
         if (b->sound != -1) {
             SoundParams v = gCordVec1;

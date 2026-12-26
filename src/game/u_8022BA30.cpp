@@ -123,7 +123,7 @@ void fn_8016EDD8(int handle, int* pos);
 int FxStart(void* fx, int a, int b);
 int fn_8015A570(float a, float b, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8, u8 p9, u8 p10, int p11, int p12);
 int fn_8015A78C(u8 p1, u8 p2, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8);
-void fn_8015A4AC(float a, float b, void* dst, void* src, int active, int arg, void* vec);
+void fn_8015A4AC(void* dst, float a, void* src, int active, int arg, float b, void* vec);
 int fn_800B4C50(float* pos, int actor, int p5, int p6, float value, float radius);
 void fn_8013EB40(u32 key, void* out);
 int fn_800F8AF4(int id);
@@ -371,7 +371,7 @@ int McgMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         g->arg = arg;
         if (g->unk34 == 0) {
             g->unk34 = (void*)fn_8015A570(2.22f, 1.0f, 0x77, 0x39, 0xF0, 0xFF, 0x77, 0x39, 0xF0, 0, 1, def->model);
-            fn_8015A4AC(0.001f * g->unk28, 0.0f, g->unk34, &g->shot, 0, 0, 0);
+            fn_8015A4AC(g->unk34, 0.001f * g->unk28, &g->shot, 0, 0, 0.0f, 0);
         }
         if (g->unk30 != -1) {
             fn_8016EEF4(g->unk30);
@@ -390,7 +390,7 @@ int McgMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         g->arg = arg;
         if (g->unk34 != 0) {
             g->unk20 = 1;
-            fn_8015A4AC(0.001f * g->unk28, 0.0f, g->unk34, &g->shot, 0, 0, 0);
+            fn_8015A4AC(g->unk34, 0.001f * g->unk28, &g->shot, 0, 0, 0.0f, 0);
             if (((arg >> 24) & 0xFF) == 2) {
                 fn_800B4C50(&g->shot.x, arg, 1, 0, 101.0f, 32000.0f);
             }
@@ -483,7 +483,7 @@ int McgMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         g->arg = arg;
         if (g->unk38 == 0) {
             g->unk38 = (void*)fn_8015A78C(0xFC, 0x7F, 4, 0xFF, 0xFC, 0x7F, 4, 0);
-            fn_8015A4AC(g->unk2C, 0.0f, g->unk38, &g->shot, 0, 0, 0);
+            fn_8015A4AC(g->unk38, g->unk2C, &g->shot, 0, 0, 0.0f, 0);
         }
         if (g->unk30 != -1) {
             fn_8016EEF4(g->unk30);
@@ -502,7 +502,7 @@ int McgMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         g->arg = arg;
         if (g->unk38 != 0) {
             g->unk20 = 1;
-            fn_8015A4AC(g->unk2C, 0.0f, g->unk38, &g->shot, 0, 0, 0);
+            fn_8015A4AC(g->unk38, g->unk2C, &g->shot, 0, 0, 0.0f, 0);
             if (((arg >> 24) & 0xFF) == 2) {
                 fn_800B4C50(&g->shot.x, arg, 1, 0, 101.0f, 32000.0f);
             }

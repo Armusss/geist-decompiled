@@ -27,7 +27,7 @@ void fn_800B4C50(float* pos, int arg, int a, int b, float f1, float f2);
 void* fn_8015A78C(u8 p1, u8 p2, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8);
 void fn_80159AF4(void* light, u8 r, u8 g, u8 b);
 void fn_8015A10C(void* light);
-void fn_8015A4AC(float a, void* light, void* shot, int active, int arg, float b, void* pos);
+void fn_8015A4AC(void* light, float a, void* shot, int active, int arg, float b, void* pos);
 void fn_8000F550(short* ids, int count);
 void fn_80163854(int player, int a, int b);
 int SendMsg(int target, int msg, void* data);
@@ -436,7 +436,7 @@ int SplineGunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
     case 0x315A1A7F:
         memcpy(&g->shot, data, 0x60);
         if (g->light) {
-            fn_8015A4AC(g->progress, g->light, &g->shot, 1, g->color, g->length, &((ShotHit*)data)->x);
+            fn_8015A4AC(g->light, g->progress, &g->shot, 1, g->color, g->length, &((ShotHit*)data)->x);
             if (((arg >> 24) & 0xFF) == 2) {
                 fn_800B4C50(&g->shot.x, arg, 2, 1, 101.0f, 32000.0f);
             }

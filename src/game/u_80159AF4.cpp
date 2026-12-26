@@ -306,7 +306,7 @@ void fn_8015A050();
 void* fn_8015A0A4(void*, short);
 void fn_8015A10C(void*);
 void fn_8015A1A0(f32, struct GrenadeFx*);
-void fn_8015A4AC(f32, f32, void*, void*, int, int, void*);
+void fn_8015A4AC(void* dst, f32 a, void* src, int active, int arg, f32 b, void* vec);
 int fn_8015A570(f32, f32, u8, u8, u8, u8, u8, u8, u8, u8, int, int);
 int fn_8015A78C(u8, u8, u8, u8, u8, u8, u8, u8);
 void fn_8015A934(void*, int, unsigned);
@@ -687,7 +687,7 @@ static inline void FxLightSet(f32 b, FxLight* l, const PlaceF* src, int active, 
     l->pos.z = 0.0f;
 }
 
-void fn_8015A4AC(f32 a, f32 b, void* dst, void* src, int active, int arg, void* vec) {
+void fn_8015A4AC(void* dst, f32 a, void* src, int active, int arg, f32 b, void* vec) {
     if (dst == 0) {
         return;
     }
