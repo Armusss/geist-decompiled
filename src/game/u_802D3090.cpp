@@ -7,6 +7,7 @@
 #include <dolphin/types.h>
 #include "game/types.h"
 #include <string.h>
+#include "game/fabs.h"
 
 struct Actor;
 
@@ -40,12 +41,10 @@ struct BehHost {
     HomeTarget* home;     // 0xE4
     float scale;          // 0xE8
     u8 padEC[0x4];
-    struct TrailRef* trail; // 0xF0
+    void* trail;            // 0xF0: the TrailRef while the behaviour runs
 };
 
 struct TrailRef {
-    ~TrailRef() { TrailDestroy(handle); }
-    static void operator delete(void* p) { VFree(p); }
     int handle;
     int unk04;
 };
@@ -169,9 +168,7 @@ int fn_80183DD0();
 // Turn rate of the homing shot.
 extern "C" float lbl_804D3CD8 = 50.0f;
 
-static inline float Clamp01(float t) {
-    return t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
-}
+static inline float Clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
 extern "C" bool fn_802D3090(const void* behp, void* hostp, float dt) {
     const BehInst* beh = (const BehInst*)behp;
@@ -200,7 +197,6 @@ extern "C" bool fn_802D3090(const void* behp, void* hostp, float dt) {
         AimQuery q;
         PlaceF place;
         int x, y, z;
-        float t, tz, tx;
 
         q.asset = AssetFind(0xF1754BF2, 0x0021C5E0);
         if (SendMsg(home->handle, 0x412, &q) != 0) {
@@ -222,11 +218,10 @@ extern "C" bool fn_802D3090(const void* behp, void* hostp, float dt) {
         fn_8016D440(&dir, &host->vel);
         fn_8016D614(&turn, &turn, &dir);
         EulerNormalize(&turn, &turn);
-        tz = turn.z;
-        tx = turn.x;
-        t = Clamp01(0.001f * (lbl_804D3CD8 * dt) / (__fabsf(tz) + __fabsf(tx)));
-        dir.z += tz * t;
-        dir.x += tx * t;
+        float angle = FAbs(turn.z) + FAbs(turn.x);
+        float t = Clamp(0.001f * (lbl_804D3CD8 * dt) / angle, 0.0f, 1.0f);
+        dir.z += turn.z * t;
+        dir.x += turn.x * t;
         fn_8016D4EC(&fwd, &dir);
         MtxSetEuler((Mtx34*)&place, &dir);
         place.pos.x = host->cell.x;
@@ -296,8 +291,12 @@ extern "C" void fn_802D3554(void* behp, void* hostp) {
 extern "C" void fn_802D35B8(void* behp, void* hostp) {
     BehHost* host = (BehHost*)hostp;
 
-    if (host->trail != 0) {
-        delete host->trail;
+    void* p = host->trail;
+
+    if (p != 0) {
+        TrailRef* t = (TrailRef*)p;
+        TrailDestroy(t->handle);
+        VFree(t);
         host->trail = 0;
     }
 }

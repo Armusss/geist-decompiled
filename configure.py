@@ -968,7 +968,7 @@ config.libs = [
             Object(Matching, "game/u_802D221C.cpp"),  # "Damage Area" effect type (split from u_802CED5C)
             Object(Matching, "game/u_802D2448.cpp"),  # "STATUE BEAM" effect type (split from u_802CED5C)
             Object(Matching, "game/u_802D2DD0.cpp"),  # "Statue Ammo" effect type (split from u_802CED5C)
-            Object(NonMatching, "game/u_802D3090.cpp"),  # split from u_802CED5C
+            Object(Matching, "game/u_802D3090.cpp"),  # split from u_802CED5C
             Object(Matching, "game/u_802D36E4.cpp"),  # ThermoBeh-like behaviour (split from u_802CED5C)
             Object(Matching, "game/u_802D439C.cpp"),
             Object(NonMatching, "game/u_802D4D18.cpp"),  # pinned
