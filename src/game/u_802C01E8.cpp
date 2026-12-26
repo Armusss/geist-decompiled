@@ -1245,8 +1245,8 @@ extern "C" bool fn_802C28EC(int* pos, int* dir) {
 // the caller. The spawn check uses the larger of scale and speed.
 // Other units still call this under its placeholder name, so the symbol keeps C
 // linkage; descriptive name: SpawnEffectParticleEx.
-extern "C" bool fn_802C2AEC(int* start, int* dir, float scale, float speed, float size,
-                            float angle, u8* color, s16 id, u8 life, u8 alpha, int unk28) {
+extern "C" bool fn_802C2AEC(int* start, int* dir, u8* color, s16 id, u8 life,
+                            u8 alpha, int unk28, float scale, float speed, float size, float angle) {
     float pos[3];
     float vec[3];
     EffectParticle* p;
