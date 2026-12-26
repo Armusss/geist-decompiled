@@ -43,6 +43,11 @@ struct Actor : Placement {
     u32 flags4C;            // 0x4C
 };
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 struct Msg {
     Actor* actor;           // 0x00
     int arg1;               // 0x04
@@ -52,6 +57,14 @@ struct Msg {
     int arg5;               // 0x14
     int arg6;               // 0x18
     int arg7;               // 0x1C
+};
+
+// Message 0x414: the same message, seen as a placement (LightFxSetPlace reads these fields).
+struct PlaceMsg {
+    Actor* actor;           // 0x00
+    float dt;               // 0x04
+    int unk08;
+    PlaceF* place;          // 0x0C
 };
 
 // Functions called from other units under their placeholder names.
@@ -564,14 +577,6 @@ void DebugDrawAxes(Vec3* pos, void* m, float size);
 void VecSwapXY(IVec3* out, IVec3* in);
 void FixedToRad(Vec3* out, const IVec3* in);
 
-// Message 0x414: places the light, and skips its own update this frame.
-static inline int LightFxPlace(void* data) {
-    Msg* m = (Msg*)data;
-    LightFxSetPlace(m);
-    m->actor->flags4C |= 0x400;
-    return 1;
-}
-
 // Message 0x41E: reads a property.
 static inline int LightFxGetProperty(LightInst* inst, Msg* m) {
     switch (m->arg1) {
@@ -669,8 +674,13 @@ int LightFxMsg(int msg, Msg* m) {
     u32 index = id & 0xFFFFFF;
 
     switch (msg) {
-    case 0x414:
-        return LightFxPlace(m);
+    case 0x414: {
+        // Places the light, and skips its own update this frame.
+        PlaceMsg* place = (PlaceMsg*)m;
+        LightFxSetPlace((Msg*)place);
+        place->actor->flags4C |= 0x400;
+        return 1;
+    }
     }
     if (fn_800C5210(id, msg, m) == 0) {
         char buf[4];
@@ -777,8 +787,9 @@ int LightFxMsg(int msg, Msg* m) {
 
 // Message 0x414: copies a placement into the light and applies it.
 int LightFxSetPlace(Msg* m) {
-    PlaceF* src = (PlaceF*)m->arg3;
-    LightInst* inst = (LightInst*)m->actor;
+    PlaceMsg* msg = (PlaceMsg*)m;
+    PlaceF* src = msg->place;
+    LightInst* inst = (LightInst*)msg->actor;
     Vec3 a;
     Vec3 b;
     if (src != NULL) {
@@ -791,7 +802,7 @@ int LightFxSetPlace(Msg* m) {
         fn_800A02C0(&inst->mtx, &a, 2);
         fn_800A02C0(&inst->mtx, &b, 1);
     }
-    LightFxUpdate(*(float*)&m->arg1, (u8*)inst + 0x50, 0);
+    LightFxUpdate(msg->dt, (u8*)inst + 0x50, 0);
     return 1;
 }
 
@@ -832,7 +843,7 @@ struct FxTouchEntry {
 class FxList : public Buffer {
 public:
     virtual ~FxList() { Free(); }
-    FxTouchEntry* At(int pos) { return (FxTouchEntry*)&mUnk0C[pos]; }
+    FxTouchEntry* End() const { return (FxTouchEntry*)(mUnk0C + mLength); }
     static void* operator new(unsigned long n) { return VAlloc(n); }
     static void operator delete(void* p) { VFree(p); }
 };
@@ -1063,7 +1074,7 @@ void fn_8016D864(void* out, int src);
 int fn_8016F120(int fx, void* pos);
 void fn_800A0030(void* out, void* a, void* b);
 }
-extern "C" char* lbl_804D29A8;
+char* lbl_804D29A8 = "[TRIGBX]";
 void ActorGetMatrix(Mtx34* m, const Actor* a);
 void* GetPlayer();
 int PlayerInHost(Actor* a);
@@ -1345,16 +1356,15 @@ static inline int FxSave(FxMsgStream* s) {
     int i;
     int count = lbl_804D4578;
     int words = count / 32 + (count % 32 != 0) + 1;     // the count, then a bit each
-    int size = words * 4;
     u32* bits;
     u32 tag;
-    if (s->remaining < size + 4) {
+    if (s->remaining < words * 4 + 4) {
         s->status = 0;
         return 0;
     }
     tag = StrHash(lbl_804D29A8);
     StreamWrite(s, &tag, 4);
-    bits = (u32*)StreamTake(s, size);
+    bits = (u32*)StreamTake(s, words * 4);
     *bits++ = lbl_804D4578;
     memset(bits, 0, (words - 1) * 4);
     for (i = 0; i < lbl_804D4578; i++) {
@@ -1406,7 +1416,7 @@ static inline void FxLeave(Actor* fx, FxDef* def, Actor* other) {
                         size = lbl_804D457C->mLength;
                         if (size != 0) {
                             // back to the sound of the marker touched before this one
-                            FxTouchEntry* last = lbl_804D457C->At(size - sizeof(FxTouchEntry));
+                            FxTouchEntry* last = lbl_804D457C->End() - 1;
                             int handle = -1;
                             FxInst* marker = &lbl_804D4574[last->id & 0xFFFFFF];
                             FadeTask* t;

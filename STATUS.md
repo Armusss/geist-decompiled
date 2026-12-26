@@ -1734,3 +1734,16 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - Tried, not kept: EnemyCopyState 28, fn_801AF7EC 36, fn_801B3DE8 94, fn_800CEEC8/fn_800CF064 (retail reloads the list end each turn), fn_800C9D3C 16 and
   fn_800C99E8 7 (declaration order), FxListSpawnAll 29, HazardZoneNodeCheck 11, HazardMsgHandler 26, HazardActorInit 56, PlayerUpdateGunMotion 483.
 - u_80181644: a target local in each block brings fn_80181DDC and fn_80182BB0 to retail's size (raw 49 and 53), but objdiff scores them 0.04 lower: not kept.
+
+### 2026-12-25 sonnet-1 p106 (Phase 2; u_800E48A0 linked; u_80294548 and u_80181644 fully matched, not linked)
+- u_800E48A0 linked from source (.rodata 80344F48, .data 8039C458 its jump table only, .bss 80455810 model lights, .sdata2 804D71F0).
+- u_80294548 70/70: fn_80295398 28->0, fn_80294CBC 1->0. Before linking: its list vtables 803C0060/80 are the template instance u_8025ECF8 names ShellName(Base) (needs a
+  shared type and new base names), 0x64 unreferenced zero bytes at 803C2FEC, and the .sdata2 order of functions defined extern "C".
+- u_80181644 11/11: fn_80181644 131->0, fn_80181DDC 49->0, fn_80182BB0 53->0. Before linking: retail's .sdata2 has 40.0f (804D8324) before fn_801838F8's constants; ours
+  pools it at its only use in fn_80183B98. Probably a dead-stripped function; not invented.
+- u_8024CAA0: CamRailUpdate 29->0 (`__FfP6CamObjP8CamActor` -> `__FfPC6CamObjP8CamActor`), ScannableRailMove 122->115 (2 with a const void* first parameter, name unchanged).
+- u_800C99E8 37/43: fn_800C99E8 7->0, fn_800C9D3C 16->0, fn_800CEEC8 57->0, fn_800CF064 53->0, fn_800CA1B0 430->66, fn_800CDD10 382->14 (FPR ranks of `limit` and `diff`).
+  fn_800CCA88 294 unchanged (retail reloads v.x only).
+- u_800776FC 43/45: LightFxMsg 3->0, FxMsg 774->41. u_801AE50C: fn_801B18CC 3->0. u_8006C604: fn_800758E4 55->38.
+- Tried, not kept: fn_80184BCC 7, fn_80184A70 87, FxListSpawnAll 29, fn_801AE50C 7, EnemyCopyState 28, fn_800769A0 7, fn_80264D5C 26, GhostShotDrawSprite 33,
+  GhostShotDrawAll 58, AllyUpdate 107.

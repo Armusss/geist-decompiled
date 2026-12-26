@@ -156,7 +156,7 @@ struct MoveOwner {
     float aimYawGoal;  // 0x2B0
     u8 pad2B4[0xC];
     int state2C0;      // 0x2C0
-    u32 unk2C4;        // 0x2C4: handed to fn_800BB218
+    int unk2C4;        // 0x2C4: handed to fn_800BB218
     u8 pad2C8[0x330];
     struct PoseSnapList* snaps; // 0x5F8: saved poses
     u8 pad5FC[0x8];
@@ -258,7 +258,7 @@ int fn_800BF2D0(Vec3* pos);
 void fn_800BC5A8(MoveOwner* o, Vec3* point);
 void fn_800E0E9C(IVec3* out, IVec3* in, int length);
 void fn_800BB8B8(MoveOwner* o, Vec3* out);
-void fn_800BAFF8(MoveOwner* o, Vec3* step, int cell, int side, Vec3* target, float frac, float length);
+void fn_800BAFF8(float frac, float length, MoveOwner* o, Vec3* step, int cell, int side, Vec3* target);
 void fn_800BAF78(Vec3* out, u32 mask, int cell, int side);
 }
 float __fabsf(float x);
@@ -283,6 +283,13 @@ extern "C" int fn_80049940();
 extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags, float value, float radius);
 extern "C" int fn_8016F120(int sound, int* pos);
 
+// The larger of two ints (retail: srawi/andc on a copy of the argument).
+static inline int MaxI(int a, int b) { return a < b ? b : a; }
+
+// Clamps of a step to the remaining angle (retail compares the argument registers directly, without a copy).
+static inline float MinF(float a, float b) { return a < b ? a : b; }
+static inline float MaxF(float a, float b) { return a > b ? a : b; }
+
 //@@800C99E8
 // Keeps up to three saved poses: the wanted count follows the frame time scaled into [lo, hi]; the oldest
 // poses are freed down to one less than it, then the current bone poses are saved with the two frame bytes.
@@ -293,8 +300,7 @@ extern "C" void fn_800C99E8(MoveOwner* o, u8 frameA, u8 frameB, int lo, int hi, 
         float t = o->snapRate * fn_802A2080();
         int n = lo + (int)((t - 1.0f) / span * (float)(hi - lo));
         count = n < 0 ? 0 : (n > 3 ? 3 : n);
-        int keep = count - 1;
-        while (o->snaps->Count() > (u32)(keep < 0 ? 0 : keep)) {
+        while (o->snaps->Count() > (u32)MaxI(count - 1, 0)) {
             VFree(o->snaps->Begin()->bones);
             o->snaps->Erase((char*)o->snaps->Begin(), sizeof(PoseSnap));
         }
@@ -337,12 +343,13 @@ extern "C" void fn_800C9C68(MoveOwner* o) {
 // byte to its second across the list.
 extern "C" void fn_800C9D3C(MoveOwner* o) {
     if (o->snaps != 0) {
+        u8* map;
         int handle = fn_800390D8(o->model, o->link->node);
-        u8* map = ModelAnimate(o->model, 0, 0);
+        map = ModelAnimate(o->model, 0, 0);
         int i;
 
         for (i = 0; i < o->snaps->Count(); i++) {
-            PoseSnap* s = &(*o->snaps)[i];
+            PoseSnap* s = (PoseSnap*)((char*)o->snaps->Begin() + i * sizeof(PoseSnap));
             Mtx34* mtx = fn_8003A1F0(handle, (Bone*)s->bones, map);
             float alpha = ((s->frameB - s->frameA) * ((float)i / (float)o->snaps->Count()) + s->frameA) / 255.0f;
             int desc[15];
@@ -471,6 +478,7 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         PlaceF place;
         MoveBone pose;
         Vec3 euler;
+        Vec3 dir;
         int i;
 
         if (root != 0) {
@@ -513,7 +521,6 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         MtxGetEuler(&euler, (Mtx34*)&place);
         EulerNormalize(&euler, &euler);
         if (target != 0) {
-            Vec3 dir;
             Vec3 diff;
             diff.x = target->x - place.pos.x;
             diff.y = target->y - place.pos.y;
@@ -523,14 +530,15 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         } else {
             o->aimYawGoal = euler.z;
         }
-        float yaw = euler.z;
-        float turn = o->aimYawGoal - yaw;
+        float dist;
+        float yaw;
+        float turn = o->aimYawGoal - (yaw = euler.z);
         if (turn >= 180.0f) {
             turn -= 360.0f;
         } else if (turn < -180.0f) {
             turn += 360.0f;
         }
-        float dist = __fabsf(turn);
+        dist = __fabsf(turn);
         if (dist < 5.0f) {
             if (target == 0) {
                 o->aimYaw = yaw;
@@ -548,13 +556,9 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
             delta += 360.0f;
         }
         if (delta > 1.1920929e-7f) {
-            float step = 175.0f * o->time138 / 1000.0f;
-            step = step < delta ? step : delta;
-            o->aimYaw += step;
+            o->aimYaw += MinF(175.0f * o->time138 / 1000.0f, delta);
         } else if (delta < -1.1920929e-7f) {
-            float step = -(175.0f * o->time138 / 1000.0f);
-            step = step > delta ? step : delta;
-            o->aimYaw += step;
+            o->aimYaw += MaxF(-(175.0f * o->time138 / 1000.0f), delta);
         }
         if (o->aimYaw >= 180.0f) {
             o->aimYaw -= 360.0f;
@@ -565,7 +569,7 @@ extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3*
         if (rest >= 180.0f) {
             rest -= 360.0f;
         } else if (rest < -180.0f) {
-            rest += 360.0f;
+            rest = 360.0f + rest;
         }
         float share = rest / (float)(tip - base + 1);
 
@@ -662,6 +666,32 @@ extern "C" void fn_800CAD0C(MoveOwner* o, u8 stop) {
         fn_800E1098(o->vel, o->vel, speed);
     }
 }
+// Tells whether a vector is (nearly) zero: the zero test of the shared VecNormalize block as a helper of its
+// own (same inline as in u_8002A274, u_8006C604 and u_801AE50C); fn_800CDD10 has the test without the rest.
+static inline int VecIsZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
+static inline void VecSub(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+static inline float VecLenSq(const Vec3* v) {
+    return v->x * v->x + v->y * v->y + v->z * v->z;
+}
+
+// Member by member: retail keeps the three values in registers (fn_800CDD10); a struct copy loads them again.
+static inline void VecCopy(Vec3* out, const Vec3* in) {
+    out->x = in->x;
+    out->y = in->y;
+    out->z = in->z;
+}
+
 // Square-root normalize, C stand-in for the VecNormalize asm block (only usable once the unit matches).
 static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
     float len;
@@ -1598,20 +1628,23 @@ extern "C" float fn_800CDBE0(MoveOwner* o, Vec3* out) {
 }
 // Moves the owner by one step of its velocity: collides against zones, slides along walls and stops short of
 // actors in the way. Returns the fraction of the step that was covered.
-extern "C" float fn_800CDD10(MoveOwner* o) {
+extern "C" float fn_800CDD10(void* owner) {
+    MoveOwner* o = (MoveOwner*)owner;
     float result = 1.0f;
 
     if (o->state2C0 != 1 && o->unk2C4 == -1) {
-        o->vel[0] = o->vel[1] = o->vel[2] = 0.0f;
+        o->vel[0] = 0.0f;
+        o->vel[1] = 0.0f;
+        o->vel[2] = 0.0f;
         o->type26C = 0;
         return 0.0f;
     }
 
-    Vec3 step;
-    Vec3 start;
-    Vec3 target;
     Vec3 probe;
     Vec3 end;
+    Vec3 target;
+    Vec3 step;
+    Vec3 start;
     float t = o->time138 / 1000.0f;
     step.x = o->vel[0] * t;
     step.y = o->vel[1] * t;
@@ -1635,18 +1668,15 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     Vec3 limit;
     Vec3 diff;
     fn_800BB8B8(o, &limit);
-    diff.x = limit.x - o->x84;
-    diff.y = limit.y - o->y88;
-    diff.z = limit.z - o->z8C;
-    float az = __fabsf(limit.z);
-    float ay = __fabsf(limit.y);
-    float ax = __fabsf(limit.x);
-    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) && step.x * step.x + step.y * step.y + step.z * step.z
-                                      > diff.x * diff.x + diff.y * diff.y + diff.z * diff.z) {
-        end = limit;
-        target = limit;
+    VecSub(&diff, &limit, (Vec3*)&o->x84);
+    if (!VecIsZero(&limit) && VecLenSq(&step) > VecLenSq(&diff)) {
+        VecCopy(&end, &limit);
+        VecCopy(&target, &limit);
     }
 
+    float frac;
+    int cell;
+    int side;
     if (fn_80049940() == 0 && fn_800BA7FC(0x2B) == 0) {
         float hitT;
         MoveOwner* other;
@@ -1679,20 +1709,17 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     }
 
     if (o->state2C0 != 1) {
-        float frac;
-        int cell;
-        int side;
-
         ConditionUpdateBit(o->cond270, 7, 0);
         if (fn_800BB218(o, o->unk2C4, &start, &target.x, o, &frac, &cell, &side, o->radius900)) {
-            float length = fn_800E1020(&step.x) * (1.0f - frac);
+            float length = fn_800E1020(&step.x);
             float frac2;
             int cell2;
             int side2;
 
+            length *= 1.0f - frac;
             frac = 0.0f;
             ConditionUpdateBit(o->cond270, 7, 1);
-            fn_800BAFF8(o, &step, cell, side, &target, frac, length);
+            fn_800BAFF8(frac, length, o, &step, cell, side, &target);
             step.x *= frac;
             step.y *= frac;
             step.z *= frac;
@@ -1716,7 +1743,7 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
             } else {
                 end = target;
             }
-            result = result < frac ? result : frac;
+            result = MinF(result, frac);
         } else {
             end = target;
         }
@@ -1867,9 +1894,9 @@ extern "C" int fn_800CEE08(void* self, u32 id) {
         return 0;
     return 1;
 }
-// Whether a hash is in the list (inlined four times below).
-static inline int MoveListHas(BufferArray<u32>* list, u32 hash) {
-    for (u32* p = list->Begin(); p != list->End(); p++) {
+// Whether the owner's list holds a hash (inlined four times below).
+static inline int MoveOwnerKnows(MoveOwner* o, u32 hash) {
+    for (u32* p = o->known->Begin(); p != o->known->End(); p++) {
         if (*p == hash) {
             return 1;
         }
@@ -1894,11 +1921,11 @@ extern "C" int fn_800CEEC8(MoveOwner* self, u32 id) {
         if (HasCondition(other->cond270, 0xB) != 0) {
             return 0;
         }
-        if (MoveListHas(self->known, other->kind908)) {
+        if (MoveOwnerKnows(self, other->kind908)) {
             return 0;
         }
     } else if (type == 2) {
-        if (MoveListHas(self->known, 0x30029DB3)) {
+        if (MoveOwnerKnows(self, 0x30029DB3)) {
             return 0;
         }
     } else if (type == 1) {
@@ -1922,11 +1949,11 @@ extern "C" int fn_800CF064(MoveOwner* self, u32 id) {
         if (HasCondition(other->cond270, 0xB) != 0) {
             return 0;
         }
-        if (MoveListHas(self->known, other->kind908)) {
+        if (MoveOwnerKnows(self, other->kind908)) {
             return 0;
         }
     } else if (type == 2) {
-        if (MoveListHas(self->known, 0x30029DB3)) {
+        if (MoveOwnerKnows(self, 0x30029DB3)) {
             return 0;
         }
     }

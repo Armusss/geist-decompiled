@@ -4574,16 +4574,14 @@ extern "C" void fn_80075560(u8* p, float dt)
 // the whole block in fn_800758E4.
 static inline void PlayerGroundVelocity(Vec3* out, u8* p, float dt)
 {
-    float nx = 0.000244140625f * *(int*)(p + 0x604);
-    float ny = 0.000244140625f * *(int*)(p + 0x608);
-    float nz = 0.000244140625f * *(int*)(p + 0x60C);
-    float cx = *(float*)(p + 0x654) * nz - *(float*)(p + 0x658) * ny;
-    float cy = *(float*)(p + 0x658) * nx - *(float*)(p + 0x650) * nz;
-    float cz = *(float*)(p + 0x650) * ny - *(float*)(p + 0x654) * nx;
+    Vec3 n;
+    Vec3 side;
 
-    out->y = nz * cx - nx * cz;
-    out->z = nx * cy - ny * cx;
-    out->x = ny * cz - nz * cy;
+    n.x = 0.000244140625f * *(int*)(p + 0x604);
+    n.y = 0.000244140625f * *(int*)(p + 0x608);
+    n.z = 0.000244140625f * *(int*)(p + 0x60C);
+    VecCross(&side, (Vec3*)(p + 0x650), &n);
+    VecCross(out, &n, &side);
     fn_800E1098(dt * fn_800E1020((float*)(p + 0x650)), &out->x, &out->x);
     out->z = Max(0.0f, out->z);
 }
@@ -4601,6 +4599,7 @@ extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
     Vec3 before;
     Vec3 after;
     float floor;
+    float height;
     float diff;
 
     normal.x = 0;
@@ -4610,16 +4609,10 @@ extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
     fn_8009F5B0(p);
     fn_8009F50C(&local.x, &normal.x);
 
-    {
-        float az = __fabsf(*(float*)(p + 0x658));
-        float ax = __fabsf(*(float*)(p + 0x650));
-        float ay = __fabsf(*(float*)(p + 0x654));
-
-        if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) != 0)
-            PlayerGroundVelocity(&before, p, dt);
-        else
-            before.z = 0.0f;
-    }
+    if (!VecIsZero((Vec3*)(p + 0x650)))
+        PlayerGroundVelocity(&before, p, dt);
+    else
+        before.z = 0.0f;
 
     pos.x = *(int*)(p + 0x24);
     pos.y = *(int*)(p + 0x28);
@@ -4688,8 +4681,6 @@ extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
     }
     if (diff < 0.0f)
     {
-        float height;
-
         if ((*(u32*)(p + 0x7B4) & 0x40000) == 0)
             g->fallSpeed += dt * *(float*)(*(int*)(p + 0x738) + 0x7C);
         if (g->fallSpeed < -20.0f)

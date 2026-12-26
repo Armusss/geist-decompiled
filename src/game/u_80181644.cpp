@@ -25,7 +25,11 @@ struct HitTarget {
     u32* type;                            // 0xC4
     u8 padC8[0x840];
     u32 unk908;                           // 0x908
-    u8 pad90C[0x1DD8];
+};
+
+// The same object when it is a player: the host it possesses.
+struct HitPlayer {
+    u8 pad00[0x26E4];
     HitTarget* host;                      // 0x26E4
 };
 
@@ -53,8 +57,8 @@ struct SweepCtx {
 struct BehDesc {
     u32 hash;                                                    // 0x00
     int (*start)(BehKind* kind, Projectile* p);                  // 0x04
-    int (*update)(BehKind* kind, Projectile* p, float dt);       // 0x08
-    int (*blocked)(BehKind* kind, Projectile* p, SweepHit* hit); // 0x0C
+    int (*update)(const BehKind* kind, Projectile* p, float dt);       // 0x08
+    int (*blocked)(const BehKind* kind, Projectile* p, SweepHit* hit); // 0x0C
     int (*filter)(SweepHit* hit, SweepCtx* ctx);                 // 0x10
     void (*stop)(BehKind* kind, Projectile* p);                  // 0x14
     void (*notify)(BehKind* kind, Projectile* p);                // 0x18
@@ -80,7 +84,7 @@ struct BehKind {
     float unk38;          // 0x38
     float unk3C;          // 0x3C
     float unk40;          // 0x40
-    BehDesc* desc;        // 0x44
+    const BehDesc* desc;  // 0x44
 };
 
 struct ProjSpawn {
@@ -228,8 +232,8 @@ inline int QueryName(int* out, int target, unsigned long hash) {
     return r;
 }
 
-bool fn_80181644(void* behp, void* hostp) {
-    BehKind* kind = (BehKind*)behp;
+bool fn_80181644(const void* behp, void* hostp) {
+    const BehKind* kind = (const BehKind*)behp;
     Projectile* p = (Projectile*)hostp;
     SweepCtx ctx;
     IVec3 d;
@@ -276,8 +280,6 @@ bool fn_80181644(void* behp, void* hostp) {
     } else {
         DamageMsg msg;
         float amount;
-        int owner;
-        HitTarget* target;
         if (fn_80049940()) {
             amount = kind->count2 * p->scale;
             if ((int)(hit.obj->handle >> 24) == 2) {
@@ -290,8 +292,7 @@ bool fn_80181644(void* behp, void* hostp) {
             }
         }
         msg.source = p;
-        owner = p->id;
-        msg.owner = owner;
+        msg.owner = p->id;
         msg.hash = kind->hash1C;
         msg.amount = amount;
         msg.force = kind->unk18;
@@ -304,11 +305,11 @@ bool fn_80181644(void* behp, void* hostp) {
         msg.normal = hit.normal;
         msg.unk18 = hit.unk18;
         msg.material = hit.material;
-        target = hit.obj;
-        msg.target = target;
-        u32 handle = target->handle;
+        msg.target = hit.obj;
+        u32 handle = hit.obj->handle;
         int type = handle >> 24;
-        if (type == 0x13 && (int)((u32)owner >> 24) == 2) {
+        if (type == 0x13 && (int)((u32)p->id >> 24) == 2) {
+            HitTarget* target = hit.obj;
             int handled = 0;
             SweepHit h = hit;
             int v;
@@ -336,7 +337,7 @@ bool fn_80181644(void* behp, void* hostp) {
             }
         } else if (type == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)handle != p->id) {
-            HitTarget* player = target;
+            HitPlayer* player = (HitPlayer*)hit.obj;
             SweepHit h = hit;
             int v;
             QueryName(&v, 0x4B000000, 0x0E83B88B);
@@ -377,8 +378,8 @@ static inline void VecSet(Vec3& v, float x, float y, float z) {
     v.z = z;
 }
 
-int fn_80181DDC(void* behp, Projectile* p, float dt) {
-    BehKind* kind = (BehKind*)behp;
+int fn_80181DDC(const void* behp, Projectile* p, float dt) {
+    const BehKind* kind = (const BehKind*)behp;
     SweepCtx ctx;
     SweepHit hit;
 
@@ -571,7 +572,7 @@ int fn_80181DDC(void* behp, Projectile* p, float dt) {
             }
         } else if (group == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)handle != p->id) {
-            HitTarget* target = hit.obj;
+            HitPlayer* player = (HitPlayer*)hit.obj;
             SweepHit h = hit;
             IVec3 dist;
             int v;
@@ -586,10 +587,10 @@ int fn_80181DDC(void* behp, Projectile* p, float dt) {
             dist.y = box[4] - box[1];
             dist.z = box[5] - box[2];
             other = (kind->desc->hash == 0x3E8A8A7C) ? 1 : 0;
-            if (!PlayerInHost((Actor*)target)) {
+            if (!PlayerInHost((Actor*)player)) {
                 return 0;
             }
-            if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
+            if (player->host == 0 || (int)(player->host->handle >> 24) != 0x13) {
                 return 0;
             }
             fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
@@ -603,9 +604,8 @@ int fn_80181DDC(void* behp, Projectile* p, float dt) {
 }
 
 // Sweep-only update (the projectile is moved elsewhere): the second half of fn_80181DDC.
-int fn_80182BB0(void* behp, void* hostp) {
-    BehKind* kind = (BehKind*)behp;
-    Projectile* p = (Projectile*)hostp;
+int fn_80182BB0(const void* behp, Projectile* p) {
+    const BehKind* kind = (const BehKind*)behp;
     SweepCtx ctx;
     IVec3 d;
     int box[6];
@@ -772,7 +772,7 @@ int fn_80182BB0(void* behp, void* hostp) {
             }
         } else if (group == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)handle != p->id) {
-            HitTarget* target = hit.obj;
+            HitPlayer* player = (HitPlayer*)hit.obj;
             SweepHit h = hit;
             IVec3 dist;
             int v;
@@ -787,10 +787,10 @@ int fn_80182BB0(void* behp, void* hostp) {
             dist.y = box[4] - box[1];
             dist.z = box[5] - box[2];
             other = (kind->desc->hash == 0x3E8A8A7C) ? 1 : 0;
-            if (!PlayerInHost((Actor*)target)) {
+            if (!PlayerInHost((Actor*)player)) {
                 return 0;
             }
-            if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
+            if (player->host == 0 || (int)(player->host->handle >> 24) != 0x13) {
                 return 0;
             }
             fn_801ED8CC(1, &h, 2000, 1, &dist, 0, !other, 300.0f, 100.0f);
@@ -801,6 +801,11 @@ int fn_80182BB0(void* behp, void* hostp) {
     }
     return 1;
 }
+
+// Ends of the two long trails in the projectile's own space (0x80346FE8, 0x80346FF4: in front of the short
+// trail's own literal, so they are file constants).
+static const Vec3 sBackTrail = {0.0f, -1536.0f, 0.0f};
+static const Vec3 sLongTrail = {0.0f, 2048.0f, 0.0f};
 
 void fn_801837FC(BehKind* kind, Projectile* p) {
     Mtx34 m;
@@ -842,7 +847,7 @@ void fn_801838F8(BehKind* kind, Projectile* p) {
 }
 
 void fn_801839D4(BehKind* kind, Projectile* p) {
-    Vec3 off = {0.0f, 2048.0f, 0.0f};
+    Vec3 off = sLongTrail;
     PlaceF m;
     Vec3 end;
     float t = Clamp(1.0f - p->age / 1500.0f, 0.0f, 1.0f);
@@ -868,7 +873,7 @@ void fn_801839D4(BehKind* kind, Projectile* p) {
 }
 
 void fn_80183B98(BehKind* kind, Projectile* p) {
-    Vec3 off = {0.0f, -1536.0f, 0.0f};
+    Vec3 off = sBackTrail;
     PlaceF m;
     Vec3 end;
     float t = (p->state & 0x10) ? Clamp(1.0f - p->age / 800.0f, 0.0f, 1.0f)

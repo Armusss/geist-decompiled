@@ -350,7 +350,7 @@ static inline void CarrierSend41D(int id) {
 void ModelFreeIds(short* ids, int count);
 void ModelLoadIds(short* ids, int count);
 void TextureLoad(short* ids, int count);
-void fn_8000F550(short* ids, int count);
+extern "C" void fn_8000F550(short* ids, int count);
 extern "C" void fn_8000F60C(int handle);
 extern "C" void fn_8000F874(int handle);
 extern "C" void fn_8016EEF4(int sound);
@@ -408,7 +408,6 @@ extern "C" int fn_80295634(void* p);
 extern int lbl_804D5708;
 extern int lbl_804A44F8[7];
 
-//@@80294548
 // For-each callback: keep the highest owner id.
 extern "C" int fn_80294548(Owner* o, int* best);
 int fn_80294548(Owner* o, int* best) {
@@ -417,7 +416,6 @@ int fn_80294548(Owner* o, int* best) {
     }
     return 1;
 }
-//@@end
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -630,7 +628,10 @@ extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
     case 0:
         return fn_80295398(m);
     case 0x3300:
-        return !(bs->flags & 1);
+        if (bs->flags & 1) {
+            return 0;
+        }
+        return 1;
     case 6: {
         CarrierInfo* info = (CarrierInfo*)o->info;
         if (info) {
@@ -701,12 +702,10 @@ extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
     }
     return 0;
 }
-//@@80295094
 extern "C" float fn_80295094(void);
 float fn_80295094(void) {
     return 0.0f;
 }
-//@@end
 // Message handler of the carrier's state 11 effect actor.
 // Case 0 of fn_8029509C: draws the carrier in its attack form. Inline: with it retail's registers come out (the link
 // goes straight to its register, the owner ranks last).
@@ -765,10 +764,10 @@ extern "C" int fn_8029509C(int msg, CarrierMsg* m) {
 // Update: draws the carrier, fading the two effect layers by the behaviour timer while the player hosts someone.
 extern "C" int fn_80295398(CarrierMsg* m) {
     Owner* o = m->owner;
-    int link;
     CarrierBehState* bs = (CarrierBehState*)o->state;
     int anim;
     Mtx34* bones;
+    int link;
 
     o->unk13C = 0.0f;
     link = fn_800AFD20(o);
@@ -1145,7 +1144,6 @@ extern "C" int fn_80296448(int msg, void* p) {
     }
     return 1;
 }
-//@@80296770
 extern "C" int fn_80296770(void* p, int next) {
     CarrierData* d;
     if (p == 0) {
@@ -1160,8 +1158,6 @@ extern "C" int fn_80296770(void* p, int next) {
     }
     return 1;
 }
-//@@end
-//@@802967DC
 extern "C" int fn_802967DC(void* p, int next) {
     Owner* o = (Owner*)p;
     CarrierData* d;
@@ -1179,8 +1175,6 @@ extern "C" int fn_802967DC(void* p, int next) {
     ConditionSetBit(o->conditions, 4, 0);
     return 1;
 }
-//@@end
-//@@80296874
 extern "C" int fn_80296874(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
@@ -1196,8 +1190,6 @@ extern "C" int fn_80296874(void* p) {
     d->unk2C = 3000.0f;
     return 0;
 }
-//@@end
-//@@802968F0
 extern "C" int fn_802968F0(void* p);
 int fn_802968F0(void* p) {
     if (p == 0) {
@@ -1206,8 +1198,6 @@ int fn_802968F0(void* p) {
     ((CarrierData*)((Owner*)p)->unk134)->unk2C = 0.0f;
     return 1;
 }
-//@@end
-//@@80296914
 extern "C" int fn_80296914(void* p);
 int fn_80296914(void* p) {
     CarrierData* d;
@@ -1218,8 +1208,6 @@ int fn_80296914(void* p) {
     fn_80297CDC((Owner*)p);
     return d->state;
 }
-//@@end
-//@@80296954
 extern "C" int fn_80296954(void* p);
 int fn_80296954(void* p) {
     CarrierData* d;
@@ -1232,8 +1220,6 @@ int fn_80296954(void* p) {
     }
     return d->state;
 }
-//@@end
-//@@802969A8
 extern "C" int fn_802969A8(void* p);
 int fn_802969A8(void* p) {
     CarrierData* d;
@@ -1247,8 +1233,6 @@ int fn_802969A8(void* p) {
     fn_80297CDC((Owner*)p);
     return d->state;
 }
-//@@end
-//@@80296A10
 extern "C" int fn_80296A10(void* p);
 int fn_80296A10(void* p) {
     CarrierData* d;
@@ -1262,8 +1246,6 @@ int fn_80296A10(void* p) {
     fn_80297CDC((Owner*)p);
     return d->state;
 }
-//@@end
-//@@80296A78
 extern "C" int fn_80296A78(void* p) {
     CarrierData* d;
     Owner* carried;
@@ -1302,8 +1284,6 @@ extern "C" int fn_80296A78(void* p) {
     fn_80297CDC(o);
     return d->state;
 }
-//@@end
-//@@80296BB4
 extern "C" int fn_80296BB4(void* p) {
     CarrierData* d;
     Owner* carried;
@@ -1338,8 +1318,6 @@ extern "C" int fn_80296BB4(void* p) {
     fn_80297CDC(o);
     return d->state;
 }
-//@@end
-//@@80296CC0
 extern "C" int fn_80296CC0(void* p) {
     CarrierData* d;
     if (p == 0) {
@@ -1356,8 +1334,6 @@ extern "C" int fn_80296CC0(void* p) {
     fn_80297CDC((Owner*)p);
     return d->state;
 }
-//@@end
-//@@80296D44
 extern "C" int fn_80296D44(void* p) {
     CarrierData* d;
     Owner* o = (Owner*)p;
@@ -1378,8 +1354,6 @@ extern "C" int fn_80296D44(void* p) {
     fn_80297CDC(o);
     return d->state;
 }
-//@@end
-//@@80296DFC
 extern "C" int fn_80296DFC(void* p) {
     CarrierData* d;
     Owner* o = (Owner*)p;
@@ -1400,8 +1374,6 @@ extern "C" int fn_80296DFC(void* p) {
     fn_80297CDC(o);
     return d->state;
 }
-//@@end
-//@@80296EB4
 extern "C" int fn_80296EB4(void* p);
 int fn_80296EB4(void* p) {
     CarrierData* d;
@@ -1412,7 +1384,6 @@ int fn_80296EB4(void* p) {
     fn_80297CDC((Owner*)p);
     return d->state;
 }
-//@@end
 // State update: picks the next state from the behaviour mode (1: own animation, 2: the carried host's) and
 // times out to state 0.
 extern "C" int fn_80296EF4(void* p) {
@@ -1508,7 +1479,6 @@ extern "C" int fn_80297068(void* p) {
     d->unk2C = 0.0f;
     return d->state;
 }
-//@@80297208
 void RangeResetFields(void* p);
 extern "C" void fn_8016EEF4(int sound);
 int ActorPlayAnim(int actor, u32 anim, int arg);
@@ -1543,8 +1513,6 @@ extern "C" int fn_80297208(void* p) {
     }
     return 1;
 }
-//@@end
-//@@8029730C
 extern "C" int fn_8029730C(void* p) {
     CarrierData* d;
     CarrierBehState* bs;
@@ -1569,8 +1537,6 @@ extern "C" int fn_8029730C(void* p) {
     HazardSetActive(d->hazard, 0);
     return 1;
 }
-//@@end
-//@@802973E0
 extern "C" int fn_802973E0(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
@@ -1589,8 +1555,6 @@ extern "C" int fn_802973E0(void* p) {
     ConditionSetBit(o->conditions, 0, 1);
     return 1;
 }
-//@@end
-//@@8029747C
 extern "C" int fn_8029747C(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
@@ -1607,8 +1571,6 @@ extern "C" int fn_8029747C(void* p) {
     HazardSetActive(d->hazard, 1);
     return 1;
 }
-//@@end
-//@@80297514
 extern "C" int fn_80297514(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
@@ -1625,8 +1587,6 @@ extern "C" int fn_80297514(void* p) {
     HazardSetActive(d->hazard, 1);
     return 1;
 }
-//@@end
-//@@802975A8
 extern "C" int fn_802975A8(void* p);
 int fn_802975A8(void* p) {
     CarrierData* d;
@@ -1641,8 +1601,6 @@ int fn_802975A8(void* p) {
     fn_8016F120(lbl_804D382C, &((Owner*)p)->place.pos);
     return 1;
 }
-//@@end
-//@@80297618
 extern "C" int fn_80297618(void* p);
 int fn_80297618(void* p) {
     CarrierData* d;
@@ -1656,8 +1614,6 @@ int fn_80297618(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297674
 extern "C" int fn_80297674(void* p);
 int fn_80297674(void* p) {
     CarrierData* d;
@@ -1671,8 +1627,6 @@ int fn_80297674(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@802976D0
 extern "C" int fn_802976D0(void* p);
 int fn_802976D0(void* p) {
     CarrierData* d;
@@ -1686,8 +1640,6 @@ int fn_802976D0(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297728
 extern "C" int fn_80297728(void* p);
 int fn_80297728(void* p) {
     CarrierData* d;
@@ -1702,8 +1654,6 @@ int fn_80297728(void* p) {
     d->unk48 = Rand() % 2 + 4;
     return 1;
 }
-//@@end
-//@@802977A8
 extern "C" int fn_802977A8(void* p);
 int fn_802977A8(void* p) {
     CarrierData* d;
@@ -1717,8 +1667,6 @@ int fn_802977A8(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297800
 extern "C" int fn_80297800(void* p);
 int fn_80297800(void* p) {
     CarrierData* d;
@@ -1732,8 +1680,6 @@ int fn_80297800(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297858
 extern "C" int fn_80297858(void* p);
 int fn_80297858(void* p) {
     CarrierData* d;
@@ -1747,8 +1693,6 @@ int fn_80297858(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@802978B0
 extern "C" int fn_802978B0(void* p);
 int fn_802978B0(void* p) {
     CarrierData* d;
@@ -1762,8 +1706,6 @@ int fn_802978B0(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297908
 extern "C" int fn_80297908(void* p);
 int fn_80297908(void* p) {
     CarrierData* d;
@@ -1782,8 +1724,6 @@ int fn_80297908(void* p) {
     }
     return 1;
 }
-//@@end
-//@@80297980
 extern "C" int fn_80297980(void* p);
 int fn_80297980(void* p) {
     CarrierData* d;
@@ -1798,8 +1738,6 @@ int fn_80297980(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@802979E0
 extern "C" int fn_802979E0(void* p);
 int fn_802979E0(void* p) {
     CarrierData* d;
@@ -1814,8 +1752,6 @@ int fn_802979E0(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297A40
 extern "C" int fn_80297A40(void* p);
 int fn_80297A40(void* p) {
     CarrierData* d;
@@ -1830,8 +1766,6 @@ int fn_80297A40(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297A9C
 extern "C" int fn_80297A9C(void* p);
 int fn_80297A9C(void* p) {
     CarrierData* d;
@@ -1846,8 +1780,6 @@ int fn_80297A9C(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297AFC
 extern "C" int fn_80297AFC(void* p);
 int fn_80297AFC(void* p) {
     CarrierData* d;
@@ -1861,8 +1793,6 @@ int fn_80297AFC(void* p) {
     fn_80298718((Owner*)p, 0, 0, 1.0f);
     return 1;
 }
-//@@end
-//@@80297B54
 extern "C" int fn_80297B54(void* p) {
     Owner* o = (Owner*)p;
     CarrierData* d;
@@ -1881,8 +1811,6 @@ extern "C" int fn_80297B54(void* p) {
     }
     return 1;
 }
-//@@end
-//@@80297BF4
 extern "C" int rand(void);
 int AnimBankGetSetCount(int bank, int set, int anim);
 // State 0: plays a random animation of the state's set; with none, falls through to state 12.
@@ -1906,7 +1834,6 @@ extern "C" int fn_80297BF4(void* p) {
     }
     return 1;
 }
-//@@end
 // The carrier's per-frame movement: follows the animation, turns by the steering inputs and keeps the carried
 // host's placement.
 void fn_80297CDC(Owner* o) {
@@ -2607,13 +2534,10 @@ static inline void CarrierBehApply(Owner* o, CarrierBehData* d) {
     }
 }
 
-//@@802997B0
 extern "C" void fn_802997B0(Owner* o, void* fx);
 void fn_802997B0(Owner* o, void* fx) {
     fn_8016F120(fx, &o->place.pos);
 }
-//@@end
-//@@802997DC
 void CarrierBehState5Update(void* owner, void* beh) {
     if (beh) {
         Owner* o = (Owner*)owner;
@@ -2623,8 +2547,6 @@ void CarrierBehState5Update(void* owner, void* beh) {
         Fn8016295C(o, b);
     }
 }
-//@@end
-//@@80299828
 void CarrierBehState4Update(void* owner, void* beh) {
     if (beh) {
         Owner* o = (Owner*)owner;
@@ -2634,8 +2556,6 @@ void CarrierBehState4Update(void* owner, void* beh) {
         Fn8016295C(o, b);
     }
 }
-//@@end
-//@@80299874
 void CarrierBehState0Update(void* owner, void* beh) {
     if (beh) {
         Owner* o = (Owner*)owner;
@@ -2645,17 +2565,9 @@ void CarrierBehState0Update(void* owner, void* beh) {
         Fn8016295C(o, b);
     }
 }
-//@@end
-//@@802998C0
 void CarrierBehState5Exit(void* owner, void* beh) {}
-//@@end
-//@@802998C4
 void CarrierBehState4Exit(void* owner, void* beh) {}
-//@@end
-//@@802998C8
 void CarrierBehState0Exit(void* owner, void* beh) {}
-//@@end
-//@@802998CC
 void CarrierBehState5Enter(void* owner, void* beh) {
     if (beh) {
         Beh* b = (Beh*)beh;
@@ -2667,8 +2579,6 @@ void CarrierBehState5Enter(void* owner, void* beh) {
         BehDone(b);
     }
 }
-//@@end
-//@@8029990C
 void CarrierBehState4Enter(void* owner, void* beh) {
     if (beh) {
         Beh* b = (Beh*)beh;
@@ -2680,8 +2590,6 @@ void CarrierBehState4Enter(void* owner, void* beh) {
         BehDone(b);
     }
 }
-//@@end
-//@@8029994C
 void CarrierBehState0Enter(void* owner, void* beh) {
     if (beh) {
         Beh* b = (Beh*)beh;
@@ -2693,13 +2601,10 @@ void CarrierBehState0Enter(void* owner, void* beh) {
         BehDone(b);
     }
 }
-//@@end
-//@@8029998C
 extern "C" int fn_8029998C(void* owner, void* beh);
 int fn_8029998C(void* owner, void* beh) {
     return 0;
 }
-//@@end
 // Command handler of the sub-behaviour.
 extern "C" int fn_80299994(void* owner, void* beh, int msg) {
     Beh* b = (Beh*)beh;
@@ -2760,7 +2665,6 @@ extern "C" int fn_80299994(void* owner, void* beh, int msg) {
     }
     return 1;
 }
-//@@80299D50
 extern "C" int fn_80299D50(void* owner, void* beh);
 int fn_80299D50(void* owner, void* beh) {
     Beh* b = (Beh*)beh;
@@ -2782,8 +2686,6 @@ int fn_80299D50(void* owner, void* beh) {
     }
     return 1;
 }
-//@@end
-//@@80299E28
 extern "C" int fn_80299E28(void* owner, void* beh);
 int fn_80299E28(void* owner, void* beh) {
     if (!beh) {
@@ -2792,8 +2694,6 @@ int fn_80299E28(void* owner, void* beh) {
     VFree(((CarrierBehData*)((Beh*)beh)->data));
     return 1;
 }
-//@@end
-//@@80299E60
 extern "C" int fn_80299E60(void* owner, void* beh);
 int fn_80299E60(void* owner, void* beh) {
     Beh* b = (Beh*)beh;
@@ -2818,4 +2718,3 @@ int fn_80299E60(void* owner, void* beh) {
     }
     return 1;
 }
-//@@end
