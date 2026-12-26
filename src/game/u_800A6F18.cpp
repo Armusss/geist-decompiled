@@ -2302,8 +2302,8 @@ void ExtraTrailRelease(ExtraHolder* holder);
 extern "C" void SoundSetPlay(SoundSet* set, int slot, int id, Vec3* pos);
 extern "C" void SoundSetStop(SoundSet* set, int slot);
 extern "C" void fn_8001ED98(IVec3* pos, int radius, int (*callback)(void*, Actor*), void* arg, int flag);
-extern "C" int fn_8002B11C(int model, Box* box, void* places, Vec4* start, Vec3* delta, int flags, void* hits,
-                           int max, float radius);
+extern "C" int fn_8002B11C(int model, Box* box, void* places, Vec4* start, float radius, Vec3* delta, int flags,
+                           void* hits, int max);
 extern "C" int fn_8002D4E0(int model, Box* box, Mtx34* place, void* places, Vec3* start, Vec3* axisX, Vec3* axisY,
                            Vec3* axisZ, Vec3* delta, int flags, void* hits, int max);
 extern "C" void fn_80037EC0(int model, int node, int mode, unsigned char r, unsigned char g, unsigned char b,
@@ -2478,7 +2478,7 @@ extern "C" int fn_800AB604(int msg, int* data) {
             void* places = fn_8003A1F0(actor->model, actor->nodeF0, ModelAnimate(actor->model, 0, 0));
 
             fn_8016D864(&box, actor->box40);
-            hits = fn_8002B11C(actor->model, &box, places, m->start, m->delta, m->flags, m->hits, m->max, m->start->w);
+            hits = fn_8002B11C(actor->model, &box, places, m->start, m->start->w, m->delta, m->flags, m->hits, m->max);
             if (hits != 0 && m->source != 0 && (int)((unsigned long)m->source->id >> 24) == 2) {
                 ActorPlayAnim(actor->id, 0x778EF813, m->source->id);
             }

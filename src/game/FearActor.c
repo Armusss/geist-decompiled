@@ -9295,7 +9295,7 @@ extern "C" int fn_8005FF50(PlayerMtxArgs* args)
     return 0;
 }
 
-extern "C" int fn_8002B11C(int model, Box* box, int anim, PlayerQueryArgs* args, int a, int b, int c, int d, float f);
+extern "C" int fn_8002B11C(int model, Box* box, int anim, PlayerQueryArgs* args, float f, int a, int b, int c, int d);
 
 // Camera parameters of the player for the view.
 struct PlayerViewArgs {
@@ -9504,7 +9504,7 @@ extern "C" int fn_80060B7C(PlayerQuery* q)
     }
     int anim = WeaponBoneAnim(p);
     fn_8016D864(&box, &p->mUnkA0C);
-    return fn_8002B11C(p->mModel58, &box, anim, q->mUnk04, q->mUnk08, q->mUnkC, q->mUnk14, q->mUnk18, q->mUnk04->mUnk0C);
+    return fn_8002B11C(p->mModel58, &box, anim, q->mUnk04, q->mUnk04->mUnk0C, q->mUnk08, q->mUnkC, q->mUnk14, q->mUnk18);
 }
 
 // Arguments of the weapon-effect draw.
