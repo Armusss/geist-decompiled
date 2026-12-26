@@ -327,20 +327,14 @@ extern "C" int fn_8021284C(int id)
     return 0;
 }
 
-// Not referenced in Geist (dead-stripped), but its strings open this file's string pool.
-void LinkNodePrint(ChildNode* parent, const char* name, const char* pad)
-{
-    if (parent->mParent == 0) {
-        OSReport("%s is attached to Scene Root\n", name);
-    } else {
-        if (name == 0) {
-            name = "unknown";
-        }
-        OSReport("   ");
-        OSReport(pad ? pad : "Scene Root\n");
-        OSReport("%s is attached to\n", name);
-    }
-}
+// Unreferenced in the DOL: only these strings are left of the code that used them. They open the file's string pool.
+static const char* sAttachTexts[] = {
+    "%s is attached to Scene Root\n",
+    "unknown",
+    "   ",
+    "Scene Root\n",
+    "%s is attached to\n",
+};
 
 void LinkObjSysUpdate(float dt)
 {

@@ -76,11 +76,11 @@ extern "C" void MemFree(void* p, const char* file, int line) {
     OSUnlockMutex(&gHeapMutex);
 }
 
-// Not referenced in Geist (dead-stripped), but its strings open Memory.cpp's string pool.
-void MemOutOfMemory(void) {
-    DebugPrintf("\n\n\nOUT OF MEMORY!  Gonna crash now...\n\n");
-    FatalError("Out of Memory\n");
-}
+// Unreferenced in the DOL: only these strings are left of the code that used them. They open the file's string pool.
+static const char* sOutOfMemoryTexts[] = {
+    "\n\n\nOUT OF MEMORY!  Gonna crash now...\n\n",
+    "Out of Memory\n",
+};
 
 extern "C" void* MemAlloc(int size, const char* file, int line) {
     void* p;

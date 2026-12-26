@@ -45,21 +45,11 @@ extern "C" void VMAllocPages(void* addr, u32 size);
 
 inline u8* VMPageAddr(u32 page) { return lbl_804D565C + page * 0x1000; }
 
-// Not referenced in Geist (dead-stripped), but its strings open VM.c's string pool.
-void VMVerifyPages(void* addr, u32 size) {
-    u32 count = ((size + 0x1000) >> 12) + 1;
-    u32 i = (u32)((u8*)addr - lbl_804D5678) >> 12;
-
-    count = i + count;
-    if (count > lbl_804D5664) {
-        FatalError("Invalid VM page range");
-    }
-    for (; i < count; i++) {
-        if (lbl_804D5690[i] <= 0) {
-            FatalError("VM page lock verify failed");
-        }
-    }
-}
+// Unreferenced in the DOL: only these strings are left of the code that used them. They open the file's string pool.
+static const char* sVerifyTexts[] = {
+    "Invalid VM page range",
+    "VM page lock verify failed",
+};
 
 void VMDeallocPages(void* addr, u32 size) {
     u32 first = (u32)((u8*)addr - lbl_804D5678) >> 12;
