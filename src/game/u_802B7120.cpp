@@ -581,8 +581,9 @@ static inline int ClampByte(int v) {
 
 // Per-frame tick of the extra state block: runs the per-state callbacks,
 // counts the fade timer down and fades the model colour with it.
-int ActorStateTick802B7FD0(Actor* a)
+int ActorStateTick802B7FD0(void* owner)
 {
+    Actor* a;
     ExtraState* extra;
     int next;
     float gain;
@@ -593,8 +594,9 @@ int ActorStateTick802B7FD0(Actor* a)
     float glow;
     int value;
 
-    if (a == 0)
+    if (owner == 0)
         return 0;
+    a = (Actor*)owner;
 
     extra = a->extra;
     extra->f0c += a->f138;
@@ -705,7 +707,7 @@ void ActorInitCollection802B8308(Actor* a)
     PickupState* state;
     int i;
 
-    a->cb104 = ActorStateTick802B7FD0;
+    a->cb104 = (int (*)(Actor*))ActorStateTick802B7FD0;
     state = (PickupState*)VAlloc(0x44);
     new (state) PickupState();
     if (state == 0) {
