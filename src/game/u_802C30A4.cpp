@@ -162,7 +162,7 @@ int fn_800AFD20(Boss* b);
 struct Skin;
 Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
 int fn_800BA84C(int i);
-void fn_8003F15C(float a, int b, int c, int d, void* e, int f);
+void fn_8003F15C(int b, int c, int d, void* e, int f, float a);
 void fn_8000F550(void* ids, int n);
 void TextureLoad(s16* ids, int n);
 void ModelLoadIds(s16* ids, int n);
@@ -497,7 +497,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
             if (v == 0.0f)
                 return 1;
         }
-        fn_8003F15C(v, model, a, b->skin, p, 0);
+        fn_8003F15C(model, a, b->skin, p, 0, v);
         return 1;
     }
     case 0xC14:
