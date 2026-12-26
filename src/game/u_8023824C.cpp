@@ -1553,8 +1553,9 @@ int FollowBehaviourTick(void* p) {
     if (p == 0) {
         return 0;
     }
+    FollowState* state;
     Owner* owner = (Owner*)p;
-    FollowState* state = owner->state;
+    state = owner->state;
     if (owner->unk904 > 0.0f) {
         if (state->stateKind == -1) {
             state->stateKind = FollowResolveTarget(owner);
