@@ -826,7 +826,7 @@ extern float                 lbl_804D56F8;
 extern signed char           lbl_804D56FC;
 
 extern "C" int fn_800C5B6C(void* pos, float distance);
-void PerturbDirectionRandom(float* out, float* dir, float amount);
+void PerturbDirectionRandom(Vec3* out, Vec3* dir, float amount);
 void SetParticleDrawTransform(float scale, float radius, float* mtx,
                               float* pos, float* dir);
 
@@ -837,7 +837,7 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
 {
     ClockParticleTable*    table;
     ClockParticleDrawSlot* slot;
-    float v[3];
+    Vec3  v;
     int   idx;
     int   i;
     ClockParticleGroup* group;
@@ -895,18 +895,18 @@ int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
             if (side >= 0 && (unsigned)side < 3)
                 sample = lbl_803C0D78[side].sample;
 
-            PerturbDirectionRandom(v, dir, 128.0f);
-            if (v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2] < 0.0)
+            PerturbDirectionRandom(&v, (Vec3*)dir, 128.0f);
+            if (v.x * dir[0] + v.y * dir[1] + v.z * dir[2] < 0.0)
             {
-                v[0] = -v[0];
-                v[1] = -v[1];
-                v[2] = -v[2];
+                v.x = -v.x;
+                v.y = -v.y;
+                v.z = -v.z;
             }
 
             slot = &lbl_804A3BF8[lbl_804D56F4 % 64];
             slot->sample = sample;
             SetParticleDrawTransform(0.0f, 1000.0f * group->radius,
-                                     slot->mtx, pos, v);
+                                     slot->mtx, pos, &v.x);
             lbl_804D56F4 += 1;
             side++;
             side %= group->sideCount;

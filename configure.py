@@ -805,11 +805,11 @@ config.libs = [
             Object(NonMatching, "game/u_801BE008.cpp"),  # type registry + sinit (split from u_801AE50C)
             Object(Matching, "game/VMem.cpp"),  # known start; end 0x801BF578 (helper-game-b)
             Object(Matching, "game/u_801BF578.cpp"),  # own POSSESS pool 0x803486C8, state table 0x803ABBA8
-            Object(NonMatching, "game/u_801C02FC.cpp"),  # own pool 0x80348718, 161-entry state table 0x803ABBC0, own 0.0/1.0 consts
+            Object(Matching, "game/u_801C02FC.cpp"),  # own pool 0x80348718, 161-entry state table 0x803ABBC0, own 0.0/1.0 consts
             Object(Matching, "game/u_801C8B6C.cpp"),  # ASHEAVY effect type 0x803ACAD8 (reset cb is first fn)
             Object(Matching, "game/u_801C9CE0.cpp"),  # AshBullet effect type 0x803ACB08 (destroy cb is first fn) + asset preload
             Object(Matching, "game/u_801CA16C.cpp"),  # own pool 0x80348818, state table 0x803ACB38
-            Object(NonMatching, "game/u_801CC6D0.cpp"),  # Script Move actor type 0x803ACBB8, register fn first
+            Object(Matching, "game/u_801CC6D0.cpp"),  # Script Move actor type 0x803ACBB8, register fn first
             Object(Matching, "game/u_801CDFBC.cpp"),  # fn table 0x803ACC08, rat_jump pool 0x80348888
             Object(NonMatching, "game/u_801D0C18.cpp"),  # Fire actor type 0x803AD370, own pool 0x803488D8
             Object(NonMatching, "game/u_801D25CC.cpp"),  # room-geom collision class; own consts 0x804D8BD0.., sbss 0x804D5198
@@ -833,7 +833,7 @@ config.libs = [
             Object(Matching, "game/u_801E72E0.cpp"),  # split from u_801E241C
             Object(Matching, "game/u_801E7534.cpp"),  # sniper host states + gSniperHostTypes (was u_801E72E0 tail + u_801E7DE0)
             Object(NonMatching, "game/u_801EA880.cpp"),  # text rendering + debug text (merged u_801EAACC)
-            Object(NonMatching, "game/u_801EDE74.cpp"),  # guess
+            Object(Matching, "game/u_801EDE74.cpp"),  # guess
             Object(Matching, "game/u_801F1798.cpp"),  # guess
             Object(NonMatching, "game/u_801F2DA4.cpp"),  # pinned
             Object(Matching, "game/u_801F676C.cpp"),  # pinned
@@ -847,20 +847,20 @@ config.libs = [
             Object(NonMatching, "game/u_8020A650.cpp"),  # guess
             Object(NonMatching, "game/u_8020B77C.cpp"),  # pinned
             Object(NonMatching, "game/u_8020D47C.cpp"),  # pinned
-            Object(NonMatching, "game/u_80210D80.cpp"),  # guess
+            Object(Matching, "game/u_80210D80.cpp"),  # guess
             Object(Matching, "game/u_80211A84.cpp"),  # white-out ghost (Explode/Crate)
-            Object(NonMatching, "game/linkObjSys.c"),  # guess
+            Object(Matching, "game/linkObjSys.c"),  # guess
             Object(Matching, "game/u_8021427C.cpp"),
             Object(NonMatching, "game/u_802154B0.cpp"),  # guess
             Object(NonMatching, "game/u_80221100.cpp"),  # known
             Object(NonMatching, "game/u_80222D60.cpp"),  # guess (was u_80222C08)
             Object(Matching, "game/u_80225E34.cpp"),  # guess (was u_80226DE8; starts at the player states)
             Object(NonMatching, "game/u_80227DD8.cpp"),  # split from u_80226DE8
-            Object(NonMatching, "game/u_8022A180.cpp"),  # split from u_80226DE8
+            Object(Matching, "game/u_8022A180.cpp"),  # split from u_80226DE8
             Object(Matching, "game/u_8022BA30.cpp"),  # split from u_80226DE8
             Object(NonMatching, "game/u_8022CE78.cpp"),  # split from u_80226DE8
             Object(Matching, "game/Streamer.cpp"),  # (helper-game-b)
-            Object(NonMatching, "game/u_8022ED88.cpp"),  # split from u_80226DE8
+            Object(Matching, "game/u_8022ED88.cpp"),  # split from u_80226DE8
             Object(Matching, "game/PadRecord.cpp"),  # 0x802301E0 (helper-game-b)
             Object(Matching, "game/ExtraData.cpp"),  # split from u_80230224
             Object(NonMatching, "game/u_80230504.cpp"),  # guess

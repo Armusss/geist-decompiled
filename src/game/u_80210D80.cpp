@@ -3,14 +3,15 @@
 
 #include "game/actor.h"
 #include "game/types.h"
+#include "game/vecnorm.h"
 
 void Draw3DBegin(int texture, void* arg);
-extern "C" void DrawWorldQuadFlipped(float alpha, float depth, float* pos,
+void DrawWorldQuadFlipped(float alpha, float depth, float* pos,
                                      unsigned char r, unsigned char g,
                                      unsigned char b, unsigned char a);
 void Draw3DEnd();
 void Draw3DBeginLine(int texture, void* arg, float width);
-extern "C" void DrawLine(float* from, float* to, unsigned char c0, unsigned char c1,
+void DrawLine(float* from, float* to, unsigned char c0, unsigned char c1,
                          unsigned char c2, unsigned char c3, unsigned char c4,
                          unsigned char c5, unsigned char c6, unsigned char c7);
 void DrawDisableTexOffsets();
@@ -316,73 +317,31 @@ void SetParticleDrawTransform(float x, float y, float* out, float* rot, float* s
 // Particle direction scatter.
 
 extern "C" int rand(void);
-extern "C" float sqrtf(float x);
-extern "C" double fabs(double x);
 
-float __fabsf(float x);
-
-// Number of components whose magnitude is above the float epsilon.
-inline int VecNonZero(const Vec3* v) {
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
-    float ax = __fabsf(v->x);
-
-    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f);
-}
-
-// C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res asm block), which may
-// only be used once the whole unit flips to Matching. Returns the (approximate) length.
-inline float VecNormalize(Vec3* dst, const Vec3* src) {
-    double x, y, z, len, inv;
-
-    if (VecNonZero(src) == 0) {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-        return 0.0f;
-    }
-    x = (double)src->x;
-    y = (double)src->y;
-    z = (double)src->z;
-    {
-        double xx = x * x;
-        double yy = y * y;
-        double zz = z * z;
-
-        len = xx + yy + zz;
-    }
-    inv = __frsqrte(len);
-    dst->x = (float)(x * inv);
-    dst->y = (float)(y * inv);
-    dst->z = (float)(z * inv);
-    return __fres(len);
-}
-
-// Uniform random component built from rand(); the shared constants scale and
-// centre it.
-static inline double RandomComponent()
+// Random float in [0, 1].
+static inline float RandUnit()
 {
-    return (float)rand() / 32767.0f - 0.5f;
+    return (float)rand() / 32767.0f;
 }
 
 // Random direction, normalized. Inline: retail gives the first normalize its own homed pointer plus one copy.
 static inline void RandomUnitVector(Vec3* v)
 {
-    v->x = RandomComponent();
-    v->y = RandomComponent();
-    v->z = RandomComponent();
+    v->x = RandUnit() - 0.5f;
+    v->y = RandUnit() - 0.5f;
+    v->z = RandUnit() - 0.5f;
     VecNormalize(v, v);
 }
 
 // Scatters a unit vector `in` by a random tangential direction of strength
 // `amount` and writes the renormalised result to `out`.
-void PerturbDirectionRandom(float* out, float* in, float amount)
+void PerturbDirectionRandom(Vec3* out, Vec3* in, float amount)
 {
     Vec3 r;
     RandomUnitVector(&r);
-    float dot = r.x * in[0] + r.y * in[1] + r.z * in[2];
-    out[0] = amount * (r.x - in[0] * dot) + in[0];
-    out[1] = amount * (r.y - in[1] * dot) + in[1];
-    out[2] = amount * (r.z - in[2] * dot) + in[2];
-    VecNormalize((Vec3*)out, (Vec3*)out);
+    float dot = r.x * in->x + r.y * in->y + r.z * in->z;
+    out->x = amount * (r.x - in->x * dot) + in->x;
+    out->y = amount * (r.y - in->y * dot) + in->y;
+    out->z = amount * (r.z - in->z * dot) + in->z;
+    VecNormalize(out, out);
 }

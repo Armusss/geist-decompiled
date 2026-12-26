@@ -1000,6 +1000,11 @@ game/u_801BF578.cpp:
 
 game/u_801C02FC.cpp:
 	.text       start:0x801C02FC end:0x801C8B6C
+	.rodata     start:0x80348718 end:0x80348770
+	.data       start:0x803ABBC0 end:0x803ACAD8
+	.bss        start:0x80496D18 end:0x80496D58
+	.sdata      start:0x804D3218 end:0x804D3220
+	.sdata2     start:0x804D8A48 end:0x804D8AD8
 
 game/u_801C8B6C.cpp:
 	.text       start:0x801C8B6C end:0x801C9CE0
@@ -1024,6 +1029,9 @@ game/u_801CA16C.cpp:
 
 game/u_801CC6D0.cpp:
 	.text       start:0x801CC6D0 end:0x801CDFBC
+	.rodata     start:0x80348878 end:0x80348888
+	.data       start:0x803ACBB8 end:0x803ACC08
+	.sdata2     start:0x804D8B48 end:0x804D8B68
 
 game/u_801CDFBC.cpp:
 	.text       start:0x801CDFBC end:0x801D0C18
@@ -1143,6 +1151,11 @@ game/u_801EA880.cpp:
 
 game/u_801EDE74.cpp:
 	.text       start:0x801EDE74 end:0x801F1798
+	.rodata     start:0x80349088 end:0x803490F0
+	.bss        start:0x8049D1C8 end:0x8049D208
+	.sdata      start:0x804D3328 end:0x804D3330
+	.sbss       start:0x804D52A8 end:0x804D52B0
+	.sdata2     start:0x804D8F70 end:0x804D8FA0
 
 game/u_801F1798.cpp:
 	.text       start:0x801F1798 end:0x801F2DA4
@@ -1264,6 +1277,8 @@ game/u_80227DD8.cpp:
 
 game/u_8022A180.cpp:
 	.text       start:0x8022A180 end:0x8022BA30
+	.data       start:0x803BD168 end:0x803BD1C8
+	.sdata2     start:0x804D96F0 end:0x804D9720
 
 game/u_8022BA30.cpp:
 	.text       start:0x8022BA30 end:0x8022CE78

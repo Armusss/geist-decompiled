@@ -660,8 +660,8 @@ extern ActorType lbl_803BA164;
 extern ActorType lbl_803BA280;
 extern ActorType lbl_803BB938;
 extern ActorType lbl_803BC9F8;
-extern ActorType lbl_803BD988;
-extern ActorType lbl_803BD9B8;
+extern ActorType gGhostBeeType;
+extern ActorType gGhostBeeSwarmType;
 extern ActorType lbl_803C0C78;
 // Registers every world-object actor type.
 extern "C" void fn_800C7930(void)
@@ -687,8 +687,8 @@ extern "C" void fn_800C7930(void)
     ActorTypeRegister(&gWhiteOutExplodeType);
     ActorTypeRegister(&gWhiteOutCrateType);
     ActorTypeRegister(&lbl_803BC9F8);
-    ActorTypeRegister(&lbl_803BD988);
-    ActorTypeRegister(&lbl_803BD9B8);
+    ActorTypeRegister(&gGhostBeeType);
+    ActorTypeRegister(&gGhostBeeSwarmType);
     ActorTypeRegister(&gGrenadeType);
     ActorTypeRegister(&gScannableType);
     ActorTypeRegister(&gLaserScopeType);

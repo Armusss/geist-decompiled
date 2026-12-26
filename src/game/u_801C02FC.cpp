@@ -10,6 +10,7 @@
 // Every function keeps its fn_ placeholder name with C linkage.
 // Names in comments are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/fabs.h"
 #include "game/types.h"
 #include "game/string.h"
 #include "game/msg.h"
@@ -19,7 +20,6 @@ extern "C" int SendMsg(int to, int msg, void* data);
 
 typedef unsigned long u32;
 
-float __fabsf(float x);
 
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
@@ -242,6 +242,20 @@ void* VAlloc(int size);                                         // 0x8009DA68
 
 void Vec3Set(Vec3* v, float x, float y, float z);              // 0x8016D67C
 
+int Rand(void);                                                 // 0x8000DDD0
+void ActorGetMatrix(Mtx34* m, const Actor* a);                       // 0x8009ED70
+int ModelAnimate(int model, char* pose, int a);                 // 0x8003AA9C
+void AnimApply(int anim, char* pose, int count, int a);         // 0x8008F630
+int ModelFindBone(int model, int name);
+void BoneAddRotX(void* pose, int bone, float angle);
+void SplineQuatRotateRamp(float* pose, float angle, int boneA, int boneB, u32 type);
+void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                          // 0x8009FAC0
+void MtxGetEuler(Vec3* rot, const Mtx34* m);                          // 0x8009FB94
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);                    // 0x8009EF04
+void BoneGetMatrix(Mtx34* m, void* bone);                       // 0x800A0EF0
+void ModelSetMatrix(int model, Mtx34* m, char* pose);           // 0x8003A66C
+
 extern "C" {
 void fn_801C8934(Actor* a, int variant);
 void fn_801C7D78(Actor* a);
@@ -264,7 +278,6 @@ void fn_800C6F58(Actor* a);
 void fn_800902F0(int anim);
 void fn_801D55CC(void* obj);
 void fn_8008DE4C(int anim, int a, int b, int c);
-int fn_8000DDD0(void);
 int fn_802A1D04(void);
 int fn_8020B97C(void);
 int fn_801C0E7C(void* p);
@@ -306,6 +319,9 @@ static inline void HostHalt(Actor* a, Vec3* zero) {
 }
 int rand(void);
 
+// Random value 0..1 (the same helper as in u_80064FD4, u_800D32E8 and u_802317E4).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 extern "C" {
 void fn_8028C188(Buffer* b, char* data, int len);
 void fn_8003E8DC(int model, int* bounds, Mtx34* m, void* out);
@@ -315,7 +331,6 @@ int fn_80049940(void);
 int fn_801C0950(Msg41D* m);
 int fn_801C0C14(HostHitMsg* m);
 }
-void ActorGetMatrix(Mtx34* m, const Actor* a);                       // 0x8009ED70
 
 // The action table is defined here, ahead of the handler: its "" names open this part of the string pool.
 extern "C" {
@@ -674,7 +689,7 @@ extern "C" int fn_801C02FC(int msg, void* data) {
         Mtx34 mtx;
         Actor* a = ((Msg41D*)data)->actor;
         ActorGetMatrix(&mtx, a);
-        mtx.m[2][3] += 0.909091f * a->bounds[2];
+        mtx.m[2][3] += 1.0f / 1.1f * a->bounds[2];
         fn_8003E8DC(a->modelRef->model, a->bounds, &mtx, (char*)data + 0x10);
         return 1;
     }
@@ -852,7 +867,7 @@ static inline int HostHeldQuery(int source, u32* held) {
 }
 
 // 0x801C0C14: message 0x407, the host was hit.
-extern "C" int fn_801C0C14(HostHitMsg* m) {
+int fn_801C0C14(HostHitMsg* m) {
     Actor* a = m->actor;
     HostBeh* b = a->beh;
     u32 type;
@@ -988,7 +1003,7 @@ void fn_801C11F0(int owner, void* p) {
             a->beh = 0;
         } else {
             b->owner = owner;
-            b->f30 = 30000.0f * ((float)rand() / 32767.0f) + 8500.0f;
+            b->f30 = 8500.0f + 30000.0f * RandUnit();
             b->animOverride = 0;
             b->f38 = 0.0f;
             b->f52 = 0;
@@ -1240,7 +1255,7 @@ int fn_801C1E30(Actor* a, int next) {
         return 0;
     }
     HostBeh* b = a->beh;
-    b->f30 = 30000.0f * ((float)rand() / 32767.0f) + 8500.0f;
+    b->f30 = 8500.0f + 30000.0f * RandUnit();
     ConditionSetBit(a->cond, 0, 0);
     return 1;
 }
@@ -1564,7 +1579,7 @@ int fn_801C2BA8(Actor* a) {
         return 0x20;
     }
     HostTimeout(a, b);
-    if (__fabsf(a->v27C.z) < 1.0f) {
+    if (FAbs(a->v27C.z) < 1.0f) {
         return b->next + (a->unk26C << 5) + dir;
     }
     if (a->unk288 != 0) {
@@ -1847,7 +1862,7 @@ int fn_801C38E8(Actor* a) {
     fn_801C7D78(a);
     b->f30 -= step;
     if (b->f30 <= 0.0f) {
-        b->f30 = 30000.0f * ((float)rand() / 32767.0f) + 8500.0f;
+        b->f30 = 8500.0f + 30000.0f * RandUnit();
         return 0x21;
     }
     return b->cur;
@@ -3814,9 +3829,9 @@ static inline void HostPickVariant(Actor* a, HostBeh* b, int action) {
     int n = AnimBankGetSetCount(a->data->i14, a->data->i1C, gHostActions[b->cur].anim);
     if (n > 1) {
         if (b->cur != action) {
-            b->variant = fn_8000DDD0() % n;
-        } else if ((float)rand() / 32767.0f > 0.9f) {
-            int v = fn_8000DDD0() % (n - 1);
+            b->variant = Rand() % n;
+        } else if (RandUnit() > 0.9f) {
+            int v = Rand() % (n - 1);
             if (v >= b->variant) {
                 v = (v + 1) % n;
             }
@@ -3984,19 +3999,6 @@ void fn_800CAD0C(Actor* a, int stop);
 void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);
 }
-int ModelAnimate(int model, char* pose, int a);                 // 0x8003AA9C
-void AnimApply(int anim, char* pose, int count, int a);         // 0x8008F630
-int ModelFindBone(int model, int name);
-void BoneAddRotX(void* pose, int bone, float angle);
-void SplineQuatRotateRamp(float* pose, float angle, int boneA, int boneB, u32 type);
-void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
-void MtxSetEuler(Mtx34* m, const Vec3* rot);                          // 0x8009FAC0
-void MtxGetEuler(Vec3* rot, const Mtx34* m);                          // 0x8009FB94
-void PlacementToMatrix(Mtx34* m, const PlaceF* p);                    // 0x8009EF04
-void BoneGetMatrix(Mtx34* m, void* bone);                       // 0x800A0EF0
-void ModelSetMatrix(int model, Mtx34* m, char* pose);           // 0x8003A66C
-
-inline float fabsf(float x) { return __fabsf(x); }
 
 // The same helper as in u_801BF578 and u_801B8FC0: retail keeps -limit in the register of the result.
 static inline float ClampMotion(float value, float limit) {
@@ -4007,13 +4009,12 @@ static inline float ClampMotion(float value, float limit) {
 // Turns the model towards the goal heading, speeding up and slowing down by 200 degrees/s^2 (inlined in fn_801C7D78:
 // written there, the heading and its rate get each other's registers).
 static inline void HostTurnHeading(Actor* a) {
-    float diff = a->headingGoal - a->heading;
     int sign = 1;
-    if ((int)diff < 0) {
+    if ((int)(a->headingGoal - a->heading) < 0) {
         sign = -1;
     }
-    if (fabsf(diff) > 0.5f * fabsf(a->headingRate * a->headingRate) / 200.0f) {
-        a->headingRate += 0.001f * (a->dt * (200.0f * (diff < 0.0f ? -1.0f : 1.0f)));
+    if (FAbs(a->headingGoal - a->heading) > 0.5f * FAbs(a->headingRate * a->headingRate) / 200.0f) {
+        a->headingRate += 0.001f * (a->dt * (200.0f * (a->headingGoal - a->heading < 0.0f ? -1.0f : 1.0f)));
     } else if (a->headingRate > 1.1920929e-07f) {
         float rate = a->headingRate - 0.001f * (200.0f * a->dt);
         a->headingRate = (0.0f > rate) ? 0.0f : rate;
@@ -4027,9 +4028,8 @@ static inline void HostTurnHeading(Actor* a) {
                      : (a->headingRate > 300.0f) ? 300.0f
                                                  : a->headingRate;
     a->heading += 0.001f * (a->headingRate * a->dt);
-    float goal = a->headingGoal;
-    if ((float)sign != (goal - a->heading < 0.0f ? -1.0f : 1.0f) || fabsf(a->heading - goal) < 2.0f) {
-        a->heading = goal;
+    if ((float)sign != (a->headingGoal - a->heading < 0.0f ? -1.0f : 1.0f) || FAbs(a->heading - a->headingGoal) < 2.0f) {
+        a->heading = a->headingGoal;
         a->headingRate = 0.0f;
     }
 }
@@ -4119,7 +4119,7 @@ void fn_801C7D78(Actor* a) {
             a->rot.x += (-(pitchSpeed * a->dt / 1000.0f) > pitch) ? -(pitchSpeed * a->dt / 1000.0f) : pitch;
         }
         a->rot.x = ClampMotion(a->rot.x, a->data->maxPitch);
-        if (fabsf(yaw) > 1.1920929e-07f) {
+        if (FAbs(yaw) > 1.1920929e-07f) {
             a->heading = a->headingGoal;
         }
 
