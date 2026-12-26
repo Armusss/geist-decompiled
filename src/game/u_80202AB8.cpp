@@ -136,8 +136,8 @@ static inline int HostNameQuery(int to, u32 hash, int init, int* answer)
 {
     QueryMsg q;
 
-    *(int*)&q.result = init;
     q.hash = hash;
+    *(int*)&q.result = init;
     q.unk8 = 0;
     int sent = SendMsg(to, 0x41e, &q);
     *answer = *(int*)&q.result;
