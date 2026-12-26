@@ -2777,13 +2777,19 @@ extern "C" int fn_801B3DE8(void* oArg) {
             for (int i = 0; i < ActorCount(); i++) {
                 Actor* other = (Actor*)ActorGet(i);
                 if (PlayerInHost(other) != 0) {
-                    float dx = o->x - other->px;
-                    float dy = o->y - other->py;
-                    float dz = o->z - other->pz;
-                    float dist = dx * dx + dy * dy + dz * dz;
+                    Vec3 d;
+                    d.x = (float)other->px;
+                    d.y = (float)other->py;
+                    d.z = (float)other->pz;
+                    d.x = o->x - d.x;
+                    d.y = o->y - d.y;
+                    d.z = o->z - d.z;
+                    float dist = d.x * d.x + d.y * d.y + d.z * d.z;
                     if (dist < lbl_804D26F4) {
-                        float range = lbl_804D26F0;
-                        EnemySendDrain(other->handle, o->handle, (range - EnemySqrt(dist)) / range * 20.0f);
+                        dist = EnemySqrt(dist);
+                        float amount = (lbl_804D26F0 - dist) / lbl_804D26F0;
+                        amount *= 20.0f;
+                        EnemySendDrain(other->handle, o->handle, amount);
                     }
                 }
             }

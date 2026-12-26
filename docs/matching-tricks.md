@@ -612,3 +612,18 @@ retail files put the array destructor right after the last file function, where 
   after the includes (u_80294548). Same block at 803C4C8C (u_802BB1F4), 8039EC2C (u_80142E88), 803C44D0.
 - File boundaries: a constant repeated in .sdata2, a second string pool, template functions at the end of a block, an 8-byte pad.
 - C stand-ins for VecNormalize/FastSqrt hide the real state: measure with the shared asm helper, then put the stand-in back before committing.
+
+## Vec3 inlines, stack slots and file evidence (p114, 2026-12-26)
+- **`Vec3*` against `const Vec3*` in a small inline**: with a plain `Vec3*` the argument is substituted and members stay in registers across the inline; `const Vec3*` makes a pointer copy and the
+  members are loaded again (VecIsZero in fn_800EF334, SwarmUpdate, fn_800CDD10).
+- A `Vec3* out` parameter passed on to an inline that needs its address keeps its own stack slot (`stw r3,8(r1)` at entry): the parameter replaces the inline's `dst` (PerturbDirectionRandom).
+- Stack slots: function-scope locals lie top-down in declaration order, inline locals ascend. The gaps give message sizes and show when a "separate local" is a field of the message (fn_800EFF88).
+- The same null test twice around a block means that block is an inline (KeyPickup). A case body written as an inline also fixes ranks.
+- An id read before a `!= -1` test means an inline sender that takes the id as a parameter.
+- Two `return 0;` in nested ifs give a duplicated `li r,0`.
+- A value ranked ahead of the locals of the inline behind it is a local of an EARLIER inline (`1 - t` in TweenApply: the lerp is an inline).
+- `to - from` on a Vec3 converted from ints: convert into the Vec3, then subtract in place (fn_801B3DE8). Converted coordinates that retail holds in registers across a store are named before that store.
+- `RandUnit() - 0.5f` belongs at the call site, not in a wrapper that returns the difference.
+- Pool position: a small const array sits in .sdata2 where it is defined, a plain `static const float` where it is used. An unused division by a constant leaves nothing in the pool.
+- Two files are one when they share a .sbss slot and a string pool (u_80125B38 + u_80125DE4). An extern "C" on the definition changes the order in which functions are emitted (u_801C02FC).
+- PENDING APPROVAL, do not use: float abs as an inline with an asm body (STATUS section 3).
