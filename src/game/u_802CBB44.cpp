@@ -1422,10 +1422,10 @@ void StoneMenUpdate(void* owner)
         Mtx34 mtx;
         float ground = fn_800CC2D0(self, 0, 0, 0);
         float* pose;
-        float rate;
-        float turnRate;
         float pitch;
         float roll;
+        float rate;
+        float turnRate;
 
         if (-999999.0f != ground)
             self->field08C = ground + self->field0F0[6];
