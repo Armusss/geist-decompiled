@@ -4,6 +4,7 @@
 #include "game/string.h"
 #include "game/msg.h"
 #include "game/types.h"
+#include "game/bufarray.h"
 
 // Types shared with u_80120D98.cpp (names/types are descriptive guesses).
 typedef unsigned char u8;
@@ -54,6 +55,10 @@ struct Actor {
     u32 flags;        // 0xAC
 };
 
+float lbl_804D2E20 = 1.5f;   // the two floats every hit message of a zone carries
+float lbl_804D2E24 = 1.5f;
+float lbl_804D2E28 = 1.0f;   // time step of the current update
+
 // --- hazard spline-zone creation ---
 
 void ZoneInit(void*, Actor*, IVec3*, void*, int, f32);
@@ -71,32 +76,15 @@ struct HazardSplineZone;
 s32 HazardSplineZoneCheck(s32, f32, HazardSplineActor*, HazardSplineZone*);
 void ZoneSetCallback(void*, s32, s32 (*)(s32, Actor*, Actor*), s32, Actor*);
 
-// Dynamic list of hazard spline instances. The file's vtables 0x8039F4E8 (base array) and 0x8039F508 (this
-// list) hold the four overrides below; see BufferPtrArray in game/bufarray.h for the shared shape.
-class HazardZoneBase : public Buffer {
-public:
-    HazardZoneBase() {}
-    virtual ~HazardZoneBase() { Free(); }
-
-    u32 Count() const { return (u32)mLength >> 2; }
-    void Resize(int bytes)
-    {
-        if (mOwned < (u32)(bytes + GetSpan())) {
-            fn_8028B5FC(this, bytes, 1);
-        }
-        mLength = bytes;
-    }
-    HazardSplineZone** Begin() const { return (HazardSplineZone**)mUnk0C; }
-    HazardSplineZone*& operator[](int i) const { return ((HazardSplineZone**)mUnk0C)[i]; }
-    HazardSplineZone** End() const { return (HazardSplineZone**)(mUnk0C + mLength); }
-};
-class HazardZoneBuffer : public HazardZoneBase {
+// Dynamic list of hazard spline instances. The file's vtables 0x8039F4E8 (the array) and 0x8039F508 (this list) belong to
+// BufferArray<HazardSplineZone*> and to this class derived from it (the class name is a guess).
+class HazardZoneBuffer : public BufferArray<HazardSplineZone*> {
 public:
     HazardZoneBuffer() {}
-    virtual ~HazardZoneBuffer();
+    virtual ~HazardZoneBuffer() {}
 };
-extern HazardZoneBuffer* lbl_804D4CC8;
-extern s32 lbl_804D4CCC;
+HazardZoneBuffer* lbl_804D4CC8;
+s32 lbl_804D4CCC;   // serial number of the newest zone
 
 // The 0x4CC-byte hazard spline instance created for one zone.
 struct HazardSplineZone {
@@ -397,15 +385,9 @@ void HazardSplineClearAll() {
     delete lbl_804D4CC8;
 }
 
-// Destructor of the hazard spline-instance list (the deleting-destructor slot
-// of its vtable): tears down the engine base object and releases the storage.
-
-HazardZoneBuffer::~HazardZoneBuffer() {
-}
-
 // Draws a debug wire sphere for every hazard spline instance in the list; the
 // first flag gates the whole debug view.
-extern s32 lbl_804D4CD0;
+s32 lbl_804D4CD0;
 void DebugDrawSphereWire(int, int, int, f32, f32, f32, f32);
 
 void HazardDebugDrawSpheres() {
@@ -435,8 +417,6 @@ void HazardDebugDrawSpheres() {
 
 // --- per-frame update of every live hazard spline instance ---
 
-extern float lbl_804D2E28;   // global time scale / last delta
-extern Vec3 lbl_80345980;    // shared constant vector
 extern "C" float fn_802A2080();
 extern "C" s32 fn_8001A30C(f32, s32, Vec3*, Vec3*, u32, void*, void*);
 struct HazardSplineQuery;
@@ -483,7 +463,7 @@ s32 HazardSplineUpdateAll(f32 dt) {
         }
         case 0:
         default: {
-            Vec3 zero = lbl_80345980;
+            Vec3 zero = {0.0f, 0.0f, 0.0f};
             IVec3 pos;
             f32 value = obj->unk48C * (obj->unk28 / obj->unk24) + obj->unk484;
 
@@ -531,18 +511,6 @@ s32 HazardZoneBufferInit() {
     return 1;
 }
 
-// Base class of the hazard spline-instance list: its destructor tears down the
-// engine base object and, when the delete flag is set, releases the storage.
-class HazardZoneList : public Buffer {
-public:
-    virtual ~HazardZoneList();
-    static void operator delete(void* p) { VFree(p); }
-};
-
-HazardZoneList::~HazardZoneList() {
-    Free();
-}
-
 // --- spline zone proximity-effect callback ---
 
 // Positions the spline zone probes against; the zone centre is compared with
@@ -556,18 +524,22 @@ struct HazardSplineQuery {
 
 extern "C" int rand(void);
 extern "C" void fn_80227DD8(f32, Vec3*, Vec3*, u8, u8, u8, s32, f32, f32, f32);
-extern float lbl_804D2E20;
-extern float lbl_804D2E24;
 
-// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res), which may only be used once the whole
-// unit matches.
-static inline f32 HazardSqrt(f32 x) {
-    f32 r;
-
+// Square root through the paired-single estimate instructions (the approved shared block, see u_800E0CB8.cpp).
+inline float FastSqrt(float x) {
+    float r;
     if (x <= 0.0f) {
         r = 0.0f;
     } else {
-        r = (f32)__fres((f32)__frsqrte(x));
+        float y;
+        register float t;
+        asm {
+            lfs t, x
+            ps_rsqrte t, t
+            ps_res t, t
+            stfs t, y
+        }
+        r = y;
     }
     return r;
 }
@@ -596,7 +568,7 @@ s32 HazardSplineProximityFx(HazardSplineQuery* query, HazardSplineZone* zone) {
     f32 dz = zone->pos.z - query->near.z;
     f32 reach = zone->unk48C * (zone->unk28 / zone->unk24) + zone->unk484;
 
-    fn_80227DD8(HazardSqrt(reach * reach - (dx * dx + dy * dy + dz * dz)), &from, &to, r, g, b,
+    fn_80227DD8(FastSqrt(reach * reach - (dx * dx + dy * dy + dz * dz)), &from, &to, r, g, b,
                 zone->unk74, 500.0f, 5000.0f, 3000.0f);
     return 1;
 }
@@ -716,7 +688,7 @@ s32 HazardSplineZoneCheck(s32 event, f32 distSq, HazardSplineActor* actor, Hazar
     f32 v1;
     f32 v2;
     f32 radius = RangeValueDistance2D(actor);
-    f32 dist = HazardMax(HazardSqrt(distSq) - radius, 0.0f);
+    f32 dist = HazardMax(FastSqrt(distSq) - radius, 0.0f);
 
     if (dist > outer) {
         return 1;
@@ -845,45 +817,4 @@ s32 HazardSplineProbeFilter(SplineHitData* hit, SplineHitCtx* ctx) {
     }
     *ctx->result = *hit;
     return 0;
-}
-
-// Quiesces the hazard spline storage pool, then releases the 4-byte-aligned
-// range [start, start + size).
-// The array overrides call the ScreenEffectBuffer versions directly.
-void HazardSplineRangeReset(u8* start, u8* end);
-
-void HazardSplineBufferClear(s32 self, u8* start, u32 size) {
-    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Commit((int)start, size);
-    HazardSplineRangeReset(start, start + (size & 0xfffffffc));
-}
-
-// Quiesces the 4-byte-aligned prefix of the source range, then copies `size`
-// bytes from src to dst.
-void HazardBlockRangeReset(u8* start, u8* end);
-
-void HazardBlockCopy(void* dst, u8* src, u32 size) {
-    u32 start = (u32)src;
-
-    HazardBlockRangeReset((u8*)start, (u8*)(start + (size & 0xfffffffc)));
-    ((ScreenEffectBuffer*)dst)->ScreenEffectBuffer::Append((unsigned char*)src, size);
-}
-
-// Granularity, in bytes, of the block copy helpers above.
-s32 HazardBlockAlign(void) { return 4; }
-
-// Walks the 4-byte-aligned spline pool range [start, end) one word at a time.
-// The per-word step does nothing for this pool, so only the counter is left.
-void HazardSplineRangeReset(u8* start, u8* end) {
-    u8* p;
-
-    for (p = start; p < end; p += 4) {
-    }
-}
-
-// Same walk as HazardSplineRangeReset, for the block-copy source range.
-void HazardBlockRangeReset(u8* start, u8* end) {
-    u8* p;
-
-    for (p = start; p < end; p += 4) {
-    }
 }
