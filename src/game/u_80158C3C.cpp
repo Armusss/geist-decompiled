@@ -118,7 +118,7 @@ void fn_800390F4(int);
 int fn_800391DC(int);
 void fn_8003F15C(f32, int, void*, int, int, int);
 int fn_80045524(int, int, int);
-void fn_800499E8(f64, int);
+void fn_800499E8(int, f64);
 void fn_8007902C();
 void fn_8007AE7C();
 void fn_8007AFBC();
