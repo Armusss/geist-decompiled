@@ -402,8 +402,8 @@ int fn_800E708C(ActorPreload* p);
 int fn_800E7214(ActorShot* s);
 int fn_800E75C0(int msg, ActorAnimArgs* args);
 void fn_800E77BC(Actor* a);
-int fn_8002B11C(int model, Box* box, void* places, Vec4* start, float radius, Vec3* delta, int flags,
-                void* hits, int max);
+int fn_8002B11C(int model, Box* box, void* places, Vec4* start, Vec3* delta, int flags, void* hits,
+                int max, float radius);
 int fn_8002D4E0(int model, Box* box, Mtx34* place, void* places, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ,
                 Vec3* delta, int flags, void* hits, int max);
 void fn_8016D864(Box* out, void* box);
@@ -762,7 +762,7 @@ static inline int ActorSphereHit(ActorSphereHitMsg* m) {
 
         places = (void*)fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
         fn_8016D864(&box, a->unk50);
-        return fn_8002B11C(a->model, &box, places, m->start, m->start->w, m->delta, flags, m->hits, m->max);
+        return fn_8002B11C(a->model, &box, places, m->start, m->delta, flags, m->hits, m->max, m->start->w);
     }
     return 0;
 }
