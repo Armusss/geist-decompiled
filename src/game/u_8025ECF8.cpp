@@ -6,6 +6,7 @@
 // Names are descriptive guesses; unmatched against retail so far.
 
 #include "game/types.h"
+#include "game/emittertimer.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -44,49 +45,6 @@ Vec3 gSpitRatesB = { 0.0f, 0.0f, 0.0f };    // 0x803BFB64
 struct Bone {
     char pad0[0x10];
     Vec3 pos;
-};
-
-// Growable character buffer (code at 0x8028B1E4-0x8028C5xx).
-class Buffer {
-public:
-    Buffer();                                  // 0x8028BA9C
-    virtual ~Buffer();                         // 0x8028B9C0
-    virtual void Release(char* p);
-
-    char* mData;
-    int mLength;
-    int mUnk0C;
-    int mOwned;
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
-
-void* VAlloc(int size);                                         // 0x8009DA68
-void VFree(void* p);                                            // 0x8009DA3C
-
-// Name buffer of the crab: two stacked classes, each with its own vtable (0x803C0060 / 0x803C0080).
-class String : public Buffer {
-public:
-    String();                                  // 0x8028C500
-    String(const char* s);                     // 0x8028C400
-    virtual ~String() {}
-};
-
-String operator+(const String& a, const String& b); // 0x800225C8
-
-class ShellNameBase : public Buffer {
-public:
-    ShellNameBase() {}
-    virtual ~ShellNameBase() { Free(); }
-    static void* operator new(unsigned long n) { return VAlloc(n); }
-    static void operator delete(void* p) { VFree(p); }
-};
-
-class ShellName : public ShellNameBase {
-public:
-    ShellName() {}
-    virtual ~ShellName() {}
 };
 
 struct Actor;
@@ -128,7 +86,7 @@ struct ShellBeh {
     float f94;          // 0x94
     float f98;          // 0x98
     float ground;       // 0x9C: last ground height
-    ShellName* name;   // 0xA0
+    EmitterTimerList* emitters;   // 0xA0
     float fA4;          // 0xA4
     float posX;         // 0xA8
     float posY;         // 0xAC
@@ -923,42 +881,6 @@ Vec3 gEaseTangentOut = { -1.0f, 0.0f, 0.0f };  // 0x803C003C
 Vec3 lbl_803C0048 = { 0.0f, 0.0f, 1.0f };      // 0x803C0048: up, used by fn_80261D58
 Vec3 lbl_803C0054 = { 0.0f, 0.0f, 1.0f };      // 0x803C0054: up, used by fn_80261480
 
-void ShellNameArrayClear(void* begin, void* end);
-void ShellNameArrayNop(void* begin, void* end);
-// Base Commit/Append (0x8028BC2C / 0x8028BC28) of the Buffer classes in u_8028A8D4.cpp, which the
-// array overrides here call directly. Class and member names are guesses.
-class ScreenEffectBuffer {
-public:
-    void Commit(int start, unsigned long size);
-    void Append(unsigned char* data, unsigned long size);
-};
-
-// Array helpers for the 8-byte-element name table (compiler-style construct/destruct loops).
-void ShellNameArrayConstruct(void* self, void* begin, u32 size) {
-    ((ScreenEffectBuffer*)self)->Commit((int)begin, size);
-    ShellNameArrayClear(begin, (char*)begin + (size & ~7));
-}
-
-void ShellNameArrayDestruct(void* self, void* begin, u32 size) {
-    char* p = (char*)begin;
-    ShellNameArrayNop(p, p + (size & ~7));
-    ((ScreenEffectBuffer*)self)->Append((unsigned char*)begin, size);
-}
-
-int ShellReturnEight(void) {
-    return 8;
-}
-
-void ShellNameArrayClear(void* begin, void* end) {
-    for (char* p = (char*)begin; p < (char*)end; p += 8) {
-    }
-}
-
-void ShellNameArrayNop(void* begin, void* end) {
-    for (char* p = (char*)begin; p < (char*)end; p += 8) {
-    }
-}
-
 inline void VecDivide(Vec3* out, const Vec3* v, float f) {
     out->x = v->x / f;
     out->y = v->y / f;
@@ -1035,11 +957,6 @@ void EmitterSetEnabled(u32 e, int on);                          // 0x800D3430
 extern "C" void BoneSetMatrix(float* out, Mtx34* m);            // 0x800A0AC4
 extern "C" void fn_800A02C0(Mtx34* m, Vec3* v, int col);
 
-struct ShellHandleRec {
-    u32 handle;
-    int unk;
-};
-
 // Spawns the two roll-dust emitters at the actor's feet and records their handles.
 int ShellRollDustStart(Actor* a, Vec3* euler) {
     ShellBeh* b = a->beh;
@@ -1050,7 +967,7 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     ShellEmitter e;
     ShellEmitter e2;
     double h = fn_800CC2D0(a, 0, 0, 0);
-    ShellHandleRec* rec;
+    EmitterTimer* rec;
     u32 handle;
     int i;
 
@@ -1117,9 +1034,9 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     e.iE4 = 0;
     handle = EmitterCreate(&e);
     EmitterSetEnabled(handle, 1);
-    rec = (ShellHandleRec*)((Buffer*)b->name)->Insert((char*)(b->name->mUnk0C + b->name->mLength), 8);
+    rec = (EmitterTimer*)b->emitters->Insert((char*)b->emitters->End(), sizeof(EmitterTimer));
     rec->handle = handle;
-    rec->unk = 0;
+    rec->time = 0;
 
     e2.pos = p;
     BoneSetMatrix(e2.rot, &m);
@@ -1174,9 +1091,9 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     e2.iE4 = 0;
     handle = EmitterCreate(&e2);
     EmitterSetEnabled(handle, 1);
-    rec = (ShellHandleRec*)((Buffer*)b->name)->Insert((char*)(b->name->mUnk0C + b->name->mLength), 8);
+    rec = (EmitterTimer*)b->emitters->Insert((char*)b->emitters->End(), sizeof(EmitterTimer));
     rec->handle = handle;
-    rec->unk = 0;
+    rec->time = 0;
     return 0;
 }
 
@@ -1192,9 +1109,9 @@ extern int lbl_804D375C;
 
 // Releases every emitter handle in the name buffer, the voice fx and the font text.
 static inline void ShellReleaseEffects(ShellBeh* b) {
-    while (((u32)b->name->mLength >> 3) != 0) {
-        EmitterDestroy(*(int*)b->name->mUnk0C);
-        ((Buffer*)b->name)->Erase((char*)b->name->mUnk0C, 8);
+    while (((u32)b->emitters->mLength >> 3) != 0) {
+        EmitterDestroy(*(int*)b->emitters->mUnk0C);
+        b->emitters->Erase((char*)b->emitters->Begin(), sizeof(EmitterTimer));
     }
     if (b->fx != -1) {
         fn_8016EEF4(b->fx);
@@ -1296,9 +1213,9 @@ static inline int ShellMsgFree(int* data) {
 static inline int ShellMsgReset(int* data) {
     ShellBeh* b = ((Actor*)data[0])->beh;
     if (data[1] == 0) {
-        while (((u32)b->name->mLength >> 3) != 0) {
-            EmitterDestroy(*(int*)b->name->mUnk0C);
-            ((Buffer*)b->name)->Erase((char*)b->name->mUnk0C, 8);
+        while (((u32)b->emitters->mLength >> 3) != 0) {
+            EmitterDestroy(*(int*)b->emitters->mUnk0C);
+            b->emitters->Erase((char*)b->emitters->Begin(), sizeof(EmitterTimer));
         }
     }
     if (b->fx != -1) {
@@ -1396,16 +1313,16 @@ int ShellCrabUpdate(Actor* a) {
     {
         ShellBeh* nb = a->beh;
         int* rec;
-        for (rec = (int*)(nb->name->mUnk0C); rec != (int*)(nb->name->mUnk0C + nb->name->mLength); rec += 2) {
+        for (rec = (int*)(nb->emitters->mUnk0C); rec != (int*)(nb->emitters->mUnk0C + nb->emitters->mLength); rec += 2) {
             rec[1] = (int)((float)rec[1] + a->dt);
         }
-        while (((u32)nb->name->mLength >> 3) != 0) {
-            int* first = (int*)nb->name->mUnk0C;
+        while (((u32)nb->emitters->mLength >> 3) != 0) {
+            int* first = (int*)nb->emitters->mUnk0C;
             if ((float)first[1] <= 600.0f) {
                 break;
             }
             EmitterDestroy(first[0]);
-            ((Buffer*)nb->name)->Erase((char*)nb->name->mUnk0C, 8);
+            nb->emitters->Erase((char*)nb->emitters->Begin(), sizeof(EmitterTimer));
         }
     }
     for (i = 0; i < 3; i++) {
@@ -1469,10 +1386,10 @@ void ShellCrabFree(Actor* a) {
             FontRelease(b->i7C);
             b->i7C = -1;
         }
-        while (((u32)b->name->mLength >> 3) != 0) {
+        while (((u32)b->emitters->mLength >> 3) != 0) {
             fn_8028B2D4();
         }
-        delete b->name;
+        delete b->emitters;
         VFree(a->beh);
         a->cb110 = 0;
         a->beh = 0;
@@ -1880,7 +1797,7 @@ void ShellCrabInit(int owner, Actor* a) {
     b->f8C = 0.0f;
     b->i40 = 0;
     b->i58 = 0;
-    b->name = new ShellName();
+    b->emitters = new EmitterTimerList();
     b->animA = -1;
     b->animB = -1;
     b->animC = -1;

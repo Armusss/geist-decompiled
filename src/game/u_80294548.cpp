@@ -15,20 +15,7 @@
 #include <dolphin/types.h>
 #include "game/owner.h"
 #include "game/msg.h"
-#include "game/bufarray.h"
-
-// An emitter and its remaining time, kept in two growable arrays.
-struct CarrierEmitter {
-    int handle;
-    int time;
-};
-// The arrays are created with `new`; like most of the game's arrays they have a second vtable that differs
-// only in the destructor.
-class CarrierList : public BufferArray<CarrierEmitter> {
-public:
-    CarrierList() {}
-    virtual ~CarrierList() {}
-};
+#include "game/emittertimer.h"
 
 // The carrier's own state block at owner +0x134.
 struct CarrierData {
@@ -53,8 +40,8 @@ struct CarrierData {
     int unk48;          // 0x48
     int hazard;         // 0x4C
     int unk50;          // 0x50
-    CarrierList* emitters;     // 0x54
-    CarrierList* list;         // 0x58
+    EmitterTimerList* emitters;     // 0x54
+    EmitterTimerList* list;         // 0x58
     Vec3 unk5C;                // 0x5C
 };
 
@@ -599,8 +586,8 @@ extern "C" void fn_80294564(CarrierData* d, void* p) {
         msg.owner = desc.fe0;
         SendMsg(emitter, 0x415, &msg);
 
-        CarrierEmitter* e =
-            (CarrierEmitter*)d->list->Insert((char*)d->list->End(), sizeof(CarrierEmitter));
+        EmitterTimer* e =
+            (EmitterTimer*)d->list->Insert((char*)d->list->End(), sizeof(EmitterTimer));
 
         e->handle = emitter;
         e->time = 0x258;
@@ -667,7 +654,7 @@ extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
         switch (m->result) {
         case (int)0xFCFCA566: {
             CarrierData* d = (CarrierData*)o->unk134;
-            CarrierEmitter* e;
+            EmitterTimer* e;
             for (e = d->list->Begin(); e != d->list->End(); e++) {
                 EmitterSetEnabled(e->handle, 0);
             }
@@ -809,7 +796,7 @@ extern "C" int fn_80295398(CarrierMsg* m) {
 extern "C" int fn_80295634(void* p) {
     Owner* o;
     CarrierData* d;
-    CarrierEmitter* e;
+    EmitterTimer* e;
     int next;
 
     if (p == 0) {
@@ -836,14 +823,14 @@ extern "C" int fn_80295634(void* p) {
     }
     while (d->emitters->Count() != 0 && (*d->emitters)[0].time < 0) {
         EmitterDestroy((*d->emitters)[0].handle);
-        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(CarrierEmitter));
+        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(EmitterTimer));
     }
     for (e = d->list->Begin(); e != d->list->End(); e++) {
         e->time = e->time - o->dt;
     }
     while (d->list->Count() != 0 && (*d->list)[0].time < 0) {
         EmitterDestroy((*d->list)[0].handle);
-        d->list->Erase((char*)d->list->Begin(), sizeof(CarrierEmitter));
+        d->list->Erase((char*)d->list->Begin(), sizeof(EmitterTimer));
     }
     HazardMove(d->hazard, &o->pos);
     if (d->blur != -1) {
@@ -899,12 +886,12 @@ extern "C" void fn_80295B1C(void* p) {
     }
     while (d->emitters->Count() != 0) {
         EmitterDestroy((*d->emitters)[0].handle);
-        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(CarrierEmitter));
+        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(EmitterTimer));
     }
     delete d->emitters;
     while (d->list->Count() != 0) {
         EmitterDestroy((*d->list)[0].handle);
-        d->list->Erase((char*)d->list->Begin(), sizeof(CarrierEmitter));
+        d->list->Erase((char*)d->list->Begin(), sizeof(EmitterTimer));
     }
     delete d->list;
     if (d->blur != -1) {
@@ -956,8 +943,8 @@ extern "C" void fn_80295CB4(int host, void* p) {
         d->unk5C.z = 0.0f;
         d->state = 0xC;
         d->next = 0xC;
-        d->emitters = new CarrierList;
-        d->list = new CarrierList;
+        d->emitters = new EmitterTimerList;
+        d->list = new EmitterTimerList;
         d->hazard = HazardCreate((Actor*)o, o->id, &o->pos, 0x53D456BE, o->id, o->unk900, 0.4f * o->unk900, 2000.0f,
                                  100.0f);
         fn_80212814(d->hazard, o->id, 0, 1, 0, 0);
@@ -2143,7 +2130,7 @@ static inline void CarrierStartEmitter(CarrierData* d, EmitterDesc* desc, int ti
 
     EmitterSetEnabled(emitter, 1);
 
-    CarrierEmitter* e = (CarrierEmitter*)d->emitters->Insert((char*)d->emitters->End(), sizeof(CarrierEmitter));
+    EmitterTimer* e = (EmitterTimer*)d->emitters->Insert((char*)d->emitters->End(), sizeof(EmitterTimer));
 
     e->handle = emitter;
     e->time = time;
