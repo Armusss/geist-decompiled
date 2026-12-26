@@ -2220,7 +2220,7 @@ int fn_8003A3F0(int model, char* pose, int anim);
 void fn_800A025C(Vec3* out, Mtx34* m, int col);
 void fn_800A0168(AimPacket* p, Mtx34* m);
 int Fn800F7DEC(int a, int b, u32 hash, int c, void* d);
-void Fn800F7F5C(float f, int a, int b, u32 hash, int c, void* d);
+void Fn800F7F5C(int a, int b, u32 hash, int c, void* d, float f);
 }
 extern u32 lbl_803C6318[4];        // gAimBoneNames
 struct AimState {
@@ -2375,7 +2375,7 @@ void AimBehUpdate(Actor* a, void* behArg) {
                     d->bone[i] = -1;
                     pk.bone = bone;
                     if (AimPacketBuild(0.0f, a, &pk)) {
-                        Fn800F7F5C(0.0f, a->idA, a->idB, 0xF829DB93, OwnerId(a), &pk);
+                        Fn800F7F5C(a->idA, a->idB, 0xF829DB93, OwnerId(a), &pk, 0.0f);
                     }
                 }
                 SetVar(a->handle, 0x42E653B, -1);
