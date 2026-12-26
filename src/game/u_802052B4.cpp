@@ -1448,9 +1448,6 @@ int ModelFindBone(int model, int bone);
 int TurretInit(Actor* self)
 {
     TurretBeh* beh;
-    int state;
-    int idx;
-    int v;
 
     if (self->beh == 0) {
         beh = (TurretBeh*)VAlloc(0x10c);
@@ -1463,30 +1460,15 @@ int TurretInit(Actor* self)
         return 0;
     }
 
+    TurretBeh* b = self->beh;
     beh->f3c = 0.0f;
     beh->f40 = 0.0f;
-    if (self != 0 && self->beh != 0 && self->beh->ownerId != 0) {
-        TurretBeh* b = self->beh;
-        b->ownerId = 0;
-        if (self->beh->ownerId == 0 || self->beh->ownerId == 0xFFFFFFFF) {
-            beh->mode = 1;
-            beh->ownerId = 0;
-            ModelNodeSetup(self->model, fn_800398A8("Light_On"), 1, 1);
-            ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 0, 1);
-            if (self != 0 && self->beh != 0) {
-                beh->unk44 = 1;
-            }
-        } else {
-            beh->mode = 2;
-            ModelNodeSetup(self->model, fn_800398A8("Light_On"), 0, 1);
-            ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 1, 1);
-        }
-    }
+    TurretSetOwner(self, 0);
 
     fn_8016D6A8(&beh->rot);
     beh->field98 = 0;
     if (self->cls->f1c == 0x942B64F0) {
-        beh->flags &= ~8;
+        b->flags &= ~8;
     }
     beh->f48 = self->cls->f3c;
     beh->f4c = (2.0f * self->cls->f3c) / self->cls->f40;
@@ -1508,25 +1490,7 @@ int TurretInit(Actor* self)
     }
     beh->f38 = 0.0f;
 
-    state = self->beh->state;
-    if (state == 1 || state == 2 || state == 3) {
-        idx = 0x11;
-    } else {
-        idx = 8;
-    }
-    v = fn_8008EBE0(self->stream, 0);
-    if (self->cls->data[idx] != v || fn_8008EA9C(self->stream, 0) != 1) {
-        self->beh->unk44 = 0;
-
-        MsgC10 m;
-        m.id = self->cls->data[idx];
-        m.unk08 = 0;
-        m.unk0c = 1;
-        m.unk10 = 0x1000;
-        m.fn = 0;
-        m.owner = 0;
-        SendMsg(self->id, 0xC10, &m);
-    }
+    TurretPlayStateAnim(self);
 
     lbl_804D33A4 = FxFind("StaticWhite");
     beh->fxHandle = -1;
