@@ -2354,26 +2354,25 @@ static inline void BehSelectRange(Actor* a, Beh* beh, int hasInfo) {
     }
 }
 
-void AimBehUpdate(Actor* a, void* behArg) {
-    BehData* d;
+void AimBehUpdate(void* owner, void* behArg) {
     if (behArg == NULL) {
         return;
     }
+    Actor* a = (Actor*)owner;
     Beh* beh = (Beh*)behArg;
-    d = beh->data;
+    BehData* d = beh->data;
     BehUpdate(a, beh);
     BehSelectRange(a, beh, 0);
     d->timer -= a->dt;
     if (d->timer <= 0.0f) {
-        int id = OwnerId(a);
-        if (Fn800F7DEC(a->idA, a->idB, 0xF829DB93, id, 0) == 0x4A3E183) {
+        if (Fn800F7DEC(a->idA, a->idB, 0xF829DB93, OwnerId(a), 0) == 0x4A3E183) {
             int i;
             for (i = 0; i < 4; i++) {
                 int bone = d->bone[i];
                 if (bone != -1) {
                     AimPacket pk;
-                    d->bone[i] = -1;
                     pk.bone = bone;
+                    d->bone[i] = -1;
                     if (AimPacketBuild(0.0f, a, &pk)) {
                         Fn800F7F5C(a->idA, a->idB, 0xF829DB93, OwnerId(a), &pk, 0.0f);
                     }
