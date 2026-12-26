@@ -1660,7 +1660,7 @@ public:
 
 extern RegistryBuffer* lbl_804D57E0;
 extern "C" float fn_802A2080(Actor* actor);
-extern "C" int fn_802CED5C(float value, Actor* actor);
+extern "C" int fn_802CED5C(Actor* actor, float value);
 void FontRelease(int font);
 void ActorUnlinkOwnerObjects(Actor* actor);
 
@@ -1681,7 +1681,7 @@ extern "C" void fn_802CEAAC(float value)
             scaled = value;
         else
             scaled = value * fn_802A2080(*it);
-        if (fn_802CED5C(scaled, *it) == 0) {
+        if (fn_802CED5C(*it, scaled) == 0) {
             Actor** found = lbl_804D57E0->Items();
             Actor** end = (Actor**)((u8*)lbl_804D57E0->Items() +
                                     lbl_804D57E0->mLength);
