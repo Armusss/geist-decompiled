@@ -2570,10 +2570,6 @@ extern "C" float fn_8002FE64(const Vec3* start, const Vec3* dir, const Vec3* v0,
 
 // 0x80031E48 (called from other units under this placeholder name): do two integer boxes overlap?
 // Each box is {min x, y, z, max x, y, z}.
-static inline int Abs(int x) {
-    return x < 0 ? -x : x;
-}
-
 extern "C" int fn_80031E48(int* a, int* b) {
     int ahx = (a[3] - a[0]) / 2;
     int ahy = (a[4] - a[1]) / 2;
