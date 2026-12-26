@@ -556,7 +556,7 @@ int DogActorTickAiAndGetState(Actor* actor) {
 
 // Plays entry `sub` (negative: random) of the current state's animation set. Retail has this block inlined in
 // several state entries, each reloading actor->ai and bounds-checking the constant or computed index.
-static inline void DogActorPlayStateAnim(Actor* actor, int sub, int loop, int blend) {
+static inline int DogActorPlayStateAnim(Actor* actor, int sub, int loop, int blend) {
     AiStateMachine* anim = actor->ai;
 
     if (HasCondition(&actor->conditions, 0x0c) != 0) {
@@ -571,11 +571,11 @@ static inline void DogActorPlayStateAnim(Actor* actor, int sub, int loop, int bl
                                     actor->context->value1C,
                                     lbl_803AAAD8[anim->state].unk00);
     if (count == 0)
-        return;
+        return -1;
     if (sub < 0)
         sub = rand() % count;
     else if (sub > count)
-        return;
+        return -1;
 
     anim->unk04 = fn_800A1BC8(actor->context->value14,
                               actor->context->value1C,
@@ -587,6 +587,7 @@ static inline void DogActorPlayStateAnim(Actor* actor, int sub, int loop, int bl
         fn_8016EEF4(anim->unk28);
         anim->unk28 = -1;
     }
+    return sub;
 }
 
 // Enters state 0x10 facing the classified direction.
@@ -985,40 +986,13 @@ int GeistA7DA0EnterDeathState(Actor* actor) {
     int result = 1;
 
     if (actor->unk5F0 == 0 || fn_80212730(actor->anim) != -1) {
-        ai = actor->ai;
-        result = HasCondition(&actor->conditions, 0x0c);
-        if (result != 0) {
-            ConditionSetBit(&actor->conditions, 0x0c, 0);
-            ConditionSetBit(&actor->conditions, 0x0e, 1);
-            fn_8008F4E8(actor->zone, 0);
-            fn_8008F378(actor->zone);
-            fn_8008F4EC(actor->zone, 0);
-        }
-        int count = AnimBankGetSetCount(actor->context->value14,
-                                        actor->context->value1C,
-                                        lbl_803AAAD8[ai->state].unk00);
-        if (count == 0) {
-            result = -1;
-        } else {
-            result = rand();
-            result = result - (result / count) * count;
-            ai->unk04 = fn_800A1BC8(actor->context->value14,
-                                    actor->context->value1C,
-                                    lbl_803AAAD8[ai->state].unk00, result, 0);
-            fn_8008F230(actor->zone, 0, 1, 100.0f);
-            ConditionSetBit(&actor->conditions, 0, 1);
-            fn_80090974(actor->zone, 0, ai->unk04, 1.0f, 0x18, lbl_803AAAD8[ai->state].unk10, actor);
-            if (ai->unk28 != -1 && ai->state != 0 && ai->state != 1) {
-                fn_8016EEF4(ai->unk28);
-                ai->unk28 = -1;
-            }
-        }
+        result = DogActorPlayStateAnim(actor, -1, 1, 0x18);
     }
 
-    if (result == 0)
-        fn_8016F120(lbl_804D30AC, (u8*)actor + 0x24);
-    else
+    if (result != 0)
         fn_8016F120(lbl_804D30B0, (u8*)actor + 0x24);
+    else
+        fn_8016F120(lbl_804D30AC, (u8*)actor + 0x24);
     return 1;
 }
 
@@ -1490,7 +1464,6 @@ int GeistA92ECEnterState9(void* p) {
 // the animation set with animation slot 1 or 0. Returns 1. Name is a guess.
 int GeistA9484EnterState8(void* p) {
     Actor* actor = (Actor*)p;
-    AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
 
     ai->state = 8;
@@ -1501,53 +1474,9 @@ int GeistA9484EnterState8(void* p) {
     int resolved = SplineAssetResolve(lbl_803AAAB8, 2, 0);
     if (ai->unk04 == resolved ||
         ai->unk04 == SplineAssetResolve(lbl_803AAAB8, 2, 1)) {
-        anim = actor->ai;
-        if (HasCondition(&actor->conditions, 0x0c) != 0) {
-            ConditionSetBit(&actor->conditions, 0x0c, 0);
-            ConditionSetBit(&actor->conditions, 0x0e, 1);
-            fn_8008F4E8(actor->zone, 0);
-            fn_8008F378(actor->zone);
-            fn_8008F4EC(actor->zone, 0);
-        }
-        int count = AnimBankGetSetCount(actor->context->value14,
-                                        actor->context->value1C,
-                                        lbl_803AAAD8[anim->state].unk00);
-        if (count != 0 && count >= 1) {
-            anim->unk04 = fn_800A1BC8(actor->context->value14,
-                                      actor->context->value1C,
-                                      lbl_803AAAD8[anim->state].unk00, 1, 0);
-            fn_8008F230(actor->zone, 0, 1, 100.0f);
-            ConditionSetBit(&actor->conditions, 0, 0);
-            fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
-            if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
-                fn_8016EEF4(anim->unk28);
-                anim->unk28 = -1;
-            }
-        }
+        DogActorPlayStateAnim(actor, 1, 0, 1);
     } else {
-        AiStateMachine* anim = actor->ai;
-        if (HasCondition(&actor->conditions, 0x0c) != 0) {
-            ConditionSetBit(&actor->conditions, 0x0c, 0);
-            ConditionSetBit(&actor->conditions, 0x0e, 1);
-            fn_8008F4E8(actor->zone, 0);
-            fn_8008F378(actor->zone);
-            fn_8008F4EC(actor->zone, 0);
-        }
-        int count = AnimBankGetSetCount(actor->context->value14,
-                                        actor->context->value1C,
-                                        lbl_803AAAD8[anim->state].unk00);
-        if (count != 0 && count >= 0) {
-            anim->unk04 = fn_800A1BC8(actor->context->value14,
-                                      actor->context->value1C,
-                                      lbl_803AAAD8[anim->state].unk00, 0, 0);
-            fn_8008F230(actor->zone, 0, 1, 100.0f);
-            ConditionSetBit(&actor->conditions, 0, 0);
-            fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
-            if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
-                fn_8016EEF4(anim->unk28);
-                anim->unk28 = -1;
-            }
-        }
+        DogActorPlayStateAnim(actor, 0, 0, 1);
     }
     return 1;
 }
