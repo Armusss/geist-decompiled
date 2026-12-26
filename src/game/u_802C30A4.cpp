@@ -188,9 +188,9 @@ void BossPartInit(Boss* b);
 void BossHitFeedback(BossMsg* m);
 
 extern "C" {
-void fn_8009F7A8(Mtx34* out, Vec3* dir);
-void fn_800E1098(Vec3* in, Vec3* out, double scale);
-int fn_800C7E80(Vec3* pos);
+void fn_8009F7A8(Mtx34* out, const Vec3* dir);
+void fn_800E1098(Vec3* out, const Vec3* in, float length);
+Boss* fn_800C7E80(struct SpawnDesc* desc);
 }
 void MtxGetEuler(Vec3* out, const Mtx34* m);
 
@@ -640,9 +640,6 @@ int BossSetupHit(BossMsg* m) {
     return 1;
 }
 
-// Spawns the hit spark for the hit in `m`, and records it in the boss's hit-effect slots.
-
-
 // C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the whole
 // unit matches.
 static inline void BossVecNormalize(Vec3* dst, const Vec3* src) {
@@ -662,56 +659,61 @@ static inline void BossVecNormalize(Vec3* dst, const Vec3* src) {
     }
 }
 
-void BossHitFeedback(BossMsg* m) {
-    int* other = (int*)m->arg1;
-    BossState* s = m->boss->state;
-    int slot = -1;
-    Vec3 dir;
-    Vec3 pos;
-    Vec3 euler;
-    Mtx34 look;
-    int spawned;
-    float best;
+// Description of an actor to spawn (0x38 bytes).
+struct SpawnDesc {
+    Vec3 pos;       // 0x00
+    Vec3 rot;       // 0x0C
+    int unk18;      // 0x18
+    int unk1C;      // 0x1C
+    int unk20;      // 0x20
+    int unk24;      // 0x24
+    int unk28;      // 0x28
+    u8 pad2C[0xC];
+};
 
-    dir.z = (float)(other[0x2C / 4] - ((int*)m)[8]);
-    dir.x = (float)(other[0x24 / 4] - ((int*)m)[6]);
-    dir.y = (float)(other[0x28 / 4] - ((int*)m)[7]);
-    best = 999989.0f;
+// Spawns the hit spark for the hit in `m`, and records it in the boss's hit-effect slots.
+void BossHitFeedback(BossMsg* m) {
+    BossState* s = m->boss->state;
+    Boss* other = (Boss*)m->arg1;
+    int slot = -1;
+    float best = 999989.0f;
+    SpawnDesc desc;
+    Mtx34 look;
+    Vec3 dir;
+
+    int dx = other->ipos[0] - m->p18;
+    int dy = other->ipos[1] - m->model1C;
+    int dz = other->ipos[2] - m->other20;
+    dir.x = (float)dx;
+    dir.y = (float)dy;
+    dir.z = (float)dz;
     BossVecNormalize(&dir, &dir);
     fn_8009F7A8(&look, &dir);
-    MtxGetEuler(&euler, &look);
+    desc.unk28 = -1;
+    desc.unk1C = lbl_804D3AC0;
+    desc.unk18 = 0;
+    MtxGetEuler(&desc.rot, &look);
+    desc.pos.x = (float)m->p18;
+    desc.pos.y = (float)m->model1C;
+    desc.pos.z = (float)m->other20;
     dir.x = -dir.x;
     dir.y = -dir.y;
     dir.z = -dir.z;
-    pos.x = (float)((int*)m)[6];
-    pos.y = (float)((int*)m)[7];
-    pos.z = (float)((int*)m)[8];
     fn_800E1098(&dir, &dir, 2000.0f);
-    pos.x += dir.x;
-    pos.y += dir.y;
-    pos.z += dir.z;
-    spawned = fn_800C7E80(&pos);
-    if (spawned != 0) {
-        BossSendSetting(*(int*)(spawned + 0x38), 0x6220F224, 1);
-        {
-            float* timers = s->hitTimers;
-            if (timers[0] < best) {
-                slot = 0;
-                best = timers[0];
+    desc.pos.x += dir.x;
+    desc.pos.y += dir.y;
+    desc.pos.z += dir.z;
+    Boss* spawned = fn_800C7E80(&desc);
+    if (spawned != NULL) {
+        BossSendSetting(spawned->handle, 0x6220F224, 1);
+        for (int i = 0; i < 4; i++) {
+            if (s->hitTimers[i] < best) {
+                best = s->hitTimers[i];
+                slot = i;
             }
-            if (timers[1] < best) {
-                slot = 1;
-                best = timers[1];
-            }
-            if (timers[2] < best) {
-                slot = 2;
-                best = timers[2];
-            }
-            if (timers[3] < best)
-                slot = 3;
         }
         if (slot != -1) {
-            s->hitIds[slot] = *(int*)(spawned + 0x38);
+            s->hitIds[slot] = spawned->handle;
             s->hitTimers[slot] = 800.0f;
         }
     }
@@ -1084,7 +1086,7 @@ int BossFadeTick(Boss* b) {
         if (t < 0.1f) {
             s->fade = Clamp01(10.0f * t);
             int a = ClampByte((int)(s->fade * (float)(0xFF - lbl_804D39F0)));
-            fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
+            fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a);
             BossUpdateParts(b, s);
         } else if (t > 0.8f) {
             s->fade = 1.0f - Clamp01(5.0f * (t - 0.8f));
@@ -1118,7 +1120,7 @@ int BossStunTick(Boss* b) {
         float t = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
         s->fade = 1.0f - t;
         int a = ClampByte((int)(255.0f - s->fade * (float)(0xFF - lbl_804D39F0)));
-        fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
+        fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a);
     }
     BossUpdateParts(b, s);
     return s->type;
@@ -1170,7 +1172,7 @@ int BossHitTick(Boss* b) {
     if (s->type == 4) {
         s->fade = fn_8008E5CC(*(int*)((u8*)b + 0xD4), 0);
         int a = ClampByte((int)(255.0f - s->fade * (float)(0xFF - lbl_804D39F0)));
-        fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
+        fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a);
     }
     BossUpdateParts(b, s);
     if (b->health < 0.4f * (float)b->cfg->maxHealth) {
@@ -1399,7 +1401,7 @@ int BossEnterIdle(Boss* b) {
     s->next = 5;
     BossPlayStateAnim(b, 0, true);
     s->fade = 1.0f;
-    fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, lbl_804D39F0 & 0xFF);
+    fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, lbl_804D39F0);
     return 1;
 }
 
