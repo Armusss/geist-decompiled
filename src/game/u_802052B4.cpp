@@ -379,12 +379,27 @@ static inline float Min(float a, float b) { return a < b ? a : b; }
 // The same block stands four times in TurretAimUpdate.
 static inline float Clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
+// Limits x to the size of limit (twice in TurretAimUpdate).
+static inline float ClampAbs(float x, float limit)
+{
+    float size = fabsf(limit);
+    float r;
+
+    if (x < -size) {
+        r = -size;
+    } else if (x > size) {
+        r = size;
+    } else {
+        r = x;
+    }
+    return r;
+}
+
 // Track/aim the turret at the actor that owns it.
-void TurretAimUpdate(void* owner, float dt)
+void TurretAimUpdate(Actor* self, float dt)
 {
     TurretBeh* beh;
     Actor* home;
-    Actor* self = (Actor*)owner;
     Mtx34 mSelf;
     Mtx34 mHome;
     Mtx34 mCur;
@@ -399,10 +414,7 @@ void TurretAimUpdate(void* owner, float dt)
         return;
     }
     home = (Actor*)OwnerGetInfo(beh->ownerId);
-    if (home == 0) {
-        return;
-    }
-    if (beh->flags & 1) {
+    if (home == 0 || (beh->flags & 1) != 0) {
         return;
     }
     if ((int)(beh->ownerId >> 24) == 2 && PlayerInHost(home) == 0) {
@@ -449,18 +461,15 @@ void TurretAimUpdate(void* owner, float dt)
     fn_8016D614(&euler, &euler, &beh->rot);
     EulerNormalize(&euler, &euler);
 
-    float turnX;
-    float turnZ;
     float signZ;
     float signX;
-
-    turnZ = euler.z;
+    float turnZ = euler.z;
     if (fabsf(turnZ) < 1.1920929e-07f) {
         signZ = 0.0f;
     } else {
         signZ = turnZ / fabsf(turnZ);
     }
-    turnX = euler.x;
+    float turnX = euler.x;
     if (fabsf(turnX) < 1.1920929e-07f) {
         signX = 0.0f;
     } else {
@@ -469,8 +478,8 @@ void TurretAimUpdate(void* owner, float dt)
     ActorClass* cls = self->cls;
     float stepZ = signZ * (0.2f * cls->f40 * dt);
     float stepX = signX * (0.2f * cls->f38 * dt);
-    stepZ = Clamp(stepZ, -fabsf(turnZ), fabsf(turnZ));
-    stepX = Clamp(stepX, -fabsf(turnX), fabsf(turnX));
+    stepZ = ClampAbs(stepZ, turnZ);
+    stepX = ClampAbs(stepX, turnX);
     float maxZ = Min(cls->f3c / 2.0f, 180.0f);
     float maxX = Min(cls->f34 / 2.0f, 180.0f);
 
@@ -523,18 +532,51 @@ static inline void TurretPlayStateAnim(Actor* self)
     }
 }
 
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h, as in u_800BAA14), which may only be
+// used once the whole unit matches.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+
+// Inline: retail tests the actor again here, although the caller has just done so.
+static inline void TurretSetFlag44(Actor* self)
+{
+    TurretBeh* beh = self->beh;
+
+    if (self != 0 && beh != 0) {
+        beh->unk44 = 1;
+    }
+}
+
 // Fire control: periodically aim, test the line of sight and trigger the
 // next animation step of the turret.
-void TurretFireUpdate(void* owner, float dt)
+void TurretFireUpdate(Actor* self, float dt)
 {
-    Actor* self = (Actor*)owner;
     TurretBeh* beh = self->beh;
-    int dead = 0;
+    int stop = 0;
 
-    if ((int)beh->ownerId == 0 || (int)beh->ownerId == -1 || beh->fieldB4 == -1 ||
-        beh->fieldB8 != 1 || (beh->flags & 1) != 0) {
-        dead = 1;
-    } else {
+    if ((int)beh->ownerId != 0 && (int)beh->ownerId != -1 && beh->fieldB4 != -1 && beh->fieldB8 == 1 &&
+        (beh->flags & 1) == 0) {
         beh->timer -= dt;
         if (beh->timer <= 0.0f) {
             beh->timer += 1e+02f;
@@ -545,69 +587,32 @@ void TurretFireUpdate(void* owner, float dt)
 
             Actor* target = (Actor*)OwnerGetInfo(beh->ownerId);
             if ((int)(beh->ownerId >> 24) == 2 && PlayerInHost(target) == 0) {
-                dead = 1;
+                stop = 1;
             }
-            if (!dead) {
-                int aimv[3];
-                ActorAim(aimv, (Actor*)msg.mtx, 1);
-
+            if (stop == 0) {
+                IVec3 aim;
                 Vec3 v;
-                v.x = 0.00024414062f * (float)aimv[0];
-                v.y = 0.00024414062f * (float)aimv[1];
-                v.z = 0.00024414062f * (float)aimv[2];
-
-                int n = 0;
-                if (fabsf(v.x) > 1.1920929e-07f) {
-                    n++;
-                }
-                if (fabsf(v.y) > 1.1920929e-07f) {
-                    n++;
-                }
-                if (fabsf(v.z) > 1.1920929e-07f) {
-                    n++;
-                }
-                if (n == 0) {
-                    v.x = 0.0f;
-                    v.y = 0.0f;
-                    v.z = 0.0f;
-                } else {
-                    float inv = 1.0f / sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
-                    v.x *= inv;
-                    v.y *= inv;
-                    v.z *= inv;
-                }
-
                 Vec3 dir;
-                dir.x = (float)(target->mat[9] - msg.mtx[9]);
-                dir.y = (float)(target->mat[10] - msg.mtx[10]);
-                dir.z = (float)(target->mat[11] - msg.mtx[11]);
 
-                int m = 0;
-                if (fabsf(dir.x) > 1.1920929e-07f) {
-                    m++;
-                }
-                if (fabsf(dir.y) > 1.1920929e-07f) {
-                    m++;
-                }
-                if (fabsf(dir.z) > 1.1920929e-07f) {
-                    m++;
-                }
-                if (m == 0) {
-                    dir.x = 0.0f;
-                    dir.y = 0.0f;
-                    dir.z = 0.0f;
-                } else {
-                    float inv = 1.0f / sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-                    dir.x *= inv;
-                    dir.y *= inv;
-                    dir.z *= inv;
-                }
+                ActorAim((int*)&aim, (Actor*)msg.mtx, 1);
+                v.x = 0.00024414062f * (float)aim.x;
+                v.y = 0.00024414062f * (float)aim.y;
+                v.z = 0.00024414062f * (float)aim.z;
+                VecNormalizeC(&v, &v);
 
-                if (v.z * dir.z + v.x * dir.x + v.y * dir.y < 0.978f) {
-                    dead = 1;
+                aim.x = target->mat[9] - msg.mtx[9];
+                aim.y = target->mat[10] - msg.mtx[10];
+                aim.z = target->mat[11] - msg.mtx[11];
+                dir.x = (float)aim.x;
+                dir.y = (float)aim.y;
+                dir.z = (float)aim.z;
+                VecNormalizeC(&dir, &dir);
+
+                if (v.x * dir.x + v.y * dir.y + v.z * dir.z < 0.978f) {
+                    stop = 1;
                 }
             }
-            if (!dead) {
+            if (stop == 0) {
                 s32 seg[6];
                 seg[0] = self->mat[9];
                 seg[1] = self->mat[10];
@@ -616,17 +621,15 @@ void TurretFireUpdate(void* owner, float dt)
                 seg[4] = target->mat[10];
                 seg[5] = target->mat[11];
                 if (fn_8001F928(self, seg, 0x9000A200, (void*)TurretVisible, 0) != 0) {
-                    dead = 1;
+                    stop = 1;
                 }
             }
-            if (!dead) {
-                ActorClass* cls = self->cls;
-                int idx = (cls->typeId == 0x9EC9500A) ? 6 : 5;
-                if (cls->data[idx] != fn_8008EBE0(self->stream, 0) ||
-                    fn_8008EA9C(self->stream, 0) != 1) {
+            if (stop == 0) {
+                int anim = self->cls->typeId == 0x9EC9500A ? 6 : 5;
+                if (self->cls->data[anim] != fn_8008EBE0(self->stream, 0) || fn_8008EA9C(self->stream, 0) != 1) {
                     self->beh->unk44 = 0;
                     MsgC10 m;
-                    m.id = cls->data[idx];
+                    m.id = self->cls->data[anim];
                     m.unk08 = 0;
                     m.unk0c = 1;
                     m.unk10 = 0x1000;
@@ -636,14 +639,15 @@ void TurretFireUpdate(void* owner, float dt)
                 }
             }
         }
+    } else {
+        stop = 1;
     }
 
-    if (dead) {
-        ActorClass* cls = self->cls;
-        if (cls->typeId == 0x6B87B566) {
+    if (stop != 0) {
+        if (self->cls->typeId == 0x6B87B566) {
             TurretPlayStateAnim(self);
-        } else if (self != 0 && self->beh != 0) {
-            self->beh->unk44 = 1;
+        } else {
+            TurretSetFlag44(self);
         }
     }
 }
@@ -675,16 +679,6 @@ static inline void TurretPlayOpen(Actor* self, int anim)
         m.fn = (void*)self->id;
         m.owner = 0;
         SendMsg(beh->field0c, 0xC04, &m);
-    }
-}
-
-// Inline: retail tests the actor again here, although the caller has just done so.
-static inline void TurretSetFlag44(Actor* self)
-{
-    TurretBeh* beh = self->beh;
-
-    if (self != 0 && beh != 0) {
-        beh->unk44 = 1;
     }
 }
 
