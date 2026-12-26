@@ -183,11 +183,10 @@ struct MsgC15 {
     u8  a;          // 0x0f
 };
 
-// Shared light definition used by the turret's glow.
-struct FxLightDef {
-    u8  unk00[0x14];    // 0x00
-    s32 fxId;           // 0x14
-    u8  unk18[0x48];    // 0x18
+// Name/asset pair of the turret's light table at lbl_803BA220.
+struct FxEntry {
+    u32   id;     // 0x00
+    void* asset;  // 0x04
 };
 
 extern "C" void* lbl_804D33A4;
@@ -195,7 +194,7 @@ extern "C" void* lbl_804D33A8;
 extern "C" void* lbl_804D33AC;
 extern "C" void* lbl_804D33B0;
 extern "C" void* lbl_804D33B4;
-extern "C" FxLightDef lbl_803BA220;
+extern "C" FxEntry lbl_803BA220[12];
 
 void* FxFind(const char* name);
 extern "C" int FxStart(void* fx, int a, int b);
@@ -340,12 +339,6 @@ int TurretWeaponMessage(void* data);
 int TurretQueryState(void* data);
 int TurretGunCommand(void* data);
 void TurretMuzzleFx(Actor* self);
-
-// Name/asset pair of the turret's light table at lbl_803BA220.
-struct FxEntry {
-    u32   id;     // 0x00
-    void* asset;  // 0x04
-};
 
 // Payload shared by the turret's 0xc14 and 0x41e sub-messages.
 struct TurretSubMsg {
@@ -715,7 +708,7 @@ static inline void TurretSetLightAlpha(TurretBeh* beh, int alpha)
     m.r = m.g = m.b = 0xFF;
     m.a = alpha;
     m.unk08 = 1;
-    m.fx = lbl_803BA220.fxId;
+    m.fx = (s32)lbl_803BA220[2].asset;
     SendMsg(beh->lightId, 0xC15, &m);
 }
 
@@ -829,7 +822,7 @@ void TurretUpdate(Actor* self, float dt)
             MsgC02 m;
             m.unk08 = 0;
             m.unk0c = 1;
-            m.fx = lbl_803BA220.fxId;
+            m.fx = (s32)lbl_803BA220[2].asset;
             SendMsg(beh->lightId, 0xC02, &m);
             TurretSetLightAlpha(beh, 0);
             fn_8016EEF4(beh->fxHandle);
@@ -840,7 +833,7 @@ void TurretUpdate(Actor* self, float dt)
             MsgC02 m;
             m.unk08 = 1;
             m.unk0c = 1;
-            m.fx = lbl_803BA220.fxId;
+            m.fx = (s32)lbl_803BA220[2].asset;
             SendMsg(beh->lightId, 0xC02, &m);
 
             int lit = (int)(float)floor(4096.0f * (1.0f - level));
@@ -1162,7 +1155,7 @@ int TurretWeaponMessage(void* data)
             mat.pos[0] = ((Vec3*)self->field80)->x;
             mat.pos[1] = ((Vec3*)self->field80)->y;
             mat.pos[2] = ((Vec3*)self->field80)->z;
-            PlacementToMatrix(&mat, (PlaceF*)self->field80);
+            PlacementToMatrix((Mtx34*)self, (PlaceF*)&mat);
             self->fieldE0 = mat;
             ModelAnimate(self->model, (char*)self->field9c, 1);
             ModelSetMatrix(self->model, &mat, (char*)self->field9c);
@@ -1177,25 +1170,24 @@ int TurretWeaponMessage(void* data)
         break;
 
     case 0x7BF91F20: {
-        FxEntry* entry = (FxEntry*)&lbl_803BA220;
         int i;
 
         for (i = 0; i < 12; i++) {
-            entry[i].asset = (void*)AssetFind(0xD9044CBB, entry[i].id);
+            lbl_803BA220[i].asset = (void*)AssetFind(0xD9044CBB, lbl_803BA220[i].id);
         }
 
         fxMsg.unk08 = 0;
         fxMsg.unk0c = 1;
         for (i = 0; i < 12; i++) {
-            fxMsg.fx = (s32)entry[i].asset;
+            fxMsg.fx = (s32)lbl_803BA220[i].asset;
             SendMsg(msg->target, 0xc02, &fxMsg);
         }
 
         MsgC15 m;
-        m.fx = (s32)entry[2].asset;
-        m.unk08 = 1;
         m.r = m.g = m.b = 0xff;
         m.a = 0;
+        m.unk08 = 1;
+        m.fx = (s32)lbl_803BA220[2].asset;
         SendMsg(msg->target, 0xc15, &m);
 
         SendMsg(msg->target, 0x401, &t);
