@@ -237,6 +237,10 @@ game/u_800C99E8.cpp:
 
 game/u_800CF2E0.cpp:
 	.text       start:0x800CF2E0 end:0x800D0254
+	.rodata     start:0x80344BA0 end:0x80344BF0
+	.data       start:0x8039B8F8 end:0x8039B960
+	.sdata      start:0x804D2BB8 end:0x804D2BC0
+	.sdata2     start:0x804D6FE8 end:0x804D6FF8
 
 game/Progress.cpp:
 	.text       start:0x800D0254 end:0x800D0BB8
@@ -1235,6 +1239,8 @@ game/u_8022A180.cpp:
 
 game/u_8022BA30.cpp:
 	.text       start:0x8022BA30 end:0x8022CE78
+	.sdata      start:0x804D3470 end:0x804D3478
+	.sdata2     start:0x804D9720 end:0x804D9758
 
 game/u_8022CE78.cpp:
 	.text       start:0x8022CE78 end:0x8022EC64

@@ -137,7 +137,7 @@ void ModelFreeIds(short* ids, int count);
 void TextureLoad(short* ids, int count);
 void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0, float u1,
                          float v1);
-extern u8 lbl_804D3470[2][4];  // bar colours (the second set when the bar is full)
+u8 lbl_804D3470[2][4] = {{0xFF, 0x00, 0xFF, 0x00}, {0x33, 0x33, 0xDC, 0x00}};  // bar colours (the second set when the bar is full)
 struct Player;
 void PlayerAnimOffUpdate(Player* p, float dt);
 void VFree(void* p);

@@ -106,6 +106,13 @@ int fn_800CFF24(SubsysActor* c);
 int fn_800CFEA4(SubsysActor* c);
 }
 
+// Creature types that get the flag in fn_800CFB78 (0x8039B8F8), and their number.
+u32 lbl_8039B8F8[] = {
+    0x3585F2ED, 0xF63E7769, 0x70E9C213, 0x745A81AE, 0x570B183D,
+    0x8FA80B9E, 0xBEA8CA88, 0x0BE90C1A, 0xF83F8EF6, 0x80F3B697,
+};
+int lbl_804D2BB8 = 10;
+
 // The four states (0x8039B920): 0 idle, 1 follow, 2 reported, 3 attack.
 SubsysState lbl_8039B920[4] = {
     { (SubsysStateFunc)fn_800D022C, (SubsysStateFunc)fn_800D0224, (SubsysStateFunc)fn_800D0138, "" },
@@ -113,8 +120,6 @@ SubsysState lbl_8039B920[4] = {
     { (SubsysStateFunc)fn_800CFD84, (SubsysStateFunc)fn_800CFC78, (SubsysStateFunc)fn_800CFC80, "" },
     { (SubsysStateFunc)fn_800CFF2C, (SubsysStateFunc)fn_800CFF24, (SubsysStateFunc)fn_800CFEA4, "" },
 };
-extern u32 lbl_8039B8F8[];
-extern int lbl_804D2BB8;
 
 void* VAlloc(int size);
 int HasCondition(void* set, int i);
