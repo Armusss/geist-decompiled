@@ -90,8 +90,8 @@ static inline void SetVarInt(int target, u32 hash, int value) {
 
 static inline int GetVarInt(int target, u32 hash) {
     QueryMsg m;
-    *(int*)&m.result = 0;
     m.hash = hash;
+    *(int*)&m.result = 0;
     m.unk8 = 0;
     SendMsg(target, 0x41E, &m);
     return *(int*)&m.result;

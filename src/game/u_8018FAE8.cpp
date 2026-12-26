@@ -409,8 +409,8 @@ extern "C" void GhostHintInit(int index)
     {
         QueryMsg query;
 
-        *(int*)&query.result = 0;
         query.hash = 0x2da8293c;
+        *(int*)&query.result = 0;
         query.unk8 = 0;
         SendMsg(target, 0x41e, &query);
         list = *(const char**)&query.result;
