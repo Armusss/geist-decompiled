@@ -1551,6 +1551,15 @@ struct ProbeSegment {
 
 int ZoneProbeHitQuery(int* src, int* dst);
 
+// Evidence for the helper: retail loads pos[2], pos[1], pos[0] (argument evaluation order) and stores the
+// two ends one after the other, each in x, y, z order.
+static inline void ProbePointSet(int* point, int x, int y, int z)
+{
+    point[0] = x;
+    point[1] = y;
+    point[2] = z;
+}
+
 // Cast a vertical line through pos and return the height of the first hit; on
 // a miss the bottom of the segment (pos[2] - 0x8000) is returned.  outPos,
 // outValue and outId are optional; outColor receives 0, 0, 0, 0xff.
@@ -1568,15 +1577,8 @@ float ZoneCastVerticalColor(void* self, int* pos, int mask, Vec3* outPos,
         outColor[3] = 0xff;
     }
     memset(&hit, 0, sizeof(hit));
-    int z = pos[2];
-    int y = pos[1];
-    int x = pos[0];
-    seg.start[1] = y;
-    seg.start[2] = z + 0x20;
-    seg.start[0] = x;
-    seg.end[0] = x;
-    seg.end[1] = y;
-    seg.end[2] = z - 0x8000;
+    ProbePointSet(seg.start, pos[0], pos[1], pos[2] + 0x20);
+    ProbePointSet(seg.end, pos[0], pos[1], pos[2] - 0x8000);
     if (fn_8001F928(self, &seg, mask | 0x10000000, (void*)ZoneProbeHitQuery, &hit) != 0) {
         if (outPos != 0) {
             outPos->x = (float)hit.x;
@@ -1605,15 +1607,8 @@ float ZoneCastVertical(void* self, int* pos, int mask, Vec3* outPos,
     float height;
 
     memset(&hit, 0, sizeof(hit));
-    int z = pos[2];
-    int y = pos[1];
-    int x = pos[0];
-    seg.start[1] = y;
-    seg.start[2] = z + 0x20;
-    seg.start[0] = x;
-    seg.end[0] = x;
-    seg.end[1] = y;
-    seg.end[2] = z - 0x8000;
+    ProbePointSet(seg.start, pos[0], pos[1], pos[2] + 0x20);
+    ProbePointSet(seg.end, pos[0], pos[1], pos[2] - 0x8000);
     if (fn_8001F928(self, &seg, mask | 0x10000000, (void*)ZoneProbeHitQuery, &hit) != 0) {
         if (outPos != 0) {
             outPos->x = (float)hit.x;

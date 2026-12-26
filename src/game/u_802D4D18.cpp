@@ -700,7 +700,8 @@ void RideInitBehaviour(void* arg0, void* argp)
 
     sNodeHide[0] = (s32)AssetFind(0xD9044CBB, 0x75C15C70);
     sNodeHide[1] = (s32)AssetFind(0xD9044CBB, 0x90E5D9F6);
-    for (int i = 2; i < 11; i++) {
+    int i;
+    for (i = 2; i < 11; i++) {
         sNodeHide[i] = -1;
     }
 
@@ -709,7 +710,7 @@ void RideInitBehaviour(void* arg0, void* argp)
     lbl_804D3D18 = FxFind("Truck_Horn");
 
     f32 health = -1.0f;
-    for (int i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++) {
         beh->value[4 + i] = health;
         ModelNodeSetup(a->model, sNodeHide4[i], 0, 1);
     }
@@ -719,7 +720,7 @@ void RideInitBehaviour(void* arg0, void* argp)
     beh->value[2] = 4e+02f;
     beh->value[3] = 8e+02f;
 
-    for (int i = 0; i < 11; i++) {
+    for (i = 0; i < 11; i++) {
         beh->value[8 + i] = lbl_804D3D08;
         if (sNodeHide[i] != -1) {
             ModelNodeSetup(a->model, sNodeHide[i], 0, 1);

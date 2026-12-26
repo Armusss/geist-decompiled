@@ -352,34 +352,42 @@ void ActorPendingMsgsInit()
     fn_80026660(0x4D, (void*)ActorPendingMsgHandler, 0);
 }
 
+// Takes a message from the free pool and appends it to the queue.
+static inline PendingMsg* PendingMsgAlloc()
+{
+    if (lbl_804D4894 != 0) {
+        PendingMsg** link = &lbl_804D4890;
+        PendingMsg* p;
+
+        for (p = lbl_804D4890; p != 0; p = p->next) {
+            link = &p->next;
+        }
+        *link = lbl_804D4894;
+        lbl_804D4894 = lbl_804D4894->next;
+        (*link)->next = 0;
+        return *link;
+    }
+    return 0;
+}
+
+// Queues a play-animation request.
+// Evidence for the helpers: retail loads data[3], data[2], data[1] (argument evaluation order).
+static inline void PendingMsgQueue(int target, int arg0, int arg1)
+{
+    PendingMsg* m = PendingMsgAlloc();
+
+    if (m != 0) {
+        m->target = target;
+        m->arg0 = arg0;
+        m->arg1 = arg1;
+    }
+}
+
 // 0x800C5898: message handler that queues play-animation requests (message 0x7001)
 int ActorPendingMsgHandler(int self, int msg, int* data)
 {
     if (msg == 0x7001) {
-        int target = data[1];
-        int arg0 = data[2];
-        int arg1 = data[3];
-        PendingMsg* m;
-
-        if (lbl_804D4894 != 0) {
-            PendingMsg** link = &lbl_804D4890;
-            PendingMsg* p;
-
-            for (p = lbl_804D4890; p != 0; p = p->next) {
-                link = &p->next;
-            }
-            *link = lbl_804D4894;
-            lbl_804D4894 = lbl_804D4894->next;
-            (*link)->next = 0;
-            m = *link;
-        } else {
-            m = 0;
-        }
-        if (m != 0) {
-            m->target = target;
-            m->arg0 = arg0;
-            m->arg1 = arg1;
-        }
+        PendingMsgQueue(data[1], data[2], data[3]);
         return 1;
     }
     return 0;

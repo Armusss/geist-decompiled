@@ -2369,8 +2369,8 @@ static inline int ActorQueryInt(int to, u32 hash, int* reply)
     QueryMsg msg;
     int found;
 
-    *(int*)&msg.result = 0;
     msg.hash = hash;
+    *(int*)&msg.result = 0;
     msg.unk8 = 0;
     found = SendMsg(to, 0x41E, &msg);
     *reply = *(int*)&msg.result;

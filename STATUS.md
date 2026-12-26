@@ -1848,3 +1848,21 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   10 diffs with it); ShardUpdate's floorZ comes after `count` (matches fn_80233A20, but its exact position is open).
 - Tried, unchanged: RulesPlayerMsg frame (ternary worse), HostActorMessage frame, FollowPickRandomTargetState r28/r31,
   HostDriveAnimEvent 2, fn_8008910C, MenuEnter, FxListSpawnAll, u_800D32E8 EmitterResolveHandle.
+
+### 2026-12-26 opus-1 p115 (Phase 2, close the gaps)
+
+- New matches (6218 -> 6223): ActorPendingMsgHandler (PendingMsgAlloc/PendingMsgQueue inlines: retail loads data[3],[2],[1]),
+  GhostFlashSpotPlace (0x28-byte position message as in the twin DashAim; kind tests in one condition),
+  FxDispatchScrollSource (ScrollNameEntry +0x08 is a second handler), ZoneCastVertical and ZoneCastVerticalColor
+  (ProbePointSet inline per segment end: retail loads pos z, y, x).
+- Query messages that store `hash` before `result` in source give retail's registers in several units
+  (MinigameStreakDown/Up, PlayerDashStart, GhostHintInit, SplineMsg, fn_801554E0, HostActorTimerDone, PlayerCollisionCallback).
+  u_800FDDE4 HudNotifyBar got worse that way, so it keeps result first.
+- u_800FC2F4: PlayerSlotOf is a while(1) loop with breaks and the rolls are plain Rand() % 100: StreakUp 148 -> 6,
+  StreakDown 59 -> 29 (saved-register ranking left).
+- RideInitBehaviour 5 -> 2 (one function-scope loop counter); HostActorMessage 94 -> 88 (flags test wraps the block).
+- Tried, unchanged: u_800C5028 ActorPendingMsgsFlush frame (+16, unused), Init r4/r5; fn_800C5920 view/table ranking;
+  GhostFlashNotify local order (declaration order has no effect on offsets); fn_8014A648 (retail keeps a 0 for
+  lbl_804D2EDC in r23, a plain local is folded); fn_800B93DC (emit helper with u32*& out: 47); Msx fn_8016F818 (i=0 is
+  li in retail), fn_801719BC; FearActor register-only near matches; u_8008DCDC fn_800925C8 iv/name swap; NavItemMsg
+  trailing cmpwi 0xC00; u_800A6F18 Distance2D/3D and OwnerValue need the asm square root (file not finished).

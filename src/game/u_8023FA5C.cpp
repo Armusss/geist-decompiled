@@ -2258,8 +2258,8 @@ void PlayerDashStart(Actor* actorBase)
             int model = host->mModel;
             QueryMsg query;
 
-            *(int*)&query.result = 0;
             query.hash = 0x801EFD79;
+            *(int*)&query.result = 0;
             query.unk8 = 0;
             found = SendMsg(model, 0x41E, &query);
             choice = *(int*)&query.result;

@@ -90,8 +90,8 @@ static inline void SetVarInt(int target, u32 hash, int value) {
 
 static inline int GetVarInt(int target, u32 hash) {
     QueryMsg m;
-    *(int*)&m.result = 0;
     m.hash = hash;
+    *(int*)&m.result = 0;
     m.unk8 = 0;
     SendMsg(target, 0x41E, &m);
     return *(int*)&m.result;
@@ -307,16 +307,23 @@ int SysCheckMemory(void) {
     }
 }
 
-static inline int PlayerSlotOf(int handle) {
+static inline int PlayerSlotOf(u32 handle) {
     int i;
-    do {
+    while (1) {
         for (i = 0; i < lbl_8039E748.count; i++) {
-            if (lbl_8039E748.handle[i] == handle) {
+            if (lbl_8039E748.handle[i] == (int)handle) {
                 return i;
             }
         }
-    } while ((int)((u32)handle >> 24) == 0x13 && (handle = fn_80153B9C(handle), (int)((u32)handle >> 24) == 2) &&
-             *(int*)((char*)PlayerGetPossessor(handle) + 0x2740) == 0);
+        if ((int)(handle >> 24) != 0x13) {
+            break;
+        }
+        u32 host = fn_80153B9C(handle);
+        if ((int)(host >> 24) != 2 || *(int*)((char*)PlayerGetPossessor(host) + 0x2740) != 0) {
+            break;
+        }
+        handle = host;
+    }
     return -1;
 }
 
@@ -459,16 +466,11 @@ void MinigameStreakUp(u32 handle) {
                 int enabled = GetVarInt(0x4B000000, 0xD199C84A);
                 if (enabled != 0) {
                     int level = 0;
-                    int r = Rand();
-                    int q = r / 100 + (r >> 31);
-                    if (r + (q - (q >> 31)) * -100 < lbl_804D2D90) {
-                        int roll;
-                        r = Rand();
-                        q = r / 100 + (r >> 31);
-                        roll = r + (q - (q >> 31)) * -100;
-                        if (lbl_804D2D98 < roll) {
+                    if (Rand() % 100 < lbl_804D2D90) {
+                        int roll = Rand() % 100;
+                        if (roll > lbl_804D2D98) {
                             level = 9;
-                        } else if (lbl_804D2D94 < roll) {
+                        } else if (roll > lbl_804D2D94) {
                             level = 6;
                         } else {
                             level = 3;
@@ -662,7 +664,7 @@ int HandleToPlayer(int handle) {
     int i;
     for (;;) {
         for (i = 0; i < lbl_8039E748.count; i++) {
-            if (lbl_8039E748.handle[i] == handle) {
+            if (lbl_8039E748.handle[i] == (int)handle) {
                 return i;
             }
         }

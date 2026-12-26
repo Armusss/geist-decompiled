@@ -136,8 +136,8 @@ static inline int HostNameQuery(int to, u32 hash, int init, int* answer)
 {
     QueryMsg q;
 
-    *(int*)&q.result = init;
     q.hash = hash;
+    *(int*)&q.result = init;
     q.unk8 = 0;
     int sent = SendMsg(to, 0x41e, &q);
     *answer = *(int*)&q.result;
@@ -658,17 +658,17 @@ u32 HostActorMessage(int from, int msg, int* data, int arg)
             Actor* actor = (Actor*)data[0];
             u32 flags = (u32)data[6] | 0x20000000;
 
-            if ((actor->unkAC & 0x20000000) != 0)
-                return 0;
+            if ((actor->unkAC & 0x20000000) == 0) {
+                u8 mat[24];
+                Mtx34 info;
+                u32 asset = fn_8003A1F0(actor->unk90, actor->unk9c, ModelAnimate(actor->unk90, 0, 0));
 
-            u8 mat[24];
-            Mtx34 info;
-            u32 asset = fn_8003A1F0(actor->unk90, actor->unk9c, ModelAnimate(actor->unk90, 0, 0));
-
-            fn_8016D864(mat, actor->unk50);
-            ActorGetMatrix(&info, actor);
-            return fn_8002D4E0(actor->unk90, mat, &info, asset, data[1], data[2], data[3], data[4], data[5],
-                               flags & 0xEFFFFFFF, data[0xb], data[0xc]);
+                fn_8016D864(mat, actor->unk50);
+                ActorGetMatrix(&info, actor);
+                return fn_8002D4E0(actor->unk90, mat, &info, asset, data[1], data[2], data[3], data[4], data[5],
+                                   flags & 0xEFFFFFFF, data[0xb], data[0xc]);
+            }
+            return 0;
         }
         break;
     }
