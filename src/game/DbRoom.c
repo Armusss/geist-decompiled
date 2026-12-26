@@ -1588,8 +1588,8 @@ extern "C" void fn_8001CAAC(u32* loaded, u32* released, int n, Actor* actor) {
 
 // RoomsFindAtInt: indices of the rooms (from 1) whose grown box contains an integer point, at most max.
 int RoomsFindAtInt(IVec3* p, int* out, int max) {
+    int* first = out;
     int i;
-    int* wp = out;
     int count = 0;
 
     for (i = 1; i < lbl_804D41D0; i++) {
@@ -1597,7 +1597,7 @@ int RoomsFindAtInt(IVec3* p, int* out, int max) {
         IBoxGrow(&b, &lbl_80341F8C);
         if (IBoxHas(&b, p)) {
             count++;
-            *wp++ = i;
+            *out++ = i;
             if (count >= max) {
                 break;
             }
@@ -1605,7 +1605,7 @@ int RoomsFindAtInt(IVec3* p, int* out, int max) {
     }
     if (count == 0) {
         count = 1;
-        *out = 0;
+        *first = 0;
     }
     return count;
 }
