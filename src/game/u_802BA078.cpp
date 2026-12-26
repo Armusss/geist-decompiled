@@ -140,7 +140,7 @@ void fn_8008F378(int anim);
 void fn_8008F4E8(int anim, int a);
 void fn_8008F4EC(int anim, int a);
 void fn_80090974(int anim, int a, int h, float f, int b, int (*cb)(int, Actor*), Actor* owner);
-void fn_800913EC(int anim, float scale, Vec3* out);
+void fn_800913EC(int anim, Vec3* out, float scale);
 int fn_800A1BC8(int a, int b, u32 type, int c, int d);
 void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
@@ -382,7 +382,7 @@ void RideActionAnimate(Actor* actor) {
             ConditionSetBit(actor->conditions, 0x1D, 1);
         }
     }
-    fn_800913EC(actor->anim, actor->f138, &delta);
+    fn_800913EC(actor->anim, &delta, actor->f138);
     int anim = ModelAnimate(actor->model, actor->bones, 1);
     AnimApply(actor->anim, actor->bones, anim, actor->boneCount);
 

@@ -228,7 +228,7 @@ void fn_800A02C0(Mtx34* m, Vec3* v, int column);
 extern "C" void fn_80026680(int, ChunkHandler, void*);
 extern "C" void fn_80026660(int, MsgHandler, void*);
 int fn_80112188(void* p);
-void fn_800913EC(double dt, int handle, void* out);
+void fn_800913EC(int handle, void* out, double dt);
 int fn_8008EA9C(int handle, int flag);
 void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
 float fn_802A2080(void);
@@ -874,7 +874,7 @@ extern "C" int fn_8002828C(float dt, Actor* a, int unused, PlaceF* place) {
             a->color[3] = 1.0f;
             a->flags |= 0x20000000;
         }
-        if (a->unk7C != -1 && (fn_800913EC(dt, a->unk7C, 0), fn_8008EA9C(a->unk7C, 0)) != 0) {
+        if (a->unk7C != -1 && (fn_800913EC(a->unk7C, 0, dt), fn_8008EA9C(a->unk7C, 0)) != 0) {
             Mtx34 m;
             PlaceF bone;
             AnimApply(a->unk7C, (char*)a->bone, 0, 1);

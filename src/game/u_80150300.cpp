@@ -226,7 +226,7 @@ void fn_800CB8BC(Actor* actor, int a, int b, int c);    // 0x800CB8BC
 int fn_8008EA9C(int a, int b);                          // 0x8008EA9C
 void fn_80152990(Actor* actor);                         // 0x80152990
 void* memset(void* dst, int c, unsigned long n);
-void fn_800913EC(int anim, float dt, Vec3* out);        // 0x800913EC
+void fn_800913EC(int anim, Vec3* out, float dt);        // 0x800913EC
 void fn_800A0168(Mtx34* out, Mtx34* in);                // 0x800A0168
 void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);        // 0x800A0030
 void fn_8016D864(void* out, int handle);                // 0x8016D864
@@ -1428,7 +1428,7 @@ void fn_80152990(Actor* a) {
     Vec3 delta;
     HostState* s = a->state;
 
-    fn_800913EC(a->iD4, a->dt, &delta);
+    fn_800913EC(a->iD4, &delta, a->dt);
     int anim = ModelAnimate(a->iCC, a->bones, 1);
     AnimApply(a->iD4, a->bones, anim, a->iD0);
     if (!HasCondition(&a->i270, 10) && !HasCondition(&a->i270, 9) && !HasCondition(&a->i270, 11)) {

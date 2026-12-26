@@ -385,7 +385,7 @@ void PlayerSetHeldSlotIndex(void* owner, int index)
 extern "C" int fn_802A1D04(void);
 // Retail calls this as (int handle, float* out) (see 0x8006E66C); the older
 // call sites in this draft still pass a leading float and need revisiting.
-extern "C" void fn_800913EC(int handle, float scale, void* out);
+extern "C" void fn_800913EC(int handle, void* out, float scale);
 
 // C++-mangled helper of another unit (Fiif).
 void Fn8008E33C(int slot, int hand, float value);
@@ -421,8 +421,8 @@ void PlayerResetHeldSlots(void* owner)
 
     PlayerUpdateHeldSlots((Player*)owner);
 
-    fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)((u8*)owner + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)((u8*)owner + 0xD4), 0, 1.0f);
 
     *(int*)((u8*)owner + 0x7A8) = 0x15;
 }
@@ -444,8 +444,8 @@ void PlayerEnterIdle(void* owner)
 
     PlayerUpdateHeldSlots((Player*)p);
 
-    fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
 }
 
 // Picks the player's held-slot state from the slot word at 0x7D0
@@ -479,8 +479,8 @@ void PlayerApplyHeldSlotState(void* owner)
 
         PlayerUpdateHeldSlots((Player*)p);
 
-        fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-        fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+        fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+        fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
     }
     else
     {
@@ -498,8 +498,8 @@ void PlayerApplyHeldSlotState(void* owner)
 
         PlayerUpdateHeldSlots((Player*)p);
 
-        fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-        fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+        fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+        fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
     }
 }
 
@@ -579,8 +579,8 @@ void Fn8006CE5C(Player* player, int item, int index, int flags, int speed,
 
     PlayerUpdateHeldSlots(player);
 
-    fn_800913EC(player->held.handle, 1.0f, 0);
-    fn_800913EC(player->heldB.handle, 1.0f, 0);
+    fn_800913EC(player->held.handle, 0, 1.0f);
+    fn_800913EC(player->heldB.handle, 0, 1.0f);
 }
 
 // Shows the pending entries of the third slot group, as PlayerUpdateHeldSlots does for the other two.
@@ -641,8 +641,8 @@ void fn_8006D038(void* owner)
 
     PlayerUpdateHeldSlots((Player*)p);
 
-    fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
 }
 
 // Leaves the player's held-slot action state 0x0C and refreshes the slots
@@ -662,8 +662,8 @@ void PlayerExitHeldSlotState0C(void* owner)
 
     PlayerUpdateHeldSlots((Player*)p);
 
-    fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)(p + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)(p + 0xD4), 0, 1.0f);
 }
 
 // Stores a value at offset 0x28 of the object (a setter; name is a guess).
@@ -714,8 +714,8 @@ void PlayerSetHeldSlotMode(void* owner, int mode)
 
     PlayerUpdateHeldSlots((Player*)owner);
 
-    fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)((u8*)owner + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)((u8*)owner + 0xD4), 0, 1.0f);
 }
 
 // Switches the player to the given held-item action mode and refreshes the
@@ -736,8 +736,8 @@ void PlayerSetActionMode(void* owner, int mode)
 
     PlayerUpdateHeldSlots((Player*)owner);
 
-    fn_800913EC(*(int*)((u8*)owner + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)((u8*)owner + 0xD4), 1.0f, 0);
+    fn_800913EC(*(int*)((u8*)owner + 0x7C), 0, 1.0f);
+    fn_800913EC(*(int*)((u8*)owner + 0xD4), 0, 1.0f);
 }
 
 // Callbacks installed on the player when it holds a given item (offsets are
@@ -1173,7 +1173,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
         return;
     }
 
-    fn_800913EC(p->heldB.handle, dt, &step);
+    fn_800913EC(p->heldB.handle, &step, dt);
     p->ground.step.x += (int)step.x;
     p->ground.step.y += (int)step.y;
 
@@ -1472,7 +1472,7 @@ void PlayerModelAnimUpdate(float dt, void* owner)
     {
         float x, y, z, w;
 
-        fn_800913EC(p->held.handle, dt, &step);
+        fn_800913EC(p->held.handle, &step, dt);
         anim = ModelAnimate(p->model, (char*)p->bones, 1);
         pose = p->bones;
         x = pose[0];
@@ -1500,7 +1500,7 @@ void PlayerModelAnimUpdate(float dt, void* owner)
     }
     else
     {
-        fn_800913EC(p->held.handle, dt, &step);
+        fn_800913EC(p->held.handle, &step, dt);
         anim = ModelAnimate(p->model, (char*)p->bones, 1);
         if (p->unk050 & 0x200)
         {
@@ -1583,7 +1583,7 @@ void PlayerSubModelAnimUpdate(float dt, void* owner)
     {
         int animData;
 
-        fn_800913EC(*(int*)(p + 0x12C), dt, stream);
+        fn_800913EC(*(int*)(p + 0x12C), stream, dt);
         animData = (int)ModelAnimate(*(int*)(p + 0x64),
                                      *(char**)(p + 0x1418), 1);
         AnimApply(*(int*)(p + 0x12C), *(char**)(p + 0x1418), animData,

@@ -308,7 +308,7 @@ void fn_80158AAC(int a, Actor* actor, int b);
 void fn_80158990(int a, Actor* actor);
 void fn_80048A34(Actor* a, int b);
 void fn_8008F230(int anim, int a, int b, float f);
-void fn_800913EC(int anim, float f, void* buf);
+void fn_800913EC(int anim, void* buf, float f);
 float fn_800C63A0(int a);
 float fn_800A127C(float f);
 int fn_800C7E80(void* pos);
@@ -907,7 +907,7 @@ void HostDie(Actor* a) {
     PlayerSetHeldSlotMode(a, 1);
     a->state = 1;
     fn_8008F230(a->anim, 0, 1, 0.0f);
-    fn_800913EC(a->anim, 100.0f, buf);
+    fn_800913EC(a->anim, buf, 100.0f);
     {
         int anim = ModelAnimate(a->model, a->bones, 1);
         AnimApply(a->anim, a->bones, anim, ModelBoneCount(a->model));

@@ -188,7 +188,7 @@ int fn_80212730(int id);
 void fn_8021284C(int id);
 void fn_8009F190(Vec3* out, void* in);
 void fn_8009F028(Actor* a, Vec3* v);
-void fn_800913EC(float dt, int anim, float* out);
+void fn_800913EC(int anim, float* out, float dt);
 void fn_8008F630(int anim, Node* n, int a, int b);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
@@ -529,7 +529,7 @@ int HostDriveInit2(int* data) {
         FixedToRad((Vec3*)a->st, (IVec3*)&v);
         fn_8009F028(a, &v);
     }
-    fn_800913EC(1.0f, a->anim, 0);
+    fn_800913EC(a->anim, 0, 1.0f);
     ActorGetMatrix(&mtx, a);
     fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
     a->node->x = 0.0f;
@@ -1222,7 +1222,7 @@ void HostDriveAnimate(Actor* a) {
     float local[3];
 
     if (a->node != 0) {
-        fn_800913EC(a->dt, a->anim, root);
+        fn_800913EC(a->anim, root, a->dt);
         if (a->s922 == a->s920 - 1) {
             fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
         }

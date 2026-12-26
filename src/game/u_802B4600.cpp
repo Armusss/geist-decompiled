@@ -230,7 +230,7 @@ void fn_800D17D0(void* zones, int a, int b);
 void fn_800D1534(void* zones, void* fn, Actor* a);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
-void fn_800913EC(int anim, float dt, float* out);
+void fn_800913EC(int anim, float* out, float dt);
 void fn_8008F630(int anim, Node* n, int a, int b);
 void fn_800A0168(Mtx34* in, Mtx34* out);
 void fn_800A0030(float* v, Mtx34* m, float* out);
@@ -1038,7 +1038,7 @@ void CrabAnimate(Actor* a) {
             return;
         }
     }
-    fn_800913EC(a->anim, a->dt, root);
+    fn_800913EC(a->anim, root, a->dt);
     {
         int pose = ModelAnimate(a->model, (char*)a->node, 1);
 

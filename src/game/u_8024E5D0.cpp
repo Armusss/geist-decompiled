@@ -1563,7 +1563,7 @@ void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void EulerNormalize(Vec3* a, Vec3* b);
-extern "C" void fn_800913EC(int handle, float value, Vec3* out);
+extern "C" void fn_800913EC(int handle, Vec3* out, float value);
 extern "C" float fn_800CC308(void* actor, int a, int b, int c, int d);
 extern "C" void fn_800A0168(void* a, void* b);
 extern "C" void fn_800A0030(void* out, void* a, void* b);
@@ -1668,7 +1668,7 @@ void HostRideEffectUpdate(void* actorArg)
     Mtx34 mtx;
     int anim;
 
-    fn_800913EC(actor->unk0d4, actor->unk138, &vec);
+    fn_800913EC(actor->unk0d4, &vec, actor->unk138);
     anim = ModelAnimate(actor->unk0cc, (char*)actor->unk0f0, 1);
     AnimApply(actor->unk0d4, (char*)actor->unk0f0, anim, actor->unk0d0);
 
