@@ -210,12 +210,13 @@ s32 ActorInitBase(Actor*);
 extern "C" s32 fn_80019F88(void*, Actor*);
 extern "C" s32 fn_800FC3B8(s32);
 extern "C" float* fn_800FD3FC(s32);
-extern "C" void fn_80037EC0(s32, s32, s32, s32, s32, s32, s32);
+extern "C" void fn_80037EC0(s32 model, s32 texture, s32 set, u8 r, u8 g, u8 b, u8 a);
 extern s32 lbl_804D4CB0;
 extern s8 lbl_804D4CB4;
 
 // Gives the hazard's sprite the colour of the given variant (inlined per site).
-static inline void HazardSetSprite(HazardSpline* slot, Actor* self, s32 index) {
+static inline void HazardSetSprite(Actor* self, s32 index) {
+    HazardSpline* slot = self->zone;
     s32 ready = fn_800FC3B8(10);
 
     if (slot == 0) {
@@ -229,10 +230,10 @@ static inline void HazardSetSprite(HazardSpline* slot, Actor* self, s32 index) {
         f32* rgba = fn_800FD3FC(index);
 
         fn_80037EC0(self->model, asset, 1,
-                    (u8)(s32)(f32)(255.0 * rgba[0]),
-                    (u8)(s32)(f32)(255.0 * rgba[1]),
-                    (u8)(s32)(f32)(255.0 * rgba[2]),
-                    (u8)(s32)(f32)(255.0 * rgba[3]));
+                    (s32)(f32)(255.0 * rgba[0]),
+                    (s32)(f32)(255.0 * rgba[1]),
+                    (s32)(f32)(255.0 * rgba[2]),
+                    (s32)(f32)(255.0 * rgba[3]));
     }
     slot->color = (ready == 0) ? -1 : index;
     ZoneListInit((ZoneList*)&slot->zoneObj);
@@ -262,7 +263,7 @@ s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data) {
         }
         switch (data->hash) {
         case 0x9BD4EF06:
-            HazardSetSprite(owner->zone, owner, data->value);
+            HazardSetSprite(owner, data->value);
             return 1;
         case 0xE982E1E0:
             lbl_804D2E18 = data->value;
@@ -325,19 +326,19 @@ s32 HazardActorInit(Actor* self) {
     switch (*self->typeId) {
     case 0xBF29ECA3:
     case 0xBC2AFFF2:
-        HazardSetSprite(self->zone, self, 2);
+        HazardSetSprite(self, 2);
         break;
     case 0xA9FDE824:
     case 0x4D1F3EB5:
-        HazardSetSprite(self->zone, self, 3);
+        HazardSetSprite(self, 3);
         break;
     case 0xD9891A40:
     case 0x6C0D7F31:
-        HazardSetSprite(self->zone, self, 1);
+        HazardSetSprite(self, 1);
         break;
     case 0xF4763D0A:
     case 0x366E03DB:
-        HazardSetSprite(self->zone, self, 0);
+        HazardSetSprite(self, 0);
         break;
     }
 
