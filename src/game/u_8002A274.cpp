@@ -2575,13 +2575,19 @@ static inline int Abs(int x) {
 }
 
 extern "C" int fn_80031E48(int* a, int* b) {
-    int dx = (b[3] + b[0]) / 2 - (a[3] + a[0]) / 2;
-    int dy = (b[4] + b[1]) / 2 - (a[4] + a[1]) / 2;
-    int dz = (b[5] + b[2]) / 2 - (a[5] + a[2]) / 2;
-    int hx = (a[3] - a[0]) / 2 + (b[3] - b[0]) / 2;
-    int hy = (a[4] - a[1]) / 2 + (b[4] - b[1]) / 2;
-    int hz = (a[5] - a[2]) / 2 + (b[5] - b[2]) / 2;
-    if (hx < Abs(dx) || hy < Abs(dy) || hz < Abs(dz))
+    int ahx = (a[3] - a[0]) / 2;
+    int ahy = (a[4] - a[1]) / 2;
+    int ahz = (a[5] - a[2]) / 2;
+    int acx = (a[3] + a[0]) / 2;
+    int acy = (a[4] + a[1]) / 2;
+    int acz = (a[5] + a[2]) / 2;
+    int bhx = (b[3] - b[0]) / 2;
+    int bhy = (b[4] - b[1]) / 2;
+    int bhz = (b[5] - b[2]) / 2;
+    int bcx = (b[3] + b[0]) / 2;
+    int bcy = (b[4] + b[1]) / 2;
+    int bcz = (b[5] + b[2]) / 2;
+    if (__abs(bcx - acx) > ahx + bhx || __abs(bcy - acy) > ahy + bhy || __abs(bcz - acz) > ahz + bhz)
         return 0;
     return 1;
 }
