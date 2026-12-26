@@ -1628,7 +1628,8 @@ extern "C" float fn_800CDBE0(MoveOwner* o, Vec3* out) {
 }
 // Moves the owner by one step of its velocity: collides against zones, slides along walls and stops short of
 // actors in the way. Returns the fraction of the step that was covered.
-extern "C" float fn_800CDD10(MoveOwner* o) {
+extern "C" float fn_800CDD10(void* owner) {
+    MoveOwner* o = (MoveOwner*)owner;
     float result = 1.0f;
 
     if (o->state2C0 != 1 && o->unk2C4 == -1) {
