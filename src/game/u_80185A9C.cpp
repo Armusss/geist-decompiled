@@ -49,7 +49,7 @@ void fn_800390F4(int link);
 int fn_800391DC(int asset);
 void* fn_8003A1C0(int asset);
 void fn_8003F15C(int link, void* m, int a, int b, int c, float f);
-void fn_8007C5C8(Vec3* pos, int a, float dt);
+void fn_8007C5C8(float dt, Vec3* pos, int a);
 int fn_80084540(u32 handle, int msg, void* data, int* result);
 void fn_8016EDD8(int fx, IVec3* pos);
 int fn_8016F120(int fx, IVec3* pos);
@@ -352,7 +352,7 @@ void fn_80185F7C(Projectile* p, float dt) {
             p->prev.x = p->spawn.pos.x;
             p->prev.y = p->spawn.pos.y;
             p->prev.z = p->spawn.pos.z;
-            fn_8007C5C8(&p->spawn.pos, 0, dt);
+            fn_8007C5C8(dt, &p->spawn.pos, 0);
             rot = p->spawn.rot;
             MtxSetEuler(&mtx, &rot);
             PlacementToMatrix((Mtx34*)p, (PlaceF*)&mtx);
