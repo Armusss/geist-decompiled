@@ -111,7 +111,7 @@ extern HostType gMcgHostTypes[25];
 void PlayerResetGunTimer(void* p);
 void PlayerSetValue4(void* p, int v);
 void PlayerSelectCollisionUpdate(void* p, float dt);
-extern "C" void fn_800769A0(float dt, void* p);
+extern "C" void fn_800769A0(void* p, float dt);
 extern "C" void fn_80155A84(void* a, void* b, int c);
 extern "C" int fn_80175EFC(int id);
 int Fn80175D60(unsigned long arg);
@@ -446,7 +446,7 @@ extern "C" void fn_8022D588(float dt, Player* p);
 void fn_8022D588(float dt, Player* p) {
     p->v638 = 0;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (p->vC4 == -1) {
         if (p->v7D0 != 0) {
@@ -512,7 +512,7 @@ void fn_8022D7CC(float dt, Player* p) {
     PlayerResetGunTimer(p);
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (PlayerGetHeldSlotIndex(p) != 0) {
         PlayerSetValue4(&p->sub7A4, 2);
@@ -719,7 +719,7 @@ void fn_8022DF48(float dt, Player* p) {
     p->flags7B4 &= ~1;
     QueryGet(&first, p->handle, 0x2DA8293C);
     QueryGet(&second, p->handle, 0xDFF3097A);
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     PlayerSetValue4(&p->sub7A4, 5);
     if (McgCheckAmmo(p)) {
@@ -756,7 +756,7 @@ void fn_8022E244(float dt, Player* p) {
 
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     p->v7D0 = 1;
 
@@ -796,7 +796,7 @@ extern "C" void fn_8022E418(float dt, Player* p);
 void fn_8022E418(float dt, Player* p) {
     p->v638 = 1;
     p->flags7B4 &= ~1;
-    fn_800769A0(dt, p);
+    fn_800769A0(p, dt);
     PlayerSelectCollisionUpdate(p, dt);
     if (p->flags678 & 0x80) {
         p->flags678 &= ~0x80;
