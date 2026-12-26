@@ -161,8 +161,8 @@ static inline int QuerySent(int* out, int target, unsigned long hash) {
     QueryMsg m;
     int sent;
 
-    *(int*)&m.result = 0;
     m.hash = hash;
+    *(int*)&m.result = 0;
     m.unk8 = 0;
     sent = SendMsg(target, 0x41E, &m);
     *out = *(int*)&m.result;
