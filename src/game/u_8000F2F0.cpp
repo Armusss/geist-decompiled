@@ -123,17 +123,14 @@ static inline int TextureIndex(int id) {
 
 // Total and resident streaming memory.
 void fn_8000F2F0(int* resident, int* total) {
-    TexSlot* s = lbl_804D4138;
-    int n = lbl_804D413C;
     int r = 0;
     int t = 0;
 
-    for (int i = 0; i < n; i++) {
-        t += s->size;
-        if (s->state == 1 || s->state == 4) {
-            r += s->size;
+    for (int i = 0; i < lbl_804D413C; i++) {
+        t += lbl_804D4138[i].size;
+        if (lbl_804D4138[i].state == 1 || lbl_804D4138[i].state == 4) {
+            r += lbl_804D4138[i].size;
         }
-        s++;
     }
     if (resident != 0) {
         *resident = r;
