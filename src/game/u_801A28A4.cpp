@@ -1475,11 +1475,11 @@ extern "C" void fn_8016D4EC(Vec3* v, float* s);
 
 // Debug/interaction sub-message handler (0x801A5934), dispatched by the unit's
 // 0xC14 message handler. 0x21C664 re-queries the fetch target and drops the
-// approach flag; 0xF6C38C61 draws the current fetch spline as 32 segments.
+// approach flag; 0xF6C28C61 draws the current fetch spline as 32 segments.
 int GeistA28A4SplineDebugMsg(int* p)
 {
     int actor = p[0];
-    int* state = *(int**)(actor + 0x130);
+    GeistA28A4State* state = *(GeistA28A4State**)(actor + 0x130);
 
     switch (p[3]) {
     case 0x21C664: {
@@ -1487,36 +1487,35 @@ int GeistA28A4SplineDebugMsg(int* p)
 
         memset(buf, 0, 0x20);
         if (SendMsg(p[2], 0x400, buf) != 0 && buf[0] != 0) {
-            *(float*)(state + 2) = 0.0f;
-            *(u8*)((char*)state + 0x15) |= 0x10;
-            *(u8*)((char*)state + 0x15) &= ~0x60;
+            state->unk08 = 0.0f;
+            state->unk15 |= 0x10;
+            state->unk15 &= ~0x60;
         }
         return 1;
     }
-    case 0xF6C38C61:
+    case 0xF6C28C61:
         {
-            GeistA28A4AimReply ra;
-            GeistA28A4AimReply rb;
-            Vec3 pa;
+            GeistA28A4AimReply reply;
             Vec3 pb;
+            Vec3 pa;
             Vec3 delta;
             Vec3 dir;
             Vec3 back;
             float len;
             float t;
-            float scale;
+            Vec3 angles;
 
-            ra.token = lbl_804D3090;
-            SendMsg(*(int*)(actor + 0x38), 0x411, &ra);
-            pa.x = (float)ra.x;
-            pa.y = (float)ra.y;
-            pa.z = (float)ra.z;
+            reply.token = lbl_804D3090;
+            SendMsg(*(int*)(actor + 0x38), 0x411, &reply);
+            pa.x = (float)reply.x;
+            pa.y = (float)reply.y;
+            pa.z = (float)reply.z;
 
-            rb.token = lbl_804D3094;
-            SendMsg(*(int*)(state + 4), 0x411, &rb);
-            pb.x = (float)rb.x;
-            pb.y = (float)rb.y;
-            pb.z = (float)rb.z;
+            reply.token = lbl_804D3094;
+            SendMsg(state->unk10, 0x411, &reply);
+            pb.x = (float)reply.x;
+            pb.y = (float)reply.y;
+            pb.z = (float)reply.z;
 
             delta.x = pa.x - pb.x;
             delta.y = pa.y - pb.y;
@@ -1529,19 +1528,19 @@ int GeistA28A4SplineDebugMsg(int* p)
             dir.x = delta.x;
             dir.y = delta.y;
             dir.z = delta.z;
-            back.x = -delta.x;
-            back.y = -delta.y;
-            back.z = -delta.z;
+            back.x = -dir.x;
+            back.y = -dir.y;
+            back.z = -dir.z;
 
-            fn_8016D440(&scale, &dir);
-            scale = scale + (70.0f * t + -80.0f);
-            scale = scale < -80.0f ? -80.0f : (scale > 80.0f ? 80.0f : scale);
-            fn_8016D4EC(&dir, &scale);
+            fn_8016D440(&angles.x, &dir);
+            angles.x += 70.0f * t + -80.0f;
+            angles.x = ClampF(angles.x, -80.0f, 80.0f);
+            fn_8016D4EC(&dir, &angles.x);
 
-            fn_8016D440(&scale, &back);
-            scale = scale - (8.0f * t + -10.0f);
-            scale = scale < -80.0f ? -80.0f : (scale > 80.0f ? 80.0f : scale);
-            fn_8016D4EC(&back, &scale);
+            fn_8016D440(&angles.x, &back);
+            angles.x -= 8.0f * t + -10.0f;
+            angles.x = ClampF(angles.x, -80.0f, 80.0f);
+            fn_8016D4EC(&back, &angles.x);
 
             fn_800E1098(&dir.x, &dir.x, -1000.0f * t + 1200.0f);
             fn_800E1098(&back.x, &back.x, -300.0f * t + 400.0f);
@@ -1552,13 +1551,12 @@ int GeistA28A4SplineDebugMsg(int* p)
                 for (i = 0; i < 0x20; i++) {
                     Vec3 p0;
                     Vec3 p1;
-                    float v;
+                    float v = -5.0f * ((float)i / 32.0f) + 8.0f;
 
-                    SplineHermiteEval(((float)i - 0.001f) * 0.03125f,
+                    SplineHermiteEval(((float)i - 0.001f) / 32.0f,
                                       &pb, &dir, &pa, &back, &p0);
-                    SplineHermiteEval((float)(i + 1) * 0.03125f,
+                    SplineHermiteEval((float)(i + 1) / 32.0f,
                                       &pb, &dir, &pa, &back, &p1);
-                    v = -5.0f * ((float)i * 0.03125f) + 8.0f;
                     Draw3DBeginLine(-3, 0, v);
                     DrawLine(&p0.x, &p1.x, 0x64, 0x14, 0x14, 0xFF, 0x64, 0x14, 0x14, 0xFF);
                     DrawDisableTexOffsets();
