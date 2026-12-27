@@ -1580,23 +1580,23 @@ int GeistA28A4SplineDebugMsg(int* p)
 // dog-fetch behaviour from the current condition-owner distance.
 u32 GeistA28A4DogFetchPickState(int actor)
 {
-    u8* state;
+    GeistA28A4State* state;
     int owner;
     float value;
 
-    if (actor == 0 || (state = *(u8**)(actor + 0x130)) == 0)
+    if (actor == 0 || (state = *(GeistA28A4State**)(actor + 0x130)) == 0)
         return 0;
 
-    if (state[0x15] & 2) {
-        state[0x15] &= ~2;
+    if (state->unk15 & 2) {
+        state->unk15 &= ~2;
         return 5;
     }
-    if (*(int*)(state + 0x10) != -1)
+    if (state->unk10 != -1)
         return 10;
     if (MemFlagIsSet((void*)(actor + 0x270), 5) != 0)
         return 1;
     if (MemFlagIsSet((void*)(actor + 0x270), 0) != 0)
-        return state[0x14];
+        return state->unk14;
 
     {
         int mode = fn_800B26B8(actor);
@@ -1611,8 +1611,8 @@ u32 GeistA28A4DogFetchPickState(int actor)
     switch (owner) {
     case 2: {
         value = OwnerValue((Owner*)actor, (void*)FollowGetTargetObj((void*)(actor + 0x270)));
-        if (state[0x16] == 1) {
-            if (state[0x14] == 9)
+        if (state->unk16 == 1) {
+            if (state->unk14 == 9)
                 return 0;
             if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xcc))
                 return 7;
@@ -1640,11 +1640,12 @@ u32 GeistA28A4DogFetchPickState(int actor)
         if (value < 1350.0f)
             return 5;
         if (value < 2300.0f)
-            return state[0x16] == 0 ? 3 : 4;
+            return state->unk16 == 0 ? 3 : 4;
         if (value < 4000.0f)
             return 2;
         return 0;
     }
+    case 0:
     default:
         return 0;
     }
