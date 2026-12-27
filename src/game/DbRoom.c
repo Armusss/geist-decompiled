@@ -1703,8 +1703,10 @@ extern "C" int fn_8001ED98(IVec3* pos, int radius, NearActorFn fn, void* arg, u3
         center.z = (float)pos->z;
         fn_8016D864(&box, &room->box);
         if (ModelBoneHitCapsule(&box, 0, (float)radius, &center)) {
-            for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
-                Actor* actor = lbl_804D41EC[n].actor;
+            ObjNode* node;
+            for (int n = room->head[0]; n != -1; n = node->next) {
+                node = &lbl_804D41EC[n];
+                Actor* actor = node->actor;
 
                 if (!(actor->flags & 0x10)) {
                     continue;

@@ -919,58 +919,59 @@ int HostCarrierDropUpdate(void* owner)
 
     HostBehaviour* behaviour = host->behaviour;
 
-    void* target = FollowGetTargetObj(host->field270);
+    Host* target = (Host*)FollowGetTargetObj(host->field270);
     ConditionUpdateBit(host->field270, 4, 1);
     ConditionUpdateBit(host->field270, 0, 0);
     behaviour->state = 7;
     host->i288 = 2;
     behaviour->field14 = lbl_804DA618;
 
+    Vec3f point;
     Vec3i position;
-    fn_8009F44C(&position, target, (u8*)target + 0x24);
+    fn_8009F44C(&position, target, &target->i24);
 
-    int drop = rand() % 2000 + 0x5dc + (int)host->f900;
+    int drop = rand() % 2000 + 1500;
+    drop += (int)host->f900;
     if (rand() % 1000 < 100) {
         drop *= -1;
     }
-    position.y = position.y + drop;
+    position.y += drop;
 
     float rotation[3][4];
     fn_8009F63C(&rotation, target);
     fn_8009F44C(&position, &rotation, &position);
 
+    s32 hit = -0x7fffffff - 1;
     HostTraceBox box;
     box.topX = position.x;
     box.topY = position.y;
     box.topZ = position.z + 300;
     box.bottomX = position.x;
     box.bottomY = position.y;
-    box.bottomZ = position.z - 0x25e4;
+    box.bottomZ = position.z - 9700;
 
-    s32 hit = -0x7fffffff - 1;
     fn_8001F928(host, &box, 0x20000000, fn_80294548, &hit);
 
-    float height = ModelBoneMotionZ(host->iCC);
-    position.z = hit + (int)height;
+    int height = (int)ModelBoneMotionZ(host->iCC);
+    position.z = hit + height;
 
-    Vec3f point;
     point.x = (float)position.x;
     point.y = (float)position.y;
     point.z = (float)position.z;
 
     if (fn_800BF2D0(&point) != -1 && fn_800A8A74(host, &point) != 0) {
         Vec3i delta;
-        delta.x = *(s32*)((u8*)target + 0x24) - position.x;
-        delta.y = *(s32*)((u8*)target + 0x28) - position.y;
-        delta.z = *(s32*)((u8*)target + 0x2c) - position.z;
+        delta.x = target->i24 - position.x;
+        delta.y = target->i28 - position.y;
+        delta.z = target->i2c - position.z;
 
         Vec3f direction;
         direction.x = (float)delta.x;
         direction.y = (float)delta.y;
         direction.z = (float)delta.z;
 
-        fn_8016D440((u8*)host + 0x24c, &direction);
-        fn_8016D68C((u8*)host + 0x27c, (u8*)host + 0x24c);
+        fn_8016D440(host->unk24c, &direction);
+        fn_8016D68C((u8*)host + 0x27c, host->unk24c);
         fn_8009EC5C(host, &delta);
 
         host->i24 = position.x;
