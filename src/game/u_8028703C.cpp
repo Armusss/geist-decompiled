@@ -24,7 +24,7 @@ extern "C" void PPCHalt(void);
 
 // Audio driver / ARAM manager (callees are still fn_ placeholders in symbols.txt).
 extern "C" void* VMGetPhysAddr(void);
-extern "C" int VMGetPageEA(void);
+extern "C" u32 VMGetPageEA(void);
 extern "C" int VMIsChanged(int stream);
 extern "C" void VMUnmapPage(int stream, int page);
 extern "C" void VMMapPage(u32 addr, void* page, int pageIndex);
@@ -53,15 +53,15 @@ extern "C" void fn_80287E84(int msg, int* data);
 // Helpers of this unit, defined below.
 extern "C" void fn_8028750C(u32 handle);
 extern "C" u32 fn_8028757C(u32 handle);
-u32 AramPageIsResident(u32 addr);
+int AramPageIsResident(u32 addr);
 int AramPageIsMapped(u32 addr);
 inline void AramReportUnmappedAddress(u32 addr);
 
 // Converts the current OS time to the audio transfer timestamp unit
-// (timebase ticks scaled by 8, divided by bus clock / 4 / 500000).
+// (microseconds, as OSTicksToMicroseconds: ticks * 8 / (bus clock / 4 / 125000)).
 static inline u32 AramTimerNow(void)
 {
-    return (u32)((OSGetTime() << 3) / (*(volatile u32*)0x800000F8UL / 4 / 500000));
+    return (u32)((OSGetTime() << 3) / (*(volatile u32*)0x800000F8UL / 4 / 125000));
 }
 
 // Writes the pending 4 KB transfer buffer into the ARAM page belonging to `page`.
@@ -90,15 +90,18 @@ void AramTransferPage(u32 addr)
 {
     u32 start = AramTimerNow();
     u32 aligned = addr & 0xFFFFF000;
+    u8* page;
     int copied = 0;
     int pageIndex = VMAllocPageAny();
-    u8* page = lbl_804D565C + pageIndex * 0x1000;
-    int stream = VMGetPageEA();
-    void* irq = __RAS_OSDisableInterrupts_begin();
-    u16 intr;
+    u32 stream;
+    int intr;
+    void* irq;
+    page = lbl_804D565C + pageIndex * 0x1000;
+    stream = VMGetPageEA();
+    irq = __RAS_OSDisableInterrupts_begin();
     while (ARGetDMAStatus() != 0) {
     }
-    intr = __ARGetInterruptStatus();
+    intr = __ARGetInterruptStatus() & 0xFFFF;
 
     if (stream != 0) {
         if (VMIsChanged(stream) != 0) {
@@ -130,8 +133,7 @@ void AramTransferPage(u32 addr)
     OSRestoreInterrupts(irq);
 
     if (lbl_804D5668 != 0) {
-        u32 elapsed = AramTimerNow() - start;
-        lbl_804D5668(addr, page, pageIndex, elapsed, copied);
+        lbl_804D5668(addr, page, pageIndex, AramTimerNow() - start, copied);
     }
 }
 
@@ -221,7 +223,7 @@ void AramAllocPageBuffer(void)
 }
 
 // Returns the ARAM residency flag of the 4 KB page containing `addr`.
-u32 AramPageIsResident(u32 addr)
+int AramPageIsResident(u32 addr)
 {
     return lbl_804D569C[(addr >> 12) & 0x1FFF] >> 31;
 }
@@ -282,28 +284,22 @@ int AramMapVirtualRange(u32 addr, u32 size)
         lbl_804D56A4 = firstPage;
     }
 
-    if (AramGetPageState() < lbl_804D56A0 + size) {
+    if (lbl_804D56A0 + size > AramGetPageState()) {
         return 0;
     }
 
-    u32 pages = (size + 0xFFF) >> 12;
-    u32 offset = 0;
-    if (size != 0) {
+    for (u32 offset = 0; offset < size; offset += 0x1000) {
+        u32 vaddr = addr + offset;
         do {
-            u32 vaddr = addr + offset;
-            do {
-                lbl_804D56A4++;
-                if (lastPage <= lbl_804D56A4) {
-                    lbl_804D56A4 = firstPage;
-                }
-            } while (gAramPageTable[lbl_804D56A4] != 0);
+            lbl_804D56A4++;
+            if (lbl_804D56A4 >= lastPage) {
+                lbl_804D56A4 = firstPage;
+            }
+        } while (gAramPageTable[lbl_804D56A4] != 0);
 
-            gAramPageTable[lbl_804D56A4] = vaddr;
-            offset += 0x1000;
-            lbl_804D569C[(vaddr >> 12) & 0x1FFF] = lbl_804D56A4 << 12;
-            lbl_804D56A0 += 0x1000;
-            pages--;
-        } while (pages != 0);
+        gAramPageTable[lbl_804D56A4] = vaddr;
+        lbl_804D569C[(vaddr >> 12) & 0x1FFF] = lbl_804D56A4 << 12;
+        lbl_804D56A0 += 0x1000;
     }
     return 1;
 }
