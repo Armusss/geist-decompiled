@@ -320,13 +320,14 @@ void ConditionSetBit(void* state, int bit, int value);
 // 0x802911AC: per-frame update of the host's behaviour state.
 int HostUpdateBehaviour(void* owner)
 {
+    HostBehaviour* behaviour;
     Host* host = (Host*)owner;
 
     if (host == 0) {
         return 0;
     }
 
-    HostBehaviour* behaviour = host->behaviour;
+    behaviour = host->behaviour;
     Host* weapon = (Host*)behaviour->weapon;
 
     behaviour->field20 = behaviour->field1c - host->field904;
