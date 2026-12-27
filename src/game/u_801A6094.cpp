@@ -1854,12 +1854,14 @@ void DogActorUpdateMove(Actor* actor) {
                 BoneGetMatrix(&place.m, actor->placement);
                 MtxGetEuler(&actor->euler, &place.m);
                 PlacementToMatrix(&actor->matrix, &place);
-                actor->pos.x = actor->placement->x;
-                actor->pos.y = actor->placement->y;
-                actor->pos.z = actor->placement->z;
-                actor->cellX = (int)actor->placement->x;
-                actor->cellY = (int)actor->placement->y;
-                actor->cellZ = (int)actor->placement->z;
+                const Placement* posSrc = actor->placement;
+                actor->pos.x = posSrc->x;
+                actor->pos.y = posSrc->y;
+                actor->pos.z = posSrc->z;
+                const Placement* cellSrc = actor->placement;
+                actor->cellX = (int)cellSrc->x;
+                actor->cellY = (int)cellSrc->y;
+                actor->cellZ = (int)cellSrc->z;
             } else {
                 Vec3Set(&angle, actor->euler.z, 0.0f, 0.0f);
                 EulerNormalize(&angle, &angle);
