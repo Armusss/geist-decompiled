@@ -305,25 +305,43 @@ int ActorAim(int*, const Actor*, int);
 extern "C" int stricmp(const char*, const char*);
 void DebugPrintf(const char*, ...);
 
-inline void DrawAxis(Vec3* p, void* a, int axis, f32 s, Vec3* start, int cr,
-                     int cg, int cb) {
-    Vec3 dir;
-    fn_800A025C(&dir, a, axis);
-    dir.x *= s;
-    dir.y *= s;
-    dir.z *= s;
-    Vec3 end = *p;
-    end.x += dir.x;
-    end.y += dir.y;
-    end.z += dir.z;
-    fn_800090BC(start, &end, (u8)cr, (u8)cg, (u8)cb);
+static inline void DbgVecCopy(Vec3* out, const Vec3* v) {
+    out->x = v->x;
+    out->y = v->y;
+    out->z = v->z;
+}
+
+static inline void DbgVecScale(Vec3* out, const Vec3* v, f32 s) {
+    out->x = v->x * s;
+    out->y = v->y * s;
+    out->z = v->z * s;
+}
+
+static inline void DbgVecAdd(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+// Inlined three times in DebugDrawAxes, once per matrix axis: the end point starts from the origin again each time.
+static inline void DrawAxis(Vec3* start, Vec3* end, Vec3* dir, void* a, int axis, f32 s, int cr, int cg,
+                            int cb) {
+    fn_800A025C(dir, a, axis);
+    DbgVecScale(dir, dir, s);
+    DbgVecAdd(end, end, dir);
+    fn_800090BC(start, end, (u8)cr, (u8)cg, (u8)cb);
 }
 
 void DebugDrawAxes(Vec3* p, void* a, f32 s) {
-    Vec3 start = *p;
-    DrawAxis(p, a, 0, s, &start, 255, 0, 0);
-    DrawAxis(p, a, 1, s, &start, 0, 255, 0);
-    DrawAxis(p, a, 2, s, &start, 0, 0, 255);
+    Vec3 line[2];
+    Vec3 dir;
+    DbgVecCopy(&line[0], p);
+    DbgVecCopy(&line[1], &line[0]);
+    DrawAxis(&line[0], &line[1], &dir, a, 0, s, 255, 0, 0);
+    DbgVecCopy(&line[1], p);
+    DrawAxis(&line[0], &line[1], &dir, a, 1, s, 0, 255, 0);
+    DbgVecCopy(&line[1], p);
+    DrawAxis(&line[0], &line[1], &dir, a, 2, s, 0, 0, 255);
 }
 
 struct SkinBone {
