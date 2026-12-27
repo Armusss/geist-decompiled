@@ -1912,3 +1912,13 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   Left: the fade clamp (retail loads 0.0 straight into fade, then `bge; b`). Clamp01 with named limits (u_80221100) gives exactly these branches, but its result is copied into fade.
   Tried: if/else in place, ternary Clamp, named limits in place, the fade as one helper (assigned and as initialiser), 0.0 stored first with a full clamp. A BlendInt helper for the colours is worse.
 - u_802317E4 with helpers: ShotFire 1311, ShardClip 494, ShardUpdate 358, fn_80233A20 2 (argument order of ShardUpdate, position of the float still open; name left alone).
+
+### 2026-12-27 sonnet-1 notes (ds/sonnet-1, p118)
+- u_801A28A4: u801A28A4MsgHandler, GeistA28A4DogFetchPickState, GeistA28A4SplineDebugMsg match (43/44 open list: DogFetchCheck,
+  DogFetchUpdate, FetchAimCheck left). MsgHandler: cases are inline handlers (the stack order of their locals proves it).
+  DogFetchCheck: retail keeps an empty `unk10 != -1` arm (flags loaded and tested, both ways to the end): not reproduced.
+- u_8013A3D4 / u_800F9458: not linkable without a new helper (pool head constants); see the p118 report.
+- fn_800FDA10 (u_800FC2F4): the 1 diff is pool order: "Minigame : Reseting current game" must pool before "Terminating".
+- FearMap2 ObjSetState: the 1 diff is only the .rodata base (no data split yet), not code.
+- Tried without gain: AnimTrackStart (add operand order), AnimTrackBindResource (mr before beq), fn_8016A158, CamTuneUpdate
+  (zero in f1/f2), fn_800BFD6C (Vec set inline), FollowScanNearestTarget (r20/r21).
