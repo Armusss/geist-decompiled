@@ -87,6 +87,7 @@ extern int gMusicBusy;          // 0x804D55B0
 extern int gMusicModel;         // 0x804D55B4
 extern int gArtSel;             // 0x804D5594
 extern int gArtBusy;            // 0x804D5598
+extern int lbl_804D5610;        // 1: every concept art page may be opened
 extern int gArtModel;           // 0x804D559C
 extern int gSecretSel;          // 0x804D55DC
 extern int gSecretBusy;         // 0x804D55E0
@@ -672,7 +673,19 @@ struct ExtrasSpawn {
 struct ExtrasShowArgs {
     int unk0;
     int unk4;
+    int unk8;
+    int unkC;
 };
+
+// Evidence for the helper: the list pages load the count and subtract 1 before the first compare.
+static inline int ExtrasClamp(int v, int lo, int hi) {
+    if (v < lo) {
+        v = lo;
+    } else if (v > hi) {
+        v = hi;
+    }
+    return v;
+}
 
 // Retail evaluates the three table reads before it stores any of the three coordinates.
 static inline void ExtrasSetPos(float* v, float x, float y, float z) {
@@ -713,6 +726,49 @@ static inline int ExtrasFindGatedBelow(u32 table, u32 key, int i) {
         }
     }
     return -1;
+}
+
+// Hides and frees a list page's preview model. Evidence for this helper and the next: their message blocks
+// lie below the spawn helper's on the pages' stacks, as inline locals expanded later do.
+static inline void ExtrasRemoveModel(int model) {
+    int msg[4];
+    msg[1] = 0;
+    SendMsg(model, 6, msg);
+    fn_800C7B14(model);
+    ActorRender();
+}
+
+static inline void ExtrasUpdateModel(int model, float dt) {
+    float msg[4];
+    msg[1] = dt;
+    SendMsg(model, 0x414, msg);
+}
+
+// Spawns the preview model of list entry `sel` and shows it: the model's id, or 0 when the entry has none.
+// Evidence for the helper: the movie, art and music pages repeat the block, and every failure path joins one
+// `li r0,0` before the single store of the model id.
+static inline int ExtrasSpawnEntry(u32 table, int sel) {
+    int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(table, sel, 0xD83EE6B4));
+    if (ev != 0) {
+        ExtrasSpawn spawn;
+        spawn.unk18 = 0;
+        spawn.unk1C = 0;
+        spawn.unk20 = ev;
+        spawn.unk24 = 0;
+        spawn.unk28 = 0;
+        spawn.unk2C = 0;
+        spawn.unk30 = 0;
+        ExtrasSetPos(spawn.pos, VarGetFloat(table, sel, 0x58), VarGetFloat(table, sel, 0x59), VarGetFloat(table, sel, 0x5A));
+        Vec3Set(spawn.rot, VarGetFloat(table, sel, 0x5A3309E2), VarGetFloat(table, sel, 0x489CB20), 0.0f);
+        int act = fn_800C7E80(&spawn);
+        if (act != 0) {
+            ExtrasShowArgs args;
+            args.unk4 = 1;
+            SendMsg(*(int*)(act + 0x38), 6, &args);
+            return *(int*)(act + 0x38);
+        }
+    }
+    return 0;
 }
 
 // Movie list page: moves the highlight with the pad skipping locked rows, starts the preview model of the chosen entry and shows it.
@@ -1019,8 +1075,8 @@ void ExtrasArtPage(float dt) {
             }
         }
         if (PadPressed(0, 0, 10) == 1 && gRepeatTimer > 10) {
-            int i;
             int seen = 0;
+            int i;
             gRepeatTimer = 0;
             for (i = gArtSel; i > -1; i--) {
                 if (((data = VarObjData(0x80EDD05C, i)) == NULL || *data == 0)) {
@@ -1033,44 +1089,12 @@ void ExtrasArtPage(float dt) {
             }
         }
         gRepeatTimer++;
-        int sel = gArtSel;
-        if (sel < 1) {
-            sel = 1;
-        } else if (sel > gArtCountB - 1) {
-            sel = gArtCountB - 1;
-        }
-        gArtSel = sel;
-        if (PadPressed(0, 0, 3) == 1 && gArtSel != -1 && BitTest(gArtBitsB, gArtSel) != 0) {
-            int sel = gArtSel;
-            int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, sel, 0xD83EE6B4));
-            if (ev == 0) {
-                gArtModel = 0;
-            } else {
-                ExtrasSpawn spawn;
-                spawn.unk18 = 0;
-                spawn.unk1C = 0;
-                spawn.unk20 = ev;
-                spawn.unk24 = 0;
-                spawn.unk28 = 0;
-                spawn.unk2C = 0;
-                spawn.unk30 = 0;
-                ExtrasSetPos(spawn.pos, VarGetFloat(0x80EDD05C, sel, 0x58), VarGetFloat(0x80EDD05C, sel, 0x59), VarGetFloat(0x80EDD05C, sel, 0x5A));
-                Vec3Set(spawn.rot, VarGetFloat(0x80EDD05C, sel, 0x5A3309E2), VarGetFloat(0x80EDD05C, sel, 0x489CB20), 0.0f);
-                {
-                    int act = fn_800C7E80(&spawn);
-                    if (act == 0) {
-                        gArtModel = 0;
-                    } else {
-                        ExtrasShowArgs args;
-                        args.unk4 = 1;
-                        SendMsg(*(int*)(act + 0x38), 6, &args);
-                        gArtModel = *(int*)(act + 0x38);
-                    }
-                }
-            }
+        gArtSel = ExtrasClamp(gArtSel, 1, gArtCountB - 1);
+        if (PadPressed(0, 0, 3) == 1 && ((gArtBusy != -1 && BitTest(gArtBitsB, gArtSel) != 0) || lbl_804D5610 == 1)) {
+            gArtModel = ExtrasSpawnEntry(0x80EDD05C, gArtSel);
             if (gArtModel != 0) {
-                gArtBusy = 1;
                 FxStart(gMenuFxSelect, 0, 0);
+                gArtBusy = 1;
             }
         }
         if (PadPressed(0, 0, 4) == 1) {
@@ -1082,12 +1106,7 @@ void ExtrasArtPage(float dt) {
             gArtBusy = 0;
             FxStart(gMenuFxBack, 0, 0);
             if (gArtModel != 0) {
-                int m = gArtModel;
-                int msg[2];
-                msg[1] = 0;
-                SendMsg(gArtModel, 6, msg);
-                fn_800C7B14(m);
-                ActorRender();
+                ExtrasRemoveModel(gArtModel);
             }
             gArtModel = 0;
         }
@@ -1096,9 +1115,7 @@ void ExtrasArtPage(float dt) {
         FxStart(gMenuFxMove, 0, 0);
     }
     if (gArtModel != 0) {
-        float msg[2];
-        msg[1] = dt;
-        SendMsg(gArtModel, 0x414, msg);
+        ExtrasUpdateModel(gArtModel, dt);
     }
 }
 
