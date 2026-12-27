@@ -532,7 +532,7 @@ void HydraSetupBehaviour(void* owner, void* actorPtr)
     }
 }
 
-extern "C" int fn_80162610(Actor* actor, void* state, int newState = 0);
+extern "C" int fn_80162610(Actor* actor, void* state, int newState);
 extern "C" int fn_8016325C(void* state);
 extern "C" int fn_8016F120(int handle, void* block);
 extern "C" void fn_8008E824(int handle, int a, float speed);
@@ -558,7 +558,7 @@ int HydraOnBehaviourStateMessage(int msg, void* p)
 
     switch (msg) {
     case (int)0x1B83833F:
-        fn_80162610(actor, actor->mStateMachine);
+        fn_80162610(actor, actor->mStateMachine, 0x1B83833F);
         lbl_803BE590[b->mState].mCanChange(actor, b->mNextState);
         lbl_803BE590[b->mNextState].mEnter(actor);
         b->mFlags &= ~1;
