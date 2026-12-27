@@ -1875,15 +1875,16 @@ int ItemStorePickPreferredHandle(void* owner)
     }
     for (i = 0; i < count; i++) {
         int handle = handles[i];
-        int target;
         void* actor;
         int kind;
         float dist;
 
-        if (QueryName(handle, 0x33032FA9) != 1) {
+        int group = QueryName(handle, 0x33032FA9);
+        int target = QueryName(handle, 0x7C18FE9E);
+
+        if (group != 1) {
             continue;
         }
-        target = QueryName(handle, 0x7C18FE9E);
         if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
@@ -2005,14 +2006,15 @@ int ItemStorePickClosestHandle(void* arg)
     }
     for (i = 0; i < count; i++) {
         int handle = handles[i];
-        int target;
         void* actor;
         float dist;
 
-        if (QueryName(handle, 0x33032FA9) != 1) {
+        int group = QueryName(handle, 0x33032FA9);
+        int target = QueryName(handle, 0x7C18FE9E);
+
+        if (group != 1) {
             continue;
         }
-        target = QueryName(handle, 0x7C18FE9E);
         if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
