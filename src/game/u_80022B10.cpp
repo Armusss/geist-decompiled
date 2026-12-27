@@ -296,7 +296,7 @@ int Rand();
 extern "C" int fn_800E0DBC(int*);
 void ActorGetMatrix(Mtx34*, const Actor*);
 extern "C" void fn_8016D864(void*, void*);
-extern "C" int fn_80018674(void*, Mtx34*, void*, Mtx34*);
+int ModelBoneHitBox(Box* a, Mtx34* ma, Box* b, Mtx34* mb);
 int ActorAim(int*, const Actor*, int);
 extern "C" int stricmp(const char*, const char*);
 void DebugPrintf(const char*, ...);
@@ -798,38 +798,43 @@ struct Buf402 {
     s32 px, py, pz;  // 0x34
 };
 
+// Request block of message 0x400: the object's handle first, the answer in the second word.
+struct AuxQueryMsg {
+    int actor;
+    int value;
+    u8 pad8[0x18];
+};
+
 int AuxMsgHandler32(void* self, int msg, int* arg) {
     switch (msg) {
     case 0x4000: {
-        int lo = arg[1];
-        int hi = arg[2];
-        arg[3] = lo + Rand() % (hi - lo);
+        int range = arg[2] - arg[1];
+        arg[3] = Rand() % range + arg[1];
         return 1;
     }
     case 0x4001: {
-        int buf[2];
-        buf[0] = arg[1];
-        ((Actor*)arg[1])->msgFn(0x400, buf);
-        arg[2] = buf[1];
+        AuxQueryMsg query;
+        query.actor = arg[1];
+        ((Actor*)arg[1])->msgFn(0x400, (int*)&query);
+        arg[2] = query.value;
         return 1;
     }
     case 0x4003: {
-        Buf402 a;
         Buf402 b;
+        Buf402 a;
         a.f0 = 0;
         a.f4 = 0;
         b.f0 = 0;
         b.f4 = 0;
-        if (!SendMsg(arg[1], 0x402, &a))
-            return 0;
-        if (!SendMsg(arg[2], 0x402, &b))
-            return 0;
-        int d[3];
-        d[0] = a.px - b.px;
-        d[1] = a.py - b.py;
-        d[2] = a.pz - b.pz;
-        arg[3] = fn_800E0DBC(d);
-        return 1;
+        if (SendMsg(arg[1], 0x402, &a) && SendMsg(arg[2], 0x402, &b)) {
+            int d[3];
+            d[0] = a.px - b.px;
+            d[1] = a.py - b.py;
+            d[2] = a.pz - b.pz;
+            arg[3] = fn_800E0DBC(d);
+            return 1;
+        }
+        return 0;
     }
     case 0x4004:
         return AuxAimAngle(arg);
@@ -851,31 +856,26 @@ int AuxMsgHandler32(void* self, int msg, int* arg) {
             arg[3] = fn_800A14F8(arg[2]);
             return 1;
         }
-        arg[3] = 0;
-        return 0;
+        return arg[3] = 0;
     case 0x4007: {
-        int a = 0;
-        int b = 0;
-        if (!SendMsg(arg[1], 0x400, &a)) {
-            arg[3] = 0;
-            return 0;
+        Mtx34 m2;
+        Mtx34 m1;
+        Box box2;
+        Box box1;
+        AuxQueryMsg b;
+        AuxQueryMsg a;
+        a.actor = 0;
+        b.actor = 0;
+        if (SendMsg(arg[1], 0x400, &a) && SendMsg(arg[2], 0x400, &b)) {
+            ActorGetMatrix(&m1, (Actor*)a.actor);
+            ActorGetMatrix(&m2, (Actor*)b.actor);
+            fn_8016D864(&box1, ((Actor*)a.actor)->ptr40);
+            fn_8016D864(&box2, ((Actor*)b.actor)->ptr40);
+            if (ModelBoneHitBox(&box1, &m1, &box2, &m2)) {
+                return arg[3] = 1;
+            }
         }
-        if (!SendMsg(arg[2], 0x400, &b)) {
-            arg[3] = 0;
-            return 0;
-        }
-        Mtx34 m1, m2;
-        ActorGetMatrix(&m1, (Actor*)a);
-        ActorGetMatrix(&m2, (Actor*)b);
-        u8 v1[0x18], v2[0x18];
-        fn_8016D864(v1, ((Actor*)a)->ptr40);
-        fn_8016D864(v2, ((Actor*)b)->ptr40);
-        if (fn_80018674(v1, &m1, v2, &m2)) {
-            arg[3] = 1;
-            return 1;
-        }
-        arg[3] = 0;
-        return 0;
+        return arg[3] = 0;
     }
     }
     return 0;
