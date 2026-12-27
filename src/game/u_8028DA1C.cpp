@@ -298,25 +298,25 @@ struct HostSpawn {
     int unk2C[3];
 };
 
-// The save-block magic: hash of "[FCOSVE]" through the toupper table.
-static inline u32 HostDriveMagic() {
+static inline int HostDriveToUpper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+// The save-block magic: hash of "[FCOSVE]" through the toupper table (the usual string hash, null test included).
+static inline u32 HostDriveHash(const char* s) {
+    int i;
+    if (s == 0) {
+        return 0;
+    }
     u32 h = 0;
-    const unsigned char* s = (const unsigned char*)"[FCOSVE]";
-    const unsigned char* p;
-
-    for (p = s; *p != 0; p++) {
-        u32 c;
-
-        if (*s == 0xFF) {
-            c = 0xFFFFFFFF;
-        } else {
-            c = __upper_map[*s];
-        }
-        h = h * 31 + (c & 0xFF);
-        s++;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)HostDriveToUpper(s[i]);
     }
     h = h % 0xFFFFFFFF;
     return h;
+}
+
+static inline u32 HostDriveMagic() {
+    return HostDriveHash("[FCOSVE]");
 }
 
 static inline void HostDriveStateName(Buffer* out, const char* s) {
@@ -360,63 +360,29 @@ int HostDriveMsg(int msg, int* data) {
         fn_800C5210(a->id, 0xC06, data);
         return 1;
     }
-    case 0x41E: {
-        Msg41E* m = (Msg41E*)data;
+    case 0x7102: {
+        StreamMsg* m = (StreamMsg*)data;
+        u32 magic;
 
-        a = m->actor;
-        switch (m->key) {
-        case 0x1F1BE1:
-            data[3] = ((int*)a->beh)[6];
+        b = m->actor->beh;
+        if (b == 0) {
             return 1;
-        case 0xAD8576FA:
-            HostDriveStateName(&m->result, lbl_803C2AA8[a->beh->state].name);
-            return 0;
         }
-        return 0;
+        if (m->left < 0x44) {
+            m->ok = 0;
+            return 1;
+        }
+        magic = HostDriveMagic();
+        memcpy(m->ptr, &magic, 4);
+        m->used += 4;
+        m->left -= 4;
+        m->ptr += 4;
+        memcpy(m->ptr, b, 0x40);
+        m->used += 0x40;
+        m->left -= 0x40;
+        m->ptr += 0x40;
+        return 1;
     }
-    case 10:
-        b = ((Actor*)data[0])->beh;
-        if (b->linked != -1) {
-            Msg108 copy = *(Msg108*)data;
-
-            SendMsg(b->linked, 10, &copy);
-            return 1;
-        }
-        return 0;
-    case 0x41D: {
-        int key = data[1];
-
-        a = (Actor*)data[0];
-        b = a->beh;
-        switch (key) {
-        case 0x5D284369:
-            b->idleC = (short)data[3];
-            return 1;
-        case 0x255C25:
-            b->idleA = (short)data[3];
-            return 1;
-        case 0xD9386E39:
-            if (data[3] == 0) {
-                fn_800B6CAC(a, (void*)HostDriveSnap);
-                a->f118 = (void*)fn_800CDD10;
-            } else {
-                fn_800B6CAC(a, (void*)HostDriveSnap);
-                fn_800B6D04(a, (void*)HostDriveSnap);
-                a->f118 = (void*)HostDriveSweep;
-            }
-            return 1;
-        case 0x6A421D57:
-            b->idleB = (short)data[3];
-            return 1;
-        }
-        return 0;
-    }
-    case 0x803:
-        a = (Actor*)data[0];
-        if (a->beh != 0) {
-            lbl_803C2AA8[a->beh->state].enter(a);
-        }
-        return 0;
     case 0x7103: {
         StreamMsg* m = (StreamMsg*)data;
 
@@ -450,28 +416,53 @@ int HostDriveMsg(int msg, int* data) {
         m->ptr += 0x40;
         return 1;
     }
-    case 0x7102: {
-        StreamMsg* m = (StreamMsg*)data;
-        u32 magic;
+    case 0x803:
+        a = (Actor*)data[0];
+        if (a->beh != 0) {
+            lbl_803C2AA8[a->beh->state].enter(a);
+        }
+        return 0;
+    case 0x41E: {
+        Msg41E* m = (Msg41E*)data;
 
-        b = m->actor->beh;
-        if (b == 0) {
+        a = m->actor;
+        switch (m->key) {
+        case 0x1F1BE1:
+            data[3] = ((int*)a->beh)[6];
+            return 1;
+        case 0xAD8576FA:
+            HostDriveStateName(&m->result, lbl_803C2AA8[a->beh->state].name);
+            return 0;
+        }
+        return 0;
+    }
+    case 0x41D: {
+        int key = data[1];
+
+        a = (Actor*)data[0];
+        b = a->beh;
+        switch (key) {
+        case 0x5D284369:
+            b->idleC = (short)data[3];
+            return 1;
+        case 0x255C25:
+            b->idleA = (short)data[3];
+            return 1;
+        case 0xD9386E39:
+            if (data[3] == 0) {
+                fn_800B6CAC(a, (void*)HostDriveSnap);
+                a->f118 = (void*)fn_800CDD10;
+            } else {
+                fn_800B6CAC(a, (void*)HostDriveSnap);
+                fn_800B6D04(a, (void*)HostDriveSnap);
+                a->f118 = (void*)HostDriveSweep;
+            }
+            return 1;
+        case 0x6A421D57:
+            b->idleB = (short)data[3];
             return 1;
         }
-        if (m->left < 0x44) {
-            m->ok = 0;
-            return 1;
-        }
-        magic = HostDriveMagic();
-        memcpy(m->ptr, &magic, 4);
-        m->used += 4;
-        m->left -= 4;
-        m->ptr += 4;
-        memcpy(m->ptr, b, 0x40);
-        m->used += 0x40;
-        m->left -= 0x40;
-        m->ptr += 0x40;
-        return 1;
+        return 0;
     }
     case 0xC07:
         return HostDriveInit2(data);
@@ -487,6 +478,15 @@ int HostDriveMsg(int msg, int* data) {
         }
         return 0;
     }
+    case 10:
+        b = ((Actor*)data[0])->beh;
+        if (b->linked != -1) {
+            Msg108 copy = *(Msg108*)data;
+
+            SendMsg(b->linked, 10, &copy);
+            return 1;
+        }
+        return 0;
     }
     return 0;
 }
