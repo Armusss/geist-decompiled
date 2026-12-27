@@ -1753,6 +1753,26 @@ extern "C" int fn_800498D0(void* self);
 int PadPressed(int pad, int arg, int button);
 int Fn800F7DEC(int, int, int, int, void*);
 
+// Requests a name through message 0x41E; the receiver leaves it in the first word of the reply.
+inline void PossessQueryText(int* out, int target, unsigned int hash)
+{
+    PossessTextQuery q;
+
+    q.hash = hash;
+    *(int*)&q.text = 0;
+    q.unk08 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.text;
+}
+
+static inline float PossessMax(float a, float b)
+{
+    if (a > b) {
+        return a;
+    }
+    return b;
+}
+
 // Per-frame update for the possession-select state: posts the two host
 // property queries, routes the pad to the host's animations, refreshes the
 // selection value block and picks the sub-state from the host's answer.
@@ -1762,26 +1782,10 @@ void PossessSelectFrameUpdate(void* self, float dt)
     PossessUpdateObj* obj = (PossessUpdateObj*)self;
     int first;
     int second;
-    int result;
     int id;
-    float extent;
 
-    {
-        PossessTextQuery q;
-
-        q.hash = 0x2DA8293C;
-        q.unk08 = 0;
-        *(int*)&q.text = 0;
-        SendMsg(obj->unk38, 0x41E, &q);
-    }
-    {
-        PossessTextQuery q;
-
-        q.hash = 0xDFF3097A;
-        q.unk08 = 0;
-        *(int*)&q.text = 0;
-        SendMsg(obj->unk38, 0x41E, &q);
-    }
+    PossessQueryText(&first, obj->unk38, 0x2DA8293C);
+    PossessQueryText(&second, obj->unk38, 0xDFF3097A);
 
     obj->unk638 = 0;
     obj->unk7B4 &= ~1u;
@@ -1826,73 +1830,43 @@ void PossessSelectFrameUpdate(void* self, float dt)
     PlayerSelectCollisionUpdate(obj, dt);
     obj->unk7D0 = 1;
 
-    extent = SHOT_ABS(obj->unk394);
-    if (extent < SHOT_ABS(obj->unk38C)) {
-        extent = SHOT_ABS(obj->unk38C);
-    }
-    if (lbl_804D9430 != extent) {
+    if (lbl_804D9430 != PossessMax(__fabsf(obj->unk38C), __fabsf(obj->unk394))) {
         fn_8008E824(obj->unk7C, 0);
     }
 
-    if ((obj->unk678 & 0x80) == 0) {
-        PlayerSetValue4(&obj->unk7A4, 3);
-    } else {
+    if (obj->unk678 & 0x80) {
         obj->unk678 &= ~0x80u;
         PlayerSetActionMode(obj, 3);
-    }
-
-    {
-        PossessTextQuery q;
-
-        q.hash = 0x2DA8293C;
-        q.unk08 = 0;
-        *(int*)&q.text = 0;
-        SendMsg(obj->unk38, 0x41E, &q);
-        first = *(int*)&q.text;
-    }
-    {
-        PossessTextQuery q;
-
-        q.hash = 0xDFF3097A;
-        q.unk08 = 0;
-        *(int*)&q.text = 0;
-        SendMsg(obj->unk38, 0x41E, &q);
-        second = *(int*)&q.text;
-    }
-
-    if (obj->unk314 < 1) {
-        if (obj->unk7A4 == 5) {
-            PlayerSetHeldSlotMode(obj, 3);
-        }
     } else {
+        PlayerSetValue4(&obj->unk7A4, 3);
+    }
+
+    PossessQueryText(&first, obj->unk38, 0x2DA8293C);
+    PossessQueryText(&second, obj->unk38, 0xDFF3097A);
+
+    if (obj->unk314 >= 1) {
         PlayerResetGunTimer(obj);
         id = fn_800498D0(obj);
-        result = Fn800F7DEC(first, second, 0x20EE36, id, 0);
-        if (result == 0x11D2C025) {
+        switch (Fn800F7DEC(first, second, 0x20EE36, id, 0)) {
+        case 0x4A3E183:
+            PlayerSetHeldSlotMode(obj, 5);
+            break;
+        case 0x11D2C025:
             if (obj->unk7A4 == 5) {
                 PlayerSetHeldSlotMode(obj, 3);
             }
-        } else if (result < 0x11D2C025) {
-            if (result == 0x4A3E183) {
-                PlayerSetHeldSlotMode(obj, 5);
+            break;
+        case 0x3DA260F7:
+            if (obj->unk7A4 == 5) {
+                PlayerSetHeldSlotMode(obj, 3);
             }
-        } else if (result == 0x3DA260F7 && obj->unk7A4 == 5) {
-            PlayerSetHeldSlotMode(obj, 3);
+            break;
+        case 0xC0BECF7E:
+            break;
         }
+    } else if (obj->unk7A4 == 5) {
+        PlayerSetHeldSlotMode(obj, 3);
     }
-}
-
-// guesses.
-// Requests a name through message 0x41E; the receiver leaves it in the first word of the reply.
-inline void PossessQueryText(int* out, int target, unsigned int hash)
-{
-    PossessTextQuery q;
-
-    q.hash = hash;
-    *(int*)&q.text = 0;
-    q.unk08 = 0;
-    SendMsg(target, 0x41E, &q);
-    *out = *(int*)&q.text;
 }
 
 // Posts the two host property queries out of the possession-select state and

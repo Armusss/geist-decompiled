@@ -456,12 +456,15 @@ struct Vec4 {
 // Scales a 3-vector to unit length; a vector shorter than the epsilon is left at
 // zero, which the callers read as a degenerate direction.
 static inline void GunNormalizeVec(Vec3* v) {
-    if (((fabsf(v->x) > 1.1920929e-07f) + (fabsf(v->y) > 1.1920929e-07f) +
-         (fabsf(v->z) > 1.1920929e-07f)) != 0) {
-        float inv = 1.0f / sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
-        v->x *= inv;
-        v->y *= inv;
-        v->z *= inv;
+    if (((__fabsf(v->x) > 1.1920929e-07f) + (__fabsf(v->y) > 1.1920929e-07f) +
+         (__fabsf(v->z) > 1.1920929e-07f)) != 0) {
+        float x = v->x;
+        float y = v->y;
+        float z = v->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        v->x = x * r;
+        v->y = y * r;
+        v->z = z * r;
     } else {
         v->x = 0.0f;
         v->y = 0.0f;
@@ -480,7 +483,6 @@ void GunRefreshAimBasis(void* p) {
     Vec3 dir;
     Vec3 side;
     Vec3 up;
-    float worldAxis[3];
 
     offset.x = rec->dist * fn_800A1418(rec->yaw) * fn_800A1418(rec->pitch);
     offset.y = rec->dist * fn_800A1394(rec->yaw) * fn_800A1418(rec->pitch);
@@ -492,13 +494,13 @@ void GunRefreshAimBasis(void* p) {
 
     fn_800E1098(&dir.x, &offset.x, -1.0f);
 
-    worldAxis[0] = 0.0f;
-    worldAxis[1] = 0.0f;
-    worldAxis[2] = 1.0f;
+    up.x = 0.0f;
+    up.y = 0.0f;
+    up.z = 1.0f;
 
-    side.x = dir.y * worldAxis[2] - dir.z * worldAxis[1];
-    side.y = dir.z * worldAxis[0] - dir.x * worldAxis[2];
-    side.z = dir.x * worldAxis[1] - dir.y * worldAxis[0];
+    side.x = dir.y * up.z - dir.z * up.y;
+    side.y = dir.z * up.x - dir.x * up.z;
+    side.z = dir.x * up.y - dir.y * up.x;
     GunNormalizeVec(&side);
 
     up.x = side.y * dir.z - side.z * dir.y;
@@ -692,12 +694,15 @@ float Fn800AA050(void* actor, void* target);
 // Scales a 3-vector to unit length; a vector shorter than the epsilon is set to
 // zero, which the caller reads as a degenerate direction.
 static void GunNormalizeAimVec80176F14(Vec3* v) {
-    if (((fabsf(v->x) > 1.1920929e-07f) + (fabsf(v->y) > 1.1920929e-07f) +
-         (fabsf(v->z) > 1.1920929e-07f)) != 0) {
-        float inv = 1.0f / sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
-        v->x *= inv;
-        v->y *= inv;
-        v->z *= inv;
+    if (((__fabsf(v->x) > 1.1920929e-07f) + (__fabsf(v->y) > 1.1920929e-07f) +
+         (__fabsf(v->z) > 1.1920929e-07f)) != 0) {
+        float x = v->x;
+        float y = v->y;
+        float z = v->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        v->x = x * r;
+        v->y = y * r;
+        v->z = z * r;
     } else {
         v->x = 0.0f;
         v->y = 0.0f;
@@ -1437,8 +1442,8 @@ void ModelNodeSetup(int a, int b, int c, int d);
 // query the owner, fill a payload from the reply and send it on. Returns 0 to
 // swallow the message, 1 to let it through.
 extern "C" int fn_80177F80(void* ownerArg, void* behArg, int msg) {
-    GunTrailOwner80177F80* owner = (GunTrailOwner80177F80*)ownerArg;
     GunTrailBlock80177F80* block;
+    GunTrailOwner80177F80* owner;
     unsigned char payload20EE36[0x6c];
     unsigned char payloadF829DB93[0x60];
     int reply;
@@ -1447,30 +1452,35 @@ extern "C" int fn_80177F80(void* ownerArg, void* behArg, int msg) {
         return 0;
     }
     block = ((GunTrailBeh80177F80*)behArg)->block;
+    owner = (GunTrailOwner80177F80*)ownerArg;
     switch (msg) {
     case 1:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 4;
+        } else {
             return 0;
         }
-        block->next = 4;
         break;
     case 2:
-        if (block->state != 0 || block->time > 0.0f) {
+        if (block->state == 0 && block->time <= 0.0f) {
+            block->next = 5;
+        } else {
             return 0;
         }
-        block->next = 5;
         break;
     case 3:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 6;
+        } else {
             return 0;
         }
-        block->next = 6;
         break;
     case 4:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 7;
+        } else {
             return 0;
         }
-        block->next = 7;
         break;
     case 0x1b83833f:
         block->flags |= 0x10;
@@ -1488,15 +1498,6 @@ extern "C" int fn_80177F80(void* ownerArg, void* behArg, int msg) {
             block->flags &= ~0x100;
         }
         break;
-    case 0xe6b71bcc:
-    case 0x968cbe3d:
-        if ((block->flags & 0x20) != 0) {
-            return 0;
-        }
-        block->flags |= 0x20;
-        Fn800F7F5C(owner->field8EC, owner->field8F0, msg,
-                   OwnerId((Owner*)ownerArg), 0, owner->field138);
-        break;
     case 0xf829db93:
         if ((block->flags & 0x40) != 0) {
             return 1;
@@ -1513,6 +1514,15 @@ extern "C" int fn_80177F80(void* ownerArg, void* behArg, int msg) {
         Fn800F7F5C(owner->field8EC, owner->field8F0, 0xf829db93,
                    OwnerId((Owner*)ownerArg), payloadF829DB93, owner->field138);
         block->time = 4000.0f;
+        break;
+    case 0xe6b71bcc:
+    case 0x968cbe3d:
+        if ((block->flags & 0x20) != 0) {
+            return 0;
+        }
+        block->flags |= 0x20;
+        Fn800F7F5C(owner->field8EC, owner->field8F0, msg,
+                   OwnerId((Owner*)ownerArg), 0, owner->field138);
         break;
     }
     return 1;
@@ -2010,8 +2020,8 @@ extern GunAimStateEntry80178D54 lbl_803A8200[];
 // raises the block's aim flag. Returns 0 to swallow the message, 1 to let it
 // through (address 0x80178D54).
 extern "C" int fn_80178D54(void* ownerArg, void* behArg, int msg) {
-    GunAimOwner80178D54* owner = (GunAimOwner80178D54*)ownerArg;
     GunAimBlock80178D54* block;
+    GunAimOwner80178D54* owner;
     GunAimPayload80178D54 payload;
     int reply;
 
@@ -2019,42 +2029,38 @@ extern "C" int fn_80178D54(void* ownerArg, void* behArg, int msg) {
         return 0;
     }
     block = ((GunAimBeh80178D54*)behArg)->block;
+    owner = (GunAimOwner80178D54*)ownerArg;
     switch (msg) {
     case 1:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 4;
+        } else {
             return 0;
         }
-        block->next = 4;
         break;
     case 2:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 5;
+        } else {
             return 0;
         }
-        block->next = 5;
         break;
     case 3:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 6;
+        } else {
             return 0;
         }
-        block->next = 6;
         break;
     case 4:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 7;
+        } else {
             return 0;
         }
-        block->next = 7;
         break;
     case 0x1b83833f:
         block->flags |= 0x10;
-        break;
-    case 0xe6b71bcc:
-    case 0x968cbe3d:
-        if ((block->flags & 0x20) != 0) {
-            return 0;
-        }
-        block->flags |= 0x20;
-        Fn800F7F5C(owner->field8EC, owner->field8F0, 0x968cbe3d,
-                   OwnerId((Owner*)ownerArg), 0, owner->field138);
         break;
     case 0xf829db93:
     case 0x20ee36:
@@ -2070,6 +2076,15 @@ extern "C" int fn_80178D54(void* ownerArg, void* behArg, int msg) {
             block->flags &= ~0x100;
             block->time = 7673845534663173472256.0;
         }
+        break;
+    case 0xe6b71bcc:
+    case 0x968cbe3d:
+        if ((block->flags & 0x20) != 0) {
+            return 0;
+        }
+        block->flags |= 0x20;
+        Fn800F7F5C(owner->field8EC, owner->field8F0, 0x968cbe3d,
+                   OwnerId((Owner*)ownerArg), 0, owner->field138);
         break;
     }
     return 1;
@@ -2255,14 +2270,16 @@ extern int lbl_804D4EC0;
 // Scales a 3-vector to unit length and returns the inverse of its old length; a
 // vector shorter than the epsilon is set to zero and reports zero.
 static inline float GunNormalizeAimVec80179268(Vec3* v) {
-    float inv;
-    if (((fabsf(v->x) > 1.1920929e-07f) + (fabsf(v->y) > 1.1920929e-07f) +
-         (fabsf(v->z) > 1.1920929e-07f)) != 0) {
-        inv = 1.0f / sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
-        v->x *= inv;
-        v->y *= inv;
-        v->z *= inv;
-        return inv;
+    if (((__fabsf(v->x) > 1.1920929e-07f) + (__fabsf(v->y) > 1.1920929e-07f) +
+         (__fabsf(v->z) > 1.1920929e-07f)) != 0) {
+        float x = v->x;
+        float y = v->y;
+        float z = v->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        v->x = x * r;
+        v->y = y * r;
+        v->z = z * r;
+        return __fres(r);
     }
     v->x = 0.0f;
     v->y = 0.0f;

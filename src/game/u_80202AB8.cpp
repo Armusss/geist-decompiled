@@ -261,16 +261,20 @@ static inline void StartHostAimTimer(Actor* actor, HostBehaviour* beh)
 // horizontal (x/y) plane only, so z is pinned to zero first.
 static inline void NormalizePlaneDir(Vec3* v)
 {
-    if (fabsf(v->x) > 1.1920929e-7f || fabsf(v->y) > 1.1920929e-7f ||
-        fabsf(v->z) > 1.1920929e-7f) {
-        f32 inv = 1.0f / sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
-        v->x *= inv;
-        v->y *= inv;
-        v->z *= inv;
-    } else {
+    if ((__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) +
+            (__fabsf(v->z) > 1.1920929e-7f) ==
+        0) {
         v->x = 0.0f;
         v->y = 0.0f;
         v->z = 0.0f;
+    } else {
+        float x = v->x;
+        float y = v->y;
+        float z = v->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        v->x = x * r;
+        v->y = y * r;
+        v->z = z * r;
     }
 }
 
@@ -416,7 +420,6 @@ int HostActorAimTimerCheck(Actor* host, Actor* actor, float dist)
     HostBehaviour* beh;
     HostMsg400 pos1;
     HostMsg400 pos2;
-    TypeNameMsg query;
     Vec3 dir;
     Vec3 v1;
     Vec3 v2;
@@ -445,21 +448,26 @@ int HostActorAimTimerCheck(Actor* host, Actor* actor, float dist)
         dir.z = 0.0f;
         NormalizePlaneDir(&dir);
 
-        v1.x = (f32)(pos1.obj->unk24.x - actor->unk24.x);
-        v1.y = (f32)(pos1.obj->unk24.y - actor->unk24.y);
-        v1.z = (f32)(pos1.obj->unk24.z - actor->unk24.z);
+        aim[0] = pos1.obj->unk24.x - actor->unk24.x;
+        aim[1] = pos1.obj->unk24.y - actor->unk24.y;
+        aim[2] = pos1.obj->unk24.z - actor->unk24.z;
+        v1.x = (f32)aim[0];
+        v1.y = (f32)aim[1];
+        v1.z = (f32)aim[2];
         v1.z = 0.0f;
         NormalizePlaneDir(&v1);
 
         {
-            query.id = -1;
-            query.hash = 0x497F770D;
-            query.unk08 = 0;
-            if (SendMsg((int)host->unk38, 0x41e, &query) != 0 && query.id != -1) {
-                if (SendMsg(query.id, 0x400, &pos2) != 0 && pos2.flag == 1 && pos2.obj != 0) {
-                    v2.x = (f32)(pos2.obj->unk24.x - actor->unk24.x);
-                    v2.y = (f32)(pos2.obj->unk24.y - actor->unk24.y);
-                    v2.z = (f32)(pos2.obj->unk24.z - actor->unk24.z);
+            int id;
+
+            if (HostNameQuery((int)host->unk38, 0x497F770D, 0, &id) != 0 && id != -1) {
+                if (SendMsg(id, 0x400, &pos2) != 0 && pos2.flag == 1 && pos2.obj != 0) {
+                    aim[0] = pos2.obj->unk24.x - actor->unk24.x;
+                    aim[1] = pos2.obj->unk24.y - actor->unk24.y;
+                    aim[2] = pos2.obj->unk24.z - actor->unk24.z;
+                    v2.x = (f32)aim[0];
+                    v2.y = (f32)aim[1];
+                    v2.z = (f32)aim[2];
                     v2.z = 0.0f;
                     NormalizePlaneDir(&v2);
                     if (PlaneDot(&dir, &v1) * PlaneDot(&dir, &v2) < 0.0f)
@@ -468,17 +476,11 @@ int HostActorAimTimerCheck(Actor* host, Actor* actor, float dist)
             }
         }
 
-        if (PlaneDot(&dir, &v1) < 0.0f) {
-            if (beh->flags & 1)
-                maxd = actor->model->unk34;
-            else
-                maxd = actor->model->unk38;
-        } else {
-            if (beh->flags & 1)
-                maxd = actor->model->unk38;
-            else
-                maxd = actor->model->unk34;
-        }
+        f32 side = PlaneDot(&dir, &v1);
+        if ((side < 0.0f && (beh->flags & 1)) || (side >= 0.0f && !(beh->flags & 1)))
+            maxd = actor->model->unk34;
+        else
+            maxd = actor->model->unk38;
     } else {
         return 0;
     }

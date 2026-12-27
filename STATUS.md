@@ -1548,6 +1548,26 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
 - Tried without result: RideUpdate/RideInit switch tree (`cmpwi 1; beq; bge; cmpwi 3`), HostAddLinkOffset
   first test (`bne; b; li`), ModInfo fn_8003B400 (retail keeps a dead first store of the size globals).
 
+### 2026-12-27 Sonnet Phase 2 round (p124, agent sonnet-1)
+- u_800B5028: fn_800B5E10 missing code written (48->85%), fn_800B5028 (35->69%, fabs is __fabsf after all; its earlier drop was
+  from the missing branches). FastSqrt asm still needed.
+- u_8020D47C PossessSelectFrameUpdate 75->98.5% (PossessQueryText inline twice, PossessMax, switch with empty case).
+- u_80222D60 RivetSelect 39.5->88.6% (two PlaceF placements, player view copy); left FastSqrt and register order.
+- u_802317E4 ShardClip 52.4->85.1% (outcode/edge inlines, member copies, signed codes).
+- u_80202AB8 HostActorAimTimerCheck 22->60% (HostNameQuery, int differences); rest is VecNormalize asm.
+- u_800886C8 six FxBuildScroll* +6..+35% (FxNormalize inline); u_80176044 four normalize users +6..+18%; u_8028865C
+  ClockSetupPageBasis/ComputeViewTransform 41->65%, 60->67%; u_8003CC90 fn_8004189C 66->79%, fn_80041B64 37->48%.
+  All are C stand-ins (__frsqrte/__fres, sum of three __fabsf); exact match needs the VecNormalize block at unit flip.
+- u_8028DA1C HostDriveMsg 38->93% (magic is the usual string hash, retail case order; one "" in the retail string pool is
+  unaccounted for), HostDriveSnap 64->77%.
+- u_80176044 fn_80177F80 72->93%, fn_80178D54 66->94% (case bodies in retail order, if/else exits).
+- u_80080F88 marker id was wrong: 0x4C281E91 -> 0xB3D81E91 (three sites); AnimTrackApplyPose 68->82%.
+- u_8002A274 fn_80031E48 84->81 diffs (branch order).
+- Read or tried without gain: fn_801BE690, ScreenEffectMemFill, HostTypeEnter0B, HostTypeUpdateK, TriggerModeSounds,
+  TeamBaseUpdate, SaveCommand, fn_801AF7EC, fn_801AEEF0, fn_8017DCBC, CrabMsg, CrabAnimate, PlayerPoseUpdate,
+  RicoCheckState3, NavItemMsg, NavRouteCost, fn_800C4A30, fn_801633FC, fn_80033AE0, fn_8002CBE4, fn_8002D11C,
+  fn_80027CD8, GeistA28A4FetchAimCheck, fn_80176044, fn_801FE068.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

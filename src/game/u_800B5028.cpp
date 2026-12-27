@@ -194,6 +194,35 @@ struct AnimEntry {
     float time;       // 0x08
 };
 
+struct Vec3 {
+    float x;
+    float y;
+    float z;
+};
+
+// Aim velocity and facing angles, owner+0x240.
+struct OwnerAimState {
+    Vec3  vel;               // 0x240
+    Vec3  angles;            // 0x24c
+    u8    pad18[0x14];
+    u32   field2c;           // 0x26c
+};
+
+// Movement input and turn request, owner+0x270.
+struct OwnerMoveState {
+    Vec3  accel;             // 0x270
+    Vec3  turn;              // 0x27c
+    u32   field18;           // 0x288
+    float maxSpeed;          // 0x28c
+};
+
+struct OwnerShape {
+    u8    pad00[0xc0];
+    float unkC0;             // 0xc0
+};
+
+typedef float (*OwnerAccelFn)(int owner, Vec3* out);
+
 class Owner {
 public:
     u8        pad000[0x24];
@@ -204,14 +233,22 @@ public:
     float     posX;              // 0x84
     float     posY;              // 0x88
     float     posZ;              // 0x8c
-    u8        pad090[0xA8];
+    u8        pad090[0x34];
+    OwnerShape* shape;           // 0xc4
+    u8        pad0C8[0x70];
     float     dt;                // 0x138
     u8        pad13C[0x8];
     OwnerSlot slots[4];          // 0x144
     AnimEntry anims[4];          // 0x1e4
     u8        pad214[0x28];
     s32       field23c;          // 0x23c
-    u8        pad240[0x394];
+    OwnerAimState aim;           // 0x240
+    OwnerMoveState move;         // 0x270
+    u8        pad290[0x40];
+    s32       field2d0;          // 0x2d0
+    u8        pad2D4[0x2cc];
+    OwnerAccelFn accel[4];       // 0x5a0
+    u8        pad5B0[0x24];
     float     radius;            // 0x5d4
     u8        pad5D8[0x2C];
     int     (*callback)(Owner*, int); // 0x604
@@ -710,7 +747,6 @@ extern "C" void   fn_800E1098(float* src, float* dst, float scale);
 extern "C" void   fn_800BB218(int owner, u32 unk, void* pos, void* point,
                               int owner2, float* out, void* out1, void* out2, float a);
 void   ConditionSetBit(void* object, int bit, int value);
-extern "C" double fabs(double x);
 
 extern "C" float fn_800B5028(int ownerPtr, float* out)
 {
@@ -722,9 +758,9 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
     float* aim = (float*)(o + 0x240);
     float* pos = (float*)(o + 0x84);
 
-    int outside = (fabs(aim[0]) > lbl_804D6DAC) +
-                  (fabs(aim[1]) > lbl_804D6DAC) +
-                  (fabs(aim[2]) > lbl_804D6DAC);
+    int outside = (__fabsf(aim[0]) > lbl_804D6DAC) +
+                  (__fabsf(aim[1]) > lbl_804D6DAC) +
+                  (__fabsf(aim[2]) > lbl_804D6DAC);
     if (outside == 0 || fn_800BAF40() != -3) {
         ConditionSetBit((void*)(o + 0x270), 0x40, 0);
         return lbl_804D6DA8;
@@ -767,203 +803,208 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
         }
     }
 
-    float result = lbl_804D6DA8;
-    if (frac < lbl_804D6DB0) {
-        float hitPos[3];
-        hitPos[0] = (float)*(s32*)(hitActor + 0x24);
-        hitPos[1] = (float)*(s32*)(hitActor + 0x28);
-        hitPos[2] = (float)*(s32*)(hitActor + 0x2c);
-
-        float angle = fn_800AA9FC(ownerPtr, hitPos);
-        if (fabs(angle) <= lbl_804D6DB4) {
-            float vec[6];
-            int chosen;
-
-            if (lbl_804D6DA8 <= frac) {
-                float toHit[3];
-                toHit[0] = hitPos[0] - pos[0];
-                toHit[1] = hitPos[1] - pos[1];
-                toHit[2] = hitPos[2] - pos[2];
-
-                float hitDist = fn_800E1020(toHit);
-                float spread = lbl_804D6DB4;
-                if ((float)((*(float*)(o + 0x900) + offset) / hitDist) <
-                    lbl_804D6DB0) {
-                    float t = fn_800A109C();
-                    spread = lbl_804D6DB0 + (lbl_804D6DB4 - t);
-                }
-
-                u8 angBuf[52];
-                float scale;
-
-                fn_8009F9BC(spread, angBuf, lbl_8039B6F8);
-                fn_800A0030(vec, angBuf, toHit);
-                scale = lbl_804D6DC8 * *(float*)(o + 0x900);
-                if (dirLen < scale) {
-                    scale = dirLen;
-                }
-                fn_800E1098(vec, vec, scale);
-
-                float pt[6];
-                pt[0] = vec[0] + pos[0];
-                pt[1] = vec[1] + pos[1];
-                pt[2] = vec[2] + pos[2];
-
-                fn_8009F9BC(-spread, angBuf, lbl_8039B6F8);
-                fn_800A0030(vec + 3, angBuf, toHit);
-                scale = lbl_804D6DC8 * *(float*)(o + 0x900);
-                if (dirLen < scale) {
-                    scale = dirLen;
-                }
-                fn_800E1098(vec + 3, vec + 3, scale);
-
-                pt[3] = vec[3] + pos[0];
-                pt[4] = vec[4] + pos[1];
-                pt[5] = vec[5] + pos[2];
-
-                float score[2];
-                int side[2];
-                side[0] = 0;
-                side[1] = 0;
-                for (int i = 0; i < 2; i++) {
-                    float value;
-                    int a, b;
-                    fn_800A7CB4(ownerPtr, pos, pt + i * 3, &score[i], &side[i],
-                                &offset, *(int*)(hitActor + 0x38));
-                    fn_800BB218(ownerPtr,
-                                *(u32*)(o + 0x2c4), pos, pt + i * 3, ownerPtr,
-                                &value, &a, &b, *(float*)(o + 0x900));
-                    if (value < score[i]) {
-                        score[i] = value;
-                        side[i] = 0;
-                    }
-                    if (score[i] < dirLen) {
-                        score[i] = dirLen;
-                    }
-                }
-
-                if (lbl_804D6DAC <= fabs(score[0] - score[1])) {
-                    chosen = (score[0] <= score[1]) ? 1 : 0;
-                } else if (vec[2] * dir[2] + vec[0] * dir[0] +
-                               vec[1] * dir[1] <=
-                           vec[5] * dir[2] + vec[3] * dir[0] +
-                               vec[4] * dir[1]) {
-                    chosen = 1;
-                } else {
-                    chosen = 0;
-                }
-
-                if (fn_800BA7FC(0x2f) != 0) {
-                    for (int i = 0; i < 2; i++) {
-                        if (score[i] < lbl_804D6DB0) {
-                            float point[3];
-                            point[0] = vec[i * 3] * score[i] + pos[0];
-                            point[1] = vec[i * 3 + 1] * score[i] + pos[1];
-                            point[2] = vec[i * 3 + 2] * score[i] + pos[2];
-                            float source[3];
-                            if (side[i] == 0) {
-                                source[0] = point[0];
-                                source[1] = point[1];
-                                source[2] = point[2] - lbl_804D6DBC;
-                            } else {
-                                source[0] = (float)*(s32*)(side[i] + 0x24);
-                                source[1] = (float)*(s32*)(side[i] + 0x28);
-                                source[2] = (float)*(s32*)(side[i] + 0x2c);
-                            }
-                            fn_800090BC(point, source, 0xff, 0, 0);
-                        }
-                        fn_800090BC(pos, pt + i * 3, 0, 0xff,
-                                    (chosen != i) ? 0xff : 0);
-                    }
-                }
-            } else {
-                float base[3];
-                base[0] = pos[0] - hitPos[0];
-                base[1] = pos[1] - hitPos[1];
-                base[2] = pos[2] - hitPos[2];
-                fn_800E1098(base, base, offset + *(float*)(o + 0x900));
-                base[0] += hitPos[0];
-                base[1] += hitPos[1];
-                base[2] += hitPos[2];
-
-                float rel[3];
-                rel[0] = base[0] - pos[0];
-                rel[1] = base[1] - pos[1];
-                rel[2] = base[2] - pos[2];
-
-                float cross[6];
-                cross[2] = rel[0] * lbl_8039B6F8[1] - rel[1] * lbl_8039B6F8[0];
-                cross[1] = rel[2] * lbl_8039B6F8[0] - rel[0] * lbl_8039B6F8[2];
-                cross[0] = rel[1] * lbl_8039B6F8[2] - rel[2] * lbl_8039B6F8[1];
-                fn_800E1098(cross, cross, offset + *(float*)(o + 0x900));
-                cross[3] = -cross[0];
-                cross[4] = -cross[1];
-                cross[5] = -cross[2];
-
-                vec[0] = cross[0] + base[0];
-                vec[1] = cross[1] + base[1];
-                vec[2] = cross[2] + base[2];
-                vec[3] = cross[3] + base[0];
-                vec[4] = cross[4] + base[1];
-                vec[5] = cross[5] + base[2];
-
-                float hit[2];
-                if (cross[2] * dir[2] + cross[0] * dir[0] +
-                        cross[1] * dir[1] <= lbl_804D6DB8) {
-                    if (cross[5] * dir[2] + cross[3] * dir[0] +
-                            cross[4] * dir[1] <= lbl_804D6DB8) {
-                        float value;
-                        int a, b;
-                        fn_800BB218(ownerPtr,
-                                    *(u32*)(o + 0x2c4), base, vec, ownerPtr,
-                                    &hit[0], &a, &b, *(float*)(o + 0x900));
-                        fn_800BB218(ownerPtr,
-                                    *(u32*)(o + 0x2c4), base, vec + 3, ownerPtr,
-                                    &hit[1], &a, &b, *(float*)(o + 0x900));
-                        chosen = (hit[0] <= hit[1]) ? 1 : 0;
-                    } else {
-                        chosen = 1;
-                    }
-                } else {
-                    chosen = 0;
-                }
-
-                if (fn_800BA7FC(0x2f) != 0) {
-                    for (int i = 0; i < 2; i++) {
-                        if (hit[i] < lbl_804D6DB0) {
-                            float point[3];
-                            point[2] = cross[i * 3 + 2] * hit[i] + base[2];
-                            point[0] = cross[i * 3] * hit[i] + base[0];
-                            point[1] = cross[i * 3 + 1] * hit[i] + base[1];
-                            float source[3];
-                            source[2] = point[2] - lbl_804D6DBC;
-                            source[0] = point[0];
-                            source[1] = point[1];
-                            fn_800090BC(source, point, 0xff, 0, 0);
-                        }
-                        fn_800090BC(base, vec + i * 3, 0, 0xff,
-                                    (chosen != i) ? 0xff : 0);
-                    }
-                }
-            }
-
-            out[0] = vec[chosen * 3];
-            out[1] = vec[chosen * 3 + 1];
-            out[2] = lbl_804D6DA8;
-            fn_800E1098(out,
-                        out, (*(float*)(o + 0x2ac) * *(float*)(o + 0x138)) /
-                            lbl_804D6DC0);
-            ConditionSetBit((void*)(o + 0x270), 0x40, 1);
-            result = lbl_804D6DC4;
-        } else {
-            ConditionSetBit((void*)(o + 0x270), 0x40, 0);
-            result = lbl_804D6DA8;
-        }
-    } else {
+    if (lbl_804D6DB0 <= frac) {
         ConditionSetBit((void*)(o + 0x270), 0x40, 0);
-        result = lbl_804D6DA8;
+        return lbl_804D6DA8;
     }
-    return result;
+
+    float hitPos[3];
+    hitPos[0] = (float)*(s32*)(hitActor + 0x24);
+    hitPos[1] = (float)*(s32*)(hitActor + 0x28);
+    hitPos[2] = (float)*(s32*)(hitActor + 0x2c);
+
+    float angle = fn_800AA9FC(ownerPtr, hitPos);
+    if (__fabsf(angle) > lbl_804D6DB4) {
+        ConditionSetBit((void*)(o + 0x270), 0x40, 0);
+        return lbl_804D6DA8;
+    }
+
+    int chosen;
+    if (frac < lbl_804D6DA8) {
+        float vec[6];
+        float base[3];
+        base[0] = pos[0] - hitPos[0];
+        base[1] = pos[1] - hitPos[1];
+        base[2] = pos[2] - hitPos[2];
+        fn_800E1098(base, base, offset + *(float*)(o + 0x900));
+        base[0] += hitPos[0];
+        base[1] += hitPos[1];
+        base[2] += hitPos[2];
+
+        float rel[3];
+        rel[0] = base[0] - pos[0];
+        rel[1] = base[1] - pos[1];
+        rel[2] = base[2] - pos[2];
+
+        float cross[6];
+        cross[2] = rel[0] * lbl_8039B6F8[1] - rel[1] * lbl_8039B6F8[0];
+        cross[1] = rel[2] * lbl_8039B6F8[0] - rel[0] * lbl_8039B6F8[2];
+        cross[0] = rel[1] * lbl_8039B6F8[2] - rel[2] * lbl_8039B6F8[1];
+        fn_800E1098(cross, cross, offset + *(float*)(o + 0x900));
+        cross[3] = -cross[0];
+        cross[4] = -cross[1];
+        cross[5] = -cross[2];
+
+        vec[0] = cross[0] + base[0];
+        vec[1] = cross[1] + base[1];
+        vec[2] = cross[2] + base[2];
+        vec[3] = cross[3] + base[0];
+        vec[4] = cross[4] + base[1];
+        vec[5] = cross[5] + base[2];
+
+        float hit[2];
+        if (cross[2] * dir[2] + cross[0] * dir[0] +
+                cross[1] * dir[1] <= lbl_804D6DB8) {
+            if (cross[5] * dir[2] + cross[3] * dir[0] +
+                    cross[4] * dir[1] <= lbl_804D6DB8) {
+                float value;
+                int a, b;
+                fn_800BB218(ownerPtr,
+                            *(u32*)(o + 0x2c4), base, vec, ownerPtr,
+                            &hit[0], &a, &b, *(float*)(o + 0x900));
+                fn_800BB218(ownerPtr,
+                            *(u32*)(o + 0x2c4), base, vec + 3, ownerPtr,
+                            &hit[1], &a, &b, *(float*)(o + 0x900));
+                chosen = (hit[0] <= hit[1]) ? 1 : 0;
+            } else {
+                chosen = 1;
+            }
+        } else {
+            chosen = 0;
+        }
+
+        if (fn_800BA7FC(0x2f) != 0) {
+            for (int i = 0; i < 2; i++) {
+                if (hit[i] < lbl_804D6DB0) {
+                    float point[3];
+                    point[2] = cross[i * 3 + 2] * hit[i] + base[2];
+                    point[0] = cross[i * 3] * hit[i] + base[0];
+                    point[1] = cross[i * 3 + 1] * hit[i] + base[1];
+                    float source[3];
+                    source[2] = point[2] - lbl_804D6DBC;
+                    source[0] = point[0];
+                    source[1] = point[1];
+                    fn_800090BC(source, point, 0xff, 0, 0);
+                }
+                fn_800090BC(base, vec + i * 3, 0, 0xff,
+                            (chosen != i) ? 0xff : 0);
+            }
+        }
+
+        out[0] = cross[chosen * 3];
+        out[1] = cross[chosen * 3 + 1];
+        out[2] = lbl_804D6DA8;
+        fn_800E1098(out, out,
+                    (*(float*)(o + 0x2ac) * *(float*)(o + 0x138)) / lbl_804D6DC0);
+        ConditionSetBit((void*)(o + 0x270), 0x40, 1);
+        return lbl_804D6DC4;
+    } else {
+        float vec[6];
+        float toHit[3];
+        toHit[0] = hitPos[0] - pos[0];
+        toHit[1] = hitPos[1] - pos[1];
+        toHit[2] = hitPos[2] - pos[2];
+
+        float hitDist = fn_800E1020(toHit);
+        float spread = lbl_804D6DB4;
+        if ((float)((*(float*)(o + 0x900) + offset) / hitDist) <
+            lbl_804D6DB0) {
+            float t = fn_800A109C();
+            spread = lbl_804D6DB0 + (lbl_804D6DB4 - t);
+        }
+
+        u8 angBuf[52];
+        float scale;
+
+        fn_8009F9BC(spread, angBuf, lbl_8039B6F8);
+        fn_800A0030(vec, angBuf, toHit);
+        scale = lbl_804D6DC8 * *(float*)(o + 0x900);
+        if (dirLen < scale) {
+            scale = dirLen;
+        }
+        fn_800E1098(vec, vec, scale);
+
+        float pt[6];
+        pt[0] = vec[0] + pos[0];
+        pt[1] = vec[1] + pos[1];
+        pt[2] = vec[2] + pos[2];
+
+        fn_8009F9BC(-spread, angBuf, lbl_8039B6F8);
+        fn_800A0030(vec + 3, angBuf, toHit);
+        scale = lbl_804D6DC8 * *(float*)(o + 0x900);
+        if (dirLen < scale) {
+            scale = dirLen;
+        }
+        fn_800E1098(vec + 3, vec + 3, scale);
+
+        pt[3] = vec[3] + pos[0];
+        pt[4] = vec[4] + pos[1];
+        pt[5] = vec[5] + pos[2];
+
+        float score[2];
+        int side[2];
+        side[0] = 0;
+        side[1] = 0;
+        for (int i = 0; i < 2; i++) {
+            float value;
+            int a, b;
+            fn_800A7CB4(ownerPtr, pos, pt + i * 3, &score[i], &side[i],
+                        &offset, *(int*)(hitActor + 0x38));
+            fn_800BB218(ownerPtr,
+                        *(u32*)(o + 0x2c4), pos, pt + i * 3, ownerPtr,
+                        &value, &a, &b, *(float*)(o + 0x900));
+            if (value < score[i]) {
+                score[i] = value;
+                side[i] = 0;
+            }
+            if (score[i] < dirLen) {
+                score[i] = dirLen;
+            }
+        }
+
+        if (lbl_804D6DAC <= __fabsf(score[0] - score[1])) {
+            chosen = (score[0] <= score[1]) ? 1 : 0;
+        } else if (vec[2] * dir[2] + vec[0] * dir[0] +
+                       vec[1] * dir[1] <=
+                   vec[5] * dir[2] + vec[3] * dir[0] +
+                       vec[4] * dir[1]) {
+            chosen = 1;
+        } else {
+            chosen = 0;
+        }
+
+        if (fn_800BA7FC(0x2f) != 0) {
+            for (int i = 0; i < 2; i++) {
+                if (score[i] < lbl_804D6DB0) {
+                    float point[3];
+                    point[0] = vec[i * 3] * score[i] + pos[0];
+                    point[1] = vec[i * 3 + 1] * score[i] + pos[1];
+                    point[2] = vec[i * 3 + 2] * score[i] + pos[2];
+                    float source[3];
+                    if (side[i] == 0) {
+                        source[0] = point[0];
+                        source[1] = point[1];
+                        source[2] = point[2] - lbl_804D6DBC;
+                    } else {
+                        source[0] = (float)*(s32*)(side[i] + 0x24);
+                        source[1] = (float)*(s32*)(side[i] + 0x28);
+                        source[2] = (float)*(s32*)(side[i] + 0x2c);
+                    }
+                    fn_800090BC(point, source, 0xff, 0, 0);
+                }
+                fn_800090BC(pos, pt + i * 3, 0, 0xff,
+                            (chosen != i) ? 0xff : 0);
+            }
+        }
+
+        out[0] = vec[chosen * 3];
+        out[1] = vec[chosen * 3 + 1];
+        out[2] = lbl_804D6DA8;
+        fn_800E1098(out, out,
+                    (*(float*)(o + 0x2ac) * *(float*)(o + 0x138)) / lbl_804D6DC0);
+        ConditionSetBit((void*)(o + 0x270), 0x40, 1);
+        return lbl_804D6DC4;
+    }
 }
 
 extern float lbl_804D6DD8;
@@ -1035,266 +1076,284 @@ extern float lbl_804D6DF8;
 
 // Vec3Set and EulerNormalize are the retail symbols at 0x8016D67C and
 // 0x8016D55C; the two plain fn_ helpers are still unnamed in symbols.txt.
-struct Vec3 {
-    float x;
-    float y;
-    float z;
-};
 void Vec3Set(Vec3* dst, float x, float y, float z);
 void EulerNormalize(Vec3* dst, Vec3* src);
 extern "C" void fn_8016D440(float* out, float* in);
 extern "C" void fn_8016D614(float* out, float* a, float* b);
 
+static inline int Vec3NonZero(const Vec3* v)
+{
+    return (__fabsf(v->x) > lbl_804D6DAC) + (__fabsf(v->y) > lbl_804D6DAC) +
+           (__fabsf(v->z) > lbl_804D6DAC);
+}
+
+static inline void Vec3Scale(Vec3* out, const Vec3* in, float scale)
+{
+    out->x = in->x * scale;
+    out->y = in->y * scale;
+    out->z = in->z * scale;
+}
+
+static inline void Vec3Add(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+static inline void Vec3Sub(Vec3* v, const Vec3* sub)
+{
+    v->x -= sub->x;
+    v->y -= sub->y;
+    v->z -= sub->z;
+}
+
+static inline void CellToVec3(Vec3* out, const Owner* owner)
+{
+    out->x = (float)(s32)owner->cellX;
+    out->y = (float)(s32)owner->cellY;
+    out->z = (float)(s32)owner->cellZ;
+}
+
+// Add `step` to one velocity axis, stopping at zero instead of reversing.
+static inline void AxisDecelerate(float* value, float step)
+{
+    if (*value != lbl_804D6DA8) {
+        float next = step + *value;
+        float nextSign = (next < lbl_804D6DA8) ? lbl_804D6DF8 : lbl_804D6DB0;
+        float curSign = (*value < lbl_804D6DA8) ? lbl_804D6DF8 : lbl_804D6DB0;
+        *value = (curSign == nextSign) ? next : lbl_804D6DA8;
+    }
+}
+
+// Request a turn towards the Euler angles `dir`.
+static inline void OwnerRequestTurn(OwnerAimState* aim, OwnerMoveState* move,
+                                    const Vec3* dir)
+{
+    Vec3Set(&move->turn, dir->z - aim->angles.z, dir->x - aim->angles.x,
+            lbl_804D6DA8);
+    if (HasCondition(move, 0x38) != 0) {
+        move->turn.z += lbl_804D6DE0;
+    }
+    EulerNormalize(&move->turn, &move->turn);
+}
+
 // Fold the owner's four behaviour-slot accelerations into its velocity, then
 // resolve that velocity against the aim direction and update the orientation
-// and condition state.  Returns 1 when it ran.  Opaque offsets: the owner
-// layout beyond 0x240 is not modelled yet.
+// and condition state.  Returns 1 when it ran.
 // fn_800B5E10 (descriptive name: OwnerSlotIntegrate)
 extern "C" int fn_800B5E10(int ownerPtr)
 {
-    u8* o = (u8*)ownerPtr;
-    int result = 0;
-    if (o == 0) {
+    Owner* owner = (Owner*)ownerPtr;
+    int turnToAim = 0;
+    if (owner == 0) {
         return 0;
     }
 
+    Vec3 vec[4];
     float weight[4];
-    float vec[4][3];
-    float speedSq = *(float*)(o + 0x28c) * *(float*)(o + 0x28c);
-    bool flag = false;
+    Vec3 sum;
+    Vec3 pos;
+    float speedSq = owner->move.maxSpeed * owner->move.maxSpeed;
+    OwnerMoveState* move = &owner->move;
+    OwnerAimState* aim = &owner->aim;
+    int i;
 
-    for (int i = 0; i < 4; i++) {
-        vec[i][0] = lbl_804D6DA8;
-        vec[i][1] = lbl_804D6DA8;
-        vec[i][2] = lbl_804D6DA8;
-        float (*callback)(int, float*) =
-            *(float (**)(int, float*))(o + 0x5a0 + i * 4);
-        if (callback == 0) {
+    for (i = 0; i < 4; i++) {
+        vec[i].x = lbl_804D6DA8;
+        vec[i].y = lbl_804D6DA8;
+        vec[i].z = lbl_804D6DA8;
+        if (owner->accel[i] != 0) {
+            weight[i] = owner->accel[i](ownerPtr, &vec[i]);
+        } else {
             weight[i] = lbl_804D6DA8;
-        } else {
-            weight[i] = callback(ownerPtr, vec[i]);
         }
     }
 
-    float* aim = (float*)(o + 0x240);
-    float* vel = (float*)(o + 0x270);
-
-    if (MemFlagIsSet(vel, 4) == 0 &&
-        (__fabsf(vel[0]) > lbl_804D6DAC || __fabsf(vel[1]) > lbl_804D6DAC ||
-         __fabsf(vel[2]) > lbl_804D6DAC) &&
-        (__fabsf(aim[0]) > lbl_804D6DAC || __fabsf(aim[1]) > lbl_804D6DAC ||
-         __fabsf(aim[2]) > lbl_804D6DAC)) {
-        if (*(int*)(o + 0x2d0) == -1) {
-            flag = true;
+    if (MemFlagIsSet(move, 4) == 0 && Vec3NonZero(&move->accel) &&
+        Vec3NonZero(&aim->vel)) {
+        if (owner->field2d0 != -1) {
+            Vec3 hit;
+            fn_800BB8B8(ownerPtr, &hit.x);
+            pos.x = hit.x - owner->posX;
+            pos.y = hit.y - owner->posY;
+            pos.z = hit.z - owner->posZ;
+            Vec3 dir;
+            fn_8016D440(&dir.x, &pos.x);
+            OwnerRequestTurn(aim, move, &dir);
         } else {
-            float hit[3];
-            fn_800BB8B8(ownerPtr, hit);
-            hit[0] -= *(float*)(o + 0x84);
-            hit[1] -= *(float*)(o + 0x88);
-            hit[2] -= *(float*)(o + 0x8c);
-            float dir[3];
-            fn_8016D440(dir, hit);
-            Vec3Set((Vec3*)(o + 0x27c), dir[2] - *(float*)(o + 0x254),
-                    dir[0] - *(float*)(o + 0x24c), lbl_804D6DA8);
-            if (HasCondition(vel, 0x38) != 0) {
-                *(float*)(o + 0x284) += lbl_804D6DE0;
-            }
-            EulerNormalize((Vec3*)(o + 0x27c), (Vec3*)(o + 0x27c));
+            turnToAim = 1;
         }
+    } else if (MemFlagIsSet(move, 4) != 0) {
+        Vec3 raw;
+        fn_800BB8B8(ownerPtr, &raw.x);
+        pos.x = (float)((s32)raw.x - (s32)owner->cellX);
+        pos.y = (float)((s32)raw.y - (s32)owner->cellY);
+        pos.z = (float)((s32)raw.z - (s32)owner->cellZ);
     } else {
-        float pos[3];
-        if (MemFlagIsSet(vel, 4) == 0) {
-            pos[0] = aim[0];
-            pos[1] = aim[1];
-            pos[2] = aim[2];
-        } else {
-            float raw[3];
-            fn_800BB8B8(ownerPtr, raw);
-            pos[0] = raw[0] - *(float*)(o + 0x24);
-            pos[1] = raw[1] - *(float*)(o + 0x28);
-            pos[2] = raw[2] - *(float*)(o + 0x2c);
-        }
+        pos.x = aim->vel.x;
+        pos.y = aim->vel.y;
+        pos.z = aim->vel.z;
+    }
 
-        bool aimSet = (__fabsf(aim[0]) > lbl_804D6DAC ||
-                       __fabsf(aim[1]) > lbl_804D6DAC ||
-                       __fabsf(aim[2]) > lbl_804D6DAC);
-        float up = lbl_804D6DA8;
-        if (aimSet) {
-            float aimDir[3];
-            float posDir[3];
-            fn_8016D440(aimDir, aim);
-            fn_8016D440(posDir, pos);
-            fn_8016D614(posDir, posDir, aimDir);
-            EulerNormalize((Vec3*)posDir, (Vec3*)posDir);
-            up = aimDir[1];
-        }
+    float up;
+    if (Vec3NonZero(&aim->vel)) {
+        Vec3 aimDir;
+        Vec3 posDir;
+        fn_8016D440(&aimDir.x, &aim->vel.x);
+        fn_8016D440(&posDir.x, &pos.x);
+        fn_8016D614(&posDir.x, &posDir.x, &aimDir.x);
+        EulerNormalize(&posDir, &posDir);
+        up = posDir.z;
+    } else {
+        up = lbl_804D6DA8;
+    }
 
-        float proj = lbl_804D6DE4;
-        float slope = lbl_804D6DA8;
-        if (__fabsf(up) > lbl_804D6DAC && aimSet) {
-            proj = (aim[0] * pos[0] + aim[1] * pos[1] + aim[2] * pos[2]) /
-                   (aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]);
-            slope = __fabsf(up) / *(float*)(*(int*)(o + 0xc4) + 0xc0);
-        }
+    float slope;
+    float proj;
+    if (__fabsf(up) > lbl_804D6DAC && Vec3NonZero(&aim->vel)) {
+        proj = (aim->vel.x * pos.x + aim->vel.y * pos.y + aim->vel.z * pos.z) /
+               (aim->vel.x * aim->vel.x + aim->vel.y * aim->vel.y +
+                aim->vel.z * aim->vel.z);
+        slope = __fabsf(up) / owner->shape->unkC0;
+    } else {
+        proj = lbl_804D6DE4;
+        slope = lbl_804D6DA8;
+    }
 
-        float total = lbl_804D6DA8 + weight[0] + weight[1] + weight[2] +
-                      weight[3];
-        if (total > lbl_804D6DAC) {
-            weight[0] /= total;
-            weight[1] /= total;
-            weight[2] /= total;
-            weight[3] /= total;
-        }
-
-        float sum[3];
-        sum[0] = lbl_804D6DA8;
-        sum[1] = lbl_804D6DA8;
-        sum[2] = lbl_804D6DA8;
-        for (int i = 0; i < 4; i++) {
-            sum[0] += vec[i][0] * weight[i];
-            sum[1] += vec[i][1] * weight[i];
-            sum[2] += vec[i][2] * weight[i];
-        }
-
-        if (fn_800BA7FC(0x30) != 0) {
-            for (int i = 0; i < 4; i++) {
-                if (__fabsf(vec[i][0]) > lbl_804D6DAC ||
-                    __fabsf(vec[i][1]) > lbl_804D6DAC ||
-                    __fabsf(vec[i][2]) > lbl_804D6DAC) {
-                    float origin[3];
-                    origin[0] = (float)*(s32*)(o + 0x24);
-                    origin[1] = (float)*(s32*)(o + 0x28);
-                    origin[2] = (float)*(s32*)(o + 0x2c);
-                    float end[3];
-                    fn_800E1098(end, vec[i], lbl_804D6DE8);
-                    end[0] += origin[0];
-                    end[1] += origin[1];
-                    end[2] += origin[2];
-                    fn_800090BC(origin, end, 0, 0xff, 0xff);
-                }
-            }
-        }
-
-        if (fn_800BA7FC(0x31) != 0) {
-            float origin[3];
-            origin[0] = (float)*(s32*)(o + 0x24);
-            origin[1] = (float)*(s32*)(o + 0x28);
-            origin[2] = (float)*(s32*)(o + 0x2c);
-            float end[3];
-            fn_800E1098(end, sum, lbl_804D6DEC);
-            end[0] += origin[0];
-            end[1] += origin[1];
-            end[2] += origin[2];
-            fn_800090BC(origin, end, 0xff, 0xff, 0xff);
-
-            float end2[3];
-            fn_800E1098(end2, aim, lbl_804D6DF0);
-            end2[0] += origin[0];
-            end2[1] += origin[1];
-            end2[2] += origin[2];
-            fn_800090BC(origin, end2, 0x80, 0xff, 0x80);
-        }
-
-        if (fn_800BA7FC(0x2e) != 0) {
-            float origin[3];
-            origin[0] = (float)*(s32*)(o + 0x24);
-            origin[1] = (float)*(s32*)(o + 0x28);
-            origin[2] = (float)*(s32*)(o + 0x2c);
-            float end[3];
-            end[0] = origin[0] + aim[0] * lbl_804D6DF4;
-            end[1] = origin[1] + aim[1] * lbl_804D6DF4;
-            end[2] = origin[2] + aim[2] * lbl_804D6DF4;
-            fn_800090BC(origin, end, 0, 0xff, 0xff);
-        }
-
-        aim[0] += sum[0];
-        aim[1] += sum[1];
-        aim[2] += sum[2];
-        float lenSq = aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2];
-
-        float angle = lbl_804D6DE4;
-        if (__fabsf(up) > lbl_804D6DAC && aimSet) {
-            angle = (aim[0] * pos[0] + aim[1] * pos[1] + aim[2] * pos[2]) /
-                    lenSq;
-        }
-
-        if (*(int*)(o + 0x2d0) != -1) {
-            float pHit[3];
-            fn_800BB8B8(ownerPtr, pHit);
-            pHit[0] -= *(float*)(o + 0x84);
-            pHit[1] -= *(float*)(o + 0x88);
-            pHit[2] -= *(float*)(o + 0x8c);
-            float dist = fn_800E1020(pHit);
-            float speed = lbl_804D6DA8;
-            if (lbl_804D6DA8 < lenSq) {
-                speed = sqrtf(lenSq);
-            }
-            if (dist < (*(float*)(o + 0x138) * speed) / lbl_804D6DC0) {
-                fn_800E1098(aim,
-                            aim, (lbl_804D6DC0 * dist) / *(float*)(o + 0x138));
-                lenSq = dist * dist;
-            }
-        }
-
-        if (slope <= proj || angle <= slope ||
-            HasCondition(vel, 0x2d) == 0) {
-            if (slope <= proj || HasCondition(vel, 0x2d) == 0) {
-                if (speedSq < lenSq) {
-                    fn_800E1098(aim, aim, *(float*)(o + 0x28c));
-                }
-            } else if (aimSet) {
-                float k = -fn_800E1020(sum);
-                sum[0] = aim[0] * k;
-                sum[1] = aim[1] * k;
-                sum[2] = aim[2] * k;
-                for (int i = 0; i < 3; i++) {
-                    if (aim[i] != lbl_804D6DA8) {
-                        float next = sum[i] + aim[i];
-                        float nextSign = (next < lbl_804D6DA8)
-                                             ? lbl_804D6DF8
-                                             : lbl_804D6DB0;
-                        float curSign = (aim[i] < lbl_804D6DA8)
-                                            ? lbl_804D6DF8
-                                            : lbl_804D6DB0;
-                        aim[i] = (curSign == nextSign) ? next : lbl_804D6DA8;
-                    }
-                }
-            }
-        } else {
-            if (__fabsf(aim[1] * sum[2] - aim[2] * sum[1]) <= lbl_804D6DAC &&
-                __fabsf(aim[2] * sum[0] - aim[0] * sum[2]) <= lbl_804D6DAC &&
-                __fabsf(aim[0] * sum[1] - aim[1] * sum[0]) <= lbl_804D6DAC) {
-                aim[0] -= sum[0];
-                aim[1] -= sum[1];
-                aim[2] -= sum[2];
-            }
-        }
-
-        *(float*)(o + 0x26c) = *(float*)(o + 0x288);
-        if (flag) {
-            float dir[3];
-            fn_8016D440(dir, aim);
-            pos[0] = aim[0];
-            pos[1] = aim[1];
-            pos[2] = aim[2];
-            Vec3Set((Vec3*)(o + 0x27c), dir[2] - *(float*)(o + 0x254),
-                    dir[0] - *(float*)(o + 0x24c), lbl_804D6DA8);
-            if (HasCondition(vel, 0x38) != 0) {
-                *(float*)(o + 0x284) += lbl_804D6DE0;
-            }
-            EulerNormalize((Vec3*)(o + 0x27c), (Vec3*)(o + 0x27c));
+    float total = lbl_804D6DA8;
+    for (i = 0; i < 4; i++) {
+        total += weight[i];
+    }
+    if (total > lbl_804D6DAC) {
+        for (i = 0; i < 4; i++) {
+            weight[i] /= total;
         }
     }
 
-    ConditionSetBit(vel, 0x40, 0);
-    for (int i = 1; i < 4; i++) {
-        if (lbl_804D6DAC < weight[i]) {
-            ConditionSetBit(vel, 0x40, 1);
+    sum.x = lbl_804D6DA8;
+    sum.y = lbl_804D6DA8;
+    sum.z = lbl_804D6DA8;
+    for (i = 0; i < 4; i++) {
+        Vec3Scale(&vec[i], &vec[i], weight[i]);
+        Vec3Add(&sum, &sum, &vec[i]);
+    }
+
+    if (fn_800BA7FC(0x30) != 0) {
+        for (i = 0; i < 4; i++) {
+            if (Vec3NonZero(&vec[i])) {
+                Vec3 origin;
+                Vec3 end;
+                Vec3 step;
+                CellToVec3(&origin, owner);
+                CellToVec3(&end, owner);
+                fn_800E1098(&step.x, &vec[i].x, lbl_804D6DE8);
+                Vec3Add(&end, &end, &step);
+                fn_800090BC(&origin, &end, 0, 0xff, 0xff);
+            }
+        }
+    }
+
+    if (fn_800BA7FC(0x31) != 0) {
+        Vec3 origin;
+        Vec3 end;
+        Vec3 step;
+        CellToVec3(&origin, owner);
+        fn_800E1098(&step.x, &sum.x, lbl_804D6DEC);
+        CellToVec3(&end, owner);
+        Vec3Add(&end, &end, &step);
+        fn_800090BC(&origin, &end, 0xff, 0xff, 0xff);
+
+        CellToVec3(&origin, owner);
+        fn_800E1098(&step.x, &owner->aim.vel.x, lbl_804D6DF0);
+        CellToVec3(&end, owner);
+        Vec3Add(&end, &end, &step);
+        fn_800090BC(&origin, &end, 0x80, 0xff, 0x80);
+    }
+
+    if (fn_800BA7FC(0x2e) != 0) {
+        Vec3 origin;
+        Vec3 end;
+        CellToVec3(&origin, owner);
+        end = owner->aim.vel;
+        Vec3Scale(&end, &end, lbl_804D6DF4);
+        Vec3Add(&end, &end, &origin);
+        fn_800090BC(&origin, &end, 0, 0xff, 0xff);
+    }
+
+    Vec3Add(&aim->vel, &aim->vel, &sum);
+    float lenSq = aim->vel.x * aim->vel.x + aim->vel.y * aim->vel.y +
+                  aim->vel.z * aim->vel.z;
+
+    float angle;
+    if (__fabsf(up) > lbl_804D6DAC && Vec3NonZero(&aim->vel)) {
+        angle = (aim->vel.x * pos.x + aim->vel.y * pos.y +
+                 aim->vel.z * pos.z) /
+                lenSq;
+    } else {
+        angle = lbl_804D6DE4;
+    }
+
+    if (owner->field2d0 != -1) {
+        Vec3 diff;
+        Vec3 hit;
+        fn_800BB8B8(ownerPtr, &hit.x);
+        diff.x = hit.x - owner->posX;
+        diff.y = hit.y - owner->posY;
+        diff.z = hit.z - owner->posZ;
+        pos.z = lbl_804D6DA8;
+        float dist = fn_800E1020(&diff.x);
+        float speed = lbl_804D6DA8;
+        if (lenSq > lbl_804D6DA8) {
+            speed = sqrtf(lenSq);
+        }
+        if (owner->dt * speed / lbl_804D6DC0 > dist) {
+            fn_800E1098(&aim->vel.x, &aim->vel.x,
+                        lbl_804D6DC0 * dist / owner->dt);
+            lenSq = dist * dist;
+        }
+    }
+
+    if (proj < slope && angle > slope && HasCondition(&owner->move, 0x2d) != 0) {
+        Vec3 cross;
+        cross.x = aim->vel.y * sum.z - aim->vel.z * sum.y;
+        cross.y = aim->vel.z * sum.x - aim->vel.x * sum.z;
+        cross.z = aim->vel.x * sum.y - aim->vel.y * sum.x;
+        if (!Vec3NonZero(&cross)) {
+            Vec3Sub(&aim->vel, &sum);
+        }
+    } else if (proj < slope && HasCondition(&owner->move, 0x2d) != 0) {
+        if (Vec3NonZero(&aim->vel)) {
+            float k = -fn_800E1020(&sum.x);
+            sum.x = aim->vel.x * k;
+            sum.y = aim->vel.y * k;
+            sum.z = aim->vel.z * k;
+            AxisDecelerate(&aim->vel.x, sum.x);
+            AxisDecelerate(&aim->vel.y, sum.y);
+            AxisDecelerate(&aim->vel.z, sum.z);
+        }
+    } else if (lenSq > speedSq) {
+        fn_800E1098(&aim->vel.x, &aim->vel.x, move->maxSpeed);
+    }
+
+    owner->aim.field2c = owner->move.field18;
+    if (turnToAim != 0) {
+        Vec3 dir;
+        fn_8016D440(&dir.x, &aim->vel.x);
+        pos.x = aim->vel.x;
+        pos.y = aim->vel.y;
+        pos.z = aim->vel.z;
+        OwnerRequestTurn(aim, move, &dir);
+    }
+
+    ConditionSetBit(&owner->move, 0x40, 0);
+    for (i = 1; i < 4; i++) {
+        if (weight[i] > lbl_804D6DAC) {
+            ConditionSetBit(&owner->move, 0x40, 1);
             break;
         }
     }
-    result = 1;
-    return result;
+    return 1;
 }
 
 // Clear the first of the four group handles at object+0x5a0 that equals `id`.

@@ -564,26 +564,27 @@ struct ClockPageMatrix
     float row[4][3];
 };
 
-// Normalise a direction in place; a near-zero vector collapses to zero.
-static inline void ClockNormalize3(float* v)
+// Normalise a direction ; a near-zero vector collapses to zero.
+static inline void ClockNormalize3(float* dst, const float* src)
 {
-    float x = v[0];
-    float y = v[1];
-    float z = v[2];
-    float inv;
-
-    if (fabs(x) <= 1.1920929e-07f && fabs(y) <= 1.1920929e-07f &&
-        fabs(z) <= 1.1920929e-07f)
+    if ((__fabsf(src[0]) > 1.1920929e-07f) + (__fabsf(src[1]) > 1.1920929e-07f) +
+            (__fabsf(src[2]) > 1.1920929e-07f) ==
+        0)
     {
-        v[0] = 0.0f;
-        v[1] = 0.0f;
-        v[2] = 0.0f;
-        return;
+        dst[0] = 0.0f;
+        dst[1] = 0.0f;
+        dst[2] = 0.0f;
     }
-    inv = 1.0f / sqrtf(x * x + y * y + z * z);
-    v[0] = x * inv;
-    v[1] = y * inv;
-    v[2] = z * inv;
+    else
+    {
+        float x = src[0];
+        float y = src[1];
+        float z = src[2];
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst[0] = x * r;
+        dst[1] = y * r;
+        dst[2] = z * r;
+    }
 }
 
 // Project the actor's bounding box into the page's local frame, then derive
@@ -689,14 +690,14 @@ void ClockComputeViewTransform(void* state_, void* source_, void* placement_)
     dirB[1] = ymax;
     dirB[2] = (zmax > -zmin) ? zmax : -zmin;
 
-    ClockNormalize3(dirA);
+    ClockNormalize3(dirA, dirA);
     if (1.0f - dirA[1] >= 1.1920929e-07f)
         angleA = (float)acos(ref[1] * dirA[1] + ref[0] * dirA[0] +
                              ref[2] * dirA[2]) * 57.29578f;
     else
         angleA = 0.2f;
 
-    ClockNormalize3(dirB);
+    ClockNormalize3(dirB, dirB);
     if (1.0f - dirB[1] >= 1.1920929e-07f)
         angleB = (float)acos(ref[1] * dirB[1] + ref[0] * dirB[0] +
                              ref[2] * dirB[2]) * 57.29578f;
@@ -721,9 +722,7 @@ float* ClockSetupPageBasis(void* out_, void* source_, void* dir_)
 {
     ClockPageSource* source = (ClockPageSource*)source_;
     float*           dir = (float*)dir_;
-    float bx;
-    float by;
-    float bz;
+    Vec3  b;
     float ax;
     float ay;
     float az;
@@ -733,42 +732,28 @@ float* ClockSetupPageBasis(void* out_, void* source_, void* dir_)
     float inv;
     float offset;
 
-    bx = (float)source->extent[0] * (1.0f / 4096.0f);
-    by = (float)source->extent[1] * (1.0f / 4096.0f);
-    bz = (float)source->extent[2] * (1.0f / 4096.0f);
+    b.x = (float)source->extent[0] * (1.0f / 4096.0f);
+    b.y = (float)source->extent[1] * (1.0f / 4096.0f);
+    b.z = (float)source->extent[2] * (1.0f / 4096.0f);
 
-    if (dir[0] == 0.0f && dir[1] == 0.0f &&
-        dir[2] == 0.0f)
+    if (dir[0] != 0.0f || dir[1] != 0.0f || dir[2] != 0.0f)
+    {
+        ClockNormalize3(lbl_804A3BEC, dir);
+    }
+    else
     {
         lbl_804A3BEC[0] = 0.0f;
         lbl_804A3BEC[1] = 0.0f;
         lbl_804A3BEC[2] = -1.0f;
-    }
-    else if (fabs(dir[0]) <= 1.1920929e-07f && fabs(dir[1]) <= 1.1920929e-07f &&
-             fabs(dir[2]) <= 1.1920929e-07f)
-    {
-        lbl_804A3BEC[0] = 0.0f;
-        lbl_804A3BEC[1] = 0.0f;
-        lbl_804A3BEC[2] = 0.0f;
-    }
-    else
-    {
-        ax = dir[0];
-        ay = dir[1];
-        az = dir[2];
-        inv = 1.0f / sqrtf(ax * ax + ay * ay + az * az);
-        lbl_804A3BEC[0] = ax * inv;
-        lbl_804A3BEC[1] = ay * inv;
-        lbl_804A3BEC[2] = az * inv;
     }
 
     ax = lbl_804A3BEC[0];
     ay = lbl_804A3BEC[1];
     az = lbl_804A3BEC[2];
 
-    cx = ay * bz - az * by;
-    cy = az * bx - ax * bz;
-    cz = ax * by - ay * bx;
+    cx = ay * b.z - az * b.y;
+    cy = az * b.x - ax * b.z;
+    cz = ax * b.y - ay * b.x;
 
     lbl_804A3768.basis[0][0] = cx;
     lbl_804A3768.basis[0][1] = cy;

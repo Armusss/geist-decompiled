@@ -280,6 +280,14 @@ struct AnimTrackMarker {
     float z;            // +0xC
 };
 
+// The rectangle as the pose set stores it.
+struct AnimTrackShortRect {
+    short x;  // +0x0
+    short y;  // +0x2
+    short w;  // +0x4
+    short h;  // +0x6
+};
+
 struct AnimTrackRect {
     int x;  // +0x0
     int y;  // +0x4
@@ -570,7 +578,7 @@ void AnimTrackApplyPose(void) {
     Mtx34 mtx;
     AnimTrackSet* set;
     AnimTrackMarker* marker;
-    AnimTrackRect* rect;
+    AnimTrackShortRect* rect;
     AnimTrackRect rc;
     int count;
     int idx;
@@ -581,18 +589,10 @@ void AnimTrackApplyPose(void) {
         return;
     }
     fn_8009F76C(&mtx);
-    x = lbl_804D681C;
-    y = x;
-    z = x;
+    x = y = z = lbl_804D681C;
     count = lbl_804D4638->count;
     idx = 0;
-    while (idx < count) {
-        if (lbl_804D4628[idx].id == -1) {
-            break;
-        }
-        if (lbl_804D4628[idx].id == 0x4C281E91) {
-            break;
-        }
+    while (idx < count && lbl_804D4628[idx].id != -1 && lbl_804D4628[idx].id != (int)0xB3D81E91) {
         idx++;
     }
     if (idx >= count || lbl_804D4628[idx].id == -1) {
@@ -606,14 +606,8 @@ void AnimTrackApplyPose(void) {
     for (i = 0; i < set->count; i++) {
         marker = (AnimTrackMarker*)((char*)lbl_804D4628[idx].set + off);
         switch (marker->type) {
-        case 1:
-            x = marker->x;
-            y = marker->y;
-            z = marker->z;
-            off += 0x10;
-            break;
         case 2:
-            rect = (AnimTrackRect*)((char*)marker + 4);
+            rect = (AnimTrackShortRect*)((char*)marker + 4);
             rc.x = rect->x;
             rc.y = rect->y;
             rc.w = rect->w;
@@ -622,6 +616,14 @@ void AnimTrackApplyPose(void) {
             fn_8009F63C(&mtx, &mtx);
             off += 0xC;
             break;
+        case 1:
+            x = marker->x;
+            y = marker->y;
+            z = marker->z;
+            off += 0x10;
+            break;
+        default:
+            return;
         }
     }
     if ((set->flags & 4) != 0 && lbl_804D4628[idx].index < 7) {
@@ -649,7 +651,7 @@ void AnimTrackApplyPose(void) {
                 off += 0x10;
                 break;
             case 2:
-                rect = (AnimTrackRect*)((char*)marker + 4);
+                rect = (AnimTrackShortRect*)((char*)marker + 4);
                 rc.x = rect->x;
                 rc.y = rect->y;
                 rc.w = rect->w;
@@ -712,7 +714,7 @@ void AnimTrackUpdateScene(void) {
                 if ((entry->flags & 4) != 0) {
                     curId = entry->id;
                 }
-                if (entry->id == 0x4C281E91) {
+                if (entry->id == (int)0xB3D81E91) {
                     if (lbl_804D29CC != fn_800C64E4() && HookFalse0() == 0) {
                         lbl_804D29D0 = fn_800C64E4();
                         fn_800C6834(lbl_804D29CC);
@@ -741,7 +743,7 @@ void AnimTrackUpdateScene(void) {
     }
     trig = lbl_804D463C;
     for (i = 0; i < lbl_804D4638->count; i++) {
-        if (trig->state != trig->prevState && trig->id != 0x4C281E91) {
+        if (trig->state != trig->prevState && trig->id != (int)0xB3D81E91) {
             switch (trig->state) {
             case 0:
                 asset = AssetFind((u32)-1, trig->id);

@@ -2583,9 +2583,9 @@ extern "C" int fn_80031E48(int* a, int* b) {
     int bcx = (b[3] + b[0]) / 2;
     int bcy = (b[4] + b[1]) / 2;
     int bcz = (b[5] + b[2]) / 2;
-    if (__abs(bcx - acx) > ahx + bhx || __abs(bcy - acy) > ahy + bhy || __abs(bcz - acz) > ahz + bhz)
-        return 0;
-    return 1;
+    if (__abs(bcx - acx) <= ahx + bhx && __abs(bcy - acy) <= ahy + bhy && __abs(bcz - acz) <= ahz + bhz)
+        return 1;
+    return 0;
 }
 
 // 0x80031FAC (called from another unit under this placeholder name; Chunk6Load): file chunk handler for type 6 (array of 0x68-byte records)

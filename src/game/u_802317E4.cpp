@@ -688,52 +688,78 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
 // One vertex of a clip polygon.
 struct ClipVert {
     float x, y, z;
+
+    void operator=(const ClipVert& v) {
+        x = v.x;
+        y = v.y;
+        z = v.z;
+    }
 };
 
 void DebugPrintf(const char* fmt, ...);      // 0x8000781C
 
 // Outcode of vertex `v` against the rectangle {minX, minZ, ?, maxX, ?, maxZ}.
-static inline u32 ClipOutcode(ClipVert* v, float* rect) {
-    u32 code = 0;
-    if (rect[0] <= v->x) {
-        if (rect[3] < v->x) {
-            code |= 2;
-        }
-    } else {
-        code |= 8;
+static inline void ClipOutcode(const ClipVert* v, const float* rect, int* code) {
+    *code = 0;
+    if (v->x < rect[0]) {
+        *code |= 8;
+    } else if (v->x > rect[3]) {
+        *code |= 2;
     }
-    if (rect[2] <= v->z) {
-        if (rect[5] < v->z) {
-            code |= 1;
-        }
-    } else {
-        code |= 4;
+    if (v->z < rect[2]) {
+        *code |= 4;
+    } else if (v->z > rect[5]) {
+        *code |= 1;
     }
-    return code;
+}
+
+// The point where the edge from `a` to `b` crosses the plane.
+static inline void ClipEdge(const ClipVert* a, const ClipVert* b, const float* plane,
+                            ClipVert* out) {
+    float d0 = plane[0] * a->x + plane[1] * a->y + plane[2] * a->z;
+    float d1 = plane[0] * b->x + plane[1] * b->y + plane[2] * b->z;
+    float t = 0.0f;
+    if (d0 != d1) {
+        t = (-plane[3] - d0) / (d1 - d0);
+    }
+    ClipVert step;
+    step.x = b->x - a->x;
+    step.y = b->y - a->y;
+    step.z = b->z - a->z;
+    step.x *= t;
+    step.y *= t;
+    step.z *= t;
+    out->x = a->x + step.x;
+    out->y = a->y + step.y;
+    out->z = a->z + step.z;
 }
 
 // Clips the shard's triangle against the screen rectangle: returns 1 when the clipped polygon
 // replaced it (type 0xA0, up to 6 vertices), 0 when it needs no clipping or is outside.
 int ShardClip(char* shard, float* rect) {
-    u32 any = 0;
-    u32 all = 15;
+    Shard* s = (Shard*)shard;
+    int any = 0;
+    int all = 15;
     int cur = 0;
+    int other = 1;
     ClipVert buf[2][7];
-    u32 codes[6];
-    int n = (u8)shard[0xD5];
+    int codes[6];
+    int n = s->numVerts;
     int i;
-    if (n == 0 || n > 6) {
+    if (n <= 0 || n > 6) {
         DebugPrintf("ACK!!! vert ct : %d\n", n);
     }
     if (n != 3) {
         return 0;
     }
-    for (i = 0; i < 2; i++) {
-        buf[0][i + 1] = *(ClipVert*)(shard + 0x30 + i * 0xC);
+    for (i = 1; i < n; i++) {
+        buf[0][i].x = s->verts[i - 1].x;
+        buf[0][i].y = s->verts[i - 1].y;
+        buf[0][i].z = s->verts[i - 1].z;
     }
-    buf[0][0] = *(ClipVert*)(shard + 0x30 + (n - 1) * 0xC);
-    for (i = 0; i < n; i++) {
-        codes[i] = ClipOutcode(&buf[0][i], rect);
+    buf[0][0] = *(const ClipVert*)&s->verts[s->numVerts - 1];
+    for (i = 0; i < s->numVerts; i++) {
+        ClipOutcode(&buf[0][i], rect, &codes[i]);
         any |= codes[i];
         all &= codes[i];
     }
@@ -741,67 +767,53 @@ int ShardClip(char* shard, float* rect) {
         return 0;
     }
     if (all != 0) {
-        shard[0xD5] = 0;
+        s->numVerts = 0;
         return 0;
     }
-    {
-        int plane;
-        int m = n;
-        for (plane = 0; plane < 4; plane++) {
-            ClipVert* in = buf[cur];
-            ClipVert* out = buf[cur ^ 1];
-            u32 bit = 1 << plane;
-            int outCount = 0;
-            for (i = 0; i < m; i++) {
-                codes[i] = ClipOutcode(&in[i], rect);
+    int plane;
+    for (plane = 0; plane < 4; plane++) {
+        ClipVert* in = buf[cur];
+        ClipVert* out = buf[other];
+        int bit = 1 << plane;
+        int count = 0;
+        for (i = 0; i < n; i++) {
+            ClipOutcode(&in[i], rect, &codes[i]);
+        }
+        for (i = 0; i < n; i++) {
+            int next = i + 1;
+            if (next == n) {
+                next = 0;
             }
-            for (i = 0; i < m; i++) {
-                int next = i + 1;
-                if (next == m) {
-                    next = 0;
+            int a = bit & codes[i];
+            if (a == 0 && (bit & codes[next]) == 0) {
+                out[++count] = in[next];
+            } else if (a == 0 || (bit & codes[next]) == 0) {
+                if (a == 0 && (bit & codes[next]) != 0) {
+                    ClipEdge(&in[i], &in[next], lbl_8049F410[plane], &out[++count]);
+                } else {
+                    ClipEdge(&in[i], &in[next], lbl_8049F410[plane], &out[++count]);
+                    out[++count] = in[next];
                 }
-                {
-                    u32 a = bit & codes[i];
-                    u32 b = bit & codes[next];
-                    if (a == 0 && b == 0) {
-                        out[++outCount] = in[next];
-                    } else if (a == 0 || b == 0) {
-                        float* pl = lbl_8049F410[plane];
-                        float d0 = pl[2] * in[i].z + pl[0] * in[i].x + pl[1] * in[i].y;
-                        float d1 = pl[2] * in[next].z + pl[0] * in[next].x + pl[1] * in[next].y;
-                        float t = 0.0f;
-                        ClipVert p;
-                        if (d0 != d1) {
-                            t = (-pl[3] - d0) / (d1 - d0);
-                        }
-                        p.x = in[i].x + (in[next].x - in[i].x) * t;
-                        p.y = in[i].y + (in[next].y - in[i].y) * t;
-                        p.z = in[i].z + (in[next].z - in[i].z) * t;
-                        if (a == 0 && b != 0) {
-                            out[++outCount] = p;
-                        } else {
-                            out[++outCount] = p;
-                            out[++outCount] = in[next];
-                        }
-                        if (outCount > 6) {
-                            DebugPrintf("NOT ENOUGH ROOM! : %d\n", outCount);
-                            shard[0xD5] = 0;
-                            return 0;
-                        }
-                    }
+                if (count > 6) {
+                    DebugPrintf("NOT ENOUGH ROOM! : %d\n", count);
+                    s->numVerts = 0;
+                    return 0;
                 }
             }
-            out[0] = out[outCount];
-            cur ^= 1;
-            m = outCount;
         }
-        for (i = 0; i < m; i++) {
-            *(ClipVert*)(shard + 0x30 + i * 0xC) = buf[cur][i + 1];
-        }
-        shard[0xD5] = (char)m;
-        shard[0xD4] = (char)0xA0;
-        return 1;
+        out[0] = out[count];
+        cur ^= 1;
+        other ^= 1;
+        n = count;
     }
+    for (i = 0; i < n; i++) {
+        s->verts[i].x = buf[cur][i + 1].x;
+        s->verts[i].y = buf[cur][i + 1].y;
+        s->verts[i].z = buf[cur][i + 1].z;
+    }
+    s->numVerts = n;
+    s->prim = 0xA0;
+    return 1;
 }
 
 // Deletes every shard and then the shard array.

@@ -93,9 +93,8 @@ struct RivetData {
     int unk80;              // 0x80: free-play flag
     float timer;            // 0x84
     int unk88;              // 0x88: player id
-    float saved[12];        // 0x8C: start placement
-    float euler[9];         // 0xBC: target rotation
-    float vec[3];           // 0xE0: target position
+    PlaceF start;           // 0x8C: start placement
+    PlaceF target;          // 0xBC: target placement
     float duration;         // 0xEC
     float elapsed;          // 0xF0
     int outcome;            // 0xF4
@@ -133,6 +132,8 @@ int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int 
 void fn_8016D440(float* out, float* v);
 }
 void LinkInfoInit(void* m);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
 void PlayerSetHeldSlotMode(void* p, int v);
 void PlayerResetGunTimer(void* p);
 void* PlayerGetPossessor(int i);
@@ -196,12 +197,12 @@ static inline int RivetEasePlayer(RivetData* d, float dt) {
             *(float*)(pl + 0x654) = 0.0f;
             *(float*)(pl + 0x658) = 0.0f;
             inv = 1.0f - k;
-            fn_800A0AC4(qa, d->saved);
-            fn_800A0AC4(qb, d->euler);
+            fn_800A0AC4(qa, &d->start);
+            fn_800A0AC4(qb, &d->target);
             C_QUATSlerp(qa, qb, qc, k);
-            *(float*)(pl + 0x67C) = d->saved[9] * inv + d->vec[0] * k;
-            *(float*)(pl + 0x680) = d->saved[10] * inv + d->vec[1] * k;
-            *(float*)(pl + 0x684) = d->saved[11] * inv + d->vec[2] * k;
+            *(float*)(pl + 0x67C) = d->start.pos.x * inv + d->target.pos.x * k;
+            *(float*)(pl + 0x680) = d->start.pos.y * inv + d->target.pos.y * k;
+            *(float*)(pl + 0x684) = d->start.pos.z * inv + d->target.pos.z * k;
             fn_800A0EF0(m, qc);
             MtxGetEuler(e, m);
             *(float*)(pl + 0x1F0) = e[0];
@@ -250,20 +251,20 @@ static inline void RivetStartEase(RivetData* d, RivetActor* a, char* pl, int idx
     delta[1] = from[10] - to[10];
     delta[2] = from[11] - to[11];
     fn_8016D440(to, delta);
-    fn_8009FAC0(d->euler, to);
-    d->vec[0] = to[9];
-    d->vec[1] = to[10];
-    d->vec[2] = to[11];
+    fn_8009FAC0(&d->target, to);
+    d->target.pos.x = to[9];
+    d->target.pos.y = to[10];
+    d->target.pos.z = to[11];
     d->duration = 500.0f;
     d->elapsed = 0.0f;
     {
         int i;
         for (i = 0; i < 12; i++) {
-            d->saved[i] = *(float*)(pl + 0x1C0 + i * 4);
+            ((float*)&d->start)[i] = *(float*)(pl + 0x1C0 + i * 4);
         }
-        d->saved[9] = (float)*(int*)(pl + 0x24);
-        d->saved[10] = (float)*(int*)(pl + 0x28);
-        d->saved[11] = (float)*(int*)(pl + 0x2C);
+        d->start.pos.x = (float)*(int*)(pl + 0x24);
+        d->start.pos.y = (float)*(int*)(pl + 0x28);
+        d->start.pos.z = (float)*(int*)(pl + 0x2C);
     }
     (void)idx;
 }
@@ -599,7 +600,11 @@ void DebugText(const char* s, ...);
 
 int RivetVarSet(int* m);
 
-extern float gRivetPos[9][3];   // 0x80349B34: rivet positions (relative to the panel)
+// 0x80349B34: rivet positions (relative to the panel)
+struct RivetGrid {
+    Vec3 pos[9];
+};
+extern const RivetGrid gRivetPos;
 extern double gRivetBias;       // 0x804D9608
 extern "C" {
 int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int e);
@@ -611,94 +616,112 @@ void LinkInfoInit(void* m);
 void* PlayerGetPossessor(int i);                                    // 0x80049888
 int PadPressed(int pad, int kind, int button);                      // 0x800DC930
 
+// The player actor fields the rivet selection reads.
+struct RivetPlayer {
+    Placement place;                  // 0x000
+    u8 pad030[0x1C0 - 0x30];
+    PlaceF view;                      // 0x1C0
+    u8 pad1F0[0x254 - 0x1F0];
+    u32 controls;                     // 0x254
+    u8 pad258[0x58C - 0x258];
+    int pad;                          // 0x58C
+    u8 pad590[0x64C - 0x590];
+    float height;                     // 0x64C
+};
+
+// Message 0x411: a node's placement, read back through ActorGetMatrix.
+struct RivetNodeMsg {
+    int unk0;                         // 0x00
+    u32 hash;                         // 0x04
+    int unk8;                         // 0x08
+    int unkC;                         // 0x0C
+    u8 node[0x30];                    // 0x10
+};
+
+static inline void RivetNodeMatrix(int handle, u32 node, Mtx34* out) {
+    RivetNodeMsg q;
+    q.hash = AssetFind(0xF1754BF2, node);
+    if (SendMsg(handle, 0x411, &q) == 0) {
+        LinkInfoInit(out);
+    } else {
+        ActorGetMatrix(out, (const Actor*)q.node);
+    }
+}
+
 // Rivet selection: moves the cursor over the 3x3 rivet grid with the pad, eases the cursor
 // model to the chosen rivet and returns 1 when the selection changed.
 int RivetSelect(RivetData* d, RivetActor* a) {
-    char* pl = (char*)PlayerGetPossessor(d->unk88);
+    RivetPlayer* pl = (RivetPlayer*)PlayerGetPossessor(d->unk88);
     if (pl != NULL) {
+        u32 flip = pl->controls & 1;
         int sel = d->mode;
-        u32 flip = *(u32*)(pl + 0x254) & 1;
-        int pad = *(int*)(pl + 0x58C);
+        int upStick = flip + 6;
+        int downStick = flip ? 6 : 7;
+        int up = flip ? 1 : 0;
+        int down = flip ? 0 : 1;
         int next;
-        if ((PadPressed(pad, 0, flip) != 0 || PadPressed(pad, 2, flip + 6) != 0) && sel > 2) {
+        if ((PadPressed(pl->pad, 0, up) != 0 || PadPressed(pl->pad, 2, upStick) != 0) && sel > 2) {
             sel -= 3;
         }
-        if ((PadPressed(pad, 0, flip == 0) != 0 || PadPressed(pad, 2, (flip != 0) + 7) != 0) &&
-            sel < 6) {
+        if ((PadPressed(pl->pad, 0, down) != 0 || PadPressed(pl->pad, 2, downStick) != 0) && sel < 6) {
             sel += 3;
         }
-        if ((PadPressed(pad, 0, 5) != 0 || PadPressed(pad, 2, 2) != 0) && sel != (sel / 3) * 3) {
+        if ((PadPressed(pl->pad, 0, 5) != 0 || PadPressed(pl->pad, 2, 2) != 0) && sel != (sel / 3) * 3) {
             sel -= 1;
         }
-        if ((PadPressed(pad, 0, 6) != 0 || PadPressed(pad, 2, 3) != 0) && sel % 3 != 2) {
+        if ((PadPressed(pl->pad, 0, 6) != 0 || PadPressed(pl->pad, 2, 3) != 0) && sel % 3 != 2) {
             sel += 1;
         }
         if (sel < 0) {
             next = 0;
         } else {
             next = 9;
-            if (sel < 10) {
+            if (sel <= 9) {
                 next = sel;
             }
         }
         if (d->have[next] != 0 && d->mode != next && next >= 0 && next < 9) {
-            float pos[9][3];
-            float dist2;
-            float dist;
-            int i;
-            for (i = 0; i < 9; i++) {
-                pos[i][0] = gRivetPos[i][0];
-                pos[i][1] = gRivetPos[i][1];
-                pos[i][2] = gRivetPos[i][2];
-            }
-            dist = 0.0f;
-            dist2 = (pos[d->mode][2] - pos[next][2]) * (pos[d->mode][2] - pos[next][2]) +
-                    (pos[d->mode][0] - pos[next][0]) * (pos[d->mode][0] - pos[next][0]) +
-                    (pos[d->mode][1] - pos[next][1]) * (pos[d->mode][1] - pos[next][1]);
-            if (dist < dist2) {
+            RivetGrid grid = gRivetPos;
+            float dist = 0.0f;
+            float dist2 =
+                (grid.pos[d->mode].x - grid.pos[next].x) * (grid.pos[d->mode].x - grid.pos[next].x) +
+                (grid.pos[d->mode].y - grid.pos[next].y) * (grid.pos[d->mode].y - grid.pos[next].y) +
+                (grid.pos[d->mode].z - grid.pos[next].z) * (grid.pos[d->mode].z - grid.pos[next].z);
+            if (dist2 > dist) {
                 dist = sqrtf(dist2);
             }
-            if (PlayerGetPossessor(d->unk88) != NULL) {
-                char* p2 = pl;
-                float from[12];
-                float to[12];
-                float delta[3];
-                int fb[3];
-                int hit;
+            pl = (RivetPlayer*)PlayerGetPossessor(d->unk88);
+            if (pl != NULL) {
+                PlaceF to;
+                PlaceF from;
                 d->mode = next;
-                {
-                    QueryMsg q;
-                    q.unk8 = 0;
-                    q.hash = AssetFind(0xF1754BF2, 0x429A14B6);
-                    if (SendMsg(a->handle, 0x411, &q) == 0) {
-                        LinkInfoInit(from);
-                    } else {
-                        fn_8009ED70(from, &q);
-                    }
-                    q.hash = AssetFind(0xF1754BF2, next + 0x144E4B52);
-                    if (SendMsg(a->handle, 0x411, &q) == 0) {
-                        LinkInfoInit(to);
-                    } else {
-                        fn_8009ED70(to, &q);
-                    }
-                }
-                fb[0] = (int)from[9];
-                fb[1] = (int)from[10];
-                fb[2] = (int)from[11];
-                hit = fn_8001F0DC(a, fb, 0x80000000, 0, 0, 0, &hit, 0);
+                RivetNodeMatrix(a->handle, 0x429A14B6, (Mtx34*)&from);
+                RivetNodeMatrix(a->handle, next + 0x144E4B52, (Mtx34*)&to);
+                IVec3 cell;
+                Vec3 euler;
+                Vec3 delta;
+                int hit;
+                cell.x = (int)from.pos.x;
+                cell.y = (int)from.pos.y;
+                cell.z = (int)from.pos.z;
+                float ground =
+                    (float)fn_8001F0DC(a, (int*)&cell, 0x80000000, 0, 0, 0, &hit, 0);
                 if (hit != 0) {
-                    to[11] = (float)hit + *(float*)(p2 + 0x64C) +
-                             (*(float*)(p2 + 0x1EC) - (float)*(int*)(p2 + 0x2C));
+                    to.pos.z = ground + pl->height + (pl->view.pos.z - (float)pl->place.pos.z);
                 }
-                delta[0] = to[9] - from[9];
-                delta[1] = to[10] - from[10];
-                delta[2] = to[11] - from[11];
-                fn_8016D440(from, delta);
-                fn_8009FAC0((char*)d + 0xBC, from);
-                *(float*)((char*)d + 0xE0) = from[9];
-                *(float*)((char*)d + 0xE4) = from[10];
-                *(float*)((char*)d + 0xE8) = from[11];
-                d->duration = (float)(300.0f * dist);
+                delta.x = to.pos.x - from.pos.x;
+                delta.y = to.pos.y - from.pos.y;
+                delta.z = to.pos.z - from.pos.z;
+                fn_8016D440(&euler.x, &delta.x);
+                MtxSetEuler((Mtx34*)&d->target, &euler);
+                d->target.pos.x = from.pos.x;
+                d->target.pos.y = from.pos.y;
+                d->target.pos.z = from.pos.z;
+                d->start = pl->view;
+                d->start.pos.x = (float)pl->place.pos.x;
+                d->start.pos.y = (float)pl->place.pos.y;
+                d->start.pos.z = (float)pl->place.pos.z;
+                d->duration = 300.0f * dist;
                 d->elapsed = 0.0f;
             }
             return 1;
