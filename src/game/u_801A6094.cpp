@@ -1826,6 +1826,19 @@ int DogActorEnterRestState(Actor* actor) {
     return 1;
 }
 
+// Keep a turn step from going past the angle that is left.
+static inline float LimitMax(float value, float max) {
+    if (value < max)
+        return value;
+    return max;
+}
+
+static inline float LimitMin(float value, float min) {
+    if (value > min)
+        return value;
+    return min;
+}
+
 // Per-frame locomotion/animation update for the dog actor: advances the current
 // animation, then either snaps the actor's matrix to the placement (conditions
 // 0x0c / 0x0d) or integrates the steering angles and rebuilds the model matrix.
@@ -1951,27 +1964,15 @@ void DogActorUpdateMove(Actor* actor) {
         speed = actor->context->unkC0;
 
     if (s > 1.1920929e-07f) {
-        float d = (speed * actor->unk138) / 1000.0f;
-        if (d >= s)
-            d = s;
-        actor->euler.z = actor->euler.z + d;
+        actor->euler.z += LimitMax((speed * actor->unk138) / 1000.0f, s);
     } else if (s < -1.1920929e-07f) {
-        float d = -(speed * actor->unk138 / 1000.0f);
-        if (d <= s)
-            d = s;
-        actor->euler.z = actor->euler.z + d;
+        actor->euler.z += LimitMin(-(speed * actor->unk138 / 1000.0f), s);
     }
 
     if (t > 1.1920929e-07f) {
-        float d = (actor->context->unkC0 * actor->unk138) / 1000.0f;
-        if (d >= t)
-            d = t;
-        actor->euler.x = actor->euler.x + d;
+        actor->euler.x += LimitMax((actor->context->unkC0 * actor->unk138) / 1000.0f, t);
     } else if (t < -1.1920929e-07f) {
-        float d = -(actor->context->unkC0 * actor->unk138 / 1000.0f);
-        if (d <= t)
-            d = t;
-        actor->euler.x = actor->euler.x + d;
+        actor->euler.x += LimitMin(-(actor->context->unkC0 * actor->unk138 / 1000.0f), t);
     }
 
     if (HasCondition(&actor->conditions, 0) != 0) {
