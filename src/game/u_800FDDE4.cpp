@@ -422,26 +422,25 @@ void HudTimerReset(int slot) {
     s->entries[3].timer = 0.0f;
 }
 
-// Restarts one timer of a HUD slot; when the timer runs out (value <= 0) the entry is
-// marked done and the following entries are shifted down, leaving a zeroed tail entry.
-// Drops one expired entry of a HUD slot: the entries below it move up and the last
-// entry is zeroed.
-static inline void HudExpireEntry(int slot, int i) {
+// Drops one expired entry (numbered from 1) of a HUD slot: the entries below it move up
+// and the last entry is zeroed.
+static inline void HudExpireEntry(int slot, int num) {
     int j;
 
     if (slot >= 0 && slot < 4) {
         HudSlot* s = &lbl_8045D9F0[slot];
 
-        if (s->entries[i].state == 1) {
-            s->entries[i].state = 0;
+        if (s->entries[num - 1].state == 1) {
+            s->entries[num - 1].state = 0;
         }
-        for (j = i + 1; j < 4; j++) {
+        for (j = num; j < 4; j++) {
             memcpy(&s->entries[j - 1], &s->entries[j], sizeof(HudSlotEntry));
         }
         memset(&s->entries[j - 1], 0, sizeof(HudSlotEntry));
     }
 }
 
+// Restarts the running timers of a HUD slot; a value <= 0 drops them.
 void HudTimerSet(int slot, float value) {
     if (slot < 0 || slot >= 4) {
         return;
@@ -456,7 +455,7 @@ void HudTimerSet(int slot, float value) {
             if (e->timer > zero) {
                 e->timer = value;
                 if (value <= zero) {
-                    HudExpireEntry(slot, i);
+                    HudExpireEntry(slot, i + 1);
                 }
             }
         }
@@ -507,7 +506,7 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
         }
         if (i == 4) {
             if (idx < 0) {
-                HudExpireEntry(slot, 0);
+                HudExpireEntry(slot, 1);
                 idx = 3;
             } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
                 lbl_8045D9F0[slot].entries[idx].state = 0;
@@ -558,7 +557,7 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
         }
         if (i == 4) {
             if (idx < 0) {
-                HudExpireEntry(slot, 0);
+                HudExpireEntry(slot, 1);
                 idx = 3;
             } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
                 lbl_8045D9F0[slot].entries[idx].state = 0;
@@ -613,7 +612,7 @@ void HudMessagePush(int slot, const char* text, float r, float g, float b, float
         }
         if (i == 4) {
             if (idx < 0) {
-                HudExpireEntry(slot, 0);
+                HudExpireEntry(slot, 1);
                 idx = 3;
             } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
                 lbl_8045D9F0[slot].entries[idx].state = 0;
@@ -738,7 +737,7 @@ void HudTimerTick(float delta) {
                 if (e->timer > zero) {
                     e->timer -= delta;
                     if (e->timer <= zero) {
-                        HudExpireEntry(slot, i);
+                        HudExpireEntry(slot, i + 1);
                     }
                 }
             }
