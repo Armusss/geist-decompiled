@@ -87,7 +87,7 @@ extern int gMusicBusy;          // 0x804D55B0
 extern int gMusicModel;         // 0x804D55B4
 extern int gArtSel;             // 0x804D5594
 extern int gArtBusy;            // 0x804D5598
-extern int lbl_804D5610;        // 1: locked concept art and bonus entries may be opened too
+extern int lbl_804D5610;        // 1: locked list entries may be opened too
 extern int gArtModel;           // 0x804D559C
 extern int gSecretSel;          // 0x804D55DC
 extern int gSecretBusy;         // 0x804D55E0
@@ -1197,12 +1197,7 @@ void ExtrasSecretPage(void) {
         gMenuInPage = 0;
         return;
     }
-    if (gSecretBusy != 0) {
-        if (PadPressed(0, 0, 4) == 1) {
-            FxStart(gMenuFxBack, 0, 0);
-            gSecretBusy = 0;
-        }
-    } else {
+    if (gSecretBusy == 0) {
         if (gPadEdge.left == 1) {
             if (gSecretSel == -1) {
                 return;
@@ -1240,8 +1235,8 @@ void ExtrasSecretPage(void) {
             }
         }
         if (PadPressed(0, 0, 10) == 1 && gRepeatTimer > 10) {
-            int i;
             int seen = 0;
+            int i;
             gRepeatTimer = 0;
             for (i = gSecretSel; i > -1; i--) {
                 if (((data = VarObjData(0x5EB7A22E, i)) == NULL || *data == 0)) {
@@ -1254,18 +1249,19 @@ void ExtrasSecretPage(void) {
             }
         }
         gRepeatTimer++;
-        if (gSecretSel < 1) {
-            gSecretSel = 1;
-        } else if (gSecretSel > gSecretCount - 1) {
-            gSecretSel = gSecretCount - 1;
-        }
-        if (PadPressed(0, 0, 3) == 1 && gSecretSel != -1 && BitTest(gSecretBits, gSecretSel) != 0) {
+        gSecretSel = ExtrasClamp(gSecretSel, 1, gSecretCount - 1);
+        if (PadPressed(0, 0, 3) == 1 && ((gSecretSel != -1 && BitTest(gSecretBits, gSecretSel) != 0) || lbl_804D5610 == 1)) {
             FxStart(gMenuFxSelect, 0, 0);
             gSecretBusy = 1;
         }
         if (PadPressed(0, 0, 4) == 1) {
             FxStart(gMenuFxBack, 0, 0);
             gMenuInPage = 0;
+        }
+    } else {
+        if (PadPressed(0, 0, 4) == 1) {
+            FxStart(gMenuFxBack, 0, 0);
+            gSecretBusy = 0;
         }
     }
     if (old != gSecretSel) {
