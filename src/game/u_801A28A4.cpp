@@ -64,6 +64,29 @@ u32 GeistA28A4DogFetchPickState(int actor);
 
 String operator+(const String& a, const String& b); // 0x800225C8
 
+// The 0x24-byte state block hung at actor +0x130.
+struct GeistA28A4State {
+    float unk00;    // 0x00: time in the current state
+    int unk04;      // 0x04
+    float unk08;    // 0x08
+    float unk0C;    // 0x0C
+    int unk10;      // 0x10: fetch target (-1 none)
+    u8 unk14;       // 0x14: state index
+    u8 unk15;       // 0x15: flag bits
+    u8 unk16;       // 0x16
+    u8 unk17[0x24 - 0x17];
+};
+
+// The name reply of message 0x41E (the same helper shape as HostRideStateName).
+static inline void GeistA28A4StateName(void* out, const char* s)
+{
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
 // Message handler for the actor this unit belongs to.
 // Payload of the 0x400 state query the handler sends to its own actor.
 struct GeistA28A4QueryMsg {
@@ -73,6 +96,69 @@ struct GeistA28A4QueryMsg {
     int flags; // 0x18
     int unk1C;
 };
+
+// The message cases are inline handlers: the retail stack puts the name strings of 0x41E above the locals of
+// 0x40A and 0x1800, and those locals are in the reverse order of the cases.
+static inline int GeistA28A4SetValue(int* p)
+{
+    GeistA28A4State* state = *(GeistA28A4State**)(p[0] + 0x130);
+    if (fn_80019F88(p, (void*)p[0]) != 0)
+        return 1;
+    switch (p[1]) {
+    case 0x1EFEB8:
+        if (p[3] != 0)
+            state->unk15 |= 2;
+        else
+            state->unk15 &= ~2;
+        state->unk15 |= 1;
+        return 0;
+    case 0x2DD2C39C:
+        state->unk10 = p[3];
+        state->unk15 |= 1;
+        return 1;
+    }
+    return 0;
+}
+
+static inline int GeistA28A4Query(int* p)
+{
+    int actor = p[0];
+    GeistA28A4QueryMsg arg;
+    u32 hash;
+    arg.actor = actor;
+    arg.owner = fn_800A3A40(actor);
+    (*(void (**)(int, void*))(p[0] + 0x30))(0x400, &arg);
+    hash = StrHash("QUERY", p[2]);
+    if (fn_800C5654(fn_800A3A40(actor), hash, p[1]) != 0) {
+        p[3] = 0;
+        return 1;
+    }
+    if (fn_800A7B78(actor + 0x270, 0xB) != 0)
+        return 1;
+    if (*(float*)(actor + 0x904) > 0.0f) {
+        if (p[2] == 0x3CA34BD6 && (arg.flags & 1) == 0) {
+            p[3] = 0x1379C466;
+            return 1;
+        }
+        if (p[2] == 0x7C44EC3D && (arg.flags & 1) == 0 && fn_80049940() != 0) {
+            p[3] = (int)0xA53F7E23;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static inline void GeistA28A4DebugTarget(int actor, int* p)
+{
+    u32 buf[8];
+    fn_800050B4(buf, 0, 0x20);
+    if (fn_800265D4(p[1], 0x400, buf) != 0 && buf[0] != 0) {
+        fn_800A78A0(actor + 0x270, buf[0]);
+        fn_800BC56C(actor, buf[0]);
+        *(int*)(actor + 0x224) = p[3];
+        *(int*)(actor + 0x228) = p[4];
+    }
+}
 
 int u801A28A4MsgHandler(int msg, int* p)
 {
@@ -88,75 +174,30 @@ int u801A28A4MsgHandler(int msg, int* p)
         return 1;
     }
     case 0x41E: {
-        u8* state = (u8*)*(int*)(p[0] + 0x130);
+        GeistA28A4State* state = *(GeistA28A4State**)(p[0] + 0x130);
         switch (p[1]) {
-        case (int)0xAD8576FA: {
-            String first(lbl_803AAA08[state[0x14]].name);
-            String second("\n");
-            const String& joined = first + second;
-            fn_8028C188(&p[3], joined.mData, joined.mLength);
+        case (int)0xAD8576FA:
+            GeistA28A4StateName(&p[3], lbl_803AAA08[state->unk14].name);
             return 0;
-        }
         }
         return 0;
     }
-    case 0x41D: {
-        u8* state = (u8*)*(int*)(p[0] + 0x130);
-        if (fn_80019F88(p, (void*)p[0]) != 0)
-            return 1;
-        switch (p[1]) {
-        case 0x1EFEB8:
-            if (p[3] != 0)
-                state[0x15] |= 2;
-            else
-                state[0x15] &= ~2;
-            state[0x15] |= 1;
-            return 0;
-        case 0x2DD2C39C:
-            *(int*)(state + 0x10) = p[3];
-            state[0x15] |= 1;
-            return 1;
-        }
-        return 0;
-    }
+    case 0x41D:
+        return GeistA28A4SetValue(p);
     case 0x407:
-        *(u8*)(*(int*)(p[0] + 0x130) + 0x15) |= 1;
+        (*(GeistA28A4State**)(p[0] + 0x130))->unk15 |= 1;
         return 0;
-    case 0x40A: {
-        int actor = p[0];
-        GeistA28A4QueryMsg arg;
-        u32 hash;
-        arg.actor = actor;
-        arg.owner = fn_800A3A40(actor);
-        (*(void (**)(int, void*))(p[0] + 0x30))(0x400, &arg);
-        hash = StrHash("QUERY", p[2]);
-        if (fn_800C5654(fn_800A3A40(actor), hash, p[1]) != 0) {
-            p[3] = 0;
-            return 1;
-        }
-        if (fn_800A7B78(actor + 0x270, 0xB) != 0)
-            return 1;
-        if (*(float*)(actor + 0x904) > 0.0f) {
-            if (p[2] == 0x3CA34BD6 && (arg.flags & 1) == 0) {
-                p[3] = 0x1379C466;
-                return 1;
-            }
-            if (p[2] == 0x7C44EC3D && (arg.flags & 1) == 0 && fn_80049940() != 0) {
-                p[3] = (int)0xA53F7E23;
-                return 1;
-            }
-        }
-        return 0;
-    }
+    case 0x40A:
+        return GeistA28A4Query(p);
     case 0x409: {
         int actor = p[0];
-        u8* state = (u8*)*(int*)(actor + 0x130);
+        GeistA28A4State* state = *(GeistA28A4State**)(actor + 0x130);
         int target = p[1];
-        if (*(float*)(state + 0xC) < 0.0f) {
+        if (state->unk0C < 0.0f) {
             fn_800A7A54(actor + 0x270, 0x12, 1);
             fn_800A78A0(actor + 0x270, target);
             fn_800A7B08(actor + 0x270, 4, 1);
-            *(float*)(state + 0xC) = 60000.0f;
+            state->unk0C = 60000.0f;
         } else {
             fn_800A7B08(actor + 0x270, 4, 0);
         }
@@ -166,15 +207,8 @@ int u801A28A4MsgHandler(int msg, int* p)
         return GeistA28A4SplineDebugMsg(p);
     case 0x1800: {
         int actor = p[0];
-        if (*(u8*)(*(int*)(actor + 0x130) + 0x14) == 0x0A) {
-            u32 buf[8];
-            fn_800050B4(buf, 0, 0x20);
-            if (fn_800265D4(p[1], 0x400, buf) != 0 && buf[0] != 0) {
-                fn_800A78A0(actor + 0x270, buf[0]);
-                fn_800BC56C(actor, buf[0]);
-                *(int*)(actor + 0x224) = p[3];
-                *(int*)(actor + 0x228) = p[4];
-            }
+        if ((*(GeistA28A4State**)(actor + 0x130))->unk14 == 0x0A) {
+            GeistA28A4DebugTarget(actor, p);
             return 1;
         }
         return 0;
