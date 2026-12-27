@@ -592,8 +592,9 @@ int ModelBoneHitTest(int model, char* shapes, int a, int b) {
     fn_80008E34(9);
     int found = 0;
     int count = ModelBoneCount(model);
-    SBox* pos = ModelBoneBoxes(model);
+    SBox* boxes = ModelBoneBoxes(model);
     unsigned short* nodes = (unsigned short*)fn_80037B6C(model);
+    SBox* pos = boxes;
     int i;
 
     for (i = 0; i < count; i++) {
