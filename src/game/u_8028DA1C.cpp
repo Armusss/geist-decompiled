@@ -945,37 +945,33 @@ float HostDriveSweep(Actor* a) {
 
 // 0x8028F258: nudge toward the target's line; returns the push strength.
 float HostDriveSnap(Actor* a, float* out) {
-    float strength = 0.0f;
-
     if (a->state220 == 2 && a->target != 0) {
         Actor* t = a->target;
         int axis[3];
         float dir[3];
-        int rel[3];
         float along;
         float len;
 
         ActorAim(axis, t, 1);
-        rel[0] = a->x - t->x;
-        rel[1] = a->y - t->y;
-        rel[2] = a->z - t->z;
         dir[0] = 0.000244140625f * (float)axis[0];
         dir[1] = 0.000244140625f * (float)axis[1];
         dir[2] = 0.000244140625f * (float)axis[2];
-        along = (dir[2] * (float)rel[2] + dir[0] * (float)rel[0] + dir[1] * (float)rel[1]) /
-                (dir[2] * dir[2] + dir[0] * dir[0] + dir[1] * dir[1]);
+        axis[0] = a->x - t->x;
+        axis[1] = a->y - t->y;
+        axis[2] = a->z - t->z;
+        along = (dir[0] * (float)axis[0] + dir[1] * (float)axis[1] + dir[2] * (float)axis[2]) /
+                (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
         out[0] = (dir[0] * along + (float)t->x) - a->fx;
         out[1] = (dir[1] * along + (float)t->y) - a->fy;
         out[2] = (dir[2] * along + (float)t->z) - a->fz;
         len = fn_800E1020(out);
-        strength = 0.0f;
-        if (1.1920928955078125e-07f < len) {
-            fn_800E1098(out, out, 0.0010000000474974513f * a->f2AC * a->dt);
+        if (len > 1.1920928955078125e-07f) {
+            fn_800E1098(out, out, 0.0010000000474974513f * (a->f2AC * a->dt));
             ConditionSetBit(a->st, 0x40, 1);
-            strength = 0.019999999552965164f * len;
+            return 0.019999999552965164f * len;
         }
     }
-    return strength;
+    return 0.0f;
 }
 
 // 0x8028F484: animation-event callback (states 0, 1, 4, 5).
