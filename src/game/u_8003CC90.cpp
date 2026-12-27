@@ -1941,6 +1941,28 @@ extern "C" void fn_80040AE0(u32 model, int flags, ModelParams* params, Mtx34* mt
     TevSetKColor3(0, 0xFF, 0xFF, 0xFF, 0xFF);
 }
 
+// Second C stand-in for the VecNormalize block, used by the two light set-ups below: retail has no call here,
+// so it takes the reciprocal square root instruction rather than sqrt().
+static inline void VecNormalizeLight(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+    }
+}
+
 // Builds the shading record of a model from the alpha-applying lights of `lights`; without any, from one parallel
 // light pointing from the camera towards `pos` (horizontally), reversed by `flip`.
 extern "C" void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8 a, GfxMaterial* out, int flip,
@@ -1978,7 +2000,7 @@ extern "C" void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8
         dir.y = pos->y - lbl_80410154.pos.y;
         dir.z = pos->z - lbl_80410154.pos.z;
         dir.z = 0.0f;
-        VecNormalize(&light->dir, &dir);
+        VecNormalizeLight(&light->dir, &dir);
         if (flip != 0) {
             light->dir.x *= -1.0f;
             light->dir.y *= -1.0f;
@@ -2024,7 +2046,7 @@ extern "C" void fn_80041B64(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8
     dir.y = pos->y - lbl_80410154.pos.y;
     dir.z = pos->z - lbl_80410154.pos.z;
     dir.z = 0.0f;
-    VecNormalize(&lbl_80410184.lights.light[0].dir, &dir);
+    VecNormalizeLight(&lbl_80410184.lights.light[0].dir, &dir);
     lbl_80410184.lights.light[0].unk38 = -0x20;
 
     lbl_80410184.lights.light[1].type = 0;
