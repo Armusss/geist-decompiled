@@ -338,17 +338,14 @@ void ActorCounterClear()
 void ActorPendingMsgsInit()
 {
     int i;
-    PendingMsg* head;
 
     memset(lbl_8044F600, 0, 0x800);
-    head = 0;
     lbl_804D4890 = 0;
-    lbl_804D4894 = head;
+    lbl_804D4894 = 0;
     for (i = 0; i < 128; i++) {
-        lbl_8044F600[i].next = head;
-        head = &lbl_8044F600[i];
+        lbl_8044F600[i].next = lbl_804D4894;
+        lbl_804D4894 = &lbl_8044F600[i];
     }
-    lbl_804D4894 = head;
     fn_80026660(0x4D, (void*)ActorPendingMsgHandler, 0);
 }
 

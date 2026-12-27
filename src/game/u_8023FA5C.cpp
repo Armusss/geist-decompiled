@@ -436,10 +436,11 @@ int SkinnedActorUpdateBehaviour(void* owner)
         color.w = lbl_804D3540 * t;
 
         if ((beh->mFlags & 2) || (beh->mFlags & 1)) {
+            float alpha = beh->mFxTimer;
             color.y = 0.0f;
             color.x = 1.0f;
             color.z = 0.0f;
-            color.w = beh->mFxTimer;
+            color.w = alpha;
         } else if (beh->mFlags & 0x10) {
             color.x = 0.0f;
             color.y = 0.0f;
@@ -532,7 +533,7 @@ void HydraSetupBehaviour(void* owner, void* actorPtr)
     }
 }
 
-extern "C" int fn_80162610(Actor* actor, void* state, int newState = 0);
+extern "C" int fn_80162610(Actor* actor, void* state, int newState);
 extern "C" int fn_8016325C(void* state);
 extern "C" int fn_8016F120(int handle, void* block);
 extern "C" void fn_8008E824(int handle, int a, float speed);
@@ -558,7 +559,7 @@ int HydraOnBehaviourStateMessage(int msg, void* p)
 
     switch (msg) {
     case (int)0x1B83833F:
-        fn_80162610(actor, actor->mStateMachine);
+        fn_80162610(actor, actor->mStateMachine, 0x1B83833F);
         lbl_803BE590[b->mState].mCanChange(actor, b->mNextState);
         lbl_803BE590[b->mNextState].mEnter(actor);
         b->mFlags &= ~1;
@@ -842,15 +843,15 @@ int HydraGetNextState(Actor* actor)
                 int* targetOffset;
 
                 memset(&msg, 0, 0x5c);
+                hitBox = (BoneHitBox*)(hitBoxes + bone * 0x30);
                 msg.mUnk14 = 0x1f336d;
+                msg.mUnk0C = 0.001f * (10000.0f * actor->mDeltaTime);
                 msg.mUnk4C = 1.0f;
                 msg.mUnk3C = msg.mUnk40 = msg.mUnk44 = -1;
-                msg.mUnk0C = 0.001f * (10000.0f * actor->mDeltaTime);
                 msg.mTarget = target;
                 msg.mOwner = actor;
                 msg.mModel = actor->mModel;
 
-                hitBox = (BoneHitBox*)(hitBoxes + bone * 0x30);
                 msg.mBonePosX = (int)hitBox->mPosX;
                 msg.mBonePosY = (int)hitBox->mPosY;
                 msg.mBonePosZ = (int)hitBox->mPosZ;
@@ -1704,8 +1705,8 @@ ChildNode* ReparentChildNodes(ChildNode** root, ChildNode* dst, ChildNode* src)
 {
     ChildNode* node;
 
-    while ((node = src->mFirst) != 0) {
-        node = UnlinkChildNode(root, node);
+    while (src->mFirst != 0) {
+        node = UnlinkChildNode(root, src->mFirst);
         if (*root != 0 && dst != 0 && node != 0) {
             if (dst->mLast == 0) {
                 dst->mFirst = node;

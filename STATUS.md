@@ -1962,3 +1962,22 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - Tried without gain (restored): BoneAddRotX, SplineSlotAlloc, SplineAssetResolve, ItemColorApply, SplineEntryUpdate,
   FxApplyEntryFlags, ActorAttachOwnerObjects, RoomMsgState, GeistA28A4DogFetchCheck (empty arm), RideEnterDamagedType,
   MinigameStreakUp.
+
+### 2026-12-27 opus-1 p123 (Sonnet 5.6 worker; Phase 2; no unit flipped)
+
+- Matching now: ActorPendingMsgsInit (free list built in lbl_804D4894); fn_800C702C/7178 (void* owner), fn_800C8F6C;
+  HydraGetNextState, HydraOnBehaviourStateMessage (passes the message id to fn_80162610), ReparentChildNodes;
+  HudTimerSet/Tick (expire helper takes entry number i+1), HudTimerReset (loop); fn_802E29F8 (void* owner);
+  ExtrasMenuUpdate (real page names; ExtrasSecretPage__Fv -> __Ff, retail passes dt).
+- Improved: fn_800C725C 132->10 (frame 0x30 vs 0x20), fn_800C7E80 194->9, Extras Art/Movie/Music/Secret pages ->10,
+  Bonus page 277->25 (new inline helpers, see source), SkinnedActorUpdateBehaviour 6->5, HuntBotUpdate 38->13
+  (bug fix: event key 0xF8629C97), HudNotifyTick 58->4 (string pool only; bug fix: tail tests the owner handle;
+  HudNotify timer[3]), HudNotifyCheck 12->8.
+- Tried or read, unchanged: ActorAnimState (extra blr), ActorPendingMsgsFlush (16 bytes unknown locals),
+  fn_800C6834/6664/6560/6AE8/5920 and PlayerDashStart (registers), fn_800C8944, fn_800C748C (stack order),
+  ActorCollide, ExtrasModelShow (float registers), ExtrasListDraw (title computed before TextBegin, nameKey copy;
+  not solved), fn_80038230/80037230 (registers), RulesDraw and StoneMenBeginWalkState (unused locals),
+  GhostSystemReset (base registers), HuntBotMsg (stored 1 shares r3), HuntBotPick (f30/f31), HudNotifySet,
+  HudMsgDispatch (registers), TextSetColor/TextSetStyle (one addi order; inlined), fn_802E2C30 (r30/r31),
+  fn_802DE64C (id reloaded in the lookup loop), fn_8016ED08 (needs the Msx .bss block in the TU),
+  fn_800AE0A8, fn_801D12D8 (registers), fn_80264D5C (f2/f3, 8 bytes of frame).

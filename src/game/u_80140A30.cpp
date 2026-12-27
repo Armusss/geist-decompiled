@@ -443,6 +443,7 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
                         int unk0;
                         int unk4;
                         int unk8;
+                        int unkC;
                     } m;
                     m.unk4 = 0;
                     m.unk8 = 0x01000002;
@@ -451,6 +452,8 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
                     struct {
                         int unk0;
                         int unk4;
+                        int unk8;
+                        int unkC;
                     } m;
                     fn_800A3990(screen->handles[i]);
                     m.unk4 = 1;
@@ -471,7 +474,7 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
                 *((int*)OwnerGetInfo(screen->handles[i]) + 0x358 / 4) == 1 && (int)screen->handles[i] != -1) {
                 C14Msg m;
                 m.handle = 0x4B000000;
-                m.key = 0xF8639C97;
+                m.key = 0xF8629C97;
                 m.index = 1;
                 SendMsg(screen->handles[i], 0xC14, &m);
             }
@@ -546,7 +549,7 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
                 C14Msg m;
                 m.index = 1;
                 m.handle = 0x4B000000;
-                m.key = 0xF8639C97;
+                m.key = 0xF8629C97;
                 SendMsg(0x20000000, 0xC14, &m);
             }
         }

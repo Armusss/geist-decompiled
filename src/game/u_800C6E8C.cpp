@@ -54,6 +54,11 @@ struct ActorDef {
     u32 asset2;         // 0x30
     u32 unk34;          // 0x34
 };
+// A spawned (0x168-byte) actor record.
+struct SpawnedActor {
+    char actor[0x130];
+    ActorDef spawn;     // 0x130
+};
 // Two views share the name (include/game/actor.h): the world-object actor (def/info/type at +0x80..+0x88)
 // and the character (float position at +0x84, conditions at +0x270).
 struct WorldView {
@@ -387,30 +392,19 @@ extern "C" int fn_800C6F84(Actor* a, AimMsg* m)
 //@@end
 //@@800C702C
 // Aim mode 2: aims at the message target's object; the aim kind comes from the hash table.
-extern "C" int fn_800C702C(Actor* a, AnimMsg* m)
+extern "C" int fn_800C702C(void* owner, AnimMsg* m)
 {
+    Actor* a;
     void* obj;
-    int kind;
-    int i;
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     obj = 0;
     SendMsg(m->target, 0x416, &obj);
     if (obj != 0) {
         a->unk21C = 0;
-        if (m->unk8 == lbl_8039B770[0]) {
-            kind = 0;
-        } else if (m->unk8 == lbl_8039B770[1]) {
-            kind = 1;
-        } else if (m->unk8 == lbl_8039B770[2]) {
-            kind = 2;
-        } else if (m->unk8 == lbl_8039B770[3]) {
-            kind = 3;
-        } else {
-            kind = 2;
-        }
-        a->unk218 = kind;
+        a->unk218 = AimKindFind(m->unk8);
         a->unk224 = m->anim;
         a->unk228 = m->animHash;
         a->targetMode = 2;
@@ -428,12 +422,14 @@ extern "C" int fn_800C702C(Actor* a, AnimMsg* m)
 //@@end
 //@@800C7178
 // Follows the message target's object if it has one, else stops following and plays the animation.
-extern "C" int fn_800C7178(Actor* a, AnimMsg* m)
+extern "C" int fn_800C7178(void* owner, AnimMsg* m)
 {
+    Actor* a;
     void* obj;
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     obj = 0;
     SendMsg(m->target, 0x416, &obj);
     if (obj != 0) {
@@ -452,13 +448,15 @@ extern "C" int fn_800C7178(Actor* a, AnimMsg* m)
 }
 //@@end
 // Starts aiming at the message target's object, else stops aiming and plays the animation.
-extern "C" int fn_800C725C(Actor* a, AnimMsg* m)
+extern "C" int fn_800C725C(void* owner, AnimMsg* m)
 {
+    Actor* a;
     void* obj;
     int i;
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     obj = 0;
     SendMsg(m->target, 0x416, &obj);
     if (obj != 0) {
@@ -906,8 +904,10 @@ extern "C" Actor* fn_800C7E80(ActorDef* def)
     a = (Actor*)PoolAlloc(lbl_804D48DC, 0x168, lbl_804D48E0, 0x20);
     if (a != 0) {
         handle = (((((u8*)a - lbl_804D48DC) / 0x168) + lbl_804D48E4) & 0xFFFFFF) | 0x1000000;
-        memcpy((u8*)a + 0x130, def, sizeof(ActorDef));
-        if (ActorSetup(a, (ActorDef*)((u8*)a + 0x130), obj, type, handle) != 0) {
+        SpawnedActor* rec = (SpawnedActor*)a;
+
+        memcpy(&rec->spawn, def, sizeof(ActorDef));
+        if (ActorSetup(a, &rec->spawn, obj, type, handle) != 0) {
             a->flags |= 0x10000000;
         }
     } else {
@@ -1292,6 +1292,7 @@ extern "C" int fn_800C8F6C(ActorStream* s)
     PlaceF place;
     SaveHeader* hdr;
     int i;
+    Actor* a;
 
     if (s->used < 0x14) {
         return 1;
@@ -1305,8 +1306,8 @@ extern "C" int fn_800C8F6C(ActorStream* s)
     }
     for (i = 0; i < hdr->movedCount; i++) {
         u32* tag = (u32*)StreamRead(s, 4);
-        SavedActor* moved;
         SavedActor* rec;
+        SavedActor* moved;
         if (TagIs(tag, lbl_804D2BAC)) {
             rec = (SavedActor*)StreamRead(s, 0x10);
             moved = 0;
@@ -1319,7 +1320,7 @@ extern "C" int fn_800C8F6C(ActorStream* s)
         } else {
             return 0;
         }
-        Actor* a = (Actor*)(lbl_804D48D4 + (rec->handle & 0xFFFFFF) * 0x130);
+        a = (Actor*)(lbl_804D48D4 + (rec->handle & 0xFFFFFF) * 0x130);
         s->actor = a;
         if (moved != 0) {
             PlacementToMatrix((Mtx34*)a, &place);
@@ -1331,7 +1332,7 @@ extern "C" int fn_800C8F6C(ActorStream* s)
             return 0;
         }
         rec = (SavedSpawn*)StreamRead(s, sizeof(SavedSpawn));
-        Actor* a = fn_800C7E80(&rec->def);
+        a = fn_800C7E80(&rec->def);
         s->actor = a;
         MtxSetEuler((Mtx34*)&place, &rec->base.angles);
         place.pos.x = rec->base.pos.x;
