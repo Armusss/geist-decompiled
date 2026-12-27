@@ -1292,6 +1292,7 @@ extern "C" int fn_800C8F6C(ActorStream* s)
     PlaceF place;
     SaveHeader* hdr;
     int i;
+    Actor* a;
 
     if (s->used < 0x14) {
         return 1;
@@ -1305,8 +1306,8 @@ extern "C" int fn_800C8F6C(ActorStream* s)
     }
     for (i = 0; i < hdr->movedCount; i++) {
         u32* tag = (u32*)StreamRead(s, 4);
-        SavedActor* moved;
         SavedActor* rec;
+        SavedActor* moved;
         if (TagIs(tag, lbl_804D2BAC)) {
             rec = (SavedActor*)StreamRead(s, 0x10);
             moved = 0;
@@ -1319,7 +1320,7 @@ extern "C" int fn_800C8F6C(ActorStream* s)
         } else {
             return 0;
         }
-        Actor* a = (Actor*)(lbl_804D48D4 + (rec->handle & 0xFFFFFF) * 0x130);
+        a = (Actor*)(lbl_804D48D4 + (rec->handle & 0xFFFFFF) * 0x130);
         s->actor = a;
         if (moved != 0) {
             PlacementToMatrix((Mtx34*)a, &place);
@@ -1331,7 +1332,7 @@ extern "C" int fn_800C8F6C(ActorStream* s)
             return 0;
         }
         rec = (SavedSpawn*)StreamRead(s, sizeof(SavedSpawn));
-        Actor* a = fn_800C7E80(&rec->def);
+        a = fn_800C7E80(&rec->def);
         s->actor = a;
         MtxSetEuler((Mtx34*)&place, &rec->base.angles);
         place.pos.x = rec->base.pos.x;
