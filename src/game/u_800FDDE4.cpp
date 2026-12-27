@@ -415,11 +415,9 @@ void HudTimerReset(int slot) {
     if (slot < 0 || slot >= 4) {
         return;
     }
-    HudSlot* s = &lbl_8045D9F0[slot];
-    s->entries[0].timer = 0.0f;
-    s->entries[1].timer = 0.0f;
-    s->entries[2].timer = 0.0f;
-    s->entries[3].timer = 0.0f;
+    for (int i = 0; i < 4; i++) {
+        lbl_8045D9F0[slot].entries[i].timer = 0.0f;
+    }
 }
 
 // Drops one expired entry (numbered from 1) of a HUD slot: the entries below it move up
