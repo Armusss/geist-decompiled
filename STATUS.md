@@ -1912,3 +1912,13 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   Left: the fade clamp (retail loads 0.0 straight into fade, then `bge; b`). Clamp01 with named limits (u_80221100) gives exactly these branches, but its result is copied into fade.
   Tried: if/else in place, ternary Clamp, named limits in place, the fade as one helper (assigned and as initialiser), 0.0 stored first with a full clamp. A BlendInt helper for the colours is worse.
 - u_802317E4 with helpers: ShotFire 1311, ShardClip 494, ShardUpdate 358, fn_80233A20 2 (argument order of ShardUpdate, position of the float still open; name left alone).
+
+### 2026-12-27 opus-1 p119 (Sonnet worker; Phase 2; no unit flipped)
+- u_801D0C18 fn_801D12D8 465 -> 42 diffs: the switch has no `case 0`; 0x407 is a one-case switch on d[5] whose default
+  returns 1 while the case breaks to the default handler; 0x415 reads a PlayAnimMsg. Left: msg/data r30/r31, two stack
+  slots, x/y/z load order in FireGroupLight. fn_801D1A48 (181) and fn_801D1D3C (37) unchanged.
+- u_801A6094 DogActorUpdateMove 457 -> 8 diffs: the second matrix is a full 0x30 PlaceF, locals ordered place, mtx,
+  angle, offset; euler.x clamp is a ternary; the compare constant is -FLT_EPSILON (we had a bogus double). Left: the four
+  clamps of d use `bge; b; fmr` in retail; ternary and Min forms move d to f0, `>=` gives cror (8 words).
+- Tried, no gain: fn_80159C0C (declaration orders), fn_80159D48, RulesStart (unreachable b), RideInit/RideUpdate (switch
+  forms), DogActorInitBehaviour, GeistA9484EnterState8. fn_8015A1A0 needs the two-register FastSqrt (unit unfinished).
