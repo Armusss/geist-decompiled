@@ -442,14 +442,15 @@ int OverlayTick(Actor* a, float dt) {
         case 3:
             if (((d->unkC >> 24) & 0xFF) == 2) {
                 Msg400 m;
-                OverlayHost* host = 0;
+                OverlayHost* host;
 
-                if (SendMsg(d->unkC, 0x400, &m) != 0) {
+                if (SendMsg(d->unkC, 0x400, &m) != 0 && m.actor != 0) {
                     host = (OverlayHost*)m.actor;
-                }
-                if (host == 0) {
-                    lbl_804D5178 = 4;
                 } else {
+                    lbl_804D5178 = 4;
+                    break;
+                }
+                {
                     fn_801E4A14(dt);
                     switch (lbl_804D31E0) {
                     case 1:
