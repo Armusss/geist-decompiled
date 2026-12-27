@@ -106,11 +106,9 @@ extern int lbl_8045E730[5];      // .bss, 0x8045E730 (per-slot disable flags)
 // The notification settings block (lbl_8045E740, 0x24 bytes): three countdown values, the
 // "value disabled" bits, the notification owner handle and its cached values.
 struct HudNotify {
-    float f00;                    // 0x00  (8045E740)
-    float f04;                    // 0x04
-    float f08;                    // 0x08
+    float timer[3];               // 0x00  (8045E740)
     u32 flags;                    // 0x0C  (8045E74C)
-    u32 handle;                   // 0x10  (8045E750)
+    int handle;                   // 0x10  (8045E750)
     float f14;                    // 0x14  (8045E754)
     float f18;                    // 0x18  (8045E758)
     int f1C;                      // 0x1C  (8045E75C)
@@ -984,21 +982,21 @@ int HudNotifyMsg(void* state, int msg, void* data) {
         switch (m->cmd) {
         case 0x7D8C4C13:
             if ((lbl_8045E740.flags & 1) == 0) {
-                m->value = (int)lbl_8045E740.f00;
+                m->value = (int)lbl_8045E740.timer[0];
             } else {
                 m->value = 0;
             }
             return 1;
         case 0x4BA99765:
             if ((lbl_8045E740.flags & 2) == 0) {
-                m->value = (int)lbl_8045E740.f04;
+                m->value = (int)lbl_8045E740.timer[1];
             } else {
                 m->value = 0;
             }
             return 1;
         case 0x4BA99766:
             if ((lbl_8045E740.flags & 4) == 0) {
-                m->value = (int)lbl_8045E740.f08;
+                m->value = (int)lbl_8045E740.timer[2];
             } else {
                 m->value = 0;
             }
@@ -1014,25 +1012,35 @@ int HudNotifyMsg(void* state, int msg, void* data) {
 
 // Hashes a key string onto an existing hash value: characters are mapped through the
 // game's case table (0xFF maps to 0xFFFFFFFF) and the result is reduced mod 0xFFFFFFFF.
-static inline u32 HudHashKey(u32 h, const char* s) {
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+// Case-folded message name hash, in the two forms the actor files use.
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h = h * 31 + (u8)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+inline u32 StrHash(const char* s, u32 h) {
     int i;
 
     if (s == 0) {
         return 0;
     }
     for (i = 0; s[i] != 0; i++) {
-        signed char ch = s[i];
-        u32 c;
-
-        if (ch == -1) {
-            c = 0xFFFFFFFF;
-        } else {
-            c = __upper_map[(u8)ch];
-        }
-        h *= 31;
-        h += c & 0xFF;
+        h = h * 31 + (u8)toupper(s[i]);
     }
-    return h % 0xFFFFFFFF;
+    h %= 0xFFFFFFFF;
+    return h;
 }
 
 void HudNotifyDraw(int mode);   // 0x8010015C
@@ -1062,17 +1070,11 @@ void HudNotifyCheck(int owner, int arg) {
     found0 = HudQueryResult(arg, 0x640D1F4D);
     found1 = HudQueryResult(arg, 0x2B9216E5);
     if (found0 != 0 || found1 != 0) {
-        float zero = 0.0f;
-        float* pf = &lbl_8045E740.f00;
-        int i = 0;
-
-        do {
-            if (*pf > zero && (lbl_8045E740.flags & (1 << i)) == 0) {
+        for (int i = 0; i < 3; i++) {
+            if (lbl_8045E740.timer[i] > 0.0f && (lbl_8045E740.flags & (1 << i)) == 0) {
                 fn_801403D0(arg, i);
             }
-            i++;
-            pf++;
-        } while (i < 3);
+        }
         SendMsg(*(int*)(owner + 0x24 + arg * 4), 0x400, buf);
         HudNotifyDraw(PlayerInHost((void*)buf[0]));
     }
@@ -1185,27 +1187,23 @@ void HudNotifyDraw(int mode) {
 // and its "finished" animation is played on the notification owner.
 void HudNotifyTick(float dt) {
     float zero = 0.0f;
-    float* pf = &lbl_8045E740.f00;
-    int i = 0;
 
-    do {
-        if (*pf > zero) {
-            *pf -= dt * fn_802A2080();
-            if (*pf <= 0.0f) {
+    for (int i = 0; i < 3; i++) {
+        if (lbl_8045E740.timer[i] > zero) {
+            lbl_8045E740.timer[i] -= dt * fn_802A2080();
+            if (lbl_8045E740.timer[i] <= 0.0f) {
                 u32 h;
 
-                *pf = 0.0f;
+                lbl_8045E740.timer[i] = 0.0f;
                 fn_801408A8(0, i);
-                h = HudHashKey(0, "onTimer1");
+                h = StrHash("onTimer1");
                 h += i;
-                h = HudHashKey(h, "Finished");
+                h = StrHash("Finished", h);
                 ActorPlayAnim(0x02000000, h, 0x4B000000);
             }
         }
-        i++;
-        pf++;
-    } while (i < 3);
-    if (lbl_8045E740.f20 != 0) {
+    }
+    if (lbl_8045E740.handle != 0) {
         HudNotifyBar(dt);
     }
 }
@@ -1229,21 +1227,21 @@ int HudNotifySet(void* state, void* data) {
 
     switch (m->cmd) {
     case 0x7D8C4C13:
-        lbl_8045E740.f00 = (float)m->value;
+        lbl_8045E740.timer[0] = (float)m->value;
         lbl_8045E740.flags &= ~1;
         break;
     case 0xA3335EB9:
         lbl_8045E740.flags |= 1;
         break;
     case 0x4BA99765:
-        lbl_8045E740.f04 = (float)m->value;
+        lbl_8045E740.timer[1] = (float)m->value;
         lbl_8045E740.flags &= ~2;
         break;
     case 0xA3D6988B:
         lbl_8045E740.flags |= 2;
         break;
     case 0x4BA99766:
-        lbl_8045E740.f08 = (float)m->value;
+        lbl_8045E740.timer[2] = (float)m->value;
         lbl_8045E740.flags &= ~4;
         break;
     case 0xA3D6988C:
@@ -1318,7 +1316,7 @@ void HudNotifyBar(float dt) {
     QueryMsg q;
     int found = 0;
 
-    if ((int)(lbl_8045E740.handle >> 24) == 0x13) {
+    if ((int)((u32)lbl_8045E740.handle >> 24) == 0x13) {
         int actor = ActorGet(0);
         Msg400 reply;
         u8* sub;
