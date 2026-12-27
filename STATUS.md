@@ -1914,7 +1914,7 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - u_802317E4 with helpers: ShotFire 1311, ShardClip 494, ShardUpdate 358, fn_80233A20 2 (argument order of ShardUpdate, position of the float still open; name left alone).
 
 ### 2026-12-27 sonnet-1 notes (ds/sonnet-1, p118)
-- u_801A28A4: u801A28A4MsgHandler, GeistA28A4DogFetchPickState, GeistA28A4SplineDebugMsg match (43/44 open list: DogFetchCheck,
+- u_801A28A4: u801A28A4MsgHandler, GeistA28A4DogFetchPickState, GeistA28A4SplineDebugMsg match (41/44: DogFetchCheck,
   DogFetchUpdate, FetchAimCheck left). MsgHandler: cases are inline handlers (the stack order of their locals proves it).
   DogFetchCheck: retail keeps an empty `unk10 != -1` arm (flags loaded and tested, both ways to the end): not reproduced.
 - u_8013A3D4 / u_800F9458: not linkable without a new helper (pool head constants); see the p118 report.
