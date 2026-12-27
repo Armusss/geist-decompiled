@@ -333,11 +333,17 @@ struct SkinBone {
     s32 field38;     // 0x38
 };
 
+struct SkinColor {
+    u8 r, g, b, a;
+};
+
 struct Skin {
     u32 f00;            // 0x00
-    u8 cr, cg, cb, ca;  // 0x04
+    SkinColor color;    // 0x04
     s32 count;          // 0x08
-    u32 f0C, f10, f14, f18, f1C;
+    u32 f0C, f10;
+    u32 f14[2];
+    u32 f1C;
     SkinBone bones[8];  // 0x20
 };
 
@@ -346,22 +352,22 @@ Skin lbl_803DD998;
 s32 lbl_804D2658[2] = {1, 0};
 
 Skin* SkinBlendTint(Skin* src, int r, int g, int b, f32 t) {
-    if (!src)
-        return 0;
+    if (src) {
     t = fn_800A1394(90.0f * t);
     lbl_803DD998 = *src;
     f32 inv = 1.0f - t;
-    Skin* d = &lbl_803DD998;
-    d->cr = (u8)((f32)d->cr * inv + (f32)r * t);
-    d->cg = (u8)((f32)d->cg * inv + (f32)g * t);
-    d->cb = (u8)((f32)d->cb * inv + (f32)b * t);
-    for (int i = 0; i < d->count; i++) {
-        d->bones[i].vec.x *= inv;
-        d->bones[i].vec.y *= inv;
-        d->bones[i].vec.z *= inv;
-        d->bones[i].field38 = -1;
+    lbl_803DD998.color.r = (u8)((f32)lbl_803DD998.color.r * inv + (f32)(u8)r * t);
+    lbl_803DD998.color.g = (u8)((f32)lbl_803DD998.color.g * inv + (f32)(u8)g * t);
+    lbl_803DD998.color.b = (u8)((f32)lbl_803DD998.color.b * inv + (f32)(u8)b * t);
+    for (int i = 0; i < lbl_803DD998.count; i++) {
+        lbl_803DD998.bones[i].vec.x *= inv;
+        lbl_803DD998.bones[i].vec.y *= inv;
+        lbl_803DD998.bones[i].vec.z *= inv;
+        lbl_803DD998.bones[i].field38 = -1;
     }
-    return d;
+    return &lbl_803DD998;
+    }
+    return 0;
 }
 
 void ActorNoOp24514() {}
