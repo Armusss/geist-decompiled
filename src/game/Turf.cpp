@@ -295,15 +295,17 @@ void TurfFlagColor(int index, u8 r, u8 g, u8 b) {
     lbl_804D4184[index].a = 0xFF;
 }
 
+// Evidence for the helper: TurfShutdown starts its loop with `li r30,0; mr r31,r30`, an inline's locals.
+static inline void TurfFinishZones(void) {
+    for (int i = 0; i < lbl_804D417C; i++) {
+        GunStateFinish8017BC5C(&lbl_804D416C[i].state);
+    }
+}
+
 // 0x80013560 finishes all zones, releases what is left and frees the flag table.
 void TurfShutdown(void) {
-    int i;
-    int off = 0;
     lbl_804D418C = 1;
-    for (i = 0; i < lbl_804D417C; i++) {
-        GunStateFinish8017BC5C((u8*)lbl_804D416C + off + 0x20);
-        off += 0x48;
-    }
+    TurfFinishZones();
     TurfReleaseFinished();
     if (lbl_804D4184 != 0) {
         MemFree(lbl_804D4184, "Turf.cpp", 0x466);
