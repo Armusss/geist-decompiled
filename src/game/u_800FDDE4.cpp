@@ -186,7 +186,7 @@ static inline int HudBuildPlayerList(void* data) {
             }
             sprintf(lbl_8039E748.msgs[i], StrFindKeySkip(0x1B149A29), i + 1);
         }
-        break;
+        return 0;
     }
     return 0;
 }
