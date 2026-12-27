@@ -1931,3 +1931,22 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - FearMap2 ObjSetState: the 1 diff is only the .rodata base (no data split yet), not code.
 - Tried without gain: AnimTrackStart (add operand order), AnimTrackBindResource (mr before beq), fn_8016A158, CamTuneUpdate
   (zero in f1/f2), fn_800BFD6C (Vec set inline), FollowScanNearestTarget (r20/r21).
+### 2026-12-27 sonnet-1 notes (ds/sonnet-1, p122; no unit flipped)
+- u_801B829C OverlayTick matches: `if (SendMsg(..) != 0 && m.actor != 0) host = m.actor; else {..; break;}`. Unit 7/7,
+  ready to link (not tried as Matching).
+- u_800BAA14 NavRouteMsg, NavRouteEvent match (the tag check is a one-case switch; `index > count`). NavItemMsg 14:
+  retail keeps result 0 in r3 across `beqlr`. fn_800C451C 84: `data == 0` gives `beq`, retail `bne; b`; registers.
+- u_8028703C: AramMapVirtualRange and AramPageNodeMessageHandler match; AramTimerNow divisor corrected to 125000.
+  TransferPage 36->26, UpdateNodeState 188->37; AllocPageBuffer 38 (retail `mr r4,r3`).
+- u_80022B10: BitsetNandClear and DebugDrawAxes match; SphereWire 80.6->97.0%, AuxMsgHandler32 87.5->98.2%,
+  SkinBlendTint 72.9->92.9%. DistPointLineSq 36, DebugDrawBoneBox 27: not moved. AuxAimAngle needs the asm helpers.
+- u_80259AB0 RicoUpdateWatch matches (RicoActorPos inline, used twice). UpdateState4 3 (fabs register order),
+  CheckState3 80 (helper gives retail size but same count; not kept).
+- u_8023824C FollowScanBestTarget 72->30 (switch over the target kind). u_8024E5D0 HostRideEffectUpdate 389->10,
+  HostRideSkinUpdate 33->32; EnterState6/Wait/Pulse: constant register for the state store.
+- u_800B5028: fabs() calls -> __fabsf in B5BF8/B5E10/B7098/B7CE0/B84E4 (retail has no `bl fabs`; up to +15%).
+  fn_800B5028 keeps the call: with __fabsf its fuzzy % drops 35.0->31.5. B5BF8 also needs the asm FastSqrt.
+- AppMain ChunkTableWalk 30->13 (indexed table). u_80080F88 AnimTrackFileGroups 16->4 (global re-read left).
+- Tried without gain (restored): BoneAddRotX, SplineSlotAlloc, SplineAssetResolve, ItemColorApply, SplineEntryUpdate,
+  FxApplyEntryFlags, ActorAttachOwnerObjects, RoomMsgState, GeistA28A4DogFetchCheck (empty arm), RideEnterDamagedType,
+  MinigameStreakUp.
