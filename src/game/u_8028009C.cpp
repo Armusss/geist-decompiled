@@ -46,12 +46,12 @@ int fn_802A1FA0(void);
 int FxStart(int a, int b, int c);                   // 0x8016F390
 int fn_80026660(int a, void* fn, int b);
 void fn_8027E954(void);
-void fn_8028253C(float dt);
-void fn_80281EE8(float dt);
-void fn_80281894(float dt);
-void fn_80282BA4(float dt);
-void fn_80283310(float dt);
-void fn_80284CE0(void);
+void ExtrasArtPage(float dt);
+void ExtrasMusicPage(float dt);
+void ExtrasMoviePage(float dt);
+void ExtrasBonusPage(float dt);
+void ExtrasSecretPage(float dt);
+void ExtrasPadUpdate(void);
 }
 int VarObjKey(u32 table, int index);                // 0x800DF160
 char* VarObjData(u32 key, int index);               // 0x800DF8A4
@@ -439,7 +439,7 @@ int ExtrasMenuDraw(int unused, int alpha) {
 void ExtrasMenuUpdate(float dt) {
     int old = gMenuPage;
     int page;
-    fn_80284CE0();
+    ExtrasPadUpdate();
     if (gMenuInPage == 0) {
         if (gPadEdge.up == 1) {
             gMenuPage++;
@@ -461,15 +461,15 @@ void ExtrasMenuUpdate(float dt) {
             FxStart(gMenuFxBack, 0, 0);
         }
     } else if (gMenuPage == 0) {
-        fn_80282BA4(dt);
+        ExtrasBonusPage(dt);
     } else if (gMenuPage == 1) {
-        fn_8028253C(dt);
+        ExtrasArtPage(dt);
     } else if (gMenuPage == 2) {
-        fn_80281EE8(dt);
+        ExtrasMusicPage(dt);
     } else if (gMenuPage == 3) {
-        fn_80281894(dt);
+        ExtrasMoviePage(dt);
     } else if (gMenuPage == 4) {
-        fn_80283310(dt);
+        ExtrasSecretPage(dt);
     } else {
         gMenuInPage = 0;
     }
@@ -1190,7 +1190,7 @@ void ExtrasBonusPage(float dt) {
 }
 
 // Secrets page of the extras menu (same navigation as the list pages, no preview model).
-void ExtrasSecretPage(void) {
+void ExtrasSecretPage(float dt) {
     const char* data;
     int old = gSecretSel;
     if (gSecretBits == NULL) {
