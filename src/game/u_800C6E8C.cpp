@@ -387,30 +387,19 @@ extern "C" int fn_800C6F84(Actor* a, AimMsg* m)
 //@@end
 //@@800C702C
 // Aim mode 2: aims at the message target's object; the aim kind comes from the hash table.
-extern "C" int fn_800C702C(Actor* a, AnimMsg* m)
+extern "C" int fn_800C702C(void* owner, AnimMsg* m)
 {
+    Actor* a;
     void* obj;
-    int kind;
-    int i;
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     obj = 0;
     SendMsg(m->target, 0x416, &obj);
     if (obj != 0) {
         a->unk21C = 0;
-        if (m->unk8 == lbl_8039B770[0]) {
-            kind = 0;
-        } else if (m->unk8 == lbl_8039B770[1]) {
-            kind = 1;
-        } else if (m->unk8 == lbl_8039B770[2]) {
-            kind = 2;
-        } else if (m->unk8 == lbl_8039B770[3]) {
-            kind = 3;
-        } else {
-            kind = 2;
-        }
-        a->unk218 = kind;
+        a->unk218 = AimKindFind(m->unk8);
         a->unk224 = m->anim;
         a->unk228 = m->animHash;
         a->targetMode = 2;
@@ -428,12 +417,14 @@ extern "C" int fn_800C702C(Actor* a, AnimMsg* m)
 //@@end
 //@@800C7178
 // Follows the message target's object if it has one, else stops following and plays the animation.
-extern "C" int fn_800C7178(Actor* a, AnimMsg* m)
+extern "C" int fn_800C7178(void* owner, AnimMsg* m)
 {
+    Actor* a;
     void* obj;
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     obj = 0;
     SendMsg(m->target, 0x416, &obj);
     if (obj != 0) {
@@ -452,13 +443,15 @@ extern "C" int fn_800C7178(Actor* a, AnimMsg* m)
 }
 //@@end
 // Starts aiming at the message target's object, else stops aiming and plays the animation.
-extern "C" int fn_800C725C(Actor* a, AnimMsg* m)
+extern "C" int fn_800C725C(void* owner, AnimMsg* m)
 {
+    Actor* a;
     void* obj;
     int i;
-    if (a == 0) {
+    if (owner == 0) {
         return 0;
     }
+    a = (Actor*)owner;
     obj = 0;
     SendMsg(m->target, 0x416, &obj);
     if (obj != 0) {
