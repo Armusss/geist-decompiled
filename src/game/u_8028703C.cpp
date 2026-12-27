@@ -408,12 +408,8 @@ int AramCopyPageStateRecord(AramPageStateRecord* src, AramPageStateRecord* dst)
 // ARAM page nodes are 0x88-byte records kept on the lbl_804D56B0 list. A node
 // starts with 0x30 bytes of transfer state that is copied to and from request
 // buffers, followed by the page handle and its scheduling state.
-struct AramPageHeader {
-    u32 word[12];
-};
-
 struct AramPageNode {
-    AramPageHeader header;   // 0x00
+    PlaceF place;            // 0x00: orientation and position
     void (*callback)(int msg, int* data); // 0x30: message handler
     u32 pad34;               // 0x34
     int id;                  // 0x38
@@ -447,9 +443,17 @@ extern "C" int fn_8021284C(u32 id);
 int AramPageUpdateNodeState(u32 handle, int* data);
 
 // Initial page settings (audio driver defaults).
-extern "C" float lbl_804DA4B0;
-extern "C" float lbl_804DA4B4;
-extern "C" float lbl_804DA4B8;
+extern "C" const float lbl_804DA4B0;
+extern "C" const float lbl_804DA4B4;
+extern "C" const float lbl_804DA4B8;
+
+// The same three stores in both users (create and message 0x3FD77BF5).
+static inline void AramPageNodeSetRange(AramPageNode* node, int value)
+{
+    node->i74 = 100;
+    node->i78 = value;
+    node->i7C = 100;
+}
 
 // Returns the ARAM page node whose handle id matches `key`.
 static inline AramPageNode* AramFindPageNode(int key)
@@ -467,12 +471,20 @@ static inline AramPageNode* AramFindPageNode(int key)
 // services creation, transfer, timing and teardown requests.
 int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
 {
-    u32 key = handle & 0xFFFFFF;
+    int key = handle & 0xFFFFFF;
     AramPageNode* node = AramFindPageNode(key);
 
     data[0] = (int)node;
 
     switch (msg) {
+    case 0x400: {
+        AramPageNode* found = AramFindPageNode(key);
+        if (found != 0) {
+            data[0] = (int)found;
+            return 1;
+        }
+        return 0;
+    }
     case 0: {
         AramPageNode* found = (AramPageNode*)lbl_804D56B0;
         for (; found != 0; found = found->next) {
@@ -482,56 +494,42 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
         }
         return 1;
     }
-    case 0x400: {
-        AramPageNode* found = AramFindPageNode(key);
-        if (found == 0) {
-            return 0;
-        }
-        data[0] = (int)found;
-        return 1;
-    }
-    case 0x411: {
-        AramPageNode* found = AramFindPageNode(key);
-        if (found == 0) {
-            return 0;
-        }
-        *(AramPageHeader*)(data + 4) = found->header;
-        return 1;
-    }
-    case 0x413: {
-        AramPageNode* found = AramFindPageNode(key);
-        if (found == 0) {
-            return 0;
-        }
-        found->header = *(AramPageHeader*)data[1];
-        return 1;
-    }
     case 0x414:
         return AramPageUpdateNodeState(handle, data);
     case 0x415: {
         AramPageNode* found = AramFindPageNode(key);
-        if (found == 0) {
-            return 0;
-        }
-        if (data[1] == -1) {
+        if (found != 0) {
+            if (data[1] != -1) {
+                found->field54 = data[1];
+                if (data[3] != 0) {
+                    return fn_802127A0(found->id, data[1], data[2], data + 4, 1, 0, 0);
+                }
+                return fn_80212814(found->id, data[1], data[2], 1, 0, 0);
+            }
             found->field54 = 0;
             return fn_8021284C(found->id);
         }
-        found->field54 = data[1];
-        if (data[3] == 0) {
-            return fn_80212814(found->id, data[1], data[2], 1, 0, 0);
+        return 0;
+    }
+    case 0x411: {
+        AramPageNode* found = AramFindPageNode(key);
+        if (found != 0) {
+            *(PlaceF*)(data + 4) = found->place;
+            return 1;
         }
-        return fn_802127A0(found->id, data[1], data[2], data + 4, 1, 0, 0);
+        return 0;
+    }
+    case 0x413: {
+        AramPageNode* found = AramFindPageNode(key);
+        if (found != 0) {
+            found->place = *(PlaceF*)data[1];
+            return 1;
+        }
+        return 0;
     }
     case 0x41D: {
         AramPageNode* found = AramFindPageNode(key);
         switch (data[1]) {
-        case 0x3FD77BF5:
-            found->f5C = (float)data[3];
-            found->i74 = 100;
-            found->i78 = (int)found->f5C;
-            found->i7C = 100;
-            break;
         case 0x210E6C:
             if (found != 0) {
                 if (found->prev != 0) {
@@ -546,20 +544,24 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
                 VFree(found);
             }
             break;
-        case -0x705E9F6E:
-            found->f64 = (float)data[3];
-            break;
         case 0x7A281983:
-            if (data[3] == 0) {
-                found->enabled = 0;
-                found->flags &= ~4;
-            } else {
+            if (data[3] != 0) {
                 found->enabled = 1;
                 found->flags |= 4;
+            } else {
+                found->enabled = 0;
+                found->flags &= ~4;
             }
             break;
         case 0x77C17F6F:
             found->f58 = (float)data[3];
+            break;
+        case 0x3FD77BF5:
+            found->f5C = (float)data[3];
+            AramPageNodeSetRange(found, (int)found->f5C);
+            break;
+        case -0x705E9F6E:
+            found->f64 = (float)data[3];
             break;
         default:
             return 0;
@@ -567,10 +569,10 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
         return 1;
     }
     case 0x41E: {
-        if (data[1] != 0x12D80) {
-            return 0;
-        }
+        switch (data[1]) {
+        case 0x12D80: {
         AramPageNode* found = (AramPageNode*)VAlloc(0x88);
+        int id;
         if (found != 0) {
             lbl_804D56B4++;
             memset(found, 0, 0x88);
@@ -586,18 +588,22 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
             found->i68 = -100;
             found->i6C = 0;
             found->i70 = -100;
-            found->i74 = 100;
-            found->i78 = (int)found->f5C;
-            found->i7C = 100;
+            AramPageNodeSetRange(found, (int)found->f5C);
             found->next = (AramPageNode*)lbl_804D56B0;
             found->prev = 0;
             if (lbl_804D56B0 != 0) {
                 ((AramPageNode*)lbl_804D56B0)->prev = found;
             }
             lbl_804D56B0 = (AramPageFreeNode*)found;
-            data[3] = (int)found->id;
+            id = found->id;
         } else {
-            data[3] = 0;
+            id = 0;
+        }
+        data[3] = id;
+        break;
+        }
+        default:
+            return 0;
         }
         return 1;
     }
