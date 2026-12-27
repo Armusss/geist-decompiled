@@ -87,7 +87,7 @@ extern int gMusicBusy;          // 0x804D55B0
 extern int gMusicModel;         // 0x804D55B4
 extern int gArtSel;             // 0x804D5594
 extern int gArtBusy;            // 0x804D5598
-extern int lbl_804D5610;        // 1: every concept art page may be opened
+extern int lbl_804D5610;        // 1: locked concept art and bonus entries may be opened too
 extern int gArtModel;           // 0x804D559C
 extern int gSecretSel;          // 0x804D55DC
 extern int gSecretBusy;         // 0x804D55E0
@@ -654,6 +654,7 @@ void ActorRender(void);                                             // 0x800C7CE
 void fn_80093424(void);
 }
 void AnimRef(int id);
+void AnimUnref(int id);
 float VarGetFloat(u32 table, int index, u32 key);                   // 0x800DF2C8
 
 // Placement record read by fn_800C7E80 (0x34 bytes on the stack of the model pages).
@@ -1042,6 +1043,32 @@ void ExtrasArtPage(float dt) {
 }
 
 // Bonus (weapon) list page: like the movie page, but the preview is a weapon firing its muzzle flash.
+// StrHash of a name that may be missing (retail tests the literal's address inside the block).
+static inline u32 ExtrasSeededHash(u32 h, const char* name) {
+    const char* p;
+    for (p = name; *p != 0; p++) {
+        h = h * 31 + (unsigned char)toupper(*name++);
+    }
+    return h % 0xFFFFFFFF;
+}
+
+static inline u32 ExtrasNameHash(const char* name) {
+    if (name == 0) {
+        return 0;
+    }
+    return ExtrasSeededHash(0, name);
+}
+
+// The bonus page's remove: it also drops the weapon animation referenced when the preview was spawned.
+static inline void ExtrasRemoveWeapon(int model) {
+    int msg[4];
+    msg[1] = 0;
+    SendMsg(model, 6, msg);
+    AnimUnref(Fn800DF3B8(0x5E130113, gBonusSel, 0x6F9E1166));
+    fn_800C7B14(model);
+    ActorRender();
+}
+
 void ExtrasBonusPage(float dt) {
     const char* data;
     int old = gBonusSel;
@@ -1087,8 +1114,8 @@ void ExtrasBonusPage(float dt) {
             }
         }
         if (PadPressed(0, 0, 10) == 1 && gRepeatTimer > 10) {
-            int i;
             int seen = 0;
+            int i;
             gRepeatTimer = 0;
             for (i = gBonusSel; i > -1; i--) {
                 if (((data = VarObjData(0x5E130113, i)) == NULL || *data == 0)) {
@@ -1101,18 +1128,13 @@ void ExtrasBonusPage(float dt) {
             }
         }
         gRepeatTimer++;
-        if (gBonusSel < 1) {
-            gBonusSel = 1;
-        } else if (gBonusSel > gBonusCount - 1) {
-            gBonusSel = gBonusCount - 1;
-        }
-        if (PadPressed(0, 0, 3) == 1 && gBonusSel != -1 && BitTest(gBonusBits, gBonusSel) != 0) {
+        gBonusSel = ExtrasClamp(gBonusSel, 1, gBonusCount - 1);
+        if (PadPressed(0, 0, 3) == 1 && gBonusSel != -1 && (BitTest(gBonusBits, gBonusSel) != 0 || lbl_804D5610 == 1)) {
             int sel = gBonusSel;
             ExtrasSpawn spawn;
-            ExtrasShowArgs args;
-            int act;
+            int gun[7];
             int fx[8];
-            int gun[2];
+            int act;
             spawn.unk18 = 0;
             spawn.unk1C = Fn800DF3B8(0x5E130113, sel, 0x2D143A0B);
             spawn.unk20 = 0;
@@ -1124,13 +1146,20 @@ void ExtrasBonusPage(float dt) {
             Vec3Set(spawn.rot, VarGetFloat(0x5E130113, sel, 0x5A3309E2), VarGetFloat(0x5E130113, sel, 0x489CB20), 0.0f);
             act = fn_800C7E80(&spawn);
             if (act != 0) {
+                ExtrasShowArgs args;
                 args.unk4 = 1;
                 SendMsg(*(int*)(act + 0x38), 6, &args);
             }
             AnimRef(spawn.unk28);
             memset(fx, 0, 0x20);
+            fx[1] = spawn.unk28;
+            fx[2] = 0;
+            fx[3] = 0;
+            fx[4] = 0;
             SendMsg(*(int*)(act + 0x38), 0xC04, fx);
-            gun[0] = AssetFind(0xD9044CBB, StrHash(0, "MUZZLEFLASH"));
+            gun[1] = AssetFind(0xD9044CBB, ExtrasNameHash("MUZZLEFLASH"));
+            gun[2] = 0;
+            gun[3] = 1;
             SendMsg(*(int*)(act + 0x38), 0xC02, gun);
             gBonusModel = *(int*)(act + 0x38);
             if (gBonusModel != 0) {
@@ -1147,14 +1176,7 @@ void ExtrasBonusPage(float dt) {
             gBonusBusy = 0;
             FxStart(gMenuFxBack, 0, 0);
             if (gBonusModel != 0) {
-                int m = gBonusModel;
-                int msg[2];
-                msg[1] = 0;
-                SendMsg(gBonusModel, 6, msg);
-                Fn800DF3B8(0x5E130113, gBonusSel, 0x6F9E1166);
-                fn_80093424();
-                fn_800C7B14(m);
-                ActorRender();
+                ExtrasRemoveWeapon(gBonusModel);
             }
             gBonusModel = 0;
         }
@@ -1163,9 +1185,7 @@ void ExtrasBonusPage(float dt) {
         FxStart(gMenuFxMove, 0, 0);
     }
     if (gBonusModel != 0) {
-        float msg[2];
-        msg[1] = dt;
-        SendMsg(gBonusModel, 0x414, msg);
+        ExtrasUpdateModel(gBonusModel, dt);
     }
 }
 
