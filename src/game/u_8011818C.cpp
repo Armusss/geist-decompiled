@@ -1996,21 +1996,20 @@ int ItemStorePickClosestHandle(void* arg)
     Msg400 reply;
     int handles[32];
     float best = 100000.0f;
-    int result = -1;
     int count;
     int i;
+    int result = -1;
 
     count = fn_800B93DC(&table, 4, handles, 32, 1);
     if (count == 0) {
         return -1;
     }
     for (i = 0; i < count; i++) {
-        int handle = handles[i];
         void* actor;
         float dist;
 
-        int group = QueryName(handle, 0x33032FA9);
-        int target = QueryName(handle, 0x7C18FE9E);
+        int group = QueryName(handles[i], 0x33032FA9);
+        int target = QueryName(handles[i], 0x7C18FE9E);
 
         if (group != 1) {
             continue;
@@ -2038,7 +2037,7 @@ int ItemStorePickClosestHandle(void* arg)
         dist = OwnerValue((Owner*)arg, reply.actor);
         if (dist < best) {
             best = dist;
-            result = handle;
+            result = handles[i];
         }
     }
     return result;
