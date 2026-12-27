@@ -577,13 +577,12 @@ u32 BitsetXorAcc(u32* dst, u32* a, u32* b, int n) {
 }
 
 void BitsetNandClear(u32* a, u32* b, int n) {
+    int i;
     int words = (n + 31) / 32;
-    for (int i = 0; i < words; i++) {
-        u32 av = a[i];
-        u32 bv = b[i];
-        u32 t = ~(av & bv);
-        a[i] = av & t;
-        b[i] = bv & t;
+    for (i = 0; i < words; i++) {
+        u32 mask = ~(a[i] & b[i]);
+        a[i] &= mask;
+        b[i] &= mask;
     }
 }
 
