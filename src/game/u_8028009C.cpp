@@ -46,13 +46,13 @@ int fn_802A1FA0(void);
 int FxStart(int a, int b, int c);                   // 0x8016F390
 int fn_80026660(int a, void* fn, int b);
 void fn_8027E954(void);
+}
 void ExtrasArtPage(float dt);
 void ExtrasMusicPage(float dt);
 void ExtrasMoviePage(float dt);
 void ExtrasBonusPage(float dt);
 void ExtrasSecretPage(float dt);
 void ExtrasPadUpdate(void);
-}
 int VarObjKey(u32 table, int index);                // 0x800DF160
 char* VarObjData(u32 key, int index);               // 0x800DF8A4
 int VarGetHash(u32 key, int index, u32 field);      // 0x800DF1D8
