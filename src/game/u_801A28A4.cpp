@@ -3,6 +3,7 @@
 
 #include "game/types.h"
 #include "game/string.h"
+#include "game/msg.h"
 
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -64,6 +65,29 @@ u32 GeistA28A4DogFetchPickState(int actor);
 
 String operator+(const String& a, const String& b); // 0x800225C8
 
+// The 0x24-byte state block hung at actor +0x130.
+struct GeistA28A4State {
+    float unk00;    // 0x00: time in the current state
+    int unk04;      // 0x04
+    float unk08;    // 0x08
+    float unk0C;    // 0x0C
+    int unk10;      // 0x10: fetch target (-1 none)
+    u8 unk14;       // 0x14: state index
+    u8 unk15;       // 0x15: flag bits
+    u8 unk16;       // 0x16
+    u8 unk17[0x24 - 0x17];
+};
+
+// The name reply of message 0x41E (the same helper shape as HostRideStateName).
+static inline void GeistA28A4StateName(void* out, const char* s)
+{
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
 // Message handler for the actor this unit belongs to.
 // Payload of the 0x400 state query the handler sends to its own actor.
 struct GeistA28A4QueryMsg {
@@ -73,6 +97,69 @@ struct GeistA28A4QueryMsg {
     int flags; // 0x18
     int unk1C;
 };
+
+// The message cases are inline handlers: the retail stack puts the name strings of 0x41E above the locals of
+// 0x40A and 0x1800, and those locals are in the reverse order of the cases.
+static inline int GeistA28A4SetValue(int* p)
+{
+    GeistA28A4State* state = *(GeistA28A4State**)(p[0] + 0x130);
+    if (fn_80019F88(p, (void*)p[0]) != 0)
+        return 1;
+    switch (p[1]) {
+    case 0x1EFEB8:
+        if (p[3] != 0)
+            state->unk15 |= 2;
+        else
+            state->unk15 &= ~2;
+        state->unk15 |= 1;
+        return 0;
+    case 0x2DD2C39C:
+        state->unk10 = p[3];
+        state->unk15 |= 1;
+        return 1;
+    }
+    return 0;
+}
+
+static inline int GeistA28A4Query(int* p)
+{
+    int actor = p[0];
+    GeistA28A4QueryMsg arg;
+    u32 hash;
+    arg.actor = actor;
+    arg.owner = fn_800A3A40(actor);
+    (*(void (**)(int, void*))(p[0] + 0x30))(0x400, &arg);
+    hash = StrHash("QUERY", p[2]);
+    if (fn_800C5654(fn_800A3A40(actor), hash, p[1]) != 0) {
+        p[3] = 0;
+        return 1;
+    }
+    if (fn_800A7B78(actor + 0x270, 0xB) != 0)
+        return 1;
+    if (*(float*)(actor + 0x904) > 0.0f) {
+        if (p[2] == 0x3CA34BD6 && (arg.flags & 1) == 0) {
+            p[3] = 0x1379C466;
+            return 1;
+        }
+        if (p[2] == 0x7C44EC3D && (arg.flags & 1) == 0 && fn_80049940() != 0) {
+            p[3] = (int)0xA53F7E23;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static inline void GeistA28A4DebugTarget(int actor, int* p)
+{
+    u32 buf[8];
+    fn_800050B4(buf, 0, 0x20);
+    if (fn_800265D4(p[1], 0x400, buf) != 0 && buf[0] != 0) {
+        fn_800A78A0(actor + 0x270, buf[0]);
+        fn_800BC56C(actor, buf[0]);
+        *(int*)(actor + 0x224) = p[3];
+        *(int*)(actor + 0x228) = p[4];
+    }
+}
 
 int u801A28A4MsgHandler(int msg, int* p)
 {
@@ -88,75 +175,30 @@ int u801A28A4MsgHandler(int msg, int* p)
         return 1;
     }
     case 0x41E: {
-        u8* state = (u8*)*(int*)(p[0] + 0x130);
+        GeistA28A4State* state = *(GeistA28A4State**)(p[0] + 0x130);
         switch (p[1]) {
-        case (int)0xAD8576FA: {
-            String first(lbl_803AAA08[state[0x14]].name);
-            String second("\n");
-            const String& joined = first + second;
-            fn_8028C188(&p[3], joined.mData, joined.mLength);
+        case (int)0xAD8576FA:
+            GeistA28A4StateName(&p[3], lbl_803AAA08[state->unk14].name);
             return 0;
-        }
         }
         return 0;
     }
-    case 0x41D: {
-        u8* state = (u8*)*(int*)(p[0] + 0x130);
-        if (fn_80019F88(p, (void*)p[0]) != 0)
-            return 1;
-        switch (p[1]) {
-        case 0x1EFEB8:
-            if (p[3] != 0)
-                state[0x15] |= 2;
-            else
-                state[0x15] &= ~2;
-            state[0x15] |= 1;
-            return 0;
-        case 0x2DD2C39C:
-            *(int*)(state + 0x10) = p[3];
-            state[0x15] |= 1;
-            return 1;
-        }
-        return 0;
-    }
+    case 0x41D:
+        return GeistA28A4SetValue(p);
     case 0x407:
-        *(u8*)(*(int*)(p[0] + 0x130) + 0x15) |= 1;
+        (*(GeistA28A4State**)(p[0] + 0x130))->unk15 |= 1;
         return 0;
-    case 0x40A: {
-        int actor = p[0];
-        GeistA28A4QueryMsg arg;
-        u32 hash;
-        arg.actor = actor;
-        arg.owner = fn_800A3A40(actor);
-        (*(void (**)(int, void*))(p[0] + 0x30))(0x400, &arg);
-        hash = StrHash("QUERY", p[2]);
-        if (fn_800C5654(fn_800A3A40(actor), hash, p[1]) != 0) {
-            p[3] = 0;
-            return 1;
-        }
-        if (fn_800A7B78(actor + 0x270, 0xB) != 0)
-            return 1;
-        if (*(float*)(actor + 0x904) > 0.0f) {
-            if (p[2] == 0x3CA34BD6 && (arg.flags & 1) == 0) {
-                p[3] = 0x1379C466;
-                return 1;
-            }
-            if (p[2] == 0x7C44EC3D && (arg.flags & 1) == 0 && fn_80049940() != 0) {
-                p[3] = (int)0xA53F7E23;
-                return 1;
-            }
-        }
-        return 0;
-    }
+    case 0x40A:
+        return GeistA28A4Query(p);
     case 0x409: {
         int actor = p[0];
-        u8* state = (u8*)*(int*)(actor + 0x130);
+        GeistA28A4State* state = *(GeistA28A4State**)(actor + 0x130);
         int target = p[1];
-        if (*(float*)(state + 0xC) < 0.0f) {
+        if (state->unk0C < 0.0f) {
             fn_800A7A54(actor + 0x270, 0x12, 1);
             fn_800A78A0(actor + 0x270, target);
             fn_800A7B08(actor + 0x270, 4, 1);
-            *(float*)(state + 0xC) = 60000.0f;
+            state->unk0C = 60000.0f;
         } else {
             fn_800A7B08(actor + 0x270, 4, 0);
         }
@@ -166,15 +208,8 @@ int u801A28A4MsgHandler(int msg, int* p)
         return GeistA28A4SplineDebugMsg(p);
     case 0x1800: {
         int actor = p[0];
-        if (*(u8*)(*(int*)(actor + 0x130) + 0x14) == 0x0A) {
-            u32 buf[8];
-            fn_800050B4(buf, 0, 0x20);
-            if (fn_800265D4(p[1], 0x400, buf) != 0 && buf[0] != 0) {
-                fn_800A78A0(actor + 0x270, buf[0]);
-                fn_800BC56C(actor, buf[0]);
-                *(int*)(actor + 0x224) = p[3];
-                *(int*)(actor + 0x228) = p[4];
-            }
+        if ((*(GeistA28A4State**)(actor + 0x130))->unk14 == 0x0A) {
+            GeistA28A4DebugTarget(actor, p);
             return 1;
         }
         return 0;
@@ -304,13 +339,15 @@ void GeistA28A4DogFetchInit(void* owner)
     lbl_804D3098 = FxFind("dog_fetch");
 }
 
-// Message 0x41D as sent here: the argument word sits in the String slot.
-struct FetchNotifyMsg {
-    int unk00;
-    u32 cmd;
-    int unk08;
-    String str;
-};
+static inline void GeistA28A4SetVarInt(int target, u32 hash, int value)
+{
+    QueryMsg m;
+
+    m.hash = hash;
+    *(int*)&m.result = value;
+    m.unk8 = 0;
+    SendMsg(target, 0x41D, &m);
+}
 
 // Dog-fetch state check: while the actor's condition flag is clear it
 // releases the actor's slots and broadcasts the fetch request for each of
@@ -332,13 +369,7 @@ int GeistA28A4DogFetchCheck(int actor)
             if ((*(int*)(state + 0x10) != -1 && (*(u32*)(slot + 0x158) & 0x40) == 0) ||
                 ((*(u32*)(slot + 0x158) & 0x40) == 0 && (*(u32*)(slot + 0x158) & 1) != 0)) {
                 *(int*)(slot + 0x150) = 4;
-                int owner = *(int*)(self + 0x38);
-                FetchNotifyMsg msg;
-
-                msg.cmd = 0xF9D0235B;
-                msg.unk08 = 0;
-                *(int*)&msg.str = 1;
-                SendMsg(owner, 0x41D, &msg);
+                GeistA28A4SetVarInt(*(int*)(self + 0x38), 0xF9D0235B, 1);
             }
         }
 
@@ -1444,11 +1475,11 @@ extern "C" void fn_8016D4EC(Vec3* v, float* s);
 
 // Debug/interaction sub-message handler (0x801A5934), dispatched by the unit's
 // 0xC14 message handler. 0x21C664 re-queries the fetch target and drops the
-// approach flag; 0xF6C38C61 draws the current fetch spline as 32 segments.
+// approach flag; 0xF6C28C61 draws the current fetch spline as 32 segments.
 int GeistA28A4SplineDebugMsg(int* p)
 {
     int actor = p[0];
-    int* state = *(int**)(actor + 0x130);
+    GeistA28A4State* state = *(GeistA28A4State**)(actor + 0x130);
 
     switch (p[3]) {
     case 0x21C664: {
@@ -1456,36 +1487,35 @@ int GeistA28A4SplineDebugMsg(int* p)
 
         memset(buf, 0, 0x20);
         if (SendMsg(p[2], 0x400, buf) != 0 && buf[0] != 0) {
-            *(float*)(state + 2) = 0.0f;
-            *(u8*)((char*)state + 0x15) |= 0x10;
-            *(u8*)((char*)state + 0x15) &= ~0x60;
+            state->unk08 = 0.0f;
+            state->unk15 |= 0x10;
+            state->unk15 &= ~0x60;
         }
         return 1;
     }
-    case 0xF6C38C61:
+    case 0xF6C28C61:
         {
-            GeistA28A4AimReply ra;
-            GeistA28A4AimReply rb;
-            Vec3 pa;
+            GeistA28A4AimReply reply;
             Vec3 pb;
+            Vec3 pa;
             Vec3 delta;
             Vec3 dir;
             Vec3 back;
             float len;
             float t;
-            float scale;
+            Vec3 angles;
 
-            ra.token = lbl_804D3090;
-            SendMsg(*(int*)(actor + 0x38), 0x411, &ra);
-            pa.x = (float)ra.x;
-            pa.y = (float)ra.y;
-            pa.z = (float)ra.z;
+            reply.token = lbl_804D3090;
+            SendMsg(*(int*)(actor + 0x38), 0x411, &reply);
+            pa.x = (float)reply.x;
+            pa.y = (float)reply.y;
+            pa.z = (float)reply.z;
 
-            rb.token = lbl_804D3094;
-            SendMsg(*(int*)(state + 4), 0x411, &rb);
-            pb.x = (float)rb.x;
-            pb.y = (float)rb.y;
-            pb.z = (float)rb.z;
+            reply.token = lbl_804D3094;
+            SendMsg(state->unk10, 0x411, &reply);
+            pb.x = (float)reply.x;
+            pb.y = (float)reply.y;
+            pb.z = (float)reply.z;
 
             delta.x = pa.x - pb.x;
             delta.y = pa.y - pb.y;
@@ -1498,19 +1528,19 @@ int GeistA28A4SplineDebugMsg(int* p)
             dir.x = delta.x;
             dir.y = delta.y;
             dir.z = delta.z;
-            back.x = -delta.x;
-            back.y = -delta.y;
-            back.z = -delta.z;
+            back.x = -dir.x;
+            back.y = -dir.y;
+            back.z = -dir.z;
 
-            fn_8016D440(&scale, &dir);
-            scale = scale + (70.0f * t + -80.0f);
-            scale = scale < -80.0f ? -80.0f : (scale > 80.0f ? 80.0f : scale);
-            fn_8016D4EC(&dir, &scale);
+            fn_8016D440(&angles.x, &dir);
+            angles.x += 70.0f * t + -80.0f;
+            angles.x = ClampF(angles.x, -80.0f, 80.0f);
+            fn_8016D4EC(&dir, &angles.x);
 
-            fn_8016D440(&scale, &back);
-            scale = scale - (8.0f * t + -10.0f);
-            scale = scale < -80.0f ? -80.0f : (scale > 80.0f ? 80.0f : scale);
-            fn_8016D4EC(&back, &scale);
+            fn_8016D440(&angles.x, &back);
+            angles.x -= 8.0f * t + -10.0f;
+            angles.x = ClampF(angles.x, -80.0f, 80.0f);
+            fn_8016D4EC(&back, &angles.x);
 
             fn_800E1098(&dir.x, &dir.x, -1000.0f * t + 1200.0f);
             fn_800E1098(&back.x, &back.x, -300.0f * t + 400.0f);
@@ -1521,13 +1551,12 @@ int GeistA28A4SplineDebugMsg(int* p)
                 for (i = 0; i < 0x20; i++) {
                     Vec3 p0;
                     Vec3 p1;
-                    float v;
+                    float v = -5.0f * ((float)i / 32.0f) + 8.0f;
 
-                    SplineHermiteEval(((float)i - 0.001f) * 0.03125f,
+                    SplineHermiteEval(((float)i - 0.001f) / 32.0f,
                                       &pb, &dir, &pa, &back, &p0);
-                    SplineHermiteEval((float)(i + 1) * 0.03125f,
+                    SplineHermiteEval((float)(i + 1) / 32.0f,
                                       &pb, &dir, &pa, &back, &p1);
-                    v = -5.0f * ((float)i * 0.03125f) + 8.0f;
                     Draw3DBeginLine(-3, 0, v);
                     DrawLine(&p0.x, &p1.x, 0x64, 0x14, 0x14, 0xFF, 0x64, 0x14, 0x14, 0xFF);
                     DrawDisableTexOffsets();
@@ -1546,23 +1575,23 @@ int GeistA28A4SplineDebugMsg(int* p)
 // dog-fetch behaviour from the current condition-owner distance.
 u32 GeistA28A4DogFetchPickState(int actor)
 {
-    u8* state;
+    GeistA28A4State* state;
     int owner;
     float value;
 
-    if (actor == 0 || (state = *(u8**)(actor + 0x130)) == 0)
+    if (actor == 0 || (state = *(GeistA28A4State**)(actor + 0x130)) == 0)
         return 0;
 
-    if (state[0x15] & 2) {
-        state[0x15] &= ~2;
+    if (state->unk15 & 2) {
+        state->unk15 &= ~2;
         return 5;
     }
-    if (*(int*)(state + 0x10) != -1)
+    if (state->unk10 != -1)
         return 10;
     if (MemFlagIsSet((void*)(actor + 0x270), 5) != 0)
         return 1;
     if (MemFlagIsSet((void*)(actor + 0x270), 0) != 0)
-        return state[0x14];
+        return state->unk14;
 
     {
         int mode = fn_800B26B8(actor);
@@ -1577,8 +1606,8 @@ u32 GeistA28A4DogFetchPickState(int actor)
     switch (owner) {
     case 2: {
         value = OwnerValue((Owner*)actor, (void*)FollowGetTargetObj((void*)(actor + 0x270)));
-        if (state[0x16] == 1) {
-            if (state[0x14] == 9)
+        if (state->unk16 == 1) {
+            if (state->unk14 == 9)
                 return 0;
             if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xcc))
                 return 7;
@@ -1606,11 +1635,12 @@ u32 GeistA28A4DogFetchPickState(int actor)
         if (value < 1350.0f)
             return 5;
         if (value < 2300.0f)
-            return state[0x16] == 0 ? 3 : 4;
+            return state->unk16 == 0 ? 3 : 4;
         if (value < 4000.0f)
             return 2;
         return 0;
     }
+    case 0:
     default:
         return 0;
     }

@@ -88,8 +88,12 @@ struct BossStateOps {
 };
 
 struct BossCfg {
-    u8 pad00[0x30];
+    u8 pad00[8];
+    float unk08;            // 0x08: turn angle limit
+    u8 pad0C[0x30 - 0x0C];
     int maxHealth;          // 0x30
+    u8 pad34[0xC4 - 0x34];
+    float unkC4;            // 0xC4
 };
 
 // The boss actor.
@@ -117,7 +121,13 @@ struct Boss {
     Vec3 turn;              // 0x24C: x yaw, z pitch (y unused here)
     float unk258;           // 0x258
     u8 pad25C[0x14];
-    u8 flags270[0x688];     // 0x270: condition bits
+    u8 flags270[0xC];       // 0x270: condition bits
+    float unk27C;           // 0x27C
+    u8 pad280[4];
+    float unk284;           // 0x284
+    u8 pad288[0x2B0 - 0x288];
+    float unk2B0;           // 0x2B0
+    u8 pad2B4[0x8F8 - 0x2B4];
     int phase;              // 0x8F8
     float phaseTimer;       // 0x8FC
     u8 pad900[4];
@@ -1193,9 +1203,9 @@ void BossUpdateParts(Boss* b, BossState* s) {
     float pulseScale = s->hitTimer < lbl_804D3A04
         ? 14.0f * fn_800A127C(45.0f * ((lbl_804D3A04 - s->hitTimer) / lbl_804D3A04)) + 1.0f
         : 1.0f;
-    s->fade2 = 360.0f * (0.001f * *(float*)((u8*)b + 0x138)) * pulseScale + s->fade2;
+    s->fade2 = 360.0f * (0.001f * b->dt) * pulseScale + s->fade2;
     int pulse = ClampByte((int)(127.0f * (1.0f + fn_800A1418(s->fade2))));
-    s->phaseAngle = (int)(10.0f * (360.0f * (0.001f * *(float*)((u8*)b + 0x138))) + (float)s->phaseAngle);
+    s->phaseAngle = (int)(10.0f * (360.0f * (0.001f * b->dt)) + (float)s->phaseAngle);
     for (i = 0; i < 4; i++) {
         int node = ModelFindBone(b->model, sPartNodesB[i]);
         int r;
@@ -1266,7 +1276,7 @@ int BossUpdateIdle(Boss* b) {
 int BossUpdateWalk(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
-    if (__fabsf(*(float*)((u8*)b + 0x284)) < 5.0f)
+    if (__fabsf(b->unk284) < 5.0f)
         return 0;
     return s->type;
 }
@@ -1278,7 +1288,7 @@ int BossPickMove(Boss* b) {
     if (HasCondition(&b->flags270, 0x31) != 0) {
         return 3;
     }
-    if (__fabsf(*(float*)((u8*)b + 0x284)) > lbl_804DAEA4) {
+    if (__fabsf(b->unk284) > lbl_804DAEA4) {
         return 1;
     }
     if (HasCondition(&b->flags270, 0x2E) != 0) {
@@ -1599,9 +1609,9 @@ void BossRefreshStates(Boss* b) {
         offset.x = 0.0f;
         offset.y = 0.0f;
         offset.z = 0.0f;
-        float in1 = *(float*)((u8*)b + 0x284);
-        float in2 = *(float*)((u8*)b + 0x27C);
-        float turn = *(float*)((u8*)b->cfg + 0xC4);
+        float in1 = b->unk284;
+        float in2 = b->unk27C;
+        float turn = b->cfg->unkC4;
         float turnYaw = 0.4f * turn;
         if (in1 > 1.1920929e-07f) {
             b->turn.z += MinF(turn * b->dt / 1000.0f, in1);
@@ -1613,9 +1623,9 @@ void BossRefreshStates(Boss* b) {
         } else if (in2 < -1.0f) {
             b->turn.x += MaxF(-(turnYaw * b->dt / 1000.0f), in2);
         }
-        b->turn.x = ClampMotion(b->turn.x, *(float*)((u8*)b->cfg + 8));
+        b->turn.x = ClampMotion(b->turn.x, b->cfg->unk08);
         if (__fabsf(in1) > 1.1920929e-07f)
-            b->unk258 = *(float*)((u8*)b + 0x2B0);
+            b->unk258 = b->unk2B0;
         if (HasCondition(&b->flags270, 0) != 0) {
             ActorGetMatrix(&rot, b);
             fn_800A0168(&rot, &rot);

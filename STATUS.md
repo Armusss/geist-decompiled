@@ -1922,3 +1922,12 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   clamps of d use `bge; b; fmr` in retail; ternary and Min forms move d to f0, `>=` gives cror (8 words).
 - Tried, no gain: fn_80159C0C (declaration orders), fn_80159D48, RulesStart (unreachable b), RideInit/RideUpdate (switch
   forms), DogActorInitBehaviour, GeistA9484EnterState8. fn_8015A1A0 needs the two-register FastSqrt (unit unfinished).
+### 2026-12-27 sonnet-1 notes (ds/sonnet-1, p118)
+- u_801A28A4: u801A28A4MsgHandler, GeistA28A4DogFetchPickState, GeistA28A4SplineDebugMsg match (41/44: DogFetchCheck,
+  DogFetchUpdate, FetchAimCheck left). MsgHandler: cases are inline handlers (the stack order of their locals proves it).
+  DogFetchCheck: retail keeps an empty `unk10 != -1` arm (flags loaded and tested, both ways to the end): not reproduced.
+- u_8013A3D4 / u_800F9458: not linkable without a new helper (pool head constants); see the p118 report.
+- fn_800FDA10 (u_800FC2F4): the 1 diff is pool order: "Minigame : Reseting current game" must pool before "Terminating".
+- FearMap2 ObjSetState: the 1 diff is only the .rodata base (no data split yet), not code.
+- Tried without gain: AnimTrackStart (add operand order), AnimTrackBindResource (mr before beq), fn_8016A158, CamTuneUpdate
+  (zero in f1/f2), fn_800BFD6C (Vec set inline), FollowScanNearestTarget (r20/r21).
