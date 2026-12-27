@@ -3,6 +3,7 @@
 
 #include "game/types.h"
 #include "game/string.h"
+#include "game/msg.h"
 
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -338,13 +339,15 @@ void GeistA28A4DogFetchInit(void* owner)
     lbl_804D3098 = FxFind("dog_fetch");
 }
 
-// Message 0x41D as sent here: the argument word sits in the String slot.
-struct FetchNotifyMsg {
-    int unk00;
-    u32 cmd;
-    int unk08;
-    String str;
-};
+static inline void GeistA28A4SetVarInt(int target, u32 hash, int value)
+{
+    QueryMsg m;
+
+    m.hash = hash;
+    *(int*)&m.result = value;
+    m.unk8 = 0;
+    SendMsg(target, 0x41D, &m);
+}
 
 // Dog-fetch state check: while the actor's condition flag is clear it
 // releases the actor's slots and broadcasts the fetch request for each of
@@ -366,13 +369,7 @@ int GeistA28A4DogFetchCheck(int actor)
             if ((*(int*)(state + 0x10) != -1 && (*(u32*)(slot + 0x158) & 0x40) == 0) ||
                 ((*(u32*)(slot + 0x158) & 0x40) == 0 && (*(u32*)(slot + 0x158) & 1) != 0)) {
                 *(int*)(slot + 0x150) = 4;
-                int owner = *(int*)(self + 0x38);
-                FetchNotifyMsg msg;
-
-                msg.cmd = 0xF9D0235B;
-                msg.unk08 = 0;
-                *(int*)&msg.str = 1;
-                SendMsg(owner, 0x41D, &msg);
+                GeistA28A4SetVarInt(*(int*)(self + 0x38), 0xF9D0235B, 1);
             }
         }
 
