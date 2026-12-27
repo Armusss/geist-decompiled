@@ -101,20 +101,22 @@ const char* StrFindKey(u32 key, u32* len);
 void TextDraw(const char* text, u32 len);
 extern float gAspectScale;                  // 0x804D2520
 
-extern int lbl_804D5180;
-extern int lbl_804D517C;
-extern int lbl_804D31E4;
-extern int lbl_804D31C8;
-extern int lbl_804D31CC;
-extern int lbl_804D5178;                    // overlay state (0 = off)
-extern int lbl_804D31D0;
-extern int lbl_804D31D4;
-extern float lbl_804D31D8;
-extern int lbl_804D31DC;
-extern int lbl_804D31E0;
-extern float lbl_804D31E8;
-extern float lbl_804D31EC;
-extern int lbl_804D31F0;
+int lbl_804D31C8 = 250;         // fade time of the first axis (ms)
+int lbl_804D31CC = 500;         // fade time of the second axis (ms)
+int lbl_804D31D0 = -1;          // texture shown
+int lbl_804D31D4 = -1;          // texture to release
+float lbl_804D31D8 = 1.0f;
+int lbl_804D31DC = -1;          // second texture
+int lbl_804D31E0 = 1;
+int lbl_804D31E4 = 1;
+float lbl_804D31E8 = 1.0f;      // x scale
+float lbl_804D31EC = 1.0f;      // y scale
+int lbl_804D31F0 = 1;
+
+int lbl_804D5178;               // overlay state (0 = off)
+int lbl_804D517C;
+int lbl_804D5180;
+
 
 int OverlayTick(Actor* a, float dt);
 
