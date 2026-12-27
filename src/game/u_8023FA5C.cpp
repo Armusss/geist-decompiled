@@ -1704,8 +1704,8 @@ ChildNode* ReparentChildNodes(ChildNode** root, ChildNode* dst, ChildNode* src)
 {
     ChildNode* node;
 
-    while ((node = src->mFirst) != 0) {
-        node = UnlinkChildNode(root, node);
+    while (src->mFirst != 0) {
+        node = UnlinkChildNode(root, src->mFirst);
         if (*root != 0 && dst != 0 && node != 0) {
             if (dst->mLast == 0) {
                 dst->mFirst = node;
