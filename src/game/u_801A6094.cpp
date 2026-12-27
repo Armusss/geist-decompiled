@@ -1830,10 +1830,10 @@ int DogActorEnterRestState(Actor* actor) {
 // animation, then either snaps the actor's matrix to the placement (conditions
 // 0x0c / 0x0d) or integrates the steering angles and rebuilds the model matrix.
 void DogActorUpdateMove(Actor* actor) {
-    Vec3 offset;            // 0x08
-    Vec3 angle;             // 0x14
-    Mtx34 mtx;              // 0x20
     PlaceF place;           // 0x50
+    PlaceF mtx;             // 0x20
+    Vec3 angle;             // 0x14
+    Vec3 offset;            // 0x08
     int handle;
 
     if (fn_8008E964(actor->zone) == 0 &&
@@ -1885,9 +1885,9 @@ void DogActorUpdateMove(Actor* actor) {
         }
         actor->cellZ = (int)actor->pos.z;
 
-        ActorGetMatrix(&mtx, actor);
-        fn_800A0168(&mtx, &mtx);
-        fn_800A0030(&offset, &mtx, &offset);
+        ActorGetMatrix(&mtx.m, actor);
+        fn_800A0168(&mtx.m, &mtx.m);
+        fn_800A0030(&offset, &mtx.m, &offset);
 
         actor->unk240.x = 0.0f;
         actor->unk240.y = 0.0f;
@@ -1902,26 +1902,22 @@ void DogActorUpdateMove(Actor* actor) {
         place.pos.z = (float)actor->cellZ;
         PlacementToMatrix(&actor->matrix, &place);
 
-        ActorGetMatrix(&mtx, actor);
-        fn_800A0168(&mtx, &mtx);
+        ActorGetMatrix(&mtx.m, actor);
+        fn_800A0168(&mtx.m, &mtx.m);
         offset.z = 0.0f;
-        fn_800A0030(&offset, &mtx, &offset);
-        place.pos.x += offset.x;
-        place.pos.y += offset.y;
-        place.pos.z += offset.z;
+        fn_800A0030(&offset, &mtx.m, &offset);
+        place.pos.x = offset.x + place.pos.x;
+        place.pos.y = offset.y + place.pos.y;
+        place.pos.z = offset.z + place.pos.z;
         ModelSetMatrix(actor->animHandle, &place.m, (char*)actor->placement);
         return;
     }
 
     handle = 0;
 
-    float limit = actor->context->unk08;
     float value = actor->euler.x;
-    if (value < -limit)
-        value = -limit;
-    else if (value > limit)
-        value = limit;
-    actor->euler.x = value;
+    float limit = actor->context->unk08;
+    actor->euler.x = value < -limit ? -limit : value > limit ? limit : value;
 
     actor->unk918 = -999999.0f;
     float f = fn_800CC2D0(actor, 0, 0, 0);
@@ -1929,9 +1925,10 @@ void DogActorUpdateMove(Actor* actor) {
         actor->pos.z = f + actor->placement->z;
 
     actor->cellZ = (int)actor->pos.z;
-    actor->placement->x = 0.0f;
-    actor->placement->y = 0.0f;
-    actor->placement->z = 0.0f;
+    Placement* placement = actor->placement;
+    placement->x = 0.0f;
+    placement->y = 0.0f;
+    placement->z = 0.0f;
 
     if (HasCondition(&actor->conditions, 0) == 0 &&
         MemFlagIsSet(&actor->conditions, 4) == 0 &&
@@ -1948,17 +1945,17 @@ void DogActorUpdateMove(Actor* actor) {
     float speed;
     if (HasCondition(&actor->conditions, 0x28) != 0)
         speed = 4.0f * actor->context->unkC0;
-    else if (HasCondition(&actor->conditions, 0x27) != 0)
-        speed = actor->context->unkC0;
-    else
+    else if (HasCondition(&actor->conditions, 0x27) == 0)
         speed = 5.5f * actor->context->unkC0;
+    else
+        speed = actor->context->unkC0;
 
     if (s > 1.1920929e-07f) {
         float d = (speed * actor->unk138) / 1000.0f;
         if (d >= s)
             d = s;
         actor->euler.z = actor->euler.z + d;
-    } else if (s < -3.1861838222649046e-58) {
+    } else if (s < -1.1920929e-07f) {
         float d = -(speed * actor->unk138 / 1000.0f);
         if (d <= s)
             d = s;
@@ -1970,7 +1967,7 @@ void DogActorUpdateMove(Actor* actor) {
         if (d >= t)
             d = t;
         actor->euler.x = actor->euler.x + d;
-    } else if (t < -3.1861838222649046e-58) {
+    } else if (t < -1.1920929e-07f) {
         float d = -(actor->context->unkC0 * actor->unk138 / 1000.0f);
         if (d <= t)
             d = t;
@@ -1978,9 +1975,9 @@ void DogActorUpdateMove(Actor* actor) {
     }
 
     if (HasCondition(&actor->conditions, 0) != 0) {
-        ActorGetMatrix(&mtx, actor);
-        fn_800A0168(&mtx, &mtx);
-        fn_800A0030(&offset, &mtx, &offset);
+        ActorGetMatrix(&mtx.m, actor);
+        fn_800A0168(&mtx.m, &mtx.m);
+        fn_800A0030(&offset, &mtx.m, &offset);
         if (actor->unk138 > 0.0f) {
             actor->unk240.x = offset.x;
             actor->unk240.y = offset.y;
@@ -2007,16 +2004,14 @@ void DogActorUpdateMove(Actor* actor) {
     place.pos.z = (float)actor->cellZ;
     PlacementToMatrix(&actor->matrix, &place);
 
-    ActorGetMatrix(&mtx, actor);
-    fn_800A0168(&mtx, &mtx);
+    ActorGetMatrix(&mtx.m, actor);
+    fn_800A0168(&mtx.m, &mtx.m);
     offset.y = 0.0f;
     offset.z = 0.0f;
-    fn_800A0030(&offset, &mtx, &offset);
-    place.pos.x += offset.x;
-    place.pos.y += offset.y;
-    place.pos.z += offset.z;
+    fn_800A0030(&offset, &mtx.m, &offset);
+    place.pos.x = offset.x + place.pos.x;
+    place.pos.y = offset.y + place.pos.y;
+    place.pos.z = offset.z + place.pos.z;
     ModelSetMatrix(actor->animHandle, &place.m, (char*)actor->placement);
 }
 
-// TODO DogActorUpdateMove (0x838 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-void DogActorUpdateMove(void);
