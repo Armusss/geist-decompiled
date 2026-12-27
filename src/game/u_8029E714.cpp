@@ -3748,8 +3748,12 @@ void HostSetAnimsB(HostObj* o) {
 extern "C" void fn_8008E824(int a, int b);
 extern "C" int fn_802A73D4(HostObj* a, float dt);
 
+// Early-return form: retail branches `ble; b; fmr` in fn_802A5C5C.
 static inline float FMax(float a, float b) {
-    return a > b ? a : b;
+    if (a > b) {
+        return a;
+    }
+    return b;
 }
 
 // Per-frame update of the player state: held-slot reactions first, then dashing and movement.
@@ -3766,8 +3770,7 @@ extern "C" void fn_802A5C5C(HostObj* o, float dt) {
     PlayerSelectCollisionUpdate(o, dt);
     o->i7D0 = 1;
 
-    float push = FMax(__fabsf(o->f38C), __fabsf(o->f394));
-    if (0.0f != push) {
+    if (FMax(__fabsf(o->f38C), __fabsf(o->f394))) {
         fn_8008E824(o->i7C, 0);
     }
     if (0.0f == o->f7D8) {
