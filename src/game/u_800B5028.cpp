@@ -991,9 +991,9 @@ extern "C" float fn_800B5BF8(int ownerPtr, float* out)
     float scale = (*(float*)(o + 0x2ac) * *(float*)(o + 0x138)) /
                   lbl_804D6DC0;
 
-    int outside = (fabs(vel[0]) > lbl_804D6DAC) +
-                  (fabs(vel[1]) > lbl_804D6DAC) +
-                  (fabs(vel[2]) > lbl_804D6DAC);
+    int outside = (__fabsf(vel[0]) > lbl_804D6DAC) +
+                  (__fabsf(vel[1]) > lbl_804D6DAC) +
+                  (__fabsf(vel[2]) > lbl_804D6DAC);
 
     if (outside == 0) {
         float dist = fn_800E1020(aim);
@@ -1019,9 +1019,9 @@ extern "C" float fn_800B5BF8(int ownerPtr, float* out)
         fn_800E1098(out, aim, value);
     }
 
-    int outOutside = (fabs(out[0]) > lbl_804D6DAC) +
-                     (fabs(out[1]) > lbl_804D6DAC) +
-                     (fabs(out[2]) > lbl_804D6DAC);
+    int outOutside = (__fabsf(out[0]) > lbl_804D6DAC) +
+                     (__fabsf(out[1]) > lbl_804D6DAC) +
+                     (__fabsf(out[2]) > lbl_804D6DAC);
     return (outOutside == 0) ? lbl_804D6DA8 : lbl_804D6DDC;
 }
 
@@ -1080,10 +1080,10 @@ extern "C" int fn_800B5E10(int ownerPtr)
     float* vel = (float*)(o + 0x270);
 
     if (MemFlagIsSet(vel, 4) == 0 &&
-        (fabs(vel[0]) > lbl_804D6DAC || fabs(vel[1]) > lbl_804D6DAC ||
-         fabs(vel[2]) > lbl_804D6DAC) &&
-        (fabs(aim[0]) > lbl_804D6DAC || fabs(aim[1]) > lbl_804D6DAC ||
-         fabs(aim[2]) > lbl_804D6DAC)) {
+        (__fabsf(vel[0]) > lbl_804D6DAC || __fabsf(vel[1]) > lbl_804D6DAC ||
+         __fabsf(vel[2]) > lbl_804D6DAC) &&
+        (__fabsf(aim[0]) > lbl_804D6DAC || __fabsf(aim[1]) > lbl_804D6DAC ||
+         __fabsf(aim[2]) > lbl_804D6DAC)) {
         if (*(int*)(o + 0x2d0) == -1) {
             flag = true;
         } else {
@@ -1115,9 +1115,9 @@ extern "C" int fn_800B5E10(int ownerPtr)
             pos[2] = raw[2] - *(float*)(o + 0x2c);
         }
 
-        bool aimSet = (fabs(aim[0]) > lbl_804D6DAC ||
-                       fabs(aim[1]) > lbl_804D6DAC ||
-                       fabs(aim[2]) > lbl_804D6DAC);
+        bool aimSet = (__fabsf(aim[0]) > lbl_804D6DAC ||
+                       __fabsf(aim[1]) > lbl_804D6DAC ||
+                       __fabsf(aim[2]) > lbl_804D6DAC);
         float up = lbl_804D6DA8;
         if (aimSet) {
             float aimDir[3];
@@ -1131,10 +1131,10 @@ extern "C" int fn_800B5E10(int ownerPtr)
 
         float proj = lbl_804D6DE4;
         float slope = lbl_804D6DA8;
-        if (fabs(up) > lbl_804D6DAC && aimSet) {
+        if (__fabsf(up) > lbl_804D6DAC && aimSet) {
             proj = (aim[0] * pos[0] + aim[1] * pos[1] + aim[2] * pos[2]) /
                    (aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]);
-            slope = fabs(up) / *(float*)(*(int*)(o + 0xc4) + 0xc0);
+            slope = __fabsf(up) / *(float*)(*(int*)(o + 0xc4) + 0xc0);
         }
 
         float total = lbl_804D6DA8 + weight[0] + weight[1] + weight[2] +
@@ -1158,9 +1158,9 @@ extern "C" int fn_800B5E10(int ownerPtr)
 
         if (fn_800BA7FC(0x30) != 0) {
             for (int i = 0; i < 4; i++) {
-                if (fabs(vec[i][0]) > lbl_804D6DAC ||
-                    fabs(vec[i][1]) > lbl_804D6DAC ||
-                    fabs(vec[i][2]) > lbl_804D6DAC) {
+                if (__fabsf(vec[i][0]) > lbl_804D6DAC ||
+                    __fabsf(vec[i][1]) > lbl_804D6DAC ||
+                    __fabsf(vec[i][2]) > lbl_804D6DAC) {
                     float origin[3];
                     origin[0] = (float)*(s32*)(o + 0x24);
                     origin[1] = (float)*(s32*)(o + 0x28);
@@ -1213,7 +1213,7 @@ extern "C" int fn_800B5E10(int ownerPtr)
         float lenSq = aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2];
 
         float angle = lbl_804D6DE4;
-        if (fabs(up) > lbl_804D6DAC && aimSet) {
+        if (__fabsf(up) > lbl_804D6DAC && aimSet) {
             angle = (aim[0] * pos[0] + aim[1] * pos[1] + aim[2] * pos[2]) /
                     lenSq;
         }
@@ -1261,9 +1261,9 @@ extern "C" int fn_800B5E10(int ownerPtr)
                 }
             }
         } else {
-            if (fabs(aim[1] * sum[2] - aim[2] * sum[1]) <= lbl_804D6DAC &&
-                fabs(aim[2] * sum[0] - aim[0] * sum[2]) <= lbl_804D6DAC &&
-                fabs(aim[0] * sum[1] - aim[1] * sum[0]) <= lbl_804D6DAC) {
+            if (__fabsf(aim[1] * sum[2] - aim[2] * sum[1]) <= lbl_804D6DAC &&
+                __fabsf(aim[2] * sum[0] - aim[0] * sum[2]) <= lbl_804D6DAC &&
+                __fabsf(aim[0] * sum[1] - aim[1] * sum[0]) <= lbl_804D6DAC) {
                 aim[0] -= sum[0];
                 aim[1] -= sum[1];
                 aim[2] -= sum[2];
@@ -1486,8 +1486,8 @@ extern "C" u32 fn_800B705C(u32 handle)
 // scale it to unit length.
 static inline void NormalizeSmallVec(float* v)
 {
-    int outside = (fabs(v[0]) > lbl_804D6E0C) + (fabs(v[1]) > lbl_804D6E0C) +
-                  (fabs(v[2]) > lbl_804D6E0C);
+    int outside = (__fabsf(v[0]) > lbl_804D6E0C) + (__fabsf(v[1]) > lbl_804D6E0C) +
+                  (__fabsf(v[2]) > lbl_804D6E0C);
     if (outside == 0) {
         v[0] = lbl_804D6E04;
         v[1] = lbl_804D6E04;
@@ -1762,9 +1762,9 @@ extern "C" int fn_800B7CE0(void* target)
         NormalizeSmallVec(distVec);
         float dot2 = dir[0] * distVec[0] + dir[1] * distVec[1] +
                      dir[2] * distVec[2];
-        int dirOutside = (fabs(dir[0]) > lbl_804D6E0C) +
-                         (fabs(dir[1]) > lbl_804D6E0C) +
-                         (fabs(dir[2]) > lbl_804D6E0C);
+        int dirOutside = (__fabsf(dir[0]) > lbl_804D6E0C) +
+                         (__fabsf(dir[1]) > lbl_804D6E0C) +
+                         (__fabsf(dir[2]) > lbl_804D6E0C);
         if (dirOutside == 0 || dot2 > lbl_804D6E34) {
             if (dist >= bestDist) {
                 continue;
@@ -1863,9 +1863,9 @@ extern "C" int fn_800B84E4(void* a, void* b, float* outDist)
         NormalizeSmallVec(distVec);
         float dot2 = dir[0] * distVec[0] + dir[1] * distVec[1] +
                      dir[2] * distVec[2];
-        int dirOutside = (fabs(dir[0]) > lbl_804D6E0C) +
-                         (fabs(dir[1]) > lbl_804D6E0C) +
-                         (fabs(dir[2]) > lbl_804D6E0C);
+        int dirOutside = (__fabsf(dir[0]) > lbl_804D6E0C) +
+                         (__fabsf(dir[1]) > lbl_804D6E0C) +
+                         (__fabsf(dir[2]) > lbl_804D6E0C);
         if (dirOutside == 0 || dot2 > lbl_804D6E34) {
             if (dist >= bestDist) {
                 continue;

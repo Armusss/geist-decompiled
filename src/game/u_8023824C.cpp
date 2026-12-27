@@ -558,17 +558,18 @@ int FollowTargetValidateTick(void* p) {
 int FollowScanBestTarget(void* p) {
     u32 table[4] = {0xB9A5DCC6, 0x799A5968, 0xB9F55F0F, 0xB9CCE720};
     u32 entries[32];
-    float bestAny = 100000.0f;
-    float bestTypeA = 100000.0f;
     float bestTypeB = 100000.0f;
-    int idAny = -1;
-    int idTypeA = -1;
+    float bestTypeA = 100000.0f;
+    float bestAny = 100000.0f;
     int idTypeB = -1;
+    int idTypeA = -1;
+    int idAny = -1;
     int count = fn_800B93DC(table, 4, entries, 0x20, 1);
     if (count == 0) {
         return -1;
     }
-    for (int i = 0; i < count; i++) {
+    int i;
+    for (i = 0; i < count; i++) {
         int handle = LookupQuery(entries[i], 0x33032FA9, 0);
         int target = LookupQuery(entries[i], 0x7C18FE9E, 0);
         if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
@@ -586,33 +587,35 @@ int FollowScanBestTarget(void* p) {
         if (*(s32*)(obj + 0x2C4) == -1 || fn_800BBF9C(p, (int)obj) == 0) {
             continue;
         }
-        float dist = OwnerValue((Owner*)p, obj);
+        float dist = OwnerValue((Owner*)p, msg.obj);
         if (LookupQuery(*(u32*)(obj + 0x38), 0xFF3C0C68, 0) != 0) {
             continue;
         }
-        int kind = fn_800F8AF4(*(void**)(obj + 0x8F0));
-        if (kind == 0x020C054A) {
-            if (dist < bestTypeA) {
-                idTypeA = entries[i];
-                bestTypeA = dist;
-            }
-        } else if (kind < 0x020C054A && kind == -0x7477138) {
+        switch (fn_800F8AF4(*(void**)(obj + 0x8F0))) {
+        case -0x7477138:
             if (dist < bestTypeB) {
-                idTypeB = entries[i];
                 bestTypeB = dist;
+                idTypeB = entries[i];
             }
-        } else if (dist < bestAny) {
-            idAny = entries[i];
-            bestAny = dist;
+            break;
+        case 0x020C054A:
+            if (dist < bestTypeA) {
+                bestTypeA = dist;
+                idTypeA = entries[i];
+            }
+            break;
+        default:
+            if (dist < bestAny) {
+                bestAny = dist;
+                idAny = entries[i];
+            }
+            break;
         }
     }
-    if (idTypeB == -1) {
-        idTypeB = idAny;
-        if (idTypeA != -1) {
-            idTypeB = idTypeA;
-        }
+    if (idTypeB != -1) {
+        return idTypeB;
     }
-    return idTypeB;
+    return idTypeA != -1 ? idTypeA : idAny;
 }
 
 

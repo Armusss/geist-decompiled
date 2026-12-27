@@ -24,7 +24,7 @@ extern "C" void PPCHalt(void);
 
 // Audio driver / ARAM manager (callees are still fn_ placeholders in symbols.txt).
 extern "C" void* VMGetPhysAddr(void);
-extern "C" int VMGetPageEA(void);
+extern "C" u32 VMGetPageEA(void);
 extern "C" int VMIsChanged(int stream);
 extern "C" void VMUnmapPage(int stream, int page);
 extern "C" void VMMapPage(u32 addr, void* page, int pageIndex);
@@ -53,15 +53,15 @@ extern "C" void fn_80287E84(int msg, int* data);
 // Helpers of this unit, defined below.
 extern "C" void fn_8028750C(u32 handle);
 extern "C" u32 fn_8028757C(u32 handle);
-u32 AramPageIsResident(u32 addr);
+int AramPageIsResident(u32 addr);
 int AramPageIsMapped(u32 addr);
 inline void AramReportUnmappedAddress(u32 addr);
 
 // Converts the current OS time to the audio transfer timestamp unit
-// (timebase ticks scaled by 8, divided by bus clock / 4 / 500000).
+// (microseconds, as OSTicksToMicroseconds: ticks * 8 / (bus clock / 4 / 125000)).
 static inline u32 AramTimerNow(void)
 {
-    return (u32)((OSGetTime() << 3) / (*(volatile u32*)0x800000F8UL / 4 / 500000));
+    return (u32)((OSGetTime() << 3) / (*(volatile u32*)0x800000F8UL / 4 / 125000));
 }
 
 // Writes the pending 4 KB transfer buffer into the ARAM page belonging to `page`.
@@ -90,15 +90,18 @@ void AramTransferPage(u32 addr)
 {
     u32 start = AramTimerNow();
     u32 aligned = addr & 0xFFFFF000;
+    u8* page;
     int copied = 0;
     int pageIndex = VMAllocPageAny();
-    u8* page = lbl_804D565C + pageIndex * 0x1000;
-    int stream = VMGetPageEA();
-    void* irq = __RAS_OSDisableInterrupts_begin();
-    u16 intr;
+    u32 stream;
+    int intr;
+    void* irq;
+    page = lbl_804D565C + pageIndex * 0x1000;
+    stream = VMGetPageEA();
+    irq = __RAS_OSDisableInterrupts_begin();
     while (ARGetDMAStatus() != 0) {
     }
-    intr = __ARGetInterruptStatus();
+    intr = __ARGetInterruptStatus() & 0xFFFF;
 
     if (stream != 0) {
         if (VMIsChanged(stream) != 0) {
@@ -130,8 +133,7 @@ void AramTransferPage(u32 addr)
     OSRestoreInterrupts(irq);
 
     if (lbl_804D5668 != 0) {
-        u32 elapsed = AramTimerNow() - start;
-        lbl_804D5668(addr, page, pageIndex, elapsed, copied);
+        lbl_804D5668(addr, page, pageIndex, AramTimerNow() - start, copied);
     }
 }
 
@@ -221,7 +223,7 @@ void AramAllocPageBuffer(void)
 }
 
 // Returns the ARAM residency flag of the 4 KB page containing `addr`.
-u32 AramPageIsResident(u32 addr)
+int AramPageIsResident(u32 addr)
 {
     return lbl_804D569C[(addr >> 12) & 0x1FFF] >> 31;
 }
@@ -282,28 +284,22 @@ int AramMapVirtualRange(u32 addr, u32 size)
         lbl_804D56A4 = firstPage;
     }
 
-    if (AramGetPageState() < lbl_804D56A0 + size) {
+    if (lbl_804D56A0 + size > AramGetPageState()) {
         return 0;
     }
 
-    u32 pages = (size + 0xFFF) >> 12;
-    u32 offset = 0;
-    if (size != 0) {
+    for (u32 offset = 0; offset < size; offset += 0x1000) {
+        u32 vaddr = addr + offset;
         do {
-            u32 vaddr = addr + offset;
-            do {
-                lbl_804D56A4++;
-                if (lastPage <= lbl_804D56A4) {
-                    lbl_804D56A4 = firstPage;
-                }
-            } while (gAramPageTable[lbl_804D56A4] != 0);
+            lbl_804D56A4++;
+            if (lbl_804D56A4 >= lastPage) {
+                lbl_804D56A4 = firstPage;
+            }
+        } while (gAramPageTable[lbl_804D56A4] != 0);
 
-            gAramPageTable[lbl_804D56A4] = vaddr;
-            offset += 0x1000;
-            lbl_804D569C[(vaddr >> 12) & 0x1FFF] = lbl_804D56A4 << 12;
-            lbl_804D56A0 += 0x1000;
-            pages--;
-        } while (pages != 0);
+        gAramPageTable[lbl_804D56A4] = vaddr;
+        lbl_804D569C[(vaddr >> 12) & 0x1FFF] = lbl_804D56A4 << 12;
+        lbl_804D56A0 += 0x1000;
     }
     return 1;
 }
@@ -412,15 +408,11 @@ int AramCopyPageStateRecord(AramPageStateRecord* src, AramPageStateRecord* dst)
 // ARAM page nodes are 0x88-byte records kept on the lbl_804D56B0 list. A node
 // starts with 0x30 bytes of transfer state that is copied to and from request
 // buffers, followed by the page handle and its scheduling state.
-struct AramPageHeader {
-    u32 word[12];
-};
-
 struct AramPageNode {
-    AramPageHeader header;   // 0x00
+    PlaceF place;            // 0x00: orientation and position
     void (*callback)(int msg, int* data); // 0x30: message handler
     u32 pad34;               // 0x34
-    u32 id;                  // 0x38
+    int id;                  // 0x38
     void* state;             // 0x3c
     u32 pad40;               // 0x40
     int field44;             // 0x44
@@ -451,32 +443,48 @@ extern "C" int fn_8021284C(u32 id);
 int AramPageUpdateNodeState(u32 handle, int* data);
 
 // Initial page settings (audio driver defaults).
-extern "C" float lbl_804DA4B0;
-extern "C" float lbl_804DA4B4;
-extern "C" float lbl_804DA4B8;
+extern "C" const float lbl_804DA4B0;
+extern "C" const float lbl_804DA4B4;
+extern "C" const float lbl_804DA4B8;
+
+// The same three stores in both users (create and message 0x3FD77BF5).
+static inline void AramPageNodeSetRange(AramPageNode* node, int value)
+{
+    node->i74 = 100;
+    node->i78 = value;
+    node->i7C = 100;
+}
 
 // Returns the ARAM page node whose handle id matches `key`.
-static inline AramPageNode* AramFindPageNode(u32 key)
+static inline AramPageNode* AramFindPageNode(int key)
 {
     AramPageNode* node = (AramPageNode*)lbl_804D56B0;
     for (; node != 0; node = node->next) {
         if ((node->id & 0xFFFFFF) == key) {
-            break;
+            return node;
         }
     }
-    return node;
+    return 0;
 }
 
 // Message handler for the ARAM page node list: looks the page up by handle and
 // services creation, transfer, timing and teardown requests.
 int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
 {
-    u32 key = handle & 0xFFFFFF;
+    int key = handle & 0xFFFFFF;
     AramPageNode* node = AramFindPageNode(key);
 
     data[0] = (int)node;
 
     switch (msg) {
+    case 0x400: {
+        AramPageNode* found = AramFindPageNode(key);
+        if (found != 0) {
+            data[0] = (int)found;
+            return 1;
+        }
+        return 0;
+    }
     case 0: {
         AramPageNode* found = (AramPageNode*)lbl_804D56B0;
         for (; found != 0; found = found->next) {
@@ -486,56 +494,42 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
         }
         return 1;
     }
-    case 0x400: {
-        AramPageNode* found = AramFindPageNode(key);
-        if (found == 0) {
-            return 0;
-        }
-        data[0] = (int)found;
-        return 1;
-    }
-    case 0x411: {
-        AramPageNode* found = AramFindPageNode(key);
-        if (found == 0) {
-            return 0;
-        }
-        *(AramPageHeader*)(data + 4) = found->header;
-        return 1;
-    }
-    case 0x413: {
-        AramPageNode* found = AramFindPageNode(key);
-        if (found == 0) {
-            return 0;
-        }
-        found->header = *(AramPageHeader*)data[1];
-        return 1;
-    }
     case 0x414:
         return AramPageUpdateNodeState(handle, data);
     case 0x415: {
         AramPageNode* found = AramFindPageNode(key);
-        if (found == 0) {
-            return 0;
-        }
-        if (data[1] == -1) {
+        if (found != 0) {
+            if (data[1] != -1) {
+                found->field54 = data[1];
+                if (data[3] != 0) {
+                    return fn_802127A0(found->id, data[1], data[2], data + 4, 1, 0, 0);
+                }
+                return fn_80212814(found->id, data[1], data[2], 1, 0, 0);
+            }
             found->field54 = 0;
             return fn_8021284C(found->id);
         }
-        found->field54 = data[1];
-        if (data[3] == 0) {
-            return fn_80212814(found->id, data[1], data[2], 1, 0, 0);
+        return 0;
+    }
+    case 0x411: {
+        AramPageNode* found = AramFindPageNode(key);
+        if (found != 0) {
+            *(PlaceF*)(data + 4) = found->place;
+            return 1;
         }
-        return fn_802127A0(found->id, data[1], data[2], data + 4, 1, 0, 0);
+        return 0;
+    }
+    case 0x413: {
+        AramPageNode* found = AramFindPageNode(key);
+        if (found != 0) {
+            found->place = *(PlaceF*)data[1];
+            return 1;
+        }
+        return 0;
     }
     case 0x41D: {
         AramPageNode* found = AramFindPageNode(key);
         switch (data[1]) {
-        case 0x3FD77BF5:
-            found->f5C = (float)data[3];
-            found->i74 = 100;
-            found->i78 = (int)found->f5C;
-            found->i7C = 100;
-            break;
         case 0x210E6C:
             if (found != 0) {
                 if (found->prev != 0) {
@@ -550,20 +544,24 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
                 VFree(found);
             }
             break;
-        case -0x705E9F6E:
-            found->f64 = (float)data[3];
-            break;
         case 0x7A281983:
-            if (data[3] == 0) {
-                found->enabled = 0;
-                found->flags &= ~4;
-            } else {
+            if (data[3] != 0) {
                 found->enabled = 1;
                 found->flags |= 4;
+            } else {
+                found->enabled = 0;
+                found->flags &= ~4;
             }
             break;
         case 0x77C17F6F:
             found->f58 = (float)data[3];
+            break;
+        case 0x3FD77BF5:
+            found->f5C = (float)data[3];
+            AramPageNodeSetRange(found, (int)found->f5C);
+            break;
+        case -0x705E9F6E:
+            found->f64 = (float)data[3];
             break;
         default:
             return 0;
@@ -571,10 +569,10 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
         return 1;
     }
     case 0x41E: {
-        if (data[1] != 0x12D80) {
-            return 0;
-        }
+        switch (data[1]) {
+        case 0x12D80: {
         AramPageNode* found = (AramPageNode*)VAlloc(0x88);
+        int id;
         if (found != 0) {
             lbl_804D56B4++;
             memset(found, 0, 0x88);
@@ -590,18 +588,22 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
             found->i68 = -100;
             found->i6C = 0;
             found->i70 = -100;
-            found->i74 = 100;
-            found->i78 = (int)found->f5C;
-            found->i7C = 100;
+            AramPageNodeSetRange(found, (int)found->f5C);
             found->next = (AramPageNode*)lbl_804D56B0;
             found->prev = 0;
             if (lbl_804D56B0 != 0) {
                 ((AramPageNode*)lbl_804D56B0)->prev = found;
             }
             lbl_804D56B0 = (AramPageFreeNode*)found;
-            data[3] = (int)found->id;
+            id = found->id;
         } else {
-            data[3] = 0;
+            id = 0;
+        }
+        data[3] = id;
+        break;
+        }
+        default:
+            return 0;
         }
         return 1;
     }
@@ -617,10 +619,10 @@ void ActorRelinkOwners(Actor* actor);
 int OwnerGetInfo(u32 ownerId);
 void ActorGetMatrix(Mtx34* out, const Actor* actor);
 
-extern "C" Mtx34* fn_800C6448(void);
-extern "C" void fn_800A025C(float* out, Mtx34* mtx, int axis);
-extern "C" void fn_800E1098(float* out, float* in, float angle);
-extern "C" float fn_800E1020(float* v);
+extern "C" PlaceF* fn_800C6448(void);
+extern "C" void fn_800A025C(Vec3* out, Mtx34* mtx, int axis);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);
+extern "C" float fn_800E1020(Vec3* v);
 extern "C" int fn_800201E4(int ownerInfo, float* dir, u32 flags,
                            void (*callback)(void), void* state);
 extern "C" int fn_8001A30C(float amount, int ownerInfo, float* pos, float* dir,
@@ -628,6 +630,20 @@ extern "C" int fn_8001A30C(float amount, int ownerInfo, float* pos, float* dir,
 
 extern "C" float lbl_804DA4A0;
 extern "C" float lbl_804DA4A4;
+
+static inline void AramVecScale(Vec3* out, const Vec3* v, float s)
+{
+    out->x = v->x * s;
+    out->y = v->y * s;
+    out->z = v->z * s;
+}
+
+static inline void AramVecAdd(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
 
 // Parameters for the page FX emitter started by fn_8001A30C.
 struct AramPageFxParams {
@@ -648,68 +664,66 @@ struct AramPageFxParams {
 int AramPageUpdateNodeState(u32 handle, int* data)
 {
     AramPageNode* node = AramFindPageNode(handle & 0xFFFFFF);
-    if (node == 0) {
-        return 0;
-    }
+    if (node != 0) {
+        switch (node->enabled) {
+        case 1: {
+            node->flags |= 4;
+            ActorRelinkOwners((Actor*)node);
 
-    if (node->enabled == 1) {
-        node->flags |= 4;
-        ActorRelinkOwners((Actor*)node);
+            float amount = *(float*)(data + 1);
+            int ownerInfo = OwnerGetInfo(node->field54);
+            node->f60 = node->f5C;
+            if (ownerInfo != 0) {
+                Vec3 vec2;
+                Vec3 vec1;
+                Vec3 vec0;
+                PlaceF mtx;
+                AramPageFxParams params;
+                AramPageStateRecord state;
 
-        float amount = *(float*)(data + 1);
-        int ownerInfo = OwnerGetInfo(node->field54);
-        node->f60 = node->f5C;
-        if (ownerInfo != 0) {
-            float vec0[3];
-            float vec1[3];
-            float vec2[3];
-            Mtx34 mtx;
-            AramPageStateRecord state;
-            AramPageFxParams params;
+                if ((int)((u32)node->field54 >> 24) == 2) {
+                    mtx = *fn_800C6448();
+                } else {
+                    ActorGetMatrix((Mtx34*)&mtx, (Actor*)node);
+                }
 
-            if (((u32)node->field54 >> 24) == 2) {
-                mtx = *fn_800C6448();
-            } else {
-                ActorGetMatrix(&mtx, (Actor*)node);
+                fn_800A025C(&vec0, (Mtx34*)&mtx, 1);
+                AramVecScale(&vec1, &vec0, lbl_804DA4A0);
+                AramVecAdd(&vec1, &vec1, &mtx.pos);
+
+                fn_800E1098(&vec2, &vec0, node->f5C);
+                AramVecAdd(&vec2, &vec1, &vec2);
+
+                params.ownerInfo = OwnerGetInfo(node->field54);
+                params.ownerId = node->field54;
+                params.scale = node->f58 * amount / lbl_804DA4A0;
+                params.hash = 0x44DC6AB;
+                params.f4c = lbl_804DA4A4;
+                params.zero58 = 0;
+
+                if (fn_800201E4(ownerInfo, &vec1.x, 0x12000000,
+                                (void (*)(void))AramCopyPageStateRecord,
+                                &state) != 0) {
+                    vec2.x = (float)(int)state.value[12];
+                    vec2.y = (float)(int)state.value[13];
+                    vec2.z = (float)(int)state.value[14];
+                    vec1.x = vec2.x - mtx.rot.m[0][0];
+                    vec1.y = vec2.y - mtx.rot.m[0][1];
+                    vec1.z = vec2.z - mtx.rot.m[0][2];
+                    node->f60 = fn_800E1020(&vec1);
+                    fn_800E1098(&vec1, &vec0, node->f60);
+                } else {
+                    fn_800E1098(&vec1, &vec0, node->f5C);
+                }
+
+                fn_8001A30C(node->f64, ownerInfo, &mtx.pos.x, &vec1.x, 0x12000000,
+                            (void (*)(void))AramPageSetupFromTransfer, &params);
             }
-
-            fn_800A025C(vec0, &mtx, 1);
-            vec1[0] = vec0[0] * lbl_804DA4A0 + mtx.m[2][1];
-            vec1[1] = vec0[1] * lbl_804DA4A0 + mtx.m[2][2];
-            vec1[2] = vec0[2] * lbl_804DA4A0 + mtx.m[2][3];
-
-            fn_800E1098(vec2, vec0, node->f5C);
-            vec2[0] = vec2[0] + vec1[0];
-            vec2[1] = vec2[1] + vec1[1];
-            vec2[2] = vec2[2] + vec1[2];
-
-            params.ownerInfo = OwnerGetInfo(node->field54);
-            params.ownerId = node->field54;
-            params.scale = node->f58 * amount / lbl_804DA4A0;
-            params.hash = 0x44DC6AB;
-            params.f4c = lbl_804DA4A4;
-            params.zero58 = 0;
-
-            if (fn_800201E4(ownerInfo, vec1, 0x12000000,
-                            (void (*)(void))AramCopyPageStateRecord,
-                            &state) != 0) {
-                vec2[0] = (float)(int)state.value[12];
-                vec2[1] = (float)(int)state.value[13];
-                vec2[2] = (float)(int)state.value[14];
-                vec1[0] = vec2[0] - mtx.m[0][0];
-                vec1[1] = vec2[1] - mtx.m[0][1];
-                vec1[2] = vec2[2] - mtx.m[0][2];
-                node->f60 = fn_800E1020(vec1);
-                fn_800E1098(vec1, vec0, node->f60);
-            } else {
-                fn_800E1098(vec1, vec0, node->f5C);
-            }
-
-            fn_8001A30C(node->f64, ownerInfo, &mtx.m[2][1], vec1, 0x12000000,
-                        (void (*)(void))AramPageSetupFromTransfer, &params);
         }
+        }
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
 // Message handler of a page node: forwards the message to AramPageNodeMessageHandler together with

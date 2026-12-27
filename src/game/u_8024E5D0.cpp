@@ -68,6 +68,8 @@ struct HostPlaceEmbed {
     u8  unk0c[8];  // 0x0c (actor + 0x30)
 };
 
+struct HostPlace;
+
 struct HostActor {
     u8  unk000[0x24];           // 0x000
     HostPlaceEmbed unk024;      // 0x024
@@ -81,7 +83,7 @@ struct HostActor {
     int unk0d0;                 // 0x0d0
     int unk0d4;                 // 0x0d4
     u8  unk0d8[0xf0 - 0xd8];    // 0x0d8
-    void* unk0f0;               // 0x0f0
+    HostPlace* unk0f0;          // 0x0f0
     u8  unk0f4[0x110 - 0xf4];   // 0x0f4
     void* unk110;               // 0x110
     u8  unk114[0x118 - 0x114];  // 0x114
@@ -1663,16 +1665,65 @@ int SkinBlendTint(Skin* skin, int a, int b, int c, float tint);
 
 // Per-frame update of the rider attachment: animates the ride bone, keeps the
 // actor placement in sync and writes the model matrix (descriptive name).
+// Each is inlined in the effect update: one load of the placement pointer serves all three stores.
+static inline void HostPlaceGetPos(Vec3* out, const HostPlace* p)
+{
+    out->x = p->x;
+    out->y = p->y;
+    out->z = p->z;
+}
+
+static inline void HostPlaceGetIPos(HostPlaceEmbed* out, const HostPlace* p)
+{
+    out->x = (int)p->x;
+    out->y = (int)p->y;
+    out->z = (int)p->z;
+}
+
+static inline void HostPlaceClear(HostPlace* p)
+{
+    p->x = lbl_804D9D74;
+    p->y = lbl_804D9D74;
+    p->z = lbl_804D9D74;
+}
+
+static inline float HostClampF(float v, float lo, float hi)
+{
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
+
+// The turn step limits: retail has the inlined-return `bge/ble; b` pairs and loads the member after.
+static inline float HostLimitF(float v, float max)
+{
+    if (v < max) {
+        return v;
+    }
+    return max;
+}
+
+static inline float HostFloorF(float v, float min)
+{
+    if (v > min) {
+        return v;
+    }
+    return min;
+}
+
 void HostRideEffectUpdate(void* actorArg)
 {
     HostActor* actor = (HostActor*)actorArg;
     HostBehaviour* beh = actor->beh;
-    HostPlace* bone = (HostPlace*)actor->unk0f0;
-    Vec3 vec;
-    Vec3 euler;
-    Mtx34 mat0;
-    Mtx34 mat1;
     Mtx34 mtx;
+    Mtx34 mat1;
+    Mtx34 mat0;
+    Vec3 euler;
+    Vec3 vec;
     int anim;
 
     fn_800913EC(actor->unk0d4, &vec, actor->unk138);
@@ -1687,12 +1738,8 @@ void HostRideEffectUpdate(void* actorArg)
                 // Retail passes the actor itself as the placement source; the
                 // shared prototype keeps the matrix type first.
                 PlacementToMatrix((Mtx34*)actor, (PlaceF*)&mtx);
-                actor->pos.x = bone->x;
-                actor->pos.y = bone->y;
-                actor->pos.z = bone->z;
-                actor->unk024.x = (int)bone->x;
-                actor->unk024.y = (int)bone->y;
-                actor->unk024.z = (int)bone->z;
+                HostPlaceGetPos(&actor->pos, actor->unk0f0);
+                HostPlaceGetIPos(&actor->unk024, actor->unk0f0);
             } else {
                 Vec3Set(&euler, actor->unk24c.z, lbl_804D9D74, lbl_804D9D74);
                 EulerNormalize(&euler, &euler);
@@ -1702,22 +1749,22 @@ void HostRideEffectUpdate(void* actorArg)
                 mtx.pos.z = (float)actor->unk024.z;
                 PlacementToMatrix((Mtx34*)actor, (PlaceF*)&mtx);
             }
-            ModelSetMatrix(actor->unk0cc, &mtx, (char*)actor->unk0f0);
         }
+        ModelSetMatrix(actor->unk0cc, 0, (char*)actor->unk0f0);
     } else if (HasCondition(actor->cond, 0xd) != 0) {
         float resp = fn_800CC308(actor, 100, 1, 0, 0);
         float scale;
 
         if (lbl_804D9DA8 != resp) {
             float target = (actor->pos.z - beh->unk10) -
-                           lbl_804D9DAC * lbl_804D9D94 * actor->unk138;
+                           lbl_804D9DAC * (lbl_804D9D94 * actor->unk138);
             float step = (resp > target) ? resp : target;
 
-            actor->pos.z = bone->z + step;
+            actor->pos.z = actor->unk0f0->z + step;
             if (target > resp) {
                 actor->unk26c = 0;
             }
-            beh->unk10 = bone->z;
+            beh->unk10 = actor->unk0f0->z;
         }
         ActorGetMatrix(&mat1, (Actor*)actor);
         fn_800A0168(&mat1, &mat1);
@@ -1735,73 +1782,43 @@ void HostRideEffectUpdate(void* actorArg)
         mtx.pos.y = (float)actor->unk024.y;
         mtx.pos.z = (float)actor->unk024.z;
         PlacementToMatrix((Mtx34*)actor, (PlaceF*)&mtx);
-        bone->x = lbl_804D9D74;
-        bone->y = lbl_804D9D74;
-        bone->z = lbl_804D9D74;
+        HostPlaceClear(actor->unk0f0);
         ModelSetMatrix(actor->unk0cc, &mtx, (char*)actor->unk0f0);
     } else {
         float limit = actor->unk0c4->unk008;
-        float fx = actor->unk24c.x;
         float resp;
         float scale;
         float v284;
         float v27c;
 
-        if (fx < -limit) {
-            fx = -limit;
-        } else if (fx > limit) {
-            fx = limit;
-        }
-        actor->unk24c.x = fx;
+        actor->unk24c.x = HostClampF(actor->unk24c.x, -limit, limit);
 
         resp = fn_800CC308(actor, 100, 1, 0, 0);
         if (lbl_804D9DA8 != resp) {
             float target = (actor->pos.z - beh->unk10) -
-                           lbl_804D9DAC * lbl_804D9D94 * actor->unk138;
+                           lbl_804D9DAC * (lbl_804D9D94 * actor->unk138);
             float step = (resp > target) ? resp : target;
 
-            actor->pos.z = bone->z + step;
+            actor->pos.z = actor->unk0f0->z + step;
             if (target > resp) {
                 actor->unk26c = 0;
             }
-            beh->unk10 = bone->z;
+            beh->unk10 = actor->unk0f0->z;
         }
         actor->unk024.z = (int)actor->pos.z;
-        bone->x = lbl_804D9D74;
-        bone->y = lbl_804D9D74;
-        bone->z = lbl_804D9D74;
+        HostPlaceClear(actor->unk0f0);
 
         v284 = actor->unk284;
         v27c = actor->unk27c;
         if (v284 > lbl_804D9DB0) {
-            float step = lbl_804D9DAC * actor->unk0c4->unk0c0 * actor->unk138;
-
-            if (step >= v284) {
-                step = v284;
-            }
-            actor->unk24c.z += step;
+            actor->unk24c.z += HostLimitF(lbl_804D9DAC * (actor->unk0c4->unk0c0 * actor->unk138), v284);
         } else if (v284 < lbl_804D9DB4) {
-            float step = -(lbl_804D9DAC * actor->unk0c4->unk0c0 * actor->unk138);
-
-            if (step <= v284) {
-                step = v284;
-            }
-            actor->unk24c.z += step;
+            actor->unk24c.z += HostFloorF(-(lbl_804D9DAC * (actor->unk0c4->unk0c0 * actor->unk138)), v284);
         }
         if (v27c > lbl_804D9DB0) {
-            float step = lbl_804D9DAC * actor->unk0c4->unk0c0 * actor->unk138;
-
-            if (step >= v27c) {
-                step = v27c;
-            }
-            actor->unk24c.x += step;
+            actor->unk24c.x += HostLimitF(lbl_804D9DAC * (actor->unk0c4->unk0c0 * actor->unk138), v27c);
         } else if (v27c < lbl_804D9DB4) {
-            float step = -(lbl_804D9DAC * actor->unk0c4->unk0c0 * actor->unk138);
-
-            if (step <= v27c) {
-                step = v27c;
-            }
-            actor->unk24c.x += step;
+            actor->unk24c.x += HostFloorF(-(lbl_804D9DAC * (actor->unk0c4->unk0c0 * actor->unk138)), v27c);
         }
 
         EulerNormalize(&actor->unk24c, &actor->unk24c);
@@ -1866,7 +1883,7 @@ int HostRideSkinUpdate(void* msgArg, int arg)
     blend = fn_8003A1F0(anim, actor->unk0f0, ModelAnimate(actor->unk0cc, 0, 0));
     skin = (Skin*)&msg->unk10;
     if (beh->unk31 != 0) {
-        blend = SkinBlendTint(skin, 0, 0, 0xff, HostClamp01((float)beh->unk31 / lbl_804D9D84 * lbl_804D9DBC));
+        skin = (Skin*)SkinBlendTint(skin, 0, 0, 0xff, HostClamp01((float)beh->unk31 / lbl_804D9D84 * lbl_804D9DBC));
     }
     if (actor->unk8f8 == 6) {
         float total = (float)fn_800BA84C(9);

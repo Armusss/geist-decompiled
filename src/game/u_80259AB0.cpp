@@ -1796,6 +1796,13 @@ int RicoUpdateState4(void* p) {
 }
 
 // Update of the watching state: aims at the nearest target and pulses the beh on and off.
+// An actor's integer position as a float vector.
+static inline void RicoActorPos(Vec3* out, const Actor* actor) {
+    out->x = (float)actor->x;
+    out->y = (float)actor->y;
+    out->z = (float)actor->z;
+}
+
 int RicoUpdateWatch(void* p) {
     Rico* a = (Rico*)p;
     RicoData* d = a->data;
@@ -1810,17 +1817,13 @@ int RicoUpdateWatch(void* p) {
     TargetReply r;
     if (target != 0 && SendMsg(target->id, 0x400, &r) != 0 && r.unk0C != 0 && (r.flags & 2) != 0) {
         Vec3 delta;
-        delta.x = (float)target->x;
-        delta.y = (float)target->y;
-        delta.z = (float)target->z;
+        RicoActorPos(&delta, target);
         delta.x -= d->unkA0;
         delta.y -= d->unkA4;
         delta.z -= d->unkA8;
         if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z < 4000000.0f) {
             Vec3 v;
-            v.x = (float)target->x;
-            v.y = (float)target->y;
-            v.z = (float)target->z;
+            RicoActorPos(&v, target);
             float ang = ActorAngleToPos(a, &v);
             FollowSetTargetObj(a->cond, target);
             a->aimAngle = ang;

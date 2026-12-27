@@ -160,14 +160,10 @@ void DebugDrawSphereWire(int cr, int cg, int cb, f32 cx, f32 cy, f32 cz,
         src += 15;
         p += 5;
     }
-    const s32* tri = lbl_803422E0;
-    for (int i = 0; i < 32; i++, tri += 3) {
-        int a = tri[0];
-        int b = tri[1];
-        int c = tri[2];
-        fn_800090BC(&v[a], &v[b], (u8)cr, (u8)cg, (u8)cb);
-        fn_800090BC(&v[b], &v[c], (u8)cr, (u8)cg, (u8)cb);
-        fn_800090BC(&v[c], &v[a], (u8)cr, (u8)cg, (u8)cb);
+    for (int i = 0; i < 32; i++) {
+        fn_800090BC(&v[lbl_803422E0[i * 3 + 0]], &v[lbl_803422E0[i * 3 + 1]], (u8)cr, (u8)cg, (u8)cb);
+        fn_800090BC(&v[lbl_803422E0[i * 3 + 1]], &v[lbl_803422E0[i * 3 + 2]], (u8)cr, (u8)cg, (u8)cb);
+        fn_800090BC(&v[lbl_803422E0[i * 3 + 2]], &v[lbl_803422E0[i * 3 + 0]], (u8)cr, (u8)cg, (u8)cb);
     }
 }
 
@@ -300,30 +296,48 @@ int Rand();
 extern "C" int fn_800E0DBC(int*);
 void ActorGetMatrix(Mtx34*, const Actor*);
 extern "C" void fn_8016D864(void*, void*);
-extern "C" int fn_80018674(void*, Mtx34*, void*, Mtx34*);
+int ModelBoneHitBox(Box* a, Mtx34* ma, Box* b, Mtx34* mb);
 int ActorAim(int*, const Actor*, int);
 extern "C" int stricmp(const char*, const char*);
 void DebugPrintf(const char*, ...);
 
-inline void DrawAxis(Vec3* p, void* a, int axis, f32 s, Vec3* start, int cr,
-                     int cg, int cb) {
-    Vec3 dir;
-    fn_800A025C(&dir, a, axis);
-    dir.x *= s;
-    dir.y *= s;
-    dir.z *= s;
-    Vec3 end = *p;
-    end.x += dir.x;
-    end.y += dir.y;
-    end.z += dir.z;
-    fn_800090BC(start, &end, (u8)cr, (u8)cg, (u8)cb);
+static inline void DbgVecCopy(Vec3* out, const Vec3* v) {
+    out->x = v->x;
+    out->y = v->y;
+    out->z = v->z;
+}
+
+static inline void DbgVecScale(Vec3* out, const Vec3* v, f32 s) {
+    out->x = v->x * s;
+    out->y = v->y * s;
+    out->z = v->z * s;
+}
+
+static inline void DbgVecAdd(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+// Inlined three times in DebugDrawAxes, once per matrix axis: the end point starts from the origin again each time.
+static inline void DrawAxis(Vec3* start, Vec3* end, Vec3* dir, void* a, int axis, f32 s, int cr, int cg,
+                            int cb) {
+    fn_800A025C(dir, a, axis);
+    DbgVecScale(dir, dir, s);
+    DbgVecAdd(end, end, dir);
+    fn_800090BC(start, end, (u8)cr, (u8)cg, (u8)cb);
 }
 
 void DebugDrawAxes(Vec3* p, void* a, f32 s) {
-    Vec3 start = *p;
-    DrawAxis(p, a, 0, s, &start, 255, 0, 0);
-    DrawAxis(p, a, 1, s, &start, 0, 255, 0);
-    DrawAxis(p, a, 2, s, &start, 0, 0, 255);
+    Vec3 line[2];
+    Vec3 dir;
+    DbgVecCopy(&line[0], p);
+    DbgVecCopy(&line[1], &line[0]);
+    DrawAxis(&line[0], &line[1], &dir, a, 0, s, 255, 0, 0);
+    DbgVecCopy(&line[1], p);
+    DrawAxis(&line[0], &line[1], &dir, a, 1, s, 0, 255, 0);
+    DbgVecCopy(&line[1], p);
+    DrawAxis(&line[0], &line[1], &dir, a, 2, s, 0, 0, 255);
 }
 
 struct SkinBone {
@@ -333,11 +347,17 @@ struct SkinBone {
     s32 field38;     // 0x38
 };
 
+struct SkinColor {
+    u8 r, g, b, a;
+};
+
 struct Skin {
     u32 f00;            // 0x00
-    u8 cr, cg, cb, ca;  // 0x04
+    SkinColor color;    // 0x04
     s32 count;          // 0x08
-    u32 f0C, f10, f14, f18, f1C;
+    u32 f0C, f10;
+    u32 f14[2];
+    u32 f1C;
     SkinBone bones[8];  // 0x20
 };
 
@@ -346,22 +366,22 @@ Skin lbl_803DD998;
 s32 lbl_804D2658[2] = {1, 0};
 
 Skin* SkinBlendTint(Skin* src, int r, int g, int b, f32 t) {
-    if (!src)
-        return 0;
+    if (src) {
     t = fn_800A1394(90.0f * t);
     lbl_803DD998 = *src;
     f32 inv = 1.0f - t;
-    Skin* d = &lbl_803DD998;
-    d->cr = (u8)((f32)d->cr * inv + (f32)r * t);
-    d->cg = (u8)((f32)d->cg * inv + (f32)g * t);
-    d->cb = (u8)((f32)d->cb * inv + (f32)b * t);
-    for (int i = 0; i < d->count; i++) {
-        d->bones[i].vec.x *= inv;
-        d->bones[i].vec.y *= inv;
-        d->bones[i].vec.z *= inv;
-        d->bones[i].field38 = -1;
+    lbl_803DD998.color.r = (u8)((f32)lbl_803DD998.color.r * inv + (f32)(u8)r * t);
+    lbl_803DD998.color.g = (u8)((f32)lbl_803DD998.color.g * inv + (f32)(u8)g * t);
+    lbl_803DD998.color.b = (u8)((f32)lbl_803DD998.color.b * inv + (f32)(u8)b * t);
+    for (int i = 0; i < lbl_803DD998.count; i++) {
+        lbl_803DD998.bones[i].vec.x *= inv;
+        lbl_803DD998.bones[i].vec.y *= inv;
+        lbl_803DD998.bones[i].vec.z *= inv;
+        lbl_803DD998.bones[i].field38 = -1;
     }
-    return d;
+    return &lbl_803DD998;
+    }
+    return 0;
 }
 
 void ActorNoOp24514() {}
@@ -577,13 +597,12 @@ u32 BitsetXorAcc(u32* dst, u32* a, u32* b, int n) {
 }
 
 void BitsetNandClear(u32* a, u32* b, int n) {
+    int i;
     int words = (n + 31) / 32;
-    for (int i = 0; i < words; i++) {
-        u32 av = a[i];
-        u32 bv = b[i];
-        u32 t = ~(av & bv);
-        a[i] = av & t;
-        b[i] = bv & t;
+    for (i = 0; i < words; i++) {
+        u32 mask = ~(a[i] & b[i]);
+        a[i] &= mask;
+        b[i] &= mask;
     }
 }
 
@@ -779,38 +798,43 @@ struct Buf402 {
     s32 px, py, pz;  // 0x34
 };
 
+// Request block of message 0x400: the object's handle first, the answer in the second word.
+struct AuxQueryMsg {
+    int actor;
+    int value;
+    u8 pad8[0x18];
+};
+
 int AuxMsgHandler32(void* self, int msg, int* arg) {
     switch (msg) {
     case 0x4000: {
-        int lo = arg[1];
-        int hi = arg[2];
-        arg[3] = lo + Rand() % (hi - lo);
+        int range = arg[2] - arg[1];
+        arg[3] = Rand() % range + arg[1];
         return 1;
     }
     case 0x4001: {
-        int buf[2];
-        buf[0] = arg[1];
-        ((Actor*)arg[1])->msgFn(0x400, buf);
-        arg[2] = buf[1];
+        AuxQueryMsg query;
+        query.actor = arg[1];
+        ((Actor*)arg[1])->msgFn(0x400, (int*)&query);
+        arg[2] = query.value;
         return 1;
     }
     case 0x4003: {
-        Buf402 a;
         Buf402 b;
+        Buf402 a;
         a.f0 = 0;
         a.f4 = 0;
         b.f0 = 0;
         b.f4 = 0;
-        if (!SendMsg(arg[1], 0x402, &a))
-            return 0;
-        if (!SendMsg(arg[2], 0x402, &b))
-            return 0;
-        int d[3];
-        d[0] = a.px - b.px;
-        d[1] = a.py - b.py;
-        d[2] = a.pz - b.pz;
-        arg[3] = fn_800E0DBC(d);
-        return 1;
+        if (SendMsg(arg[1], 0x402, &a) && SendMsg(arg[2], 0x402, &b)) {
+            int d[3];
+            d[0] = a.px - b.px;
+            d[1] = a.py - b.py;
+            d[2] = a.pz - b.pz;
+            arg[3] = fn_800E0DBC(d);
+            return 1;
+        }
+        return 0;
     }
     case 0x4004:
         return AuxAimAngle(arg);
@@ -832,31 +856,26 @@ int AuxMsgHandler32(void* self, int msg, int* arg) {
             arg[3] = fn_800A14F8(arg[2]);
             return 1;
         }
-        arg[3] = 0;
-        return 0;
+        return arg[3] = 0;
     case 0x4007: {
-        int a = 0;
-        int b = 0;
-        if (!SendMsg(arg[1], 0x400, &a)) {
-            arg[3] = 0;
-            return 0;
+        Mtx34 m2;
+        Mtx34 m1;
+        Box box2;
+        Box box1;
+        AuxQueryMsg b;
+        AuxQueryMsg a;
+        a.actor = 0;
+        b.actor = 0;
+        if (SendMsg(arg[1], 0x400, &a) && SendMsg(arg[2], 0x400, &b)) {
+            ActorGetMatrix(&m1, (Actor*)a.actor);
+            ActorGetMatrix(&m2, (Actor*)b.actor);
+            fn_8016D864(&box1, ((Actor*)a.actor)->ptr40);
+            fn_8016D864(&box2, ((Actor*)b.actor)->ptr40);
+            if (ModelBoneHitBox(&box1, &m1, &box2, &m2)) {
+                return arg[3] = 1;
+            }
         }
-        if (!SendMsg(arg[2], 0x400, &b)) {
-            arg[3] = 0;
-            return 0;
-        }
-        Mtx34 m1, m2;
-        ActorGetMatrix(&m1, (Actor*)a);
-        ActorGetMatrix(&m2, (Actor*)b);
-        u8 v1[0x18], v2[0x18];
-        fn_8016D864(v1, ((Actor*)a)->ptr40);
-        fn_8016D864(v2, ((Actor*)b)->ptr40);
-        if (fn_80018674(v1, &m1, v2, &m2)) {
-            arg[3] = 1;
-            return 1;
-        }
-        arg[3] = 0;
-        return 0;
+        return arg[3] = 0;
     }
     }
     return 0;

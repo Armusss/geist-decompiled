@@ -1184,6 +1184,7 @@ int AnimTrackFileGroups(void* data, int size) {
     }
     if (lbl_804D4640->pad0 != 1) {
         lbl_804D4640 = 0;
+        return 1;
     }
     return 1;
 }

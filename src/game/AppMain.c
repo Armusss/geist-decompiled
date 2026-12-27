@@ -122,13 +122,11 @@ void ChunkNop(float dt)
 
 int ChunkTableWalk(void)
 {
-    int i;
     int j;
-    CountEntry* e;
+    int i;
     sTableCount = 11;
-    e = lbl_803983C0;
-    for (i = 0; i < 11; i++, e++) {
-        for (j = 0; j < e->mCount; j++) {
+    for (i = 0; i < 11; i++) {
+        for (j = 0; j < lbl_803983C0[i].mCount; j++) {
         }
     }
     return j;
