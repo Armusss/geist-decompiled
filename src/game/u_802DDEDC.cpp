@@ -94,7 +94,7 @@ extern "C" void fn_802E1C10(int* m);
 extern "C" void fn_802E1C1C(int* m);
 extern "C" void fn_802E1C48(int* m, int chan, CardSaveDesc* desc, void* workArea);
 extern "C" int fn_802E29F0(void);
-extern "C" int fn_802E29F8(Actor* a, Beh* beh, int msg);
+extern "C" int fn_802E29F8(void* owner, Beh* beh, int msg);
 extern "C" int fn_802E2C30(Actor* a, Beh* beh);
 extern "C" int fn_802E2D98(void* unused, Beh* beh);
 extern "C" int fn_802E2DD0(Actor* a, Beh* beh);
@@ -2502,10 +2502,11 @@ static inline void AimChange(Actor* a, BehData* d) {
     AimEnter(a, d);
 }
 
-int fn_802E29F8(Actor* a, Beh* beh, int msg) {
+int fn_802E29F8(void* owner, Beh* beh, int msg) {
     if (beh == NULL) {
         return 0;
     }
+    Actor* a = (Actor*)owner;
     BehData* d = beh->data;
     switch (msg) {
     case 0:
