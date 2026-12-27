@@ -2026,40 +2026,35 @@ extern "C" int fn_80178D54(void* ownerArg, void* behArg, int msg) {
     block = ((GunAimBeh80178D54*)behArg)->block;
     switch (msg) {
     case 1:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 4;
+        } else {
             return 0;
         }
-        block->next = 4;
         break;
     case 2:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 5;
+        } else {
             return 0;
         }
-        block->next = 5;
         break;
     case 3:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 6;
+        } else {
             return 0;
         }
-        block->next = 6;
         break;
     case 4:
-        if (block->state != 0) {
+        if (block->state == 0) {
+            block->next = 7;
+        } else {
             return 0;
         }
-        block->next = 7;
         break;
     case 0x1b83833f:
         block->flags |= 0x10;
-        break;
-    case 0xe6b71bcc:
-    case 0x968cbe3d:
-        if ((block->flags & 0x20) != 0) {
-            return 0;
-        }
-        block->flags |= 0x20;
-        Fn800F7F5C(owner->field8EC, owner->field8F0, 0x968cbe3d,
-                   OwnerId((Owner*)ownerArg), 0, owner->field138);
         break;
     case 0xf829db93:
     case 0x20ee36:
@@ -2075,6 +2070,15 @@ extern "C" int fn_80178D54(void* ownerArg, void* behArg, int msg) {
             block->flags &= ~0x100;
             block->time = 7673845534663173472256.0;
         }
+        break;
+    case 0xe6b71bcc:
+    case 0x968cbe3d:
+        if ((block->flags & 0x20) != 0) {
+            return 0;
+        }
+        block->flags |= 0x20;
+        Fn800F7F5C(owner->field8EC, owner->field8F0, 0x968cbe3d,
+                   OwnerId((Owner*)ownerArg), 0, owner->field138);
         break;
     }
     return 1;
