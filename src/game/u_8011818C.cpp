@@ -1863,24 +1863,23 @@ int ItemStorePickPreferredHandle(void* owner)
     float bestPlain = 100000.0f;
     float bestSpecial = 100000.0f;
     float bestCarried = 100000.0f;
+    int count;
+    int i;
     int foundPlain = -1;
     int foundSpecial = -1;
     int foundCarried = -1;
-    int count;
-    int i;
 
     count = fn_800B93DC(&table, 4, handles, 32, 1);
     if (count == 0) {
         return -1;
     }
     for (i = 0; i < count; i++) {
-        int handle = handles[i];
         void* actor;
         int kind;
         float dist;
 
-        int group = QueryName(handle, 0x33032FA9);
-        int target = QueryName(handle, 0x7C18FE9E);
+        int group = QueryName(handles[i], 0x33032FA9);
+        int target = QueryName(handles[i], 0x7C18FE9E);
 
         if (group != 1) {
             continue;
@@ -1911,20 +1910,20 @@ int ItemStorePickPreferredHandle(void* owner)
         case 0x020C054A:
         case -0x59FD581A:
             if (dist < bestSpecial) {
-                foundSpecial = handle;
+                foundSpecial = handles[i];
                 bestSpecial = dist;
             }
             break;
         case -0x7477138:
         case 0x7990FA64:
             if (dist < bestCarried) {
-                foundCarried = handle;
+                foundCarried = handles[i];
                 bestCarried = dist;
             }
             break;
         default:
             if (dist < bestPlain) {
-                foundPlain = handle;
+                foundPlain = handles[i];
                 bestPlain = dist;
             }
             break;
