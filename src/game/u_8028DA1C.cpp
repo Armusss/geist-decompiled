@@ -337,12 +337,13 @@ int HostDriveMsg(int msg, int* data) {
         int key;
 
         a = (Actor*)data[0];
+        b = a->beh;
         if (data[3] != a->id) {
             return 1;
         }
         key = data[1];
         if (key == 0x46341C3A || key == 0x239807 || key == 0x4A5C9FC) {
-            fn_800CB8BC(a, a->type, a->beh->unk10, a->i26C);
+            fn_800CB8BC(a, a->type, b->unk10, a->i26C);
         }
         if (data[1] == 0x1B83833F && (fn_8008DCDC(a->anim, 0, 0, 0) & 0x10) != 0) {
             if (a->state220 == 4) {
@@ -365,55 +366,59 @@ int HostDriveMsg(int msg, int* data) {
         u32 magic;
 
         b = m->actor->beh;
-        if (b == 0) {
+        if (b != 0) {
+            if (m->left < 0x44) {
+                m->ok = 0;
+                return 1;
+            }
+            magic = HostDriveMagic();
+            memcpy(m->ptr, &magic, 4);
+            m->used += 4;
+            m->left -= 4;
+            m->ptr += 4;
+            memcpy(m->ptr, b, 0x40);
+            m->used += 0x40;
+            m->left -= 0x40;
+            m->ptr += 0x40;
             return 1;
         }
-        if (m->left < 0x44) {
-            m->ok = 0;
-            return 1;
-        }
-        magic = HostDriveMagic();
-        memcpy(m->ptr, &magic, 4);
-        m->used += 4;
-        m->left -= 4;
-        m->ptr += 4;
-        memcpy(m->ptr, b, 0x40);
-        m->used += 0x40;
-        m->left -= 0x40;
-        m->ptr += 0x40;
         return 1;
     }
     case 0x7103: {
         StreamMsg* m = (StreamMsg*)data;
 
         b = m->actor->beh;
-        if (b == 0) {
-            return 1;
-        }
-        if (m->used < 0x44) {
-            m->ok = 0;
-            return 1;
-        }
-        {
-            int good;
-
-            if (m->used < 4) {
-                good = 0;
-            } else {
-                u32* p = (u32*)m->ptr;
-
-                m->used += 4;
-                m->left -= 4;
-                m->ptr += 4;
-                good = (*p == HostDriveMagic());
-            }
-            if (!good) {
+        if (b != 0) {
+            if (m->used < 0x44) {
+                m->ok = 0;
                 return 1;
             }
+            {
+                int good;
+
+                if (m->used < 4) {
+                    good = 0;
+                } else {
+                    u32* p = (u32*)m->ptr;
+
+                    m->used += 4;
+                    m->left -= 4;
+                    m->ptr += 4;
+                    if (*p == HostDriveMagic()) {
+                        good = 1;
+                    } else {
+                        good = 0;
+                    }
+                }
+                if (!good) {
+                    return 1;
+                }
+            }
+            memcpy(b, m->ptr, 0x40);
+            m->used -= 0x40;
+            m->ptr += 0x40;
+            return 1;
         }
-        memcpy(b, m->ptr, 0x40);
-        m->used -= 0x40;
-        m->ptr += 0x40;
         return 1;
     }
     case 0x803:
