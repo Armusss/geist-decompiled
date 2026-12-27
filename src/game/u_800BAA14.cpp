@@ -1427,7 +1427,7 @@ int NavItemEvent(int msg, void* data) {
 
 // NavRouteMsg: message handler for the route records; gets and sets the route flags.
 int NavRouteMsg(int index, int msg, RouteMsg* out) {
-    if (index < 0 || gRoutes->count < index) {
+    if (index < 0 || index > gRoutes->count) {
         return 0;
     }
     out->route = gRouteList[index];
@@ -1448,27 +1448,29 @@ int NavRouteMsg(int index, int msg, RouteMsg* out) {
     }
     case 0x41E: {
         RouteInfo* route = out->route;
-        if (out->tag != 0x5E79B514) {
-            return 0;
+        switch (out->tag) {
+        case 0x5E79B514:
+            if (route->flags & 2) {
+                out->value = 1;
+            } else {
+                out->value = 0;
+            }
+            return 1;
         }
-        if (route->flags & 2) {
-            out->value = 1;
-        } else {
-            out->value = 0;
-        }
-        return 1;
+        return 0;
     }
     case 0x41D: {
         RouteInfo* route = out->route;
-        if (out->tag != 0x5E79B514) {
-            return 0;
+        switch (out->tag) {
+        case 0x5E79B514:
+            if (out->value != 0) {
+                route->flags |= 2;
+            } else {
+                route->flags &= ~2;
+            }
+            return 1;
         }
-        if (out->value == 0) {
-            route->flags &= ~2;
-        } else {
-            route->flags |= 2;
-        }
-        return 1;
+        return 0;
     }
     }
     return 0;
@@ -1493,27 +1495,29 @@ int NavRouteEvent(int msg, RouteMsg* data) {
     }
     case 0x41E: {
         RouteInfo* route = data->route;
-        if (data->tag != 0x5E79B514) {
-            return 0;
+        switch (data->tag) {
+        case 0x5E79B514:
+            if (route->flags & 2) {
+                data->value = 1;
+            } else {
+                data->value = 0;
+            }
+            return 1;
         }
-        if (route->flags & 2) {
-            data->value = 1;
-        } else {
-            data->value = 0;
-        }
-        return 1;
+        return 0;
     }
     case 0x41D: {
         RouteInfo* route = data->route;
-        if (data->tag != 0x5E79B514) {
-            return 0;
+        switch (data->tag) {
+        case 0x5E79B514:
+            if (data->value != 0) {
+                route->flags |= 2;
+            } else {
+                route->flags &= ~2;
+            }
+            return 1;
         }
-        if (data->value == 0) {
-            route->flags &= ~2;
-        } else {
-            route->flags |= 2;
-        }
-        return 1;
+        return 0;
     }
     }
     return 0;
