@@ -436,10 +436,11 @@ int SkinnedActorUpdateBehaviour(void* owner)
         color.w = lbl_804D3540 * t;
 
         if ((beh->mFlags & 2) || (beh->mFlags & 1)) {
+            float alpha = beh->mFxTimer;
             color.y = 0.0f;
             color.x = 1.0f;
             color.z = 0.0f;
-            color.w = beh->mFxTimer;
+            color.w = alpha;
         } else if (beh->mFlags & 0x10) {
             color.x = 0.0f;
             color.y = 0.0f;
