@@ -54,6 +54,11 @@ struct ActorDef {
     u32 asset2;         // 0x30
     u32 unk34;          // 0x34
 };
+// A spawned (0x168-byte) actor record.
+struct SpawnedActor {
+    char actor[0x130];
+    ActorDef spawn;     // 0x130
+};
 // Two views share the name (include/game/actor.h): the world-object actor (def/info/type at +0x80..+0x88)
 // and the character (float position at +0x84, conditions at +0x270).
 struct WorldView {
@@ -899,8 +904,10 @@ extern "C" Actor* fn_800C7E80(ActorDef* def)
     a = (Actor*)PoolAlloc(lbl_804D48DC, 0x168, lbl_804D48E0, 0x20);
     if (a != 0) {
         handle = (((((u8*)a - lbl_804D48DC) / 0x168) + lbl_804D48E4) & 0xFFFFFF) | 0x1000000;
-        memcpy((u8*)a + 0x130, def, sizeof(ActorDef));
-        if (ActorSetup(a, (ActorDef*)((u8*)a + 0x130), obj, type, handle) != 0) {
+        SpawnedActor* rec = (SpawnedActor*)a;
+
+        memcpy(&rec->spawn, def, sizeof(ActorDef));
+        if (ActorSetup(a, &rec->spawn, obj, type, handle) != 0) {
             a->flags |= 0x10000000;
         }
     } else {
