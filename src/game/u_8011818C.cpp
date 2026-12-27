@@ -1954,13 +1954,13 @@ int ItemStorePickRandomHandle(void* owner)
     start = Rand() % count;
     for (i = start; i < start + count; i++) {
         int handle = handles[i % count];
-        int target;
+        int kind = QueryName(handle, 0x33032FA9);
+        int target = QueryName(handle, 0x7C18FE9E);
         void* actor;
 
-        if (QueryName(handle, 0x33032FA9) != 1) {
+        if (kind != 1) {
             continue;
         }
-        target = QueryName(handle, 0x7C18FE9E);
         if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
