@@ -192,13 +192,13 @@ inline void IVecToVec(Vec3* out, IVec3* in) {
 inline void FireGroupLight(FireGroup* g) {
     int n = 0;
     if (g != 0) {
+        MsgResult r;
         Vec3 c;
         int i;
         c.x = 0.0f;
         c.y = 0.0f;
         c.z = 0.0f;
         for (i = 0; i < 4; i++) {
-            MsgResult r;
             if (g->members[i] != -1 && SendMsg(g->members[i], 0x400, &r) && r.p != 0 &&
                 ActorFn80022FD8((Actor*)r.p)) {
                 Actor* a = (Actor*)r.p;
@@ -413,6 +413,15 @@ extern "C" void fn_801D1054(Actor* actor, float dt) {
     }
 }
 
+// Message 0x415: play an animation.
+struct PlayAnimMsg {
+    Actor* actor;  // 0x00
+    int anim;      // 0x04
+    int arg;       // 0x08
+    int custom;    // 0x0C
+    int params[1]; // 0x10
+};
+
 extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
     int* d = (int*)data;
     Actor* actor = (Actor*)d[0];
@@ -460,8 +469,9 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
         return 1;
     }
     case 0x407:
-        if (d[5] == 0x11A6B) {
-            if ((unsigned long)d[2] >> 24 == 2) {
+        switch (d[5]) {
+        case 0x11A6B:
+            if ((int)((unsigned long)d[2] >> 24) == 2) {
                 Actor* from = (Actor*)fn_80049888(d[2]);
                 Vec3 seg[2];
                 IVecToVec(&seg[0], &actor->place.pos);
@@ -477,28 +487,33 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
                 }
             }
             break;
+        default:
+            return 1;
         }
-        return 1;
+        break;
     case 1:
         return 0;
     case 3:
     case 4:
         return 0;
-    case 0x415:
-        if (d[1] != -1) {
+    case 0x415: {
+        PlayAnimMsg* m = (PlayAnimMsg*)data;
+
+        if (m->anim != -1) {
             int r;
 
-            if (d[3] != 0) {
-                r = fn_802127A0(actor->handle, d[1], d[2], d + 4, 1, 0, 0);
+            if (m->custom != 0) {
+                r = fn_802127A0(actor->handle, m->anim, m->arg, m->params, 1, 0, 0);
             } else {
-                r = fn_80212814(actor->handle, d[1], d[2], 1, 0, 0);
+                r = fn_80212814(actor->handle, m->anim, m->arg, 1, 0, 0);
             }
             fn_801D1A48(f);
             fn_801D1D3C(f);
-            SendMsg(f->group->light, 0x415, data);
+            SendMsg(f->group->light, 0x415, m);
             return r;
         }
         return fn_8021284C(actor->handle);
+    }
     case 6: {
         short tex[9];
 
@@ -525,7 +540,6 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
         }
         break;
     }
-    case 0:
     case 2:
     case 5:
     case 0x41E:
