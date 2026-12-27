@@ -842,15 +842,15 @@ int HydraGetNextState(Actor* actor)
                 int* targetOffset;
 
                 memset(&msg, 0, 0x5c);
+                hitBox = (BoneHitBox*)(hitBoxes + bone * 0x30);
                 msg.mUnk14 = 0x1f336d;
+                msg.mUnk0C = 0.001f * (10000.0f * actor->mDeltaTime);
                 msg.mUnk4C = 1.0f;
                 msg.mUnk3C = msg.mUnk40 = msg.mUnk44 = -1;
-                msg.mUnk0C = 0.001f * (10000.0f * actor->mDeltaTime);
                 msg.mTarget = target;
                 msg.mOwner = actor;
                 msg.mModel = actor->mModel;
 
-                hitBox = (BoneHitBox*)(hitBoxes + bone * 0x30);
                 msg.mBonePosX = (int)hitBox->mPosX;
                 msg.mBonePosY = (int)hitBox->mPosY;
                 msg.mBonePosZ = (int)hitBox->mPosZ;
