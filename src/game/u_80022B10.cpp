@@ -160,14 +160,10 @@ void DebugDrawSphereWire(int cr, int cg, int cb, f32 cx, f32 cy, f32 cz,
         src += 15;
         p += 5;
     }
-    const s32* tri = lbl_803422E0;
-    for (int i = 0; i < 32; i++, tri += 3) {
-        int a = tri[0];
-        int b = tri[1];
-        int c = tri[2];
-        fn_800090BC(&v[a], &v[b], (u8)cr, (u8)cg, (u8)cb);
-        fn_800090BC(&v[b], &v[c], (u8)cr, (u8)cg, (u8)cb);
-        fn_800090BC(&v[c], &v[a], (u8)cr, (u8)cg, (u8)cb);
+    for (int i = 0; i < 32; i++) {
+        fn_800090BC(&v[lbl_803422E0[i * 3 + 0]], &v[lbl_803422E0[i * 3 + 1]], (u8)cr, (u8)cg, (u8)cb);
+        fn_800090BC(&v[lbl_803422E0[i * 3 + 1]], &v[lbl_803422E0[i * 3 + 2]], (u8)cr, (u8)cg, (u8)cb);
+        fn_800090BC(&v[lbl_803422E0[i * 3 + 2]], &v[lbl_803422E0[i * 3 + 0]], (u8)cr, (u8)cg, (u8)cb);
     }
 }
 
