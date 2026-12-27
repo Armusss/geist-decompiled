@@ -460,8 +460,9 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
         return 1;
     }
     case 0x407:
-        if (d[5] == 0x11A6B) {
-            if ((unsigned long)d[2] >> 24 == 2) {
+        switch (d[5]) {
+        case 0x11A6B:
+            if ((int)((unsigned long)d[2] >> 24) == 2) {
                 Actor* from = (Actor*)fn_80049888(d[2]);
                 Vec3 seg[2];
                 IVecToVec(&seg[0], &actor->place.pos);
@@ -525,7 +526,6 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
         }
         break;
     }
-    case 0:
     case 2:
     case 5:
     case 0x41E:
