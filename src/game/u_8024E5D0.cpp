@@ -1866,7 +1866,7 @@ int HostRideSkinUpdate(void* msgArg, int arg)
     blend = fn_8003A1F0(anim, actor->unk0f0, ModelAnimate(actor->unk0cc, 0, 0));
     skin = (Skin*)&msg->unk10;
     if (beh->unk31 != 0) {
-        blend = SkinBlendTint(skin, 0, 0, 0xff, HostClamp01((float)beh->unk31 / lbl_804D9D84 * lbl_804D9DBC));
+        skin = (Skin*)SkinBlendTint(skin, 0, 0, 0xff, HostClamp01((float)beh->unk31 / lbl_804D9D84 * lbl_804D9DBC));
     }
     if (actor->unk8f8 == 6) {
         float total = (float)fn_800BA84C(9);
