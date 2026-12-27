@@ -544,12 +544,17 @@ u32 fn_80010000(int id) {
     return 0;
 }
 
-void TextureReleaseAll() {
-    lbl_804D4144 = 1;
+// Evidence for the helper: retail starts the loop with `li r30,0; mr r28,r30`, an inline's locals.
+static inline void TextureSlotsFinish() {
     for (int i = 0; i < lbl_804D413C; i++) {
         TexSlot* slot = &lbl_804D4138[i];
         GunStateFinish8017BC5C(&slot->state);
     }
+}
+
+void TextureReleaseAll() {
+    lbl_804D4144 = 1;
+    TextureSlotsFinish();
     TextureFlushReleases();
 }
 

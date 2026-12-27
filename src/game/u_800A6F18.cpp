@@ -1816,7 +1816,10 @@ void ActorAimOffset3D(void* self, float* pos, float* outAngle, float* outDist)
     }
     low = (dx < dy) ? dx : dy;
     sum = dx + dy + dz;
-    *outDist = sum - ((low < dz) ? dz : low) / 3.0f;
+    if (low >= dz) {
+        dz = low;
+    }
+    *outDist = sum - dz / 3.0f;
 }
 
 // Probe callback for the vertical cast: let the hit object's query method

@@ -70,6 +70,8 @@ struct ActorC4Data {
     int mUnk1C;               // 0x1C
     u8 mUnk20[0x30 - 0x20];   // 0x20
     u32 mValue30;             // 0x30
+    u8 mUnk34[0xC0 - 0x34];   // 0x34
+    float mUnkC0;             // 0xC0
 };
 
 struct Actor {
@@ -1245,8 +1247,21 @@ int HydraEnterBehaviourState3(Actor* actor)
 }
 
 // Retail's turn clamp compares, branches around the branch and copies, as these inline helpers do.
-inline float Min(float a, float b) { return a < b ? a : b; }
-inline float Max(float a, float b) { return a > b ? a : b; }
+// Early-return forms: retail branches `bge; b; fmr` in SkinnedActorUpdateModel.
+inline float Min(float a, float b)
+{
+    if (a < b) {
+        return a;
+    }
+    return b;
+}
+inline float Max(float a, float b)
+{
+    if (a > b) {
+        return a;
+    }
+    return b;
+}
 
 // Advances the skinned actor's model animation and rebuilds its placement
 // matrix. While condition 0xC is set the matrix comes from a skeleton bone (or
@@ -1261,9 +1276,8 @@ void SkinnedActorUpdateModel(Actor* actor)
     Mtx34 actorMtx;
     int* ipos;
     float* placePos;
-    float speed;
     float angle;
-    float step;
+    float speed;
     float scale;
     int anim;
 
@@ -1332,18 +1346,16 @@ void SkinnedActorUpdateModel(Actor* actor)
 
     angle = actor->mUnk284;
     if (actor->mUnk26C == 1) {
-        speed = *(float*)((u8*)actor->mDataC4 + 0xC0) * 0.5f;
+        speed = 0.5f * actor->mDataC4->mUnkC0;
     } else if (angle > 80.0f || angle < -80.0f) {
-        speed = 3.0f * *(float*)((u8*)actor->mDataC4 + 0xC0);
+        speed = 3.0f * actor->mDataC4->mUnkC0;
     } else {
-        speed = *(float*)((u8*)actor->mDataC4 + 0xC0);
+        speed = actor->mDataC4->mUnkC0;
     }
     if (angle > 1.1920929e-07f) {
-        step = Min(speed * actor->mDeltaTime / 1000.0f, angle);
-        actor->mAngles.z = actor->mAngles.z + step;
+        actor->mAngles.z += Min(speed * actor->mDeltaTime / 1000.0f, angle);
     } else if (angle < -1.1920929e-07f) {
-        step = Max(-(speed * actor->mDeltaTime / 1000.0f), angle);
-        actor->mAngles.z = actor->mAngles.z + step;
+        actor->mAngles.z += Max(-(speed * actor->mDeltaTime / 1000.0f), angle);
     }
 
     if (HasCondition(actor->mCondition, 0) != 0) {

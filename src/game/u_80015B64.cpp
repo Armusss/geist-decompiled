@@ -592,8 +592,9 @@ int ModelBoneHitTest(int model, char* shapes, int a, int b) {
     fn_80008E34(9);
     int found = 0;
     int count = ModelBoneCount(model);
-    SBox* pos = ModelBoneBoxes(model);
+    SBox* boxes = ModelBoneBoxes(model);
     unsigned short* nodes = (unsigned short*)fn_80037B6C(model);
+    SBox* pos = boxes;
     int i;
 
     for (i = 0; i < count; i++) {
@@ -703,7 +704,7 @@ int ModelBoneHitNearest(int a, int b, int model, int shapes, int* outBone, Vec3*
 // Tests the model's bones against the shape list and returns the closest hit.
 int ModelBoneHitSweep(int a, int b, int model, int shapes, int* outBone, int* outNode,
                       Vec3* outPos, Vec3* outNormal, unsigned int* shape, int* outModel) {
-    Box boxes[256];
+    Box boxes[254];
     BoneHitResult best;
     BoneHitResult cand;
     float dist;

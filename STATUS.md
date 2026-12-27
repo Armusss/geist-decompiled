@@ -1536,6 +1536,18 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
 - First-member riddle (fn_801AEEF0, fn_800CCA88, fn_800CCFE8): only x is loaded again before `v.x += ..`. Tried: direct, VecSub with const / plain pointers, in-place inline, float[3].
 - u_80237690 fn_802376BC 107: word loop, second counter, inlines, slot by index, pool struct, Get() are all worse (176-179). TweenMsg stays 5. [p116: solved, unit linked]
 
+### 2026-12-27 opus-1 (Sonnet worker, p121) notes
+
+- Matched: TextureReleaseAll (u_8000F2F0) and TurfShutdown, both with a loop moved into a static inline
+  (retail `li rA,0; mr rB,rA`).
+- Improved (diffs): ModelBoneHitTest 50->18, ModelBoneHitSweep 141->136, ActorAimOffset3D 23->8 (fuzzy % fell
+  98.6->97.7), HudMsgDispatch 63->31, ItemStorePick Random 90->13 / Closest 128->15 / Preferred 176->42,
+  SkinnedActorUpdateModel 29->2, fn_802A5C5C 10->7, HostUpdateBehaviour 41->2, HostHandleMessage 40->2.
+- Shapes that helped: early-return Min/Max inline gives `bge; b; fmr`; two queries made before either is
+  tested; declaration order of a pointer against the typed host.
+- Tried without result: RideUpdate/RideInit switch tree (`cmpwi 1; beq; bge; cmpwi 3`), HostAddLinkOffset
+  first test (`bne; b; li`), ModInfo fn_8003B400 (retail keeps a dead first store of the size globals).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

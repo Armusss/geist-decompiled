@@ -234,13 +234,13 @@ int HostHandleMessage(int msg, void* payload)
         }
         return 0;
     case 0x401:
-        data->f10 = data->host->field904;
-        data->f14 = (float)data->host->anim->unk30;
+        data->f10 = host->field904;
+        data->f14 = (float)host->anim->unk30;
         return 1;
     case 0x400:
         data->hash = OwnerId((Owner*)data->host);
         data->value = host->field904 > 0.0f ? 1 : 0;
-        data->f10 = (float)(HostFireBlocked(behaviour) != 0);
+        data->f10 = HostFireBlocked(behaviour) ? 1 : 0;
         data->f14 = lbl_804DA5F0;
         data->i18 = 2;
         data->i1c = 0;
@@ -320,13 +320,14 @@ void ConditionSetBit(void* state, int bit, int value);
 // 0x802911AC: per-frame update of the host's behaviour state.
 int HostUpdateBehaviour(void* owner)
 {
+    HostBehaviour* behaviour;
     Host* host = (Host*)owner;
 
     if (host == 0) {
         return 0;
     }
 
-    HostBehaviour* behaviour = host->behaviour;
+    behaviour = host->behaviour;
     Host* weapon = (Host*)behaviour->weapon;
 
     behaviour->field20 = behaviour->field1c - host->field904;
