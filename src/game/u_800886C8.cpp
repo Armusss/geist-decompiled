@@ -367,6 +367,28 @@ void DebugPrintf(const char* fmt, ...);
 extern "C" unsigned int fn_800102F8(unsigned int key);
 extern "C" void fn_800102C8(unsigned int key, unsigned int flags);
 
+// Normalizes `src` into `dst`; a vector shorter than the epsilon gives zero. C stand-in for the shared
+// VecNormalize block.
+static inline void FxNormalize(float* dst, const float* src)
+{
+    float az = __fabsf(src[2]);
+    float ay = __fabsf(src[1]);
+    float ax = __fabsf(src[0]);
+    if ((ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f) == 0) {
+        dst[0] = 0.0f;
+        dst[1] = 0.0f;
+        dst[2] = 0.0f;
+    } else {
+        float x = src[0];
+        float y = src[1];
+        float z = src[2];
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst[0] = x * r;
+        dst[1] = y * r;
+        dst[2] = z * r;
+    }
+}
+
 // Fetches the scroll source selected by the low 12 bits of the caller's key, or
 // null when scrolling is disabled or the key is out of range. Names are
 // descriptive guesses.
@@ -779,27 +801,7 @@ int FxBuildScrollItemTransform(int* out, int* in, int* item)
     dir[1] = fn_800A1418((float)(lbl_804D470C * item[4]) / 4096.0f);
     dir[2] = fn_800A1394((float)(lbl_804D470C * item[5]) / 4096.0f);
 
-    count = 0;
-    if (fabsf(dir[2]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dir[0]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dir[1]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (count == 0) {
-        dir[0] = 0.0f;
-        dir[1] = 0.0f;
-        dir[2] = 0.0f;
-    } else {
-        len = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-        inv = 1.0f / sqrtf(len);
-        dir[0] *= inv;
-        dir[1] *= inv;
-        dir[2] *= inv;
-    }
+    FxNormalize(dir, dir);
 
     row->unk38 = -0x20;
     fn_80112D84(&anim, 0x107, buffer, 1.0f);
@@ -1035,27 +1037,7 @@ int FxBuildScreenScrollItemWave(int* out, int* in, int* item)
     dir[1] = lbl_80441620[1] - lbl_80441614[1];
     dir[2] = lbl_80441620[2] - lbl_80441614[2];
 
-    count = 0;
-    if (fabsf(dir[2]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dir[0]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dir[1]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (count == 0) {
-        dir[0] = 0.0f;
-        dir[1] = 0.0f;
-        dir[2] = 0.0f;
-    } else {
-        len = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-        inv = 1.0f / sqrtf(len);
-        dir[0] *= inv;
-        dir[1] *= inv;
-        dir[2] *= inv;
-    }
+    FxNormalize(dir, dir);
 
     dir[0] = 0.5f *
                  fn_80017084((float)(lbl_804D470C * item[4]) / 4096.0f) + dir[0];
@@ -1064,27 +1046,7 @@ int FxBuildScreenScrollItemWave(int* out, int* in, int* item)
     dir[2] = 0.5f *
                  fn_80017084((float)(lbl_804D470C * item[6]) / 4096.0f) + dir[2];
 
-    count = 0;
-    if (fabsf(dir[2]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dir[0]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dir[1]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (count == 0) {
-        dir[0] = 0.0f;
-        dir[1] = 0.0f;
-        dir[2] = 0.0f;
-    } else {
-        len = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-        inv = 1.0f / sqrtf(len);
-        dir[0] *= inv;
-        dir[1] *= inv;
-        dir[2] *= inv;
-    }
+    FxNormalize(dir, dir);
 
     row->unk38 = -0x20;
     fn_80112D84(&anim, 0x101, buffer, 1.0f);
@@ -1282,26 +1244,16 @@ int FxBuildScreenScrollItemsTex(int* out, int* in, int* item)
         dy = lbl_80441620[1] - lbl_80441614[1];
         dz = lbl_80441620[2] - lbl_80441614[2];
 
-        count = 0;
-        if (fabsf(dz) > 1.1920929e-07f) {
-            count++;
-        }
-        if (fabsf(dx) > 1.1920929e-07f) {
-            count++;
-        }
-        if (fabsf(dy) > 1.1920929e-07f) {
-            count++;
-        }
-        if (count == 0) {
-            dx = 0.0f;
-            dy = 0.0f;
-            dz = 0.0f;
-        } else {
-            len = dx * dx + dy * dy + dz * dz;
-            inv = 1.0f / sqrtf(len);
-            dx *= inv;
-            dy *= inv;
-            dz *= inv;
+        {
+            float d[3];
+
+            d[0] = dx;
+            d[1] = dy;
+            d[2] = dz;
+            FxNormalize(d, d);
+            dx = d[0];
+            dy = d[1];
+            dz = d[2];
         }
         row->dirX = dx * -1.0f;
         row->dirY = dy * -1.0f;
@@ -1396,26 +1348,13 @@ int FxBuildScrollItemAlongSegment(int* out, int* in, int* item)
     dx = lbl_80441620[0] - lbl_80441614[0];
     dy = lbl_80441620[1] - lbl_80441614[1];
 
-    count = 0;
-    if (fabsf(dz) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dx) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dy) > 1.1920929e-07f) {
-        count++;
-    }
-    if (count == 0) {
-        anim.rows[anim.index].dirX = 0.0f;
-        anim.rows[anim.index].dirY = 0.0f;
-        anim.rows[anim.index].dirZ = 0.0f;
-    } else {
-        len = dx * dx + dy * dy + dz * dz;
-        inv = 1.0f / sqrtf(len);
-        anim.rows[anim.index].dirX = dx * inv;
-        anim.rows[anim.index].dirY = dy * inv;
-        anim.rows[anim.index].dirZ = dz * inv;
+    {
+        float d[3];
+
+        d[0] = dx;
+        d[1] = dy;
+        d[2] = dz;
+        FxNormalize(&anim.rows[anim.index].dirX, d);
     }
 
     anim.rows[anim.index].dirX *= -1.0f;
@@ -1501,27 +1440,7 @@ int FxBuildScrollItemWaveAtClock(int* out, int* in, int* item)
     dir[1] = lbl_80441620[1] - lbl_80441614[1];
     dir[2] = lbl_80441620[2] - lbl_80441614[2];
 
-    count = 0;
-    if (fabsf(dir[2]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dir[0]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (fabsf(dir[1]) > 1.1920929e-07f) {
-        count++;
-    }
-    if (count == 0) {
-        dst[0] = 0.0f;
-        dst[1] = 0.0f;
-        dst[2] = 0.0f;
-    } else {
-        len = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-        inv = 1.0f / sqrtf(len);
-        dst[0] = dir[0] * inv;
-        dst[1] = dir[1] * inv;
-        dst[2] = dir[2] * inv;
-    }
+    FxNormalize(dst, dir);
 
     if (item[4] != 0 || item[5] != 0 || item[6] != 0) {
         phase = 3.6e+02f *
@@ -1533,27 +1452,7 @@ int FxBuildScrollItemWaveAtClock(int* out, int* in, int* item)
         dst[1] = 0.25f * fn_800A1394(3.0f * phase + 45.0f) + dst[1];
         dst[2] = 0.25f * fn_800A1394(2.0f * phase + 65.0f) + dst[2];
 
-        count = 0;
-        if (fabsf(dst[2]) > 1.1920929e-07f) {
-            count++;
-        }
-        if (fabsf(dst[0]) > 1.1920929e-07f) {
-            count++;
-        }
-        if (fabsf(dst[1]) > 1.1920929e-07f) {
-            count++;
-        }
-        if (count == 0) {
-            dst[0] = 0.0f;
-            dst[1] = 0.0f;
-            dst[2] = 0.0f;
-        } else {
-            len = dst[0] * dst[0] + dst[1] * dst[1] + dst[2] * dst[2];
-            inv = 1.0f / sqrtf(len);
-            dst[0] *= inv;
-            dst[1] *= inv;
-            dst[2] *= inv;
-        }
+        FxNormalize(dst, dst);
     }
 
     row->unk38 = -0x20;
