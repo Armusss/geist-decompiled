@@ -14,6 +14,13 @@
 #include "game/string.h"
 #include "game/msg.h"
 
+// From a shared header: names of the ghost actions (unused here). They open this file's string pool
+// at 0x80349BA4, followed by "Rivet Panel", which nothing in the DOL references.
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+static const char* sRivetPanelName[] = {"Rivet Panel"};
+
 typedef unsigned long u32;
 typedef unsigned short u16;
 typedef unsigned char u8;
