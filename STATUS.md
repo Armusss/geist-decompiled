@@ -188,6 +188,24 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2026-12-28 opus-1 p133 (Sonnet)
+
+- Matched: ModInfo fn_8003B538; u_80153C10 fn_801554E0; u_800FDDE4 HudMsgQuery (fn_80153B9C takes the handle).
+- Closer (diffs, or fuzzy % where diffs moved with a size fix): u_800FDDE4 HudMessageN/HudMessage/HudMessagePush ~180 -> 13
+  (HudPickEntry inline; left: r29/r30 swap); FearActor fn_8004E168 1136 -> 825; Cube fn_800094D8 50 -> 30; ModInfo
+  ModelSetMatrix 158 -> 75 (retail does not negate the conjugate's w); u_800F77F8 EmittersUpdate, Fn800F840C (90.5 ->
+  96.3%), Fn800F7F5C 18 -> 10, EffectEmitterInit 66 -> 52; u_800D14A8 ZoneLinkedUpdate (91.4 -> 96.4%) and ZoneDashNode
+  (88.1 -> 91.8%) (ZoneLink sub-struct at actor+0x1D64, retail switch order); u_8011818C FindItemTarget 291 -> 134;
+  u_800F396C fn_800F68AC 99 -> 85; u_800D32E8 EmitterCreate 156 -> 127; u_8023B96C RulesStart (auto_inline off for
+  RulesNop); u_80140A30 HuntBotScore 135 -> 134.
+- Tried without gain (reverted): u_80153C10 GhostFlashNotify; u_802154B0 MenuPageCloseResetPad; u_800FDDE4 HudNotifyCheck;
+  u_800B1834 fn_800B22F8, OwnerFindSoundTarget; u_800A6F18 ActorAimOffset3D, fn_800AF5D0; Msx fn_8016F950, fn_8016F818;
+  FearActor fn_80051ADC; Cube fn_80009398, fn_80007F14, fn_80008304; u_801EA880 PlayerItemBegin; u_801D4738
+  fn_801D77C4; u_800D32E8 EmitterResolveHandle; u_80159AF4 fn_80159D48; u_80290C58 HostAddLinkOffset; u_80015B64
+  ModelBoneNodeChain; Corona fn_80234BE0; u_80230504 ExtraTrailUpdate.
+- Unit-data blockers seen: u_800D32E8 PadUpdateAll (pooled .bss lbl_80452500/560/790); u_8027D3EC
+  PossessionEffectWhiteOut ("White Out" at +78 from lbl_8034B080). Details: ds/opus-1-scratch/p133-report.md.
+
 ### 2026-12-28 opus-1 p131 (Sonnet)
 
 - Matched: FearActor fn_8004D2D8 (`tid != 1 || (tid == 1 && fn != 0)`, retail tests the host byte twice);
