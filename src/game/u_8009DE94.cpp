@@ -567,10 +567,10 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
 {
     float c = fn_800A1418(angle);
     float s = fn_800A1394(angle);
+    float k = 1.0f - c;
     float x = axis->x;
     float y = axis->y;
     float z = axis->z;
-    float k = 1.0f - c;
     float xs = x * s;
     float ys = y * s;
     float zs = z * s;
