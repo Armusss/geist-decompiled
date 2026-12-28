@@ -1384,11 +1384,8 @@ void AppRenderFrame(float dt)
             }
         }
     }
-    {
-        u32 x = set->mCount ^ 1;
-        flag = (u32)(((int)x >> 1) - (x & set->mCount)) >> 31;
-    }
-    for (p = (int*)set, i = 0; i < set->mCount; i++, p++) {
+    flag = set->mCount > 1;
+    for (p = (int*)set, i = 0; i < set->mCount; p++, i++) {
         if (fn_800C5E74(i) != 0) {
             fn_80009E44(p[1], 0);
             fn_80008E5C(set->mMode);
