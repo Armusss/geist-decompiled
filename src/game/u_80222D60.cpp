@@ -673,7 +673,7 @@ int RivetSelect(RivetData* d, RivetActor* a) {
         if ((PadPressed(pl->pad, 0, down) != 0 || PadPressed(pl->pad, 2, downStick) != 0) && sel < 6) {
             sel += 3;
         }
-        if ((PadPressed(pl->pad, 0, 5) != 0 || PadPressed(pl->pad, 2, 2) != 0) && sel != (sel / 3) * 3) {
+        if ((PadPressed(pl->pad, 0, 5) != 0 || PadPressed(pl->pad, 2, 2) != 0) && sel % 3 != 0) {
             sel -= 1;
         }
         if ((PadPressed(pl->pad, 0, 6) != 0 || PadPressed(pl->pad, 2, 3) != 0) && sel % 3 != 2) {

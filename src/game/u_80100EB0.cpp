@@ -897,13 +897,13 @@ void SplineSetup(int* cfg) {
         for (i = 0; i < 0x15; i++) {
             switch (i) {
             case 2:
-                SplineSetVar(0x4b000000, 0x0e84b88b, (cfg[3] >> 2) & 1, 0);
+                SplineSetVar(0x4b000000, 0x0e83b88b, (cfg[3] >> 2) & 1, 0);
                 break;
             case 3:
                 lbl_8039F6B0[16] = (cfg[3] >> 3) & 1;
                 break;
             case 9:
-                s.hash = 0x9c3699ce;
+                s.hash = 0x9c3599ce;
                 *(int*)&s.result = (cfg[3] >> 9) & 1;
                 fn_80127274(0, &s);
                 s.hash = 0x6e9f5fb8;
@@ -915,7 +915,7 @@ void SplineSetup(int* cfg) {
                 fn_80127274(0, &s);
                 break;
             case 11:
-                s.hash = 0x78f38f77;
+                s.hash = 0x78f28f77;
                 *(int*)&s.result = (cfg[3] >> 11) & 1;
                 fn_80127274(0, &s);
                 break;
@@ -942,7 +942,7 @@ void SplineSetup(int* cfg) {
         }
         fn_800B949C(0x5a9b315c, &b1, 1, 1);
         for (i = 0; i < g->count; i++) {
-            if ((u32)g->ids[i] >> 24 == 0x13) {
+            if ((int)((u32)g->ids[i] >> 24) == 0x13) {
                 int a = fn_800A3990(g->ids[i]);
                 int r = GameEvent(-1, b1);
                 *(int*)(*(int*)(a + 200) + 0xc) = r;
@@ -950,7 +950,7 @@ void SplineSetup(int* cfg) {
         }
         fn_800B949C(0x5a9b315c, &b2, 1, 1);
         for (i = 0; i < g->count; i++) {
-            if ((u32)g->ids[i] >> 24 == 0x13) {
+            if ((int)((u32)g->ids[i] >> 24) == 0x13) {
                 int a = fn_800A3990(g->ids[i]);
                 int r = GameEvent(-1, b2);
                 *(int*)(*(int*)(a + 200) + 0xc) = r;
@@ -1118,12 +1118,12 @@ void SplineSlotSetUsed(int index) {
 
 extern "C" int fn_80153B28(int id);
 
-// Links two players into the spline race and starts their timers.
 static inline int SplineAbs(int x) {
     int s = x >> 31;
     return (x ^ s) - s;
 }
 
+// Links two players into the spline race and starts their timers.
 int SplineEntryLink(int owner, int a, int b) {
     float time = 1.0f;
     int p1;
@@ -1141,16 +1141,17 @@ int SplineEntryLink(int owner, int a, int b) {
     if (lbl_8039F6B0[12] == 0 && lbl_8039F6B0[5] != 0) {
         int out[2];
         StatRank(0xe2d6a9c0, 0, out, 1, 1);
-        if (StatGet(0xe2d6a9c0, 0, out[0]) == StatGet(0xe2d6a9c0, 0, p1)) {
+        float mine = StatGet(0xe2d6a9c0, 0, p1);
+        if (mine == StatGet(0xe2d6a9c0, 0, out[0])) {
             time = 2.0f;
         }
     }
     fn_8013FCF0(owner, p2, p1);
     if (t1 == t2) {
-        if (lbl_8039F6B0[10] != 0) {
-            int v = lbl_8039F6B0[10];
+        int v = lbl_8039F6B0[10];
+        if (v != 0) {
             if (lbl_8039F6B0[12] != 0) {
-                v = (v / SplineAbs(v)) * (1 << SplineAbs(v));
+                v = (v / __abs(v)) * (1 << __abs(v));
                 time = (float)v;
             } else {
                 time = (float)v;
@@ -1160,28 +1161,27 @@ int SplineEntryLink(int owner, int a, int b) {
         }
         return 1;
     }
-    if (lbl_8039F6B0[12] == 0) {
-        if (StatGet(0x7bfb940d, 0, p2) >= 16.0f) {
+    if (lbl_8039F6B0[12] != 0) {
+        time = StatGet(0x7bfb940d, 0, p2);
+        if (time < 1.0f) {
+            time = 1.0f;
+        } else if (time >= 16.0f) {
             time = 0.0f;
         }
     } else {
-        float d = StatGet(0x7bfb940d, 0, p2);
-        time = (d < 1.0f) ? 1.0f
-                                  : ((16.0f <= d) ? 0.0f : d);
+        if (StatGet(0x7bfb940d, 0, p2) >= 16.0f) {
+            time = 0.0f;
+        }
     }
     {
         u32 id = fn_800FD6EC(p2);
-        if (id >> 24 == 0x13) {
-            int x = fn_80116DC4(OwnerGetInfo(id));
-            if (x == 0) {
-                id = 0xffffffff;
-            } else {
-                id = *(u32*)(x + 0x38);
-            }
+        if ((int)(id >> 24) == 0x13) {
+            char* x = (char*)fn_80116DC4(OwnerGetInfo(id));
+            id = x != 0 ? *(u32*)(x + 0x38) : 0xffffffff;
         } else {
             id = fn_80153B28(id);
         }
-        if (id >> 24 == 0x13) {
+        if ((int)(id >> 24) == 0x13) {
             fn_80120C80(time, 0x7bfb940d, 0, p2);
         }
     }

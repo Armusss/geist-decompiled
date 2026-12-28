@@ -151,7 +151,7 @@ void RideInit(void*);
 void RideFree(Actor*);
 void RideUpdate(void*);
 int RideMsg(int, void*);
-void PossessedStatusInitState(Owner*);
+void PossessedStatusInitState(void*);
 void PossessedStatusFreeState(Owner*);
 void HostBehInit(Actor*);
 void HostBehFree(Actor*);

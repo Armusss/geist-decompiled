@@ -1247,24 +1247,24 @@ int GfxSetColorSrcs(int amb0, int amb1, int mat0, int mat1, GfxMaterial* out) {
 int GfxSetSrcsAndColor(int* args, GfxMaterial* out) {
     int mat0 = args[0];
     int mat1 = args[1];
-    int color = args[2];
+    GXColor color = *(GXColor*)&args[2];
     if (out != 0) {
         out->matSrc0 = mat0;
         out->matSrc1 = mat1;
-        out->matColor = *(GXColor*)&color;
+        out->matColor = color;
     }
     if (lbl_8039ECCC.src0 != mat0 || lbl_8039ECCC.src1 != mat1) {
         lbl_8039ECCC.src0 = mat0;
         lbl_8039ECCC.src1 = mat1;
         GfxPushChanCtrl();
     }
-    if (*(int*)&lbl_8039ECCC.color != color) {
-        *(int*)&lbl_8039ECCC.color = color;
-        if ((lbl_804D4C58 & 8) == 0) {
-            GXSetChanMatColor(GX_COLOR0A0, lbl_8039ECCC.color);
+    if (GfxColorNe(lbl_8039ECCC.color, color)) {
+        lbl_8039ECCC.color = color;
+        if ((lbl_804D4C58 & 8) != 0) {
+            GXSetChanMatColor(GX_COLOR1, lbl_804D2DEC);
+            GXSetChanMatColor(GX_ALPHA1, lbl_8039ECCC.color);
         } else {
-            GXSetChanMatColor(GX_COLOR0, lbl_804D2DEC);
-            GXSetChanMatColor(GX_ALPHA0, lbl_8039ECCC.color);
+            GXSetChanMatColor(GX_COLOR0A0, lbl_8039ECCC.color);
         }
     }
     return GfxBlendNeeded();

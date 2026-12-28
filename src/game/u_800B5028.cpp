@@ -1630,8 +1630,58 @@ extern "C" int fn_800B7098(u32 handle, void* object, u32 sender, int arg)
         }
     }
 
-    s32 id = (s32)data->id;
-    if (id == 0x7de5b6e) {
+    switch ((s32)data->id) {
+    case -0x73eff26c: {
+        int aimv[3];
+        ActorAim(aimv, (Actor*)entry, 1);
+        float aim[3];
+        aim[0] = (float)aimv[0];
+        aim[1] = (float)aimv[1];
+        aim[2] = (float)aimv[2];
+        NormalizeSmallVec(aim);
+
+        float off[3];
+        off[0] = (float)(*(int*)(target + 0x24) - *(int*)((u8*)entry + 0x24));
+        off[1] = (float)(*(int*)(target + 0x28) - *(int*)((u8*)entry + 0x28));
+        off[2] = (float)(*(int*)(target + 0x2c) - *(int*)((u8*)entry + 0x2c));
+        NormalizeSmallVec(off);
+
+        if (lbl_804D6E10 <= dz * dz + (dx * dx + dy * dy)) {
+            float limit = arg != 0 ? lbl_804D6E14 : lbl_804D6E18;
+            if (aim[2] * off[2] + aim[0] * off[0] + aim[1] * off[1] >
+                    limit &&
+                aim[0] * off[1] - aim[1] * off[0] < lbl_804D6E04) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case -0x9b7f9f1: {
+        int aimv[3];
+        ActorAim(aimv, (Actor*)entry, 1);
+        float aim[3];
+        aim[0] = (float)aimv[0];
+        aim[1] = (float)aimv[1];
+        aim[2] = (float)aimv[2];
+        NormalizeSmallVec(aim);
+
+        float off[3];
+        off[0] = (float)(*(int*)(target + 0x24) - *(int*)((u8*)entry + 0x24));
+        off[1] = (float)(*(int*)(target + 0x28) - *(int*)((u8*)entry + 0x28));
+        off[2] = (float)(*(int*)(target + 0x2c) - *(int*)((u8*)entry + 0x2c));
+        NormalizeSmallVec(off);
+
+        if (lbl_804D6E10 <= dz * dz + (dx * dx + dy * dy)) {
+            float limit = arg != 0 ? lbl_804D6E14 : lbl_804D6E18;
+            if (aim[2] * off[2] + aim[0] * off[0] + aim[1] * off[1] >
+                    limit &&
+                aim[0] * off[1] - aim[1] * off[0] > lbl_804D6E04) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case 0x7de5b6e: {
         int aimv[3];
         ActorAim(aimv, (Actor*)entry, 1);
         float aim[3];
@@ -1654,59 +1704,7 @@ extern "C" int fn_800B7098(u32 handle, void* object, u32 sender, int arg)
         }
         return 0;
     }
-
-    if (id < 0x7de5b6e) {
-        if (id == -0x9b7f9f1) {
-            int aimv[3];
-            ActorAim(aimv, (Actor*)entry, 1);
-            float aim[3];
-            aim[0] = (float)aimv[0];
-            aim[1] = (float)aimv[1];
-            aim[2] = (float)aimv[2];
-            NormalizeSmallVec(aim);
-
-            float off[3];
-            off[0] = (float)(*(int*)(target + 0x24) - *(int*)((u8*)entry + 0x24));
-            off[1] = (float)(*(int*)(target + 0x28) - *(int*)((u8*)entry + 0x28));
-            off[2] = (float)(*(int*)(target + 0x2c) - *(int*)((u8*)entry + 0x2c));
-            NormalizeSmallVec(off);
-
-            if (lbl_804D6E10 <= dz * dz + (dx * dx + dy * dy)) {
-                float limit = arg != 0 ? lbl_804D6E14 : lbl_804D6E18;
-                if (aim[2] * off[2] + aim[0] * off[0] + aim[1] * off[1] >
-                        limit &&
-                    aim[0] * off[1] - aim[1] * off[0] > lbl_804D6E04) {
-                    return 1;
-                }
-            }
-            return 0;
-        }
-        if (id < -0x9b7f9f1 && id == -0x73eff26c) {
-            int aimv[3];
-            ActorAim(aimv, (Actor*)entry, 1);
-            float aim[3];
-            aim[0] = (float)aimv[0];
-            aim[1] = (float)aimv[1];
-            aim[2] = (float)aimv[2];
-            NormalizeSmallVec(aim);
-
-            float off[3];
-            off[0] = (float)(*(int*)(target + 0x24) - *(int*)((u8*)entry + 0x24));
-            off[1] = (float)(*(int*)(target + 0x28) - *(int*)((u8*)entry + 0x28));
-            off[2] = (float)(*(int*)(target + 0x2c) - *(int*)((u8*)entry + 0x2c));
-            NormalizeSmallVec(off);
-
-            if (lbl_804D6E10 <= dz * dz + (dx * dx + dy * dy)) {
-                float limit = arg != 0 ? lbl_804D6E14 : lbl_804D6E18;
-                if (aim[2] * off[2] + aim[0] * off[0] + aim[1] * off[1] >
-                        limit &&
-                    aim[0] * off[1] - aim[1] * off[0] < lbl_804D6E04) {
-                    return 1;
-                }
-            }
-            return 0;
-        }
-    } else if (id == 0x356c05f2) {
+    case 0x356c05f2:
         return 1;
     }
     return 0;

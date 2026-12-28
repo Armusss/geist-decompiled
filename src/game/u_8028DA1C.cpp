@@ -267,7 +267,6 @@ int OwnerExpireAnimActors(void* actor);
 void OwnerUpdateSlots(Actor* o);
 
 // Data owned by other files.
-extern StateRec lbl_803C2AA8[6];
 extern char lbl_803C2A78[];
 extern int lbl_804D37E8;
 extern int lbl_804D37EC;
@@ -285,6 +284,31 @@ void HostDriveInit(int unused, void* a);
 float HostDriveSweep(Actor* a);
 float HostDriveSnap(Actor* a, float* out);
 void HostDriveAnimate(Actor* a);
+
+// The states (retail 0x803C2AA8). Their empty names are the "" at 0x8034B5C7.
+int HostDriveEnter0(Actor* a);
+int HostDriveEnter1(Actor* a);
+int HostDriveEnter2(Actor* a);
+int HostDriveEnter3(Actor* a);
+int HostDriveEnter4(Actor* a);
+int HostDriveEnter5(Actor* a);
+int HostDriveLeave(Actor* a, int next);
+int HostDriveWalkA(Actor* a);
+int HostDriveWalkB(Actor* a);
+int HostDriveIdle(Actor* a);
+int HostDriveStay(Actor* a);
+int HostDriveAnimEvent(int key, Actor* a);
+int HostDriveAnimEventB(int key, Actor* a);
+
+StateRec lbl_803C2AA8[6] = {
+    { 0x3333CFE5, HostDriveEnter0, HostDriveLeave, HostDriveWalkB, (StateLeaveFn)HostDriveAnimEvent, "" },
+    { 0x002433D1, HostDriveEnter1, HostDriveLeave, HostDriveWalkB, (StateLeaveFn)HostDriveAnimEvent, "" },
+    { 0x73B1E248, HostDriveEnter2, HostDriveLeave, HostDriveWalkA, (StateLeaveFn)HostDriveAnimEventB, "" },
+    { 0x73B1E248, HostDriveEnter3, HostDriveLeave, HostDriveWalkA, (StateLeaveFn)HostDriveAnimEventB, "" },
+    { 0x3333CFE5, HostDriveEnter4, HostDriveLeave, HostDriveIdle, (StateLeaveFn)HostDriveAnimEvent, "" },
+    { 0x3333CFE5, HostDriveEnter5, HostDriveLeave, HostDriveStay, (StateLeaveFn)HostDriveAnimEvent, "" },
+};
+
 
 // Description of an actor to create, for fn_800C7E80.
 struct HostSpawn {
@@ -431,12 +455,13 @@ int HostDriveMsg(int msg, int* data) {
         Msg41E* m = (Msg41E*)data;
 
         a = m->actor;
+        b = a->beh;
         switch (m->key) {
         case 0x1F1BE1:
-            data[3] = ((int*)a->beh)[6];
+            data[3] = ((int*)b)[6];
             return 1;
         case 0xAD8576FA:
-            HostDriveStateName(&m->result, lbl_803C2AA8[a->beh->state].name);
+            HostDriveStateName(&m->result, lbl_803C2AA8[b->state].name);
             return 0;
         }
         return 0;
@@ -447,24 +472,24 @@ int HostDriveMsg(int msg, int* data) {
         a = (Actor*)data[0];
         b = a->beh;
         switch (key) {
-        case 0x5D284369:
-            b->idleC = (short)data[3];
+        case 0xD9386E39:
+            if (data[3] != 0) {
+                fn_800B6CAC(a, (void*)HostDriveSnap);
+                fn_800B6D04(a, (void*)HostDriveSnap);
+                a->f118 = (void*)HostDriveSweep;
+            } else {
+                fn_800B6CAC(a, (void*)HostDriveSnap);
+                a->f118 = (void*)fn_800CDD10;
+            }
             return 1;
         case 0x255C25:
             b->idleA = (short)data[3];
             return 1;
-        case 0xD9386E39:
-            if (data[3] == 0) {
-                fn_800B6CAC(a, (void*)HostDriveSnap);
-                a->f118 = (void*)fn_800CDD10;
-            } else {
-                fn_800B6CAC(a, (void*)HostDriveSnap);
-                fn_800B6D04(a, (void*)HostDriveSnap);
-                a->f118 = (void*)HostDriveSweep;
-            }
-            return 1;
         case 0x6A421D57:
             b->idleB = (short)data[3];
+            return 1;
+        case 0x5D284369:
+            b->idleC = (short)data[3];
             return 1;
         }
         return 0;
@@ -474,12 +499,13 @@ int HostDriveMsg(int msg, int* data) {
     case 0x7203: {
         Msg7203 m;
 
-        m.actor = (Actor*)data[0];
-        if (m.actor->beh->linked != -1) {
+        a = (Actor*)data[0];
+        if (a->beh->linked != -1) {
+            m.actor = a;
             m.a = data[1];
             m.b = data[2];
             m.c = data[3];
-            SendMsg(m.actor->beh->linked, 0x7203, &m);
+            SendMsg(a->beh->linked, 0x7203, &m);
         }
         return 0;
     }
@@ -496,6 +522,17 @@ int HostDriveMsg(int msg, int* data) {
     return 0;
 }
 
+// The answer to message 0x402: a placement (rotation rows and integer position).
+struct HostPlaceReply {
+    char unk00[4];
+    short unk04;            // 0x04
+    char unk06[0x10 - 0x06];
+    char rot[0x24];         // 0x10
+    IVec3 pos;              // 0x34
+};
+
+void VecSwapXY2(IVec3* out, IVec3* in); // 0x8016D18C
+
 // 0x8028E0F8: place the actor from a teleport message and refresh its model.
 int HostDriveInit2(int* data) {
     Actor* a = (Actor*)data[0];
@@ -506,18 +543,16 @@ int HostDriveInit2(int* data) {
         fn_8021284C(a->id);
     }
     if ((data[1] & 4) != 0) {
-        char reply[0x60];
-        Vec3 euler;
+        HostPlaceReply reply;
+        IVec3 angles;
 
-        reply[0x0C] = 0;
-        if (SendMsg(data[2], 0x402, reply) == 0) {
+        reply.unk04 = 0;
+        if (SendMsg(data[2], 0x402, &reply) == 0) {
             return 0;
         }
-        fn_8009F190(&euler, reply + 0x14);
-        FixedToRad(&euler, (IVec3*)(data + 7));
-        data[4] = (int)euler.x;
-        data[5] = (int)euler.y;
-        data[6] = (int)euler.z;
+        fn_8009F190((Vec3*)&angles, reply.rot);
+        VecSwapXY2((IVec3*)(data + 7), &angles);
+        *(IVec3*)(data + 4) = reply.pos;
     }
     if ((data[1] & 1) != 0) {
         a->fx = (float)data[4];
@@ -531,22 +566,24 @@ int HostDriveInit2(int* data) {
         Vec3 v;
 
         VecSwapXY((IVec3*)&v, (IVec3*)(data + 7));
-        FixedToRad((Vec3*)a->st, (IVec3*)&v);
+        FixedToRad((Vec3*)&a->lean, (IVec3*)&v);
         fn_8009F028(a, &v);
     }
     fn_800913EC(a->anim, 0, 1.0f);
     ActorGetMatrix(&mtx, a);
-    fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
-    a->node->x = 0.0f;
-    a->node->y = 0.0f;
-    a->node->z = 0.0f;
+    int frames = ModelAnimate(a->model, (char*)a->node, 1);
+    fn_8008F630(a->anim, a->node, frames, a->unkD0);
+    Node* node = a->node;
+    node->x = 0.0f;
+    node->y = 0.0f;
+    node->z = 0.0f;
     ModelSetMatrix(a->model, &mtx, a->node);
     {
         int active = ActorIsActive(a);
 
         ActorRelinkOwners(a);
         if (active == 0) {
-            int m[2];
+            int m[4];
 
             m[1] = 0;
             SendMsg(a->id, 0xC00, m);
@@ -954,9 +991,15 @@ float HostDriveSnap(Actor* a, float* out) {
         axis[2] = a->z - t->z;
         along = (dir[0] * (float)axis[0] + dir[1] * (float)axis[1] + dir[2] * (float)axis[2]) /
                 (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
-        out[0] = (dir[0] * along + (float)t->x) - a->fx;
-        out[1] = (dir[1] * along + (float)t->y) - a->fy;
-        out[2] = (dir[2] * along + (float)t->z) - a->fz;
+        dir[0] *= along;
+        dir[1] *= along;
+        dir[2] *= along;
+        float px = dir[0] + (float)t->x;
+        float py = dir[1] + (float)t->y;
+        float pz = dir[2] + (float)t->z;
+        out[0] = px - a->fx;
+        out[1] = py - a->fy;
+        out[2] = pz - a->fz;
         len = fn_800E1020(out);
         if (len > 1.1920928955078125e-07f) {
             fn_800E1098(out, out, 0.0010000000474974513f * (a->f2AC * a->dt));
@@ -1288,7 +1331,11 @@ void HostDriveAnimate(Actor* a) {
                     }
                     b->lean += d * ((diff - b->lean < 0.0f) ? -1.0f : 1.0f);
                 }
-                side = (b->lean < 0.0f) ? 2 : 1;
+                if (b->lean >= 0.0f) {
+                    side = 1;
+                } else {
+                    side = 2;
+                }
                 if (side != b->leanSide) {
                     int anim;
 
@@ -1401,9 +1448,6 @@ void HostDriveAnimate(Actor* a) {
 void HostDriveSetAnim(Actor* a) {
     Beh* b;
     int side;
-    int anim;
-    int anim2;
-    float blend;
 
     if (a == 0) {
         return;
@@ -1419,17 +1463,21 @@ void HostDriveSetAnim(Actor* a) {
         fn_8008F378(a->anim);
         fn_8008F4EC(a->anim, 0);
     }
-    side = (b->lean < 0.0f) ? 2 : 1;
-    blend = ClampF(__fabsf(b->lean) / 30.0f, 0.0f, 1.0f);
-    anim = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, 0, 0);
-    anim2 = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, side, 0);
+    if (b->lean >= 0.0f) {
+        side = 1;
+    } else {
+        side = 2;
+    }
+    float blend = ClampF(__fabsf(b->lean) / 30.0f, 0.0f, 1.0f);
+    int anim = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, 0, 0);
+    int anim2 = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, side, 0);
     if (fn_8008E7D0(anim) != 0) {
         ConditionSetBit(a->st, 0x1C, 0);
-        if (HasCondition(a->st, 0xE) == 0 && anim != b->anim) {
-            fn_8008F230(a->anim, 0, 1, 150.0f);
-        } else {
+        if (HasCondition(a->st, 0xE) != 0 || anim == b->anim) {
             fn_8008F230(a->anim, 0, 0, 0.0f);
             ConditionSetBit(a->st, 0xE, 0);
+        } else {
+            fn_8008F230(a->anim, 0, 1, 150.0f);
         }
         fn_80090974(a->anim, 0, anim, 1.0f, 9, (void*)lbl_803C2AA8[b->state].onAnim, a);
         fn_8008F230(a->anim, 1, 0, 0.0f);

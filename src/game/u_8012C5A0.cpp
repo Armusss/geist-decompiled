@@ -532,14 +532,13 @@ struct MineMsgData {
     Actor* unk20;    // 0x20
 };
 
-// True when `who` is a player or a character (the kinds that may touch a mine).
-inline int MineToucherIsActor(Actor* who) {
+// What kind of actor `who` is (players, 2, and characters, 0x13, may touch a mine).
+inline int MineToucherKind(Actor* who) {
     Msg400 q;
 
     q.actor = (::Actor*)who;
     who->handler(0x400, &q);
-    int kind = (u32)q.ownerId >> 24;
-    return kind == 0x13 || kind == 2;
+    return (u32)q.ownerId >> 24;
 }
 
 inline int MineSetProp(MineSlot* slot, MineMsgData* d) {
@@ -626,23 +625,35 @@ extern "C" int fn_8012D2A8(Actor* a, int msg, void* data, int arg) {
         }
         break;
     case 1:
-        if (d->unk20 != 0 && MineToucherIsActor(d->unk20)) {
-            return 0;
+        if (d->unk20 != 0) {
+            int kind = MineToucherKind(d->unk20);
+            if (kind == 0x13 || kind == 2) {
+                return 0;
+            }
         }
         break;
     case 2:
-        if (d->unkC != 0 && MineToucherIsActor((Actor*)d->unkC)) {
-            return 0;
+        if (d->unkC != 0) {
+            int kind = MineToucherKind((Actor*)d->unkC);
+            if (kind == 0x13 || kind == 2) {
+                return 0;
+            }
         }
         break;
     case 3:
-        if (d->unk10 != 0 && MineToucherIsActor(d->unk10)) {
-            return 0;
+        if (d->unk10 != 0) {
+            int kind = MineToucherKind(d->unk10);
+            if (kind == 0x13 || kind == 2) {
+                return 0;
+            }
         }
         break;
     case 4:
-        if (d->unk1C != 0 && MineToucherIsActor(d->unk1C)) {
-            return 0;
+        if (d->unk1C != 0) {
+            int kind = MineToucherKind(d->unk1C);
+            if (kind == 0x13 || kind == 2) {
+                return 0;
+            }
         }
         break;
     case 0xC16:

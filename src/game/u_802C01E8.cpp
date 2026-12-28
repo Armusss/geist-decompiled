@@ -245,43 +245,52 @@ extern "C" int fn_802C01E8(int msg, void* data)
     return 0;
 }
 
+// The state index the actor should be in (inlined by both callers).
+static inline int PossessedWantedState(Owner* owner)
+{
+    if (owner == 0 || owner->state == 0) {
+        return 0;
+    }
+    FollowGetTargetObj(owner->conditions);
+    if (owner->mode != 0) {
+        return 1;
+    }
+    return 0;
+}
+
 // Per-frame behaviour: cycles the state machine and forwards the anim/step
 // progress to the follow block.
-extern "C" int fn_802C0564(Owner* owner)
+extern "C" int fn_802C0564(void* ownerArg)
 {
+    Owner* owner = (Owner*)ownerArg;
     BehaviorState* st = owner->state;
 
-    if (owner->f904 > 0.0f) {
-        if (owner->mode == 2) {
-            QueryAnswer q;
-            int ok = SendMsg(owner->target->id, 0x400, &q);
-
-            if (ok == 0 || q.valid == 0) {
-                owner->mode = 0;
-                RangeResetPending(owner->conditions);
-            }
-        }
-        st->timer += owner->unk138;
-        if (lbl_803C4CE0[st->index].onUpdate(owner) != 0) {
-            u32 v;
-
-            if (owner == 0 || owner->state == 0) {
-                v = 0;
-            } else {
-                FollowGetTargetObj(owner->conditions);
-                v = owner->mode != 0;
-            }
-            if (st->index != v && lbl_803C4CE0[st->index].onLeave(owner) != 0) {
-                st->timer = 0.0f;
-                lbl_803C4CE0[v].onEnter(owner);
-                ConditionSetBit(owner->conditions, 0x40, 0);
-                ConditionSetBit(owner->conditions, 0x41, 0);
-                ConditionSetBit(owner->conditions, 0x43, 0);
-                ConditionSetBit(owner->conditions, 0x42, 0);
-            }
-        }
-        fn_80162658(owner, owner->follow);
+    if (owner->f904 <= 0.0f) {
+        return 1;
     }
+    if (owner->mode == 2) {
+        QueryAnswer q;
+        int ok = SendMsg(owner->target->id, 0x400, &q);
+
+        if (ok == 0 || q.valid == 0) {
+            owner->mode = 0;
+            RangeResetPending(owner->conditions);
+        }
+    }
+    st->timer += owner->unk138;
+    if (lbl_803C4CE0[st->index].onUpdate(owner) != 0) {
+        int v = PossessedWantedState(owner);
+
+        if (st->index != v && lbl_803C4CE0[st->index].onLeave(owner) != 0) {
+            st->timer = 0.0f;
+            lbl_803C4CE0[v].onEnter(owner);
+            ConditionSetBit(owner->conditions, 0x40, 0);
+            ConditionSetBit(owner->conditions, 0x41, 0);
+            ConditionSetBit(owner->conditions, 0x43, 0);
+            ConditionSetBit(owner->conditions, 0x42, 0);
+        }
+    }
+    fn_80162658(owner, owner->follow);
     return 1;
 }
 
@@ -305,13 +314,12 @@ void PossessedStatusFreeState(Owner* owner)
 // Allocates the 0x58-byte possession behaviour state, installs the callbacks
 // and timers on it, resets its target slots and enters the initial state
 // through the 0x803C4CE0 state table.
-void PossessedStatusInitState(Owner* owner)
+void PossessedStatusInitState(void* ownerArg)
 {
+    Owner* owner = (Owner*)ownerArg;
     BehaviorState* st = (BehaviorState*)VAlloc(0x58);
 
     if (st != 0) {
-        int eff;
-
         owner->state = st;
         owner->unkFC = fn_800CE96C;
         owner->unk604 = fn_800CF064;
@@ -321,13 +329,7 @@ void PossessedStatusInitState(Owner* owner)
         owner->unk118 = 0;
         owner->unk108 = 0;
         st->timer = 0.0f;
-        if (owner == 0 || owner->state == 0) {
-            eff = 0;
-        } else {
-            FollowGetTargetObj(owner->conditions);
-            eff = owner->mode != 0;
-        }
-        st->index = (u8)eff;
+        st->index = PossessedWantedState(owner);
         st->unk09[0] = 0;
         st->unk0C = -1;
         st->unk10 = -1;
@@ -335,17 +337,17 @@ void PossessedStatusInitState(Owner* owner)
         st->unk14[1] = -1;
         st->unk1C[0] = -1;
         st->unk1C[1] = -1;
-        st->unk24[0] = 0;
-        st->unk24[1] = 0;
-        st->unk2C[0] = 0;
-        st->unk2C[1] = 0;
         st->unk34[0] = -1;
         st->unk34[1] = -1;
         st->unk34[2] = -1;
         st->unk40[0] = -1;
         st->unk40[1] = -1;
-        st->unk48 = 0;
+        st->unk24[0] = 0;
+        st->unk24[1] = 0;
+        st->unk2C[0] = 0;
+        st->unk2C[1] = 0;
         st->unk4C = 0;
+        st->unk48 = 0;
         st->unk50 = 0;
         ConditionUpdateBit(owner->conditions, 0x21, 1);
         lbl_803C4CE0[st->index].onEnter(owner);
