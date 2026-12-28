@@ -461,9 +461,10 @@ extern "C" void fn_8012CB60(Actor* a, float dt) {
             MineSeg seg;
             Vec3 rot;
             PlaceF place;
-            int x = a->px;
-            int y = a->py;
-            int z = a->pz;
+            IVec3 old;
+            old.x = a->px;
+            old.y = a->py;
+            old.z = a->pz;
 
             fn_8007C5C8(dt, &slot->pos38, 0);
             fn_8016D440(&rot, &slot->rot44);
@@ -472,9 +473,9 @@ extern "C" void fn_8012CB60(Actor* a, float dt) {
             a->px = (int)slot->pos38.x;
             a->py = (int)slot->pos38.y;
             a->pz = (int)slot->pos38.z;
-            seg.a[0] = x;
-            seg.a[1] = y;
-            seg.a[2] = z;
+            seg.a[0] = old.x;
+            seg.a[1] = old.y;
+            seg.a[2] = old.z;
             seg.b[0] = a->px;
             seg.b[1] = a->py;
             seg.b[2] = a->pz;
