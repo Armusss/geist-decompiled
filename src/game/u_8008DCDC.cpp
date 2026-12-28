@@ -766,10 +766,10 @@ extern "C" void fn_800929C0(AnimEntry* e, int track, Quat* out, float t);
 void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* mask, float weight) {
     int anim = track->anim;
     AnimTable* t = lbl_804D4718;
-    AnimEntry* e = &t->entries[anim];
-    if (!(ANIM_VALID(t, anim) && e->type == 1 && e->data != 0)) {
+    if (!(ANIM_VALID(t, anim) && t->entries[anim].type == 1 && t->entries[anim].data != 0)) {
         return;
     }
+    AnimEntry* e = &t->entries[anim];
     float time = track->time;
     if (weight > 0.0f) {
         if (weight >= 1.0f) {
