@@ -1655,6 +1655,23 @@ void ModelBoneName(int model, int bone);
 void AssetFind(u32 hash, u32 id);
 f32 Distance3D(f32* a, f32* b);
 
+// An integer vector (world units).
+struct HitVec {
+    s32 x, y, z;
+};
+
+// The two ends of a ray query.
+struct HitSegment {
+    HitVec from, to;
+};
+
+// Retail keeps the base position and the offset in memory across the sum, as an inline taking them by address does.
+static inline void HitVecAdd(HitVec* out, const HitVec* a, const HitVec* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
 // Places the impact effect for a hit object between the query endpoints,
 // scaled by how far the object moved during the ground query
 // (guessed: HitEffectSpawn). main-side units call it through its placeholder
@@ -1667,9 +1684,8 @@ extern "C" int fn_801ED8CC(int a, void* hitRaw, int b, int c, void* delta, int d
     HitQueryArg arg;
     f32 end[3];
     f32 start[3];
-    s32 offset[3];
-    s32 base[3];
-    s32 pos[3];
+    HitVec offset;
+    HitSegment seg;
     int count;
     int value;
 
@@ -1680,60 +1696,61 @@ extern "C" int fn_801ED8CC(int a, void* hitRaw, int b, int c, void* delta, int d
     if (hit->obj == 0)
         return 0;
 
-    if (((hit->obj->kind >> 24) & 0xFF) != 2 &&
-        ((hit->obj->kind >> 24) & 0xFF) != 0x13)
-        return 1;
+    int type = hit->obj->kind >> 24;
+    if (type == 2 || type == 0x13) {
 
-    ctx.target = hit;
-    ctx.bone = -1;
+        ctx.target = hit;
+        ctx.bone = -1;
 
-    if (c != 0) {
-        arg.obj = hit->obj;
-        hit->obj->callback(0x410, &arg);
-        ModelBoneName(arg.bone, hit->bone);
-        AssetFind(0xF1754BF2, 0x21C5E0);
-    }
-
-    if (delta != 0) {
-        fn_800E0E9C(offset, delta, b);
-        if (d != 0) {
-            base[0] = hit->obj->pos[0];
-            base[1] = hit->obj->pos[1];
-            base[2] = hit->obj->pos[2];
-        } else {
-            base[0] = hit->from[0];
-            base[1] = hit->from[1];
-            base[2] = hit->from[2];
+        if (c != 0) {
+            arg.obj = hit->obj;
+            hit->obj->callback(0x410, &arg);
+            ModelBoneName(arg.bone, hit->bone);
+            AssetFind(0xF1754BF2, 0x21C5E0);
         }
-    } else {
-        offset[0] = 0;
-        offset[1] = 0;
-        offset[2] = -0x1000;
-        fn_800E0E9C(offset, offset, b);
-        base[0] = hit->from[0];
-        base[1] = hit->from[1];
-        base[2] = hit->from[2];
-    }
-    pos[0] = base[0] + offset[0];
-    pos[1] = base[1] + offset[1];
-    pos[2] = base[2] + offset[2];
 
-    start[0] = (f32)hit->from[0];
-    start[1] = (f32)hit->from[1];
-    start[2] = (f32)hit->from[2];
+        if (delta != 0) {
+            fn_800E0E9C(&offset.x, delta, b);
+            if (d != 0) {
+                seg.from.x = hit->obj->pos[0];
+                seg.from.y = hit->obj->pos[1];
+                seg.from.z = hit->obj->pos[2];
+            } else {
+                seg.from.x = hit->from[0];
+                seg.from.y = hit->from[1];
+                seg.from.z = hit->from[2];
+            }
+        } else {
+            offset.x = 0;
+            offset.y = 0;
+            offset.z = -0x1000;
+            fn_800E0E9C(&offset.x, &offset.x, b);
+            seg.from.x = hit->from[0];
+            seg.from.y = hit->from[1];
+            seg.from.z = hit->from[2];
+        }
+        HitVecAdd(&seg.to, &seg.from, &offset);
 
-    if (fn_8001F928(0, pos, 0x82000000, fn_80183DD0, &ctx) != 0 &&
-        (hit->flags & 0x100) == 0) {
-        end[0] = (f32)hit->from[0];
-        end[1] = (f32)hit->from[1];
-        end[2] = (f32)hit->from[2];
-        value = (int)(Distance3D(start, end) / (f32)b * (f1 - f2) + f2);
-        if (e != 0)
-            count = 2 + (rand() & 1);
-        else
-            count = 1;
-        for (; count != 0; count--)
-            fn_8018424C(hit->from, hit->to, value, a);
+        int x = hit->from[0];
+        int y = hit->from[1];
+        int z = hit->from[2];
+
+        if (fn_8001F928(0, &seg.from.x, 0x82000000, fn_80183DD0, &ctx) != 0 &&
+            (hit->flags & 0x100) == 0) {
+            start[0] = (f32)x;
+            start[1] = (f32)y;
+            start[2] = (f32)z;
+            end[0] = (f32)hit->from[0];
+            end[1] = (f32)hit->from[1];
+            end[2] = (f32)hit->from[2];
+            value = (int)(Distance3D(start, end) / (f32)b * (f1 - f2) + f2);
+            if (e != 0)
+                count = 2 + rand() % 2;
+            else
+                count = 1;
+            for (; count != 0; count--)
+                fn_8018424C(hit->from, hit->to, value, a);
+        }
     }
     return 1;
 }
