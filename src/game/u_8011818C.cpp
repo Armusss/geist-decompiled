@@ -2269,9 +2269,12 @@ int ItemHitMessage(EffectOwner* owner, EffectMsg* msg)
     if (owner->condition <= 0.0f) {
         return 0;
     }
-    dx = (float)owner->posX - msg->x;
-    dy = (float)owner->posY - msg->y;
-    dz = (float)owner->posZ - msg->z;
+    dx = owner->posX;
+    dy = owner->posY;
+    dz = owner->posZ;
+    dx -= msg->x;
+    dy -= msg->y;
+    dz -= msg->z;
     if (__fabsf(dx * dx + dy * dy + dz * dz) > 90000.0f) {
         return 0;
     }
