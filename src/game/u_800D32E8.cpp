@@ -2950,7 +2950,12 @@ extern "C" float fn_800D9E44(float x);
 // A zero stays zero; anything else passes through.
 static inline float ZeroOr(float v)
 {
-    return (v == 0.0f) ? 0.0f : v;
+    return (v != 0.0f) ? v : 0.0f;
+}
+
+static inline int ZeroOr(int v)
+{
+    return (v != 0) ? v : 0;
 }
 
 // sin(k*x) squared, keeping the sign of x.
@@ -2988,12 +2993,7 @@ static inline float ShapeGain(float v)
 {
     float sign = (v >= 0.0f) ? 1.0f : -1.0f;
     float t = (__fabsf(v) - 0.17f) / 0.83f;
-    float lo = 0.0f;
-
-    if (0.0f <= t) {
-        lo = t;
-    }
-    return sign * lo;
+    return sign * ((0.0f > t) ? 0.0f : t);
 }
 
 // The state word of a channel; 0 for an out-of-range channel.
@@ -3078,17 +3078,17 @@ extern "C" float fn_800D8BE4(int idx, int mode, int type, int arg)
         case 9:
             switch (type) {
             case 1:
-                return ShapeRampB((lbl_80452560[idx].field64 == 0.0f) ? lbl_80452560[idx].field6C
-                                                                 : lbl_80452560[idx].field64);
+                return ShapeRampB((lbl_80452560[idx].field64 != 0.0f) ? lbl_80452560[idx].field64
+                                                             : lbl_80452560[idx].field6C);
             case 2:
                 return ShapeRampA(ZeroOr(lbl_80452560[idx].field68));
             case 3:
                 return fn_800D9E44(ZeroOr(lbl_80452560[idx].field70));
             case 0:
-                if (lbl_80452560[idx].field28 != 0) {
+                if (ZeroOr(lbl_80452560[idx].field28)) {
                     return ShapeRampC(-1.0f);
                 }
-                if (lbl_80452560[idx].field2C != 0) {
+                if (ZeroOr(lbl_80452560[idx].field2C)) {
                     return ShapeRampC(1.0f);
                 }
                 return 0.0f;
@@ -3099,10 +3099,10 @@ extern "C" float fn_800D8BE4(int idx, int mode, int type, int arg)
         case 10:
             switch (type) {
             case 0:
-                if (lbl_80452560[idx].field60 != 0) {
+                if (ZeroOr(lbl_80452560[idx].field60)) {
                     return ShapeRampC(-1.0f);
                 }
-                if (lbl_80452560[idx].field5C != 0) {
+                if (ZeroOr(lbl_80452560[idx].field5C)) {
                     return ShapeRampC(1.0f);
                 }
                 return ShapeRampC(ZeroOr(lbl_80452560[idx].field6C));
@@ -3165,29 +3165,29 @@ extern "C" float fn_800D8BE4(int idx, int mode, int type, int arg)
         case 12:
             switch (type) {
             case 0:
-                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field68)));
+                return ShapeGain(ShapeSineCube(lbl_80452560[idx].field68));
             case 1:
-                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field64)));
+                return ShapeGain(ShapeSineCube(lbl_80452560[idx].field64));
             case 2:
                 return ShapeSineCube(lbl_80452560[idx].field80);
             case 3:
                 return ShapeSineCube(lbl_80452560[idx].field7C);
             case 4:
-                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field70)));
+                return ShapeGain(ShapeSineCube(lbl_80452560[idx].field70));
             case 5:
-                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field6C)));
+                return ShapeGain(ShapeSineCube(lbl_80452560[idx].field6C));
             }
             break;
         case 1:
             switch (type) {
             case 0:
-                return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field68)));
+                return ShapeGain(ShapeSineSquare(lbl_80452560[idx].field68));
             case 1:
-                return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field6C)));
+                return ShapeGain(ShapeSineSquare(lbl_80452560[idx].field6C));
             case 2:
-                return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field70)));
+                return ShapeGain(ShapeSineSquare(lbl_80452560[idx].field70));
             case 3:
-                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field64)));
+                return ShapeGain(ShapeSineCube(lbl_80452560[idx].field64));
             case 4:
                 return ShapeSineSquare(lbl_80452560[idx].field80);
             case 5:
