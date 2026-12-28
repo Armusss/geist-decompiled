@@ -1218,12 +1218,33 @@ inline GXColor CrouchTint(GXColor c, float s) {
 }
 
 // 0x801FAEE8: the single-ring effect (kind 1), one colour per actor handle.
+// The ring of effect kind 1. Retail loads the colour's r, g, b into registers before the loop, in order, as in
+// CrouchDrawStrip below, which takes the colour by const reference.
+inline void CrouchDrawRing(const GXColor& col, float phase, float s) {
+    GXBegin(GX_LINESTRIP, GX_VTXFMT2, 60);
+    for (int i = 0; i < 60; i++) {
+        float f = (float)(600 - i * 10) / 600.0f;
+        float w = fn_800A1394(90.0f * f);
+        float lift = 192.0f * (w * w);
+        lift = s * lift;
+        lift = w * lift;
+        float ang = phase + (float)(i * 10);
+        float q = fn_800A1394(90.0f * (f * s));
+        q = q * q;
+        float x = lbl_804D52D0 * (q * fn_800A1394(ang)) + lbl_804D52DC;
+        float y = lbl_804D52D4 * (q * fn_800A1418(ang)) + lbl_804D52E0;
+        GXPosition3f32(x, y, 16.0f + lbl_804D52E4 + lift);
+        GXColor4u8(col.r, col.g, col.b, (u8)(255.0f * (s * f)));
+        GXTexCoord2f32(0.0f, f);
+        GXTexCoord2f32(0.0f, 0.0f);
+    }
+}
+
 void CrouchDrawA(Actor* a) {
     float t = fn_801FC08C(a, lbl_804D3350);
     if (-999999.0f != t) {
-        float s;
         float phase;
-        int i;
+        float s;
         if (lbl_804D3364 == 0) {
             s = 1.0f;
         } else if (t < (float)lbl_804D335C) {
@@ -1234,24 +1255,7 @@ void CrouchDrawA(Actor* a) {
         lbl_804D52D0 *= 0.75f;
         lbl_804D52D4 *= 0.75f;
         phase = (float)(((lbl_804D52B8 / 2 + (a->handle << 9)) & 0xFFF) * 0x5A0) / 4095.0f;
-        GXColor col = CrouchTint(lbl_803B9E38[a->handle & 7], s);
-        GXBegin(GX_LINESTRIP, GX_VTXFMT2, 60);
-        for (i = 0; i < 60; i++) {
-            float f = (float)(600 - i * 10) / 600.0f;
-            float w = fn_800A1394(90.0f * f);
-            float lift = 192.0f * (w * w);
-            lift *= s;
-            lift *= w;
-            float ang = phase + (float)(i * 10);
-            float q = fn_800A1394(90.0f * (f * s));
-            q = q * q;
-            float x = lbl_804D52D0 * (q * fn_800A1394(ang)) + lbl_804D52DC;
-            float y = lbl_804D52D4 * (q * fn_800A1418(ang)) + lbl_804D52E0;
-            GXPosition3f32(x, y, 16.0f + lbl_804D52E4 + lift);
-            GXColor4u8(col.r, col.g, col.b, (u8)(255.0f * (s * f)));
-            GXTexCoord2f32(0.0f, f);
-            GXTexCoord2f32(0.0f, 0.0f);
-        }
+        CrouchDrawRing(CrouchTint(lbl_803B9E38[a->handle & 7], s), phase, s);
     }
     GfxSetCullMode(GX_CULL_FRONT);
     GXEnableTexOffsets(GX_TEXCOORD0, GX_FALSE, GX_FALSE);
