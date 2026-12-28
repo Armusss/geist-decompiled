@@ -176,7 +176,7 @@ void HuntBotInit(void);
 void HuntBotReset(HuntScreen* screen);
 int HuntBotPick(void* obj, int* out, float radius);
 void HuntBotSetFlag(int i);
-u32 HuntBotPickable(u32 handle);
+int HuntBotPickable(u32 handle);
 int HuntBotScore(void* screen, u32 handle, u32 index);
 int HuntBotHit(void* obj, float* p);  // 0x80142E0C
 
@@ -876,7 +876,7 @@ static inline u32 HuntHandleLink(u32 handle) {
     return obj;
 }
 
-u32 HuntBotPickable(u32 handle) {
+int HuntBotPickable(u32 handle) {
     int player = HandleToPlayer(handle);
     if (player == -1) {
         u32 obj = HuntHandleLink(handle);
@@ -998,7 +998,7 @@ int HuntBotScore(void* arg, u32 handle, u32 index) {
                             }
                         }
                     }
-                    if (screen->handles[j] != -1) {
+                    if ((int)screen->handles[j] != -1) {
                         C14Msg msg;
                         msg.handle = 0x4B000000;
                         msg.key = 0xE00D8842;
