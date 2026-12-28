@@ -816,7 +816,16 @@ struct CameraState {
 };
 extern CameraState lbl_803CFF80;
 
-// LoadCameraMatrices: loads the current camera's projection and position/normal matrices into GX.
+// Loads a camera's projection and position/normal matrices into GX. Retail holds the block of fn_800092CC in
+// fn_8000BC5C too, on the camera pointer that function already holds.
+static inline void LoadCameraMatrices(CameraState* c) {
+    GXSetProjection(c->proj, GX_PERSPECTIVE);
+    GXLoadPosMtxImm(c->pos, 0);
+    GXLoadNrmMtxImm(c->nrm, 0);
+    GXSetCurrentMtx(0);
+}
+
+// LoadCameraMatrices: the current camera's.
 extern "C" void fn_800092CC(void) {
     CameraState* c = &lbl_803CFF80;
 
@@ -2493,7 +2502,7 @@ extern "C" void fn_8000BC5C(int index) {
         fn_8000FF7C();
         fn_801D8FC8();
         fn_8010F7EC();
-        fn_800092CC();
+        LoadCameraMatrices(c);
     }
 }
 extern int lbl_804D4044;    // display copy gamma
