@@ -1134,9 +1134,9 @@ static inline bool Fits(int avail, int need) {
 
 // 0x8003B538: chunk loader for file type 6: byte-swap the model database and relocate its tables
 extern "C" int fn_8003B538(void* data, int size, void* ctx) {
-    char* p = (char*)data;
-    int left;
     ModelDb* db;
+    int left;
+    char* p = (char*)data;
     int i;
     int bytes;
 
@@ -1219,7 +1219,7 @@ extern "C" int fn_8003B538(void* data, int size, void* ctx) {
     left -= bytes;
     FileFlushBuffer(db->restPositions, bytes);
 
-    bytes = db->restRotationCount * 3 * sizeof(s16);
+    bytes = db->restRotationCount * sizeof(s16[3]);
     db->restRotations = (s16*)(Fits(left, bytes) ? p : 0);
     p += bytes;
     left -= bytes;
