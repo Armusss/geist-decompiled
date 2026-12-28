@@ -1592,6 +1592,22 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
   RicoCheckState3, NavItemMsg, NavRouteCost, fn_800C4A30, fn_801633FC, fn_80033AE0, fn_8002CBE4, fn_8002D11C,
   fn_80027CD8, GeistA28A4FetchAimCheck, fn_80176044, fn_801FE068.
 
+### 2026-12-28 opus-1 p128 (Sonnet 5.6 worker; Phase 2; no unit flipped)
+
+- Matched: StoneMenTick (early-return clamp, fn_800BA84C takes int), ActorThink802CBE94 (integer-vector put inline),
+  ViewFrustumClassifyPoints (plane-distance helper).
+- Improved: StoneMenBeginWalkState 184->36, StoneMenProbeWalkState 261->41 (pose arrays of 254 bones), fn_800F825C
+  44->19, WhiteOutMaskLoad 248->6 (name-check inline; layer 9 is read into a 0x400 scratch buffer),
+  WhiteOutMaskSave 59->5, ViewFrustumTestOctahedron (one more retail store; diff count unchanged at 102).
+- Tried, unchanged: FearActor fn_80060CF0/80060E94, fn_80171250, fn_8016F120, fn_8009ADC8, HostFleeEnterState,
+  EmitterResolveHandle, fn_800F8ED0, StoneMenStateMessage, StoneMenUpdate, WhiteOutMaskMsg (retail indexes the OR
+  loop by byte offset), RulesPlayerMsg (retail reuses the int->float stack slots; frame 0x70 vs ours 0x90),
+  PlaneToPlace (needs the VecNormalize asm; unit unfinished), GhostSystemReset, fn_801E00C0 (tex register),
+  ModelBoneNodeChain, TurfZoneStart, fn_802A5C5C, RideInit/RideUpdate (retail compare tree on the condition owner:
+  1 -> 0, 2 -> 1, else 0), FearRivetDraw, MirrorObjRegister.
+- Read only: ActorStateTick802B7FD0, ZoneLineFilter, fn_80184BCC, GeistA9484EnterState8, fn_80159C0C,
+  BarrierActorMsg, fn_80142E9C, Distance2D/3D, OwnerValue, fn_800092CC/800097F0, fn_8003B400, EffectEmitterInit.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
