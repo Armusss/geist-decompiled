@@ -232,16 +232,16 @@ extern "C" float fabsf(float x);
 extern "C" float sqrtf(float x);
 
 // Releases every actor attached to this one and clears the "linked" bit.
-static inline void DetachHostLinks(Actor* actor)
+static inline void DetachHostLinks(Actor* actor, HostBehaviour* state)
 {
-    if ((actor->behaviour->flags & 0x400) == 0 && actor != 0 && actor->unk128 != 0) {
+    if ((state->flags & 0x400) == 0 && actor != 0) {
         HostBehaviour* beh = actor->behaviour;
-        int ofs = 0;
 
-        for (int i = 0; i < actor->unk124; i++) {
-            fn_801D556C(*(void**)((u8*)actor->unk128 + ofs + 4));
-            ofs += 8;
-            beh->flags &= ~2;
+        if (actor->unk128 != 0) {
+            for (int i = 0; i < actor->unk124; i++) {
+                fn_801D556C(actor->unk128[i].unk4);
+                beh->flags &= ~2;
+            }
         }
     }
 }
@@ -251,8 +251,7 @@ static inline void StartHostAimTimer(Actor* actor, HostBehaviour* beh)
 {
     f32 delay = (f32)beh->unk10;
 
-    if (delay <= actor->model->unk34)
-        delay = actor->model->unk34;
+    delay = delay > actor->model->unk34 ? delay : actor->model->unk34;
     beh->flags &= ~0x700;
     fn_8001EAF8(&actor->unk24, (int)delay, HostActorAimTimerCheck, actor, 0);
 }
@@ -285,8 +284,8 @@ static inline f32 PlaneDot(const Vec3* a, const Vec3* b)
 
 void HostActorBehaviourUpdate(Actor* actor, float dt)
 {
+    int done = 0;
     HostBehaviour* beh = actor->behaviour;
-    bool done = false;
 
     switch (beh->state) {
     case 0:
@@ -294,7 +293,7 @@ void HostActorBehaviourUpdate(Actor* actor, float dt)
             fn_8001ED98(&actor->unk24, beh->unk10, HostActorTimerDone, actor, 0);
         if (beh->flags & 2) {
             StartHostAimTimer(actor, beh);
-            DetachHostLinks(actor);
+            DetachHostLinks(actor, beh);
         }
         if (lbl_804D3398 == (s32)actor->unk38) {
             lbl_804D3398 = -1;
@@ -311,11 +310,11 @@ void HostActorBehaviourUpdate(Actor* actor, float dt)
                        lbl_804D5398 == 1) {
                 HostActorReset(actor);
             } else if (beh->flags & 2) {
-                DetachHostLinks(actor);
+                DetachHostLinks(actor, beh);
             }
         } else if (beh->flags & 2) {
             StartHostAimTimer(actor, beh);
-            DetachHostLinks(actor);
+            DetachHostLinks(actor, beh);
         }
         break;
 
@@ -353,7 +352,9 @@ void HostActorBehaviourUpdate(Actor* actor, float dt)
         break;
 
     case 11:
-        if (lbl_804D5390 == (s32)actor->unk38 || fn_802A1D04() != 0) {
+        if (lbl_804D5390 != (s32)actor->unk38 && fn_802A1D04() == 0) {
+            HostActorReset(actor);
+        } else {
             if ((beh->flags & 8) == 0) {
                 StartHostAimTimer(actor, beh);
                 if ((beh->flags & 0x100) == 0 && (beh->flags & 0x200) == 0) {
@@ -362,14 +363,12 @@ void HostActorBehaviourUpdate(Actor* actor, float dt)
                            lbl_804D5398 == 1) {
                     HostActorReset(actor);
                 } else if (beh->flags & 2) {
-                    DetachHostLinks(actor);
+                    DetachHostLinks(actor, beh);
                 }
             } else if (beh->flags & 2) {
                 StartHostAimTimer(actor, beh);
-                DetachHostLinks(actor);
+                DetachHostLinks(actor, beh);
             }
-        } else {
-            HostActorReset(actor);
         }
         break;
 
@@ -379,11 +378,11 @@ void HostActorBehaviourUpdate(Actor* actor, float dt)
 
     if (beh->state != 0 && (beh->flags & 8) == 0 && fn_802A1D04() == 0) {
         if (PlayerInHost(GetPlayer()) == 0 || GetPlayer()->unk2740 != 0)
-            done = true;
+            done = 1;
     }
     if (beh->state != 0 && (beh->flags & 8) == 0 && fn_802A1D04() == 0) {
         if (GetPlayer()->unk14f8 > 0)
-            done = true;
+            done = 1;
     }
 
     if (done) {
@@ -398,7 +397,7 @@ void HostActorBehaviourUpdate(Actor* actor, float dt)
         Fn8008E33C(actor->unk110, 0, 1.0f);
         ActorUpdate(actor, dt);
         fn_80090390(actor->unk110, 0);
-        actor->unkAC |= 0x80000000;
+        actor->unkAC |= 0x800000;
         ActorPlayAnim((int)actor->unk38, 0xC62BD5D6, beh->unk0c);
         ActorPlayAnim((int)actor->unk38, 0xA34BBC0B, beh->unk0c);
         fn_8001BA30(beh->unk14, 0);
