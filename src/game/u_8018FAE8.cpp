@@ -718,9 +718,8 @@ int GhostHintDebugDraw(void)
         char buf[40];
         float frame = 255.0f * fn_8013E988();
         const char* a = StrFindKeySkip(0xb125b682);
-        const char* b = StrFindKeySkip(0x2725d0e7);
 
-        sprintf(buf, "%s %s\n", b, a);
+        sprintf(buf, "%s %s\n", StrFindKeySkip(0x2725d0e7), a);
         TextBegin();
         TextSetMode(2);
         TextSetSize(0x18);
@@ -729,20 +728,19 @@ int GhostHintDebugDraw(void)
         DebugText(buf);
 
         float stat = StatGet(0xe2d6a9c0, 0, 0);
-        const char* c = StrFindKeySkip(0xc09f5ac4);
-        sprintf(buf, "%s: %d\n", c, (int)stat);
+        sprintf(buf, "%s: %d\n", StrFindKeySkip(0xc09f5ac4), (int)stat);
         TextSetSize(0x14);
         TextSetBox(0x40, 0x240, 0x1e, 0x168);
         DebugText(buf);
         break;
     }
     case 7: {
+        char name[40];
         char buf[40];
         float frame = 255.0f * fn_8013E988();
         const char* a = StrFindKeySkip(0xb125b682);
-        const char* b = StrFindKeySkip(0xee96818a);
 
-        sprintf(buf, "%s %s\n", b, a);
+        sprintf(buf, "%s %s\n", StrFindKeySkip(0xee96818a), a);
         TextBegin();
         TextSetMode(2);
         TextSetSize(0x18);
@@ -751,10 +749,8 @@ int GhostHintDebugDraw(void)
         DebugText(buf);
 
         StatGet(0xe2d6a9c0, 0, 0);
-        char name[40];
         fn_801406B0(name);
-        const char* c = StrFindKeySkip(0x3a057d58);
-        sprintf(buf, "%s: %s\n", c, name);
+        sprintf(buf, "%s: %s\n", StrFindKeySkip(0x3a057d58), name);
         TextSetSize(0x14);
         TextSetBox(0x40, 0x240, 0x1e, 0x168);
         DebugText(buf);
@@ -764,9 +760,8 @@ int GhostHintDebugDraw(void)
         char buf[40];
         float frame = 255.0f * fn_8013E988();
         const char* a = StrFindKeySkip(0xb125b682);
-        const char* b = StrFindKeySkip(0xbd92e05b);
 
-        sprintf(buf, "%s %s\n", b, a);
+        sprintf(buf, "%s %s\n", StrFindKeySkip(0xbd92e05b), a);
         TextBegin();
         TextSetMode(2);
         TextSetSize(0x18);
@@ -775,8 +770,7 @@ int GhostHintDebugDraw(void)
         DebugText(buf);
 
         float stat = StatGet(0xe2d6a9c0, 0, 0);
-        const char* c = StrFindKeySkip(0xc09f5ac4);
-        sprintf(buf, "%s: %d\n", c, (int)stat);
+        sprintf(buf, "%s: %d\n", StrFindKeySkip(0xc09f5ac4), (int)stat);
         TextSetSize(0x14);
         TextSetBox(0x40, 0x240, 0x1e, 0x168);
         DebugText(buf);
