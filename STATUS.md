@@ -188,6 +188,12 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2026-12-28 sonnet-1 p130
+- CubeTev fn_801060C4 matches (99 -> 0): the warp texture object is a separate static (gTevWarpTexObj, 0x8045E970) after gTevTexObjs[4]; indirect matrix written in row order.
+- Tried without gain (reverted): AppMain fn_80087428, fn_800869EC; HostBehaviourEnterFlinchState; RideApplyDamage; fn_800C2514; fn_800C451C; ModInfoLoad; ScoreBoardDrawPlayers; fn_80201DC0; AuxMsgHandler32.
+- PossessedStatusUpdate: `void* arg` form with the raw pointer passed to the fn_800B* calls gives 733 -> 56 diffs (needs __FPv; not applied).
+- u_8023824C: `int team` at the top of FollowPickRandomTarget gives CheckTargetState 14 -> 7, ValidateTick 68 -> 58, PickRandomTargetState 10 -> 22 (not applied).
+
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
 - 2026-12-28 sonnet-1 p126 (close-the-gaps round; no unit flipped):
