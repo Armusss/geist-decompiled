@@ -596,27 +596,30 @@ void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
     EmitterSubScaleParams(sub);
 }
 
+// Takes the first free entry of the emitter-sub pool, cleared and marked used (retail materialises the
+// null result after the loop, as an inlined function does).
+static inline EmitterSub* EmitterSubAlloc()
+{
+    if (lbl_804D495C != 0) {
+        for (int i = 0; i < 0x100; i++) {
+            if ((lbl_804D495C[i].field88 & 1) == 0) {
+                memset(&lbl_804D495C[i], 0, sizeof(EmitterSub));
+                lbl_804D495C[i].field88 |= 1;
+                return &lbl_804D495C[i];
+            }
+        }
+    }
+    return 0;
+}
+
 // Allocate a free slot in the 0x100-entry emitter pool, copy the descriptor
 // into it, build the runtime emitter and return its handle (-1 on failure).
 int EmitterCreate(EmitterDesc* desc)
 {
-    EmitterSub* slot = 0;
-    EmitterSub* p;
+    EmitterSub* slot = EmitterSubAlloc();
     Emitter* em;
     int i;
 
-    if (lbl_804D495C != 0) {
-        i = 0;
-        p = lbl_804D495C;
-        for (; i < 0x100; i++, p++) {
-            if ((p->field88 & 1) == 0) {
-                memset(&lbl_804D495C[i], 0, sizeof(EmitterSub));
-                lbl_804D495C[i].field88 |= 1;
-                slot = &lbl_804D495C[i];
-                break;
-            }
-        }
-    }
     if (slot != 0) {
         *slot = *desc;
         slot->count9C = desc->count9C;
