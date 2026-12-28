@@ -915,8 +915,9 @@ extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
     if (behArg == 0) {
         return 0;
     }
+    GunMsgOwner8017744C* owner;
     GunMsgBlock8017744C* block = ((GunMsgBeh8017744C*)behArg)->block;
-    GunMsgOwner8017744C* owner = (GunMsgOwner8017744C*)ownerArg;
+    owner = (GunMsgOwner8017744C*)ownerArg;
     switch (msg) {
     case 1:
         if (block->state == 0 && block->time <= 0.0f) {
@@ -944,14 +945,14 @@ extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
     case 0x20ee36:
         if ((block->flags & 1) == 0) {
             reply = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
-                               OwnerId((Owner*)ownerArg), 0);
+                               OwnerId((Owner*)owner), 0);
             if (reply == 0x04a3e183) {
                 block->flags |= 1;
-                if (Fn80161FF4((Owner*)ownerArg, &payload, 1200.0f) == 0) {
+                if (Fn80161FF4((Owner*)owner, &payload, 1200.0f) == 0) {
                     return 0;
                 }
                 Fn800F7F5C(owner->field8EC, owner->field8F0, 0x20ee36,
-                           OwnerId((Owner*)ownerArg), &payload, owner->field138);
+                           OwnerId((Owner*)owner), &payload, owner->field138);
                 block->time = 4000.0f;
             }
         }
@@ -961,7 +962,7 @@ extern "C" int fn_8017744C(void* ownerArg, void* behArg, int msg) {
         if ((block->flags & 0x20) == 0) {
             block->flags |= 0x20;
             Fn800F7F5C(owner->field8EC, owner->field8F0, msg,
-                       OwnerId((Owner*)ownerArg), 0, owner->field138);
+                       OwnerId((Owner*)owner), 0, owner->field138);
         }
         break;
     case 0xf829db93:
