@@ -1002,9 +1002,11 @@ int AnimTrackAnimate(int actor, int model, int count, void* out) {
 
 // Payload of message 0xC02: visibility state of one resource id.
 struct AnimVisMsg {
-    int unk0;  // +0x0
-    int id;    // +0x4
-    int bit;   // +0x8
+    int unk0;      // +0x0
+    int id;        // +0x4
+    int bit;       // +0x8
+    int unkC;      // +0xC  cleared before use
+    int pad10[4];  // +0x10 size from the retail frame
 };
 
 // Push the visibility bits of `set` to `target` (message 0xC02), for every id
@@ -1018,14 +1020,16 @@ void AnimTrackSyncVisibility(int model, int target, AnimTrackSet* set,
     int id;
     int bit;
 
+    msg.unkC = 0;
     if (state == 0) {
         return;
     }
+    int* ids = state->ids;
     if (state->dirty & 1) {
         n = 0;
         for (i = 0; i < 4 && n < state->count; i++) {
             for (b = 0; b < 32 && n < state->count; b++, n++) {
-                id = state->ids[n];
+                id = ids[n];
                 bit = (set->mask[i] >> b) & 1;
                 if (id != -1) {
                     msg.id = id;
@@ -1049,8 +1053,9 @@ void AnimTrackSyncVisibility(int model, int target, AnimTrackSet* set,
         for (i = 0; i < 4 && n < state->count; i++) {
             for (b = 0; b < 32 && n < state->count; b++, n++) {
                 bit = (set->mask[i] >> b) & 1;
-                if (((state->bits[i] >> b) & 1) != bit) {
-                    id = state->ids[n];
+                int old = (state->bits[i] >> b) & 1;
+                if (old != bit) {
+                    id = ids[n];
                     if (id != -1) {
                         msg.id = id;
                         msg.bit = bit;
