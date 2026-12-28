@@ -826,7 +826,7 @@ void fn_80233848(void) {
     delete lbl_804D544C;
 }
 
-int ShardUpdate(float dt, float floorZ, void* shards, int count, int n, void* owner, u32 flags,
+int ShardUpdate(float dt, void* shards, int stride, int count, float floorZ, void* owner, u32 flags,
                 u32* hit);
 void ShardRender(void* shards, int stride, int count, Mtx34* m, int r, int g, int b, int a, u32 flags);
 void ShardDrawFn(void* pool);
@@ -871,7 +871,7 @@ void fn_80233A20(float dt) {
         }
         p->life -= dt;
         if (p->life > 0.0f &&
-            ShardUpdate(dt, p->step, shards, 0xEC, p->count, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
+            ShardUpdate(dt, shards, 0xEC, p->count, p->step, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
             it++;
         } else {
             if (((ShardPool*)*it)->unk74 != -1) {
@@ -936,7 +936,7 @@ int rand(void);
 
 // Advances `count` shards (stride `stride`) by dt: gravity, spin, bounce on the floor `floorZ`
 // and merge-back when the pool is `flags & 1` (attached).  Returns the number still alive.
-int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, void* owner,
+int ShardUpdate(float dt, void* shards, int stride, int count, float floorZ, void* owner,
                 u32 flags, u32* hit) {
     float zero = lbl_804D9848;
     char* sh = (char*)shards;
