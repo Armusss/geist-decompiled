@@ -2987,7 +2987,7 @@ static inline float ShapeSineCube(float x)
 static inline float ShapeGain(float v)
 {
     float sign = (v >= 0.0f) ? 1.0f : -1.0f;
-    float t = (fabsf(v) - 0.17f) / 0.83f;
+    float t = (__fabsf(v) - 0.17f) / 0.83f;
     float lo = 0.0f;
 
     if (0.0f <= t) {
@@ -2996,220 +2996,219 @@ static inline float ShapeGain(float v)
     return sign * lo;
 }
 
+// The state word of a channel; 0 for an out-of-range channel.
+static inline int PadChannelState(int channel)
+{
+    if (channel < 4) {
+        return lbl_80452560[channel].active;
+    }
+    return 0;
+}
+
 // Reads the curve value of emitter channel `idx` for parameter `mode` and
 // value `type`.  Modes 2, 3 and 4 blend two of the channel's fields through
 // one of the shared curve tables; the other modes shape a single field.
 extern "C" float fn_800D8BE4(int idx, int mode, int type, int arg)
 {
-    EmitterChannel* ch;
-    int active;
 
-    if (idx < 4) {
-        active = *(int*)((u8*)lbl_80452560 + idx * 0x8C);
-    } else {
-        active = 0;
-    }
-    if (active == 0) {
-        return -99.0f;
-    }
-    if ((lbl_804D2BD8 & (1 << idx)) == 0) {
-        return 0.0f;
-    }
-    ch = &lbl_80452560[idx];
-
-    switch (mode) {
-    case 1:
-        switch (type) {
-        case 0:
-            return ShapeGain(ShapeSineSquare(ZeroOr(ch->field68)));
-        case 1:
-            return ShapeGain(ShapeSineSquare(ZeroOr(ch->field6C)));
-        case 2:
-            return ShapeGain(ShapeSineSquare(ZeroOr(ch->field70)));
-        case 3:
-            return ShapeGain(ShapeSineCube(ZeroOr(ch->field64)));
-        case 4:
-            return ShapeSineSquare(ch->field80);
-        case 5:
-            return ShapeSineSquare(ch->field7C);
-        }
-        break;
-    case 2:
-    case 4:
-        switch (type) {
-        case 0:
-            return SampleEmitterCurve(ch->field64, ch->field68, &gEmitterCurveTables[1],
-                               idx, arg);
-        case 1:
-            return SampleEmitterCurve(ch->field6C, ch->field70, &gEmitterCurveTables[2],
-                               idx, arg);
-        case 2:
-            return SampleEmitterCurve(ch->field68, ch->field64, &gEmitterCurveTables[0],
-                               idx, arg);
-        case 3:
-            return SampleEmitterCurve(ch->field70, ch->field6C, &gEmitterCurveTables[3],
-                               idx, arg);
-        case 4:
-            return ShapeRampB(0.0f);
-        }
-        break;
-    case 3:
-        switch (type) {
-        case 0:
-            return SampleEmitterCurve(ch->field6C, ch->field70, &gEmitterCurveTables[5],
-                               idx, arg);
-        case 1:
-            return SampleEmitterCurve(ch->field64, ch->field68, &gEmitterCurveTables[6],
-                               idx, arg);
-        case 2:
-            return SampleEmitterCurve(ch->field68, ch->field64, &gEmitterCurveTables[4],
-                               idx, arg);
-        case 3:
-            return SampleEmitterCurve(ch->field70, ch->field6C, &gEmitterCurveTables[7],
-                               idx, arg);
-        case 4:
-            return ShapeRampB(0.0f);
-        }
-        break;
-    case 5:
-        switch (type) {
-        case 0:
-            return ShapeRampC(ZeroOr(ch->field6C));
-        case 1:
-            return ShapeRampB(ZeroOr(ch->field64));
-        case 2:
-            return ShapeRampA(ZeroOr(ch->field68));
-        case 3:
-            return fn_800D9E44(ZeroOr(ch->field70));
-        case 4:
-            return ShapeRampB(0.0f);
-        }
-        break;
-    case 6:
-        switch (type) {
-        case 0:
-            return ShapeRampC(ZeroOr(ch->field6C));
-        case 1:
-            return ShapeRampB(ZeroOr(ch->field64));
-        case 2:
-            return ShapeRampA(ZeroOr(ch->field68));
-        case 3:
-            return fn_800D9E44(ZeroOr(ch->field70));
-        case 4:
-            return ShapeRampB(0.0f);
-        }
-        break;
-    case 7:
-        switch (type) {
-        case 0:
-            return fn_800D9E44(0.0f);
-        case 1:
-            return ShapeRampB(ZeroOr(ch->field64));
-        case 2:
-            return ShapeRampA(ZeroOr(ch->field68));
-        case 4:
-            return ShapeRampB(0.0f);
-        }
-        break;
-    case 8:
-        switch (type) {
-        case 0:
-            return ShapeRampC(0.0f);
-        case 1:
-            return ShapeRampB(ZeroOr(ch->field64));
-        case 2:
-            return ShapeRampA(ZeroOr(ch->field68));
-        case 3:
-            return fn_800D9E44(0.0f);
-        case 4:
-            return ShapeRampB(0.0f);
-        }
-        break;
-    case 9:
-        switch (type) {
-        case 0:
-            if (ch->field28 != 0) {
-                return ShapeRampC(-1.0f);
-            }
-            if (ch->field2C != 0) {
-                return ShapeRampC(1.0f);
-            }
+    if (PadChannelState(idx) != 0) {
+        if ((lbl_804D2BD8 & (1 << idx)) == 0) {
             return 0.0f;
-        case 1:
-            return ShapeRampB((ch->field64 == 0.0f) ? ch->field6C
-                                                             : ch->field64);
-        case 2:
-            return ShapeRampA(ZeroOr(ch->field68));
-        case 3:
-            return fn_800D9E44(ZeroOr(ch->field70));
-        case 4:
-            return ShapeRampB(0.0f);
         }
-        break;
-    case 10:
-        switch (type) {
-        case 0:
-            if (ch->field60 != 0) {
-                return ShapeRampC(-1.0f);
+        switch (mode) {
+        case 11:
+            switch (type) {
+            case 0:
+                return ShapeRampC(0.0f);
+            case 1:
+                return ShapeRampB(ZeroOr(lbl_80452560[idx].field64));
+            case 4:
+                return ShapeRampB(lbl_80452560[idx].field6C);
+            case 2:
+                return ShapeRampA(ZeroOr(lbl_80452560[idx].field68));
+            case 3:
+                return fn_800D9E44(ZeroOr(lbl_80452560[idx].field70));
             }
-            if (ch->field5C != 0) {
-                return ShapeRampC(1.0f);
+            break;
+        case 8:
+            switch (type) {
+            case 0:
+                return ShapeRampC(0.0f);
+            case 3:
+                return fn_800D9E44(0.0f);
+            case 1:
+                return ShapeRampB(ZeroOr(lbl_80452560[idx].field64));
+            case 2:
+                return ShapeRampA(ZeroOr(lbl_80452560[idx].field68));
+            case 4:
+                return ShapeRampB(0.0f);
             }
-            return ShapeRampC(ZeroOr(ch->field6C));
-        case 1:
-            return ShapeRampB(ZeroOr(ch->field64));
+            break;
         case 2:
-            return ShapeRampA(ZeroOr(ch->field68));
-        case 3:
-            return fn_800D9E44(ZeroOr(ch->field70));
         case 4:
-            return ShapeRampB(0.0f);
-        }
-        break;
-    case 11:
-        switch (type) {
-        case 0:
-            return ShapeRampC(0.0f);
-        case 1:
-            return ShapeRampB(ZeroOr(ch->field64));
-        case 2:
-            return ShapeRampA(ZeroOr(ch->field68));
+            switch (type) {
+            case 0:
+                return SampleEmitterCurve(lbl_80452560[idx].field64, lbl_80452560[idx].field68, &gEmitterCurveTables[1],
+                                   idx, arg);
+            case 1:
+                return SampleEmitterCurve(lbl_80452560[idx].field6C, lbl_80452560[idx].field70, &gEmitterCurveTables[2],
+                                   idx, arg);
+            case 2:
+                return SampleEmitterCurve(lbl_80452560[idx].field68, lbl_80452560[idx].field64, &gEmitterCurveTables[0],
+                                   idx, arg);
+            case 3:
+                return SampleEmitterCurve(lbl_80452560[idx].field70, lbl_80452560[idx].field6C, &gEmitterCurveTables[3],
+                                   idx, arg);
+            case 4:
+                return ShapeRampB(0.0f);
+            }
+            break;
+        case 7:
+            switch (type) {
+            case 1:
+                return ShapeRampB(ZeroOr(lbl_80452560[idx].field64));
+            case 2:
+                return ShapeRampA(ZeroOr(lbl_80452560[idx].field68));
+            case 0:
+                return fn_800D9E44(0.0f);
+            case 4:
+                return ShapeRampB(0.0f);
+            }
+            break;
+        case 9:
+            switch (type) {
+            case 1:
+                return ShapeRampB((lbl_80452560[idx].field64 == 0.0f) ? lbl_80452560[idx].field6C
+                                                                 : lbl_80452560[idx].field64);
+            case 2:
+                return ShapeRampA(ZeroOr(lbl_80452560[idx].field68));
+            case 3:
+                return fn_800D9E44(ZeroOr(lbl_80452560[idx].field70));
+            case 0:
+                if (lbl_80452560[idx].field28 != 0) {
+                    return ShapeRampC(-1.0f);
+                }
+                if (lbl_80452560[idx].field2C != 0) {
+                    return ShapeRampC(1.0f);
+                }
+                return 0.0f;
+            case 4:
+                return ShapeRampB(0.0f);
+            }
+            break;
+        case 10:
+            switch (type) {
+            case 0:
+                if (lbl_80452560[idx].field60 != 0) {
+                    return ShapeRampC(-1.0f);
+                }
+                if (lbl_80452560[idx].field5C != 0) {
+                    return ShapeRampC(1.0f);
+                }
+                return ShapeRampC(ZeroOr(lbl_80452560[idx].field6C));
+            case 1:
+                return ShapeRampB(ZeroOr(lbl_80452560[idx].field64));
+            case 2:
+                return ShapeRampA(ZeroOr(lbl_80452560[idx].field68));
+            case 3:
+                return fn_800D9E44(ZeroOr(lbl_80452560[idx].field70));
+            case 4:
+                return ShapeRampB(0.0f);
+            }
+            break;
         case 3:
-            return fn_800D9E44(ZeroOr(ch->field70));
-        case 4:
-            return ShapeRampB(ch->field6C);
-        }
-        break;
-    case 12:
-        switch (type) {
-        case 0:
-            return ShapeGain(ShapeSineCube(ZeroOr(ch->field68)));
-        case 1:
-            return ShapeGain(ShapeSineCube(ZeroOr(ch->field64)));
-        case 2:
-            return ShapeSineCube(ch->field80);
-        case 3:
-            return ShapeSineCube(ch->field7C);
-        case 4:
-            return ShapeGain(ShapeSineCube(ZeroOr(ch->field70)));
+            switch (type) {
+            case 2:
+                return SampleEmitterCurve(lbl_80452560[idx].field68, lbl_80452560[idx].field64, &gEmitterCurveTables[4],
+                                   idx, arg);
+            case 1:
+                return SampleEmitterCurve(lbl_80452560[idx].field64, lbl_80452560[idx].field68, &gEmitterCurveTables[6],
+                                   idx, arg);
+            case 0:
+                return SampleEmitterCurve(lbl_80452560[idx].field6C, lbl_80452560[idx].field70, &gEmitterCurveTables[5],
+                                   idx, arg);
+            case 3:
+                return SampleEmitterCurve(lbl_80452560[idx].field70, lbl_80452560[idx].field6C, &gEmitterCurveTables[7],
+                                   idx, arg);
+            case 4:
+                return ShapeRampB(0.0f);
+            }
+            break;
         case 5:
-            return ShapeGain(ShapeSineCube(ZeroOr(ch->field6C)));
+            switch (type) {
+            case 0:
+                return ShapeRampC(ZeroOr(lbl_80452560[idx].field6C));
+            case 1:
+                return ShapeRampB(ZeroOr(lbl_80452560[idx].field64));
+            case 2:
+                return ShapeRampA(ZeroOr(lbl_80452560[idx].field68));
+            case 3:
+                return fn_800D9E44(ZeroOr(lbl_80452560[idx].field70));
+            case 4:
+                return ShapeRampB(0.0f);
+            }
+            break;
+        case 6:
+            switch (type) {
+            case 0:
+                return ShapeRampC(ZeroOr(lbl_80452560[idx].field6C));
+            case 1:
+                return ShapeRampB(ZeroOr(lbl_80452560[idx].field64));
+            case 2:
+                return ShapeRampA(ZeroOr(lbl_80452560[idx].field68));
+            case 3:
+                return fn_800D9E44(ZeroOr(lbl_80452560[idx].field70));
+            case 4:
+                return ShapeRampB(0.0f);
+            }
+            break;
+        case 12:
+            switch (type) {
+            case 0:
+                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field68)));
+            case 1:
+                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field64)));
+            case 2:
+                return ShapeSineCube(lbl_80452560[idx].field80);
+            case 3:
+                return ShapeSineCube(lbl_80452560[idx].field7C);
+            case 4:
+                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field70)));
+            case 5:
+                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field6C)));
+            }
+            break;
+        case 1:
+            switch (type) {
+            case 0:
+                return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field68)));
+            case 1:
+                return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field6C)));
+            case 2:
+                return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field70)));
+            case 3:
+                return ShapeGain(ShapeSineCube(ZeroOr(lbl_80452560[idx].field64)));
+            case 4:
+                return ShapeSineSquare(lbl_80452560[idx].field80);
+            case 5:
+                return ShapeSineSquare(lbl_80452560[idx].field7C);
+            }
+            break;
+        case 0:
+        default:
+            break;
         }
-        break;
-    case 0:
-    default:
-        break;
-    }
 
-    switch (type) {
-    case 0:
-        return ShapeGain(ShapeSineSquare(ZeroOr(ch->field6C)));
-    case 1:
-        return ShapeGain(ShapeSineSquare(ZeroOr(ch->field64)));
-    case 2:
-        return ShapeGain(ShapeSineSquare(ZeroOr(ch->field68)));
-    case 3:
-        return ShapeGain(ShapeSineSquare(ZeroOr(ch->field70)));
+        switch (type) {
+        case 0:
+            return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field6C)));
+        case 1:
+            return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field64)));
+        case 2:
+            return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field68)));
+        case 3:
+            return ShapeGain(ShapeSineSquare(ZeroOr(lbl_80452560[idx].field70)));
+        }
     }
     return -99.0f;
 }
