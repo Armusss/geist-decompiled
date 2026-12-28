@@ -279,7 +279,7 @@ extern "C" unsigned char __upper_map[];
 
 int HostDriveMsg(int msg, int* data);
 int HostDriveInit2(int* data);
-int HostDriveUpdate(Actor* a);
+int HostDriveUpdate(void* owner);
 void HostDriveFree(Actor* a);
 void HostDriveInit(int unused, void* a);
 float HostDriveSweep(Actor* a);
@@ -556,35 +556,39 @@ int HostDriveInit2(int* data) {
     return 1;
 }
 
-// 0x8028E334: per-frame update of the actor.
 // Reply of the 0x1C1A4CC9 variable query: the answer overwrites the first word of the String.
+// The String the receiver writes its answer into (same shape as u_8011818C and u_8023824C).
+struct HostLinkResult {
+    String name;
+};
+
 struct HostLinkQuery {
     int unk00;
     u32 key;                // 0x04
     int unk08;              // 0x08
-    String result;          // 0x0C
+    HostLinkResult result;  // 0x0C
 };
 
 static inline int HostQueryLink(int target, int* out) {
     HostLinkQuery m;
     int ok;
 
-    *(u32*)&m.result = 0;
     m.key = 0x1C1A4CC9;
+    *(u32*)&m.result = 0;
     m.unk08 = 0;
     ok = SendMsg(target, 0x41E, &m);
     *out = *(int*)&m.result;
     return ok;
 }
 
-int HostDriveUpdate(Actor* a) {
-    Beh* b;
-    int next;
-
-    if (a == 0) {
+// 0x8028E334: per-frame update of the actor.
+int HostDriveUpdate(void* owner) {
+    if (owner == 0) {
         return 0;
     }
-    b = a->beh;
+    Actor* a = (Actor*)owner;
+    Beh* b = a->beh;
+    int next;
     if (HasCondition(a->st, 9) != 0 && b->state != 4 && b->state != 5) {
         lbl_803C2AA8[b->state].leave(a, 4);
         lbl_803C2AA8[4].enter(a);
