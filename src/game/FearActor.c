@@ -4489,7 +4489,8 @@ extern "C" void fn_800503A8(Actor* p)
             fn_800770F8(p, &a, &b, 0);
             float level = a > b ? a : b;
             if (p->mUnk26B4 < 500.0f || 0.0f != level) {
-                scale = Max((500.0f - p->mUnk26B4) / 500.0f, level);
+                scale = (500.0f - p->mUnk26B4) / 500.0f;
+                scale = Max(scale, level);
                 scale = scale < 0.0f ? 0.0f : (scale > 1.0f ? 1.0f : scale);
                 level = scale * (0.75f - 0.25f * fn_800A1418(360.0f * (p->mUnk26BC / 1500.0f)));
             } else {
