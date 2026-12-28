@@ -455,12 +455,13 @@ int HostDriveMsg(int msg, int* data) {
         Msg41E* m = (Msg41E*)data;
 
         a = m->actor;
+        b = a->beh;
         switch (m->key) {
         case 0x1F1BE1:
-            data[3] = ((int*)a->beh)[6];
+            data[3] = ((int*)b)[6];
             return 1;
         case 0xAD8576FA:
-            HostDriveStateName(&m->result, lbl_803C2AA8[a->beh->state].name);
+            HostDriveStateName(&m->result, lbl_803C2AA8[b->state].name);
             return 0;
         }
         return 0;
@@ -471,24 +472,24 @@ int HostDriveMsg(int msg, int* data) {
         a = (Actor*)data[0];
         b = a->beh;
         switch (key) {
-        case 0x5D284369:
-            b->idleC = (short)data[3];
+        case 0xD9386E39:
+            if (data[3] != 0) {
+                fn_800B6CAC(a, (void*)HostDriveSnap);
+                fn_800B6D04(a, (void*)HostDriveSnap);
+                a->f118 = (void*)HostDriveSweep;
+            } else {
+                fn_800B6CAC(a, (void*)HostDriveSnap);
+                a->f118 = (void*)fn_800CDD10;
+            }
             return 1;
         case 0x255C25:
             b->idleA = (short)data[3];
             return 1;
-        case 0xD9386E39:
-            if (data[3] == 0) {
-                fn_800B6CAC(a, (void*)HostDriveSnap);
-                a->f118 = (void*)fn_800CDD10;
-            } else {
-                fn_800B6CAC(a, (void*)HostDriveSnap);
-                fn_800B6D04(a, (void*)HostDriveSnap);
-                a->f118 = (void*)HostDriveSweep;
-            }
-            return 1;
         case 0x6A421D57:
             b->idleB = (short)data[3];
+            return 1;
+        case 0x5D284369:
+            b->idleC = (short)data[3];
             return 1;
         }
         return 0;
@@ -498,12 +499,13 @@ int HostDriveMsg(int msg, int* data) {
     case 0x7203: {
         Msg7203 m;
 
-        m.actor = (Actor*)data[0];
-        if (m.actor->beh->linked != -1) {
+        a = (Actor*)data[0];
+        if (a->beh->linked != -1) {
+            m.actor = a;
             m.a = data[1];
             m.b = data[2];
             m.c = data[3];
-            SendMsg(m.actor->beh->linked, 0x7203, &m);
+            SendMsg(a->beh->linked, 0x7203, &m);
         }
         return 0;
     }
