@@ -221,7 +221,7 @@ int fn_8017EC24(void* obj_, void* ctx_) {
     m.owner = ctx->owner;
     m.ownerId = ctx->owner->id;
     m.hash = 0x6D57E804;
-    m.damage = 150.0f;
+    m.damage = 300.0f;
     m.unk4C = 1.0f;
     m.pos.x = obj->pos.x;
     m.pos.y = obj->pos.y;

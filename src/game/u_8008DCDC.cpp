@@ -295,10 +295,10 @@ void fn_8008DE4C(int set, int index, int anim, int flags) {
             if (item != 0) {
                 if (anim != -1) {
                     AnimItemReset(set, index);
-                    AnimItemSetNext(set, index, anim, 0.0f, flags, 0, -1, 0);
+                    AnimItemSetNext(set, index, anim, 1.0f, flags, 0, -1, 0);
                     fn_80091BF4(item);
                 }
-                Fn8008E33C(set, index, 0.0f);
+                Fn8008E33C(set, index, 1.0f);
                 AnimItemEnd(set, index);
             }
         }

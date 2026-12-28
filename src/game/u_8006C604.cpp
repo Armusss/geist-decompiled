@@ -5106,9 +5106,9 @@ extern "C" void fn_800769A0(u8* p, float dt)
     if (*(int*)(p + 0x334) != 0)
     {
         if (input < -0.6f)
-            input = (0.6f + input) / 0.4f;
+            input = (0.6f + input) / (1.0f - 0.6f);
         else if (input > 0.6f)
-            input = (input - 0.6f) / 0.4f;
+            input = (input - 0.6f) / (1.0f - 0.6f);
         else
             input = 0.0f;
         input += *(float*)(p + 0x594);

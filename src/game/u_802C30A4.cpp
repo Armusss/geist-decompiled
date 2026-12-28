@@ -1615,12 +1615,12 @@ void BossRefreshStates(Boss* b) {
         float turnYaw = 0.4f * turn;
         if (in1 > 1.1920929e-07f) {
             b->turn.z += MinF(turn * b->dt / 1000.0f, in1);
-        } else if (in1 < -1.0f) {
+        } else if (in1 < -1.1920929e-07f) {
             b->turn.z += MaxF(-(turn * b->dt / 1000.0f), in1);
         }
         if (in2 > 1.1920929e-07f) {
             b->turn.x += MinF(turnYaw * b->dt / 1000.0f, in2);
-        } else if (in2 < -1.0f) {
+        } else if (in2 < -1.1920929e-07f) {
             b->turn.x += MaxF(-(turnYaw * b->dt / 1000.0f), in2);
         }
         b->turn.x = ClampMotion(b->turn.x, b->cfg->unk08);
@@ -1655,7 +1655,7 @@ void BossRefreshStates(Boss* b) {
             if (HasCondition(&b->flags270, 0xC) != 0) {
                 BoneGetMatrix(&place, (void*)b->bone);
                 MtxGetEuler(&b->turn, &place);
-                b->turn.z -= 180.0f;
+                b->turn.z -= 90.0f;
                 EulerNormalize(&b->turn, &b->turn);
                 b->unk258 = 0.0f;
                 PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);

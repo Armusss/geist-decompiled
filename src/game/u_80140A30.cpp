@@ -383,7 +383,7 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
             if (lbl_8046D5B8.scores[team] > 0.0f) {
                 int limit = lbl_803A4028.limit;
                 int total = (int)(1000.0f * (float)limit - lbl_8046D5B8.scores[team]);
-                int minutes = total / 60;
+                int minutes = total / 60000;
                 int sec = total / 1000;
                 int min = sec / 60;
                 int cs = total / 10;
@@ -392,7 +392,7 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
                 void* pos = fn_800FD424(team);
                 HudAnchor anchor;
                 if (!lbl_804D4D60) {
-                    fn_8013EB40(0x1A94D158, &anchor);
+                    fn_8013EB40(0x1A93D158, &anchor);
                     lbl_804D4D60 = 1;
                 }
                 TextBegin();
@@ -659,7 +659,7 @@ void HuntBotEnter(void* screenp) {
     {
         int a;
         int b;
-        fn_800B949C(0x0613B26A, &a, 1, 1);
+        fn_800B949C(0x0612B26A, &a, 1, 1);
         fn_800B949C(0xBAA51EE3, &b, 1, 1);
         for (i = 0; i < screen->count; i++) {
             u32 h = screen->handles[i];

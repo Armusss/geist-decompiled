@@ -572,7 +572,7 @@ u32 GeistA28A4DogFetchUpdate(int id)
         if (HasCondition((void*)(actor + 0x270), 0x29) == 0)
             obj->unk15 &= ~4;
     } else if (obj->unk15 & 8) {
-        if (fabsf(aimYaw) <= 5.0f || aimPitch < 0.0f) {
+        if (fabsf(aimYaw) <= 5.0f || aimPitch < 1.1920929e-07f) {
             ConditionUpdateBit((void*)(actor + 0x270), 4, 0);
             ConditionSetBit((void*)(actor + 0x270), 0x29, 1);
             obj->unk15 &= ~8;

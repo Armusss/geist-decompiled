@@ -744,7 +744,7 @@ extern "C" int fn_800CADE0(MoveOwner* o) {
 
         fn_8016D4EC(&forward.x, o->dir);
         ConditionSetBit(o->cond270, 0x26, 0);
-        reach = 57.29578f * o->kind->leap[o->state288] / o->kind->turnRate;
+        reach = 57.295776f * o->kind->leap[o->state288] / o->kind->turnRate;
         near = 0.25f * reach;
         pos.x = o->x84;
         pos.y = o->y88;

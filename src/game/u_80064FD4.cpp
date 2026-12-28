@@ -1519,6 +1519,6 @@ void ModelCtxInit(ModelCtx* p, Vec3* src, int unused, Actor* actor, void* arg) {
 
 // Static initializer for the two tuning globals.
 void PlayerStaticInit() {
-    sCfg07Copy = 350.0f;
-    sCfg09Copy = 80.0f;
+    sCfg07Copy = sCfg07;
+    sCfg09Copy = sCfg09;
 }

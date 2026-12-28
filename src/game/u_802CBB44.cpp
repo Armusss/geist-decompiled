@@ -1665,7 +1665,7 @@ void StoneMenApplyStateAnim(void* owner, int variant)
             ConditionSetBit(self->conditions, 0xe, 0);
             fn_8008F230(self->field0D4, 0, 0, 0.0f);
         } else {
-            fn_8008F230(self->field0D4, 0, 1, 52776558133248.0);
+            fn_8008F230(self->field0D4, 0, 1, 100.0f);
         }
         fn_80090974(self->field0D4, 0, handle, scale, 9, lbl_803C51F8[ctrl->state].fn10, self);
         ctrl->arg = handle;

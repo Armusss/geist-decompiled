@@ -652,7 +652,7 @@ int ModelBoneHitNearest(int a, int b, int model, int shapes, int* outBone, Vec3*
     unsigned short* nodes;
     SBox* pos;
     int count;
-    float bestDist = 3.4e38f;
+    float bestDist = 3.4028235e+38f;
     int found = 0;
     int i;
 
@@ -734,7 +734,7 @@ int ModelBoneHitSweep(int a, int b, int model, int shapes, int* outBone, int* ou
         ShortBoxToBox(&boxes[i], &src[i]);
     }
     nodes = (unsigned short*)fn_80037BAC(model16);
-    bestDist = 1.0e30f;
+    bestDist = 9.9999984e+13f;
     found = 0;
     for (i = 0; i < nodeCount; i++) {
         if (fn_800388A4(model, *nodes) != 0) {

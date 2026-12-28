@@ -1316,7 +1316,7 @@ extern "C" void fn_802C2D5C(void) {
         EffectParticle* p = &lbl_804D57A0[i];
         float t;
 
-        if (p->unk28 != 0 && p->unk1C > 0.0f) {
+        if (p->unk28 != 0 && p->unk1C > 1.1920929e-07f) {
             Draw3DBegin(p->id, 0);
             t = p->unk1C / p->unk20;
             DrawWorldQuadFlipped(p->scale * t + p->speed * (1.0f - t),
@@ -1337,7 +1337,7 @@ extern "C" void fn_802C2E5C(void) {
         EffectParticle* p = &lbl_804D57A0[i];
         float t;
 
-        if (p->unk28 != 1 && p->unk1C > 0.0f) {
+        if (p->unk28 != 1 && p->unk1C > 1.1920929e-07f) {
             Draw3DBegin(p->id, 0);
             t = p->unk1C / p->unk20;
             DrawWorldQuadFlipped(p->scale * t + p->speed * (1.0f - t),

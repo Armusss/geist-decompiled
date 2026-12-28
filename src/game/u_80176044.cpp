@@ -755,8 +755,8 @@ void GunAimTargetUpdate80176F14(void* ownerArg, void* behArg) {
         beh->flags |= 0x100;
     } else {
         angle = Fn800AA050(owner, target);
-        if (angle <= (float)beh->field16 - 4503599627370496.0 &&
-            (float)beh->field14 - 4503599627370496.0 <= angle) {
+        if (angle <= (float)beh->field16 &&
+            (float)beh->field14 <= angle) {
             beh->flags |= 1;
             beh->flags |= 4;
         }
@@ -2075,7 +2075,7 @@ extern "C" int fn_80178D54(void* ownerArg, void* behArg, int msg) {
             Fn800F7F5C(owner->field8EC, owner->field8F0, msg,
                        OwnerId((Owner*)ownerArg), &payload, owner->field138);
             block->flags &= ~0x100;
-            block->time = 7673845534663173472256.0;
+            block->time = 1000.0f;
         }
         break;
     case 0xe6b71bcc:
@@ -3238,7 +3238,7 @@ extern "C" int fn_8017AB18(void* ownerArg, void* behArg, int msg) {
                 Fn800F7F5C(owner->field8EC, owner->field8F0, 0xf829db93,
                            OwnerId((Owner*)ownerArg), &payload,
                            owner->field138);
-                block->time = 129355062698765321693560832.0;
+                block->time = 3500.0f;
             }
         }
         break;

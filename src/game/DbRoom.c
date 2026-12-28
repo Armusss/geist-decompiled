@@ -2208,7 +2208,7 @@ static inline void RoomPortalViewFrustum(RoomPortalView* view, Mtx34* cam, Vec3*
 // narrowing the screen rectangle, then gives each room reached a frustum of its own. Outside the rooms every
 // loaded room in the view is listed.
 extern "C" void fn_8001D89C(void) {
-    static float aspect = 1.3333333f;
+    static float aspect = 4.0f / 3.0f;
     int rooms[0x20];
     Mtx34 cam;
     Vec3 up;
