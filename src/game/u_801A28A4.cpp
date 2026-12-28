@@ -446,18 +446,16 @@ extern "C" void fn_8016F120(int a, int b);
 u32 GeistA28A4DogFetchUpdate(int actor)
 {
     u32 flags = 0;
-    char* obj = *(char**)(actor + 0x130);
+    GeistA28A4State* obj = *(GeistA28A4State**)(actor + 0x130);
     int mode = fn_800B26B8(actor);
     float pos[3];
-    float aimYaw;
     float aimPitch;
+    float aimYaw;
     float pos2[3];
-    float aimYaw2;
     float aimPitch2;
+    float aimYaw2;
     char* tgt;
     char* tgt2;
-    u32 type;
-    u8 fl;
 
     if (mode != 4)
         flags = fn_800B1ED4(actor, mode);
@@ -479,39 +477,38 @@ u32 GeistA28A4DogFetchUpdate(int actor)
     while (aimYaw > 180.0f)
         aimYaw -= 360.0f;
 
-    int buf[8];
-    if (SendMsg(*(int*)(obj + 0x10), 0x400, buf) == 0 || buf[0] == 0)
+    char* buf[8];
+    if (SendMsg(obj->unk10, 0x400, buf) != 0 && buf[0] != 0) {
+        char* reply = buf[0];
+        pos2[0] = (float)*(int*)(reply + 0x24);
+        pos2[1] = (float)*(int*)(reply + 0x28);
+        pos2[2] = (float)*(int*)(reply + 0x2c);
+        ActorAimOffset2D((void*)actor, pos2, &aimYaw2, &aimPitch2);
+        while (aimYaw2 < -180.0f)
+            aimYaw2 += 360.0f;
+        while (aimYaw2 > 180.0f)
+            aimYaw2 -= 360.0f;
+        tgt2 = buf[0];
+    } else {
         return 1;
-
-    tgt2 = (char*)buf[0];
-    pos2[0] = (float)*(int*)(tgt2 + 0x24);
-    pos2[1] = (float)*(int*)(tgt2 + 0x28);
-    pos2[2] = (float)*(int*)(tgt2 + 0x2c);
-    ActorAimOffset2D((void*)actor, pos2, &aimYaw2, &aimPitch2);
-    while (aimYaw2 < -180.0f)
-        aimYaw2 += 360.0f;
-    while (aimYaw2 > 180.0f)
-        aimYaw2 -= 360.0f;
-
-    type = *(u32*)(tgt2 + 0x38);
+    }
 
     if (fn_800BAF40(actor) == -1 && *(int*)(actor + 0x224) != -1) {
         ActorPlayAnim(*(int*)(actor + 0x224), *(u32*)(actor + 0x228), *(int*)(actor + 0x38));
         *(int*)(actor + 0x224) = -1;
     }
 
-    fl = *(u8*)(obj + 0x15);
-    if (fl & 0x10) {
+    if (obj->unk15 & 0x10) {
         if (aimPitch2 < 650.0f) {
-            *(u8*)(obj + 0x15) = fl & ~0x10;
-            *(u8*)(obj + 0x15) = *(u8*)(obj + 0x15) | 0x40;
+            obj->unk15 &= ~0x10;
+            obj->unk15 |= 0x40;
             fn_800BBCA8(actor);
             *(int*)(actor + 0x288) = 0;
             float mtx[12];
             float v[3];
             ActorGetMatrix(mtx, tgt2);
             fn_800A025C(v, mtx, 1);
-            v[1] = 0.0f;
+            v[2] = 0.0f;
             fn_800E1098(v, v, 100.0f);
             v[0] += *(float*)(actor + 0x84);
             v[1] += *(float*)(actor + 0x88);
@@ -522,24 +519,23 @@ u32 GeistA28A4DogFetchUpdate(int actor)
             fn_800A7B08(actor + 0x270, 4, 1);
             fn_800A78A0(actor + 0x270, (int)tgt2);
         } else {
-            *(u8*)(obj + 0x15) = fl & ~0x10;
-            *(u8*)(obj + 0x15) = *(u8*)(obj + 0x15) | 0x20;
+            obj->unk15 &= ~0x10;
+            obj->unk15 |= 0x20;
             fn_800BC56C(actor, (int)tgt2);
             *(int*)(actor + 0x288) = 2;
         }
-    } else if (fl & 0x20) {
-        float f = *(float*)(obj + 8) + *(float*)(actor + 0x138);
-        *(float*)(obj + 8) = f;
-        if (aimPitch2 < 650.0f || fn_800BAF40(actor) == -1 || f <= 5000.0f) {
-            *(u8*)(obj + 0x15) = fl & ~0x20;
-            *(u8*)(obj + 0x15) = *(u8*)(obj + 0x15) | 0x40;
+    } else if (obj->unk15 & 0x20) {
+        obj->unk08 += *(float*)(actor + 0x138);
+        if (aimPitch2 < 650.0f || fn_800BAF40(actor) == -1 || obj->unk08 <= 5000.0f) {
+            obj->unk15 &= ~0x20;
+            obj->unk15 |= 0x40;
             fn_800BBCA8(actor);
             *(int*)(actor + 0x288) = 0;
             float mtx[12];
             float v[3];
             ActorGetMatrix(mtx, tgt2);
             fn_800A025C(v, mtx, 1);
-            v[1] = 0.0f;
+            v[2] = 0.0f;
             fn_800E1098(v, v, 100.0f);
             v[0] += *(float*)(actor + 0x84);
             v[1] += *(float*)(actor + 0x88);
@@ -547,38 +543,38 @@ u32 GeistA28A4DogFetchUpdate(int actor)
             FollowSetTargetVec((void*)(actor + 0x270), v);
             fn_800A7B08(actor + 0x270, 4, 1);
         }
-    } else if (fl & 0x40) {
+    } else if (obj->unk15 & 0x40) {
         if (fabsf(aimYaw) < 5.0f) {
-            *(u8*)(obj + 0x15) = fl & ~0x40;
+            obj->unk15 &= ~0x40;
             fn_800A7B08(actor + 0x270, 4, 0);
-            if (*(int*)(obj + 0x10) != -1) {
+            if (obj->unk10 != -1) {
                 int msgData[4];
                 msgData[1] = 0;
                 msgData[2] = *(int*)(actor + 0x38);
                 msgData[3] = 0x21C664;
-                SendMsg(*(int*)(obj + 0x10), 0xc14, msgData);
+                SendMsg(obj->unk10, 0xc14, msgData);
             }
         }
-    } else if (fl & 4) {
+    } else if (obj->unk15 & 4) {
         *(int*)(actor + 0x288) = 0;
         if (HasCondition((void*)(actor + 0x270), 0x29) == 0)
-            *(u8*)(obj + 0x15) = fl & ~4;
-    } else if (fl & 8) {
+            obj->unk15 &= ~4;
+    } else if (obj->unk15 & 8) {
         if (fabsf(aimYaw) <= 5.0f || aimPitch < 0.0f) {
             fn_800A7B08(actor + 0x270, 4, 0);
             fn_800A7A54(actor + 0x270, 0x29, 1);
-            *(u8*)(obj + 0x15) = fl & ~8;
-            *(u8*)(obj + 0x15) = *(u8*)(obj + 0x15) | 4;
+            obj->unk15 &= ~8;
+            obj->unk15 |= 4;
         } else {
             fn_800A7B08(actor + 0x270, 4, 1);
         }
-    } else if (tgt == 0 || (type >> 24) != 0x4a) {
+    } else if (tgt == 0 || (int)(*(u32*)(tgt + 0x38) >> 24) != 0x4a) {
         if (mode < 4 && (flags & 0x40) && (flags & 0x100) && fn_800B1EF4(actor, mode) == 0) {
             int picked;
             fn_800B1F20(actor, mode);
             fn_800B2418(2000.0f, actor, mode);
             if (fn_800B261C(actor, mode, &picked) != 0) {
-                *(float*)(obj + 4) = 10000.0f;
+                *(float*)&obj->unk04 = 10000.0f;
                 fn_800A78A0(actor + 0x270, picked);
                 fn_800BC56C(actor, picked);
                 *(int*)(actor + 0x288) = 3;
@@ -589,14 +585,14 @@ u32 GeistA28A4DogFetchUpdate(int actor)
     }
 
     if (tgt != 0) {
-        if ((type >> 24) == 0x4a) {
+        if ((int)(*(u32*)(tgt + 0x38) >> 24) == 0x4a) {
             if (fn_800BAF40(actor) != -1) {
                 if (mode == 4) {
                     RangeResetPending((void*)(actor + 0x270));
                     *(int*)(actor + 0x288) = 0;
                 }
-                *(float*)(obj + 4) = *(float*)(obj + 4) - *(float*)(actor + 0x138);
-                if (*(float*)(obj + 4) <= 0.0f) {
+                *(float*)&obj->unk04 = *(float*)&obj->unk04 - *(float*)(actor + 0x138);
+                if (*(float*)&obj->unk04 <= 0.0f) {
                     fn_800BBCA8(actor);
                     RangeResetPending((void*)(actor + 0x270));
                     *(int*)(actor + 0x288) = 0;
@@ -604,18 +600,18 @@ u32 GeistA28A4DogFetchUpdate(int actor)
                 if (aimPitch < 350.0f) {
                     if (fabsf((210.0f + (float)*(int*)(tgt + 0x2c)) - *(float*)(actor + 0x8c)) < 30.0f) {
                         fn_800BBCA8(actor);
-                        *(u8*)(obj + 0x15) = *(u8*)(obj + 0x15) | 8;
+                        obj->unk15 |= 8;
                         *(int*)(actor + 0x288) = 0;
                     }
                 }
             } else {
                 *(int*)(actor + 0x288) = 0;
                 if (aimPitch < 350.0f)
-                    *(u8*)(obj + 0x15) = *(u8*)(obj + 0x15) | 8;
+                    obj->unk15 |= 8;
                 else
                     RangeResetPending((void*)(actor + 0x270));
             }
-        } else if ((type >> 24) != 2) {
+        } else if ((int)(*(u32*)(tgt + 0x38) >> 24) != 2) {
             if (fn_800BAF40(actor) != -1) {
                 *(int*)(actor + 0x288) = 3;
             } else {
@@ -648,7 +644,7 @@ u32 GeistA28A4DogFetchUpdate(int actor)
 
 done:
     if (HasCondition((void*)(actor + 0x270), 0x3c) != 0) {
-        if ((*(u8*)(obj + 0x15) & 0x70) != 0 || (*(u8*)(obj + 0x15) & 0x0c) != 0 || fn_800BAF40(actor) != -1)
+        if ((obj->unk15 & 0x70) != 0 || (obj->unk15 & 0x0c) != 0 || fn_800BAF40(actor) != -1)
             fn_800A7A54(actor + 0x270, 0x3c, 0);
     }
     return 0;
