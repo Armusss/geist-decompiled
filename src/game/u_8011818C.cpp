@@ -5,6 +5,12 @@
 #include "game/types.h"
 #include "game/string.h"
 
+// From a shared header: names of the ghost actions (the table itself is unused here). Its strings start
+// this unit's pool (retail 0x80345858).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+};
+
 #pragma auto_inline off
 
 // State-machine table used by this unit. Entry layout (0x1C bytes):
