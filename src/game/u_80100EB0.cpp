@@ -1141,7 +1141,8 @@ int SplineEntryLink(int owner, int a, int b) {
     if (lbl_8039F6B0[12] == 0 && lbl_8039F6B0[5] != 0) {
         int out[2];
         StatRank(0xe2d6a9c0, 0, out, 1, 1);
-        if (StatGet(0xe2d6a9c0, 0, out[0]) == StatGet(0xe2d6a9c0, 0, p1)) {
+        float mine = StatGet(0xe2d6a9c0, 0, p1);
+        if (mine == StatGet(0xe2d6a9c0, 0, out[0])) {
             time = 2.0f;
         }
     }
@@ -1160,28 +1161,27 @@ int SplineEntryLink(int owner, int a, int b) {
         }
         return 1;
     }
-    if (lbl_8039F6B0[12] == 0) {
-        if (StatGet(0x7bfb940d, 0, p2) >= 16.0f) {
+    if (lbl_8039F6B0[12] != 0) {
+        time = StatGet(0x7bfb940d, 0, p2);
+        if (time < 1.0f) {
+            time = 1.0f;
+        } else if (time >= 16.0f) {
             time = 0.0f;
         }
     } else {
-        float d = StatGet(0x7bfb940d, 0, p2);
-        time = (d < 1.0f) ? 1.0f
-                                  : ((16.0f <= d) ? 0.0f : d);
+        if (StatGet(0x7bfb940d, 0, p2) >= 16.0f) {
+            time = 0.0f;
+        }
     }
     {
         u32 id = fn_800FD6EC(p2);
-        if (id >> 24 == 0x13) {
-            int x = fn_80116DC4(OwnerGetInfo(id));
-            if (x == 0) {
-                id = 0xffffffff;
-            } else {
-                id = *(u32*)(x + 0x38);
-            }
+        if ((int)(id >> 24) == 0x13) {
+            char* x = (char*)fn_80116DC4(OwnerGetInfo(id));
+            id = x != 0 ? *(u32*)(x + 0x38) : 0xffffffff;
         } else {
             id = fn_80153B28(id);
         }
-        if (id >> 24 == 0x13) {
+        if ((int)(id >> 24) == 0x13) {
             fn_80120C80(time, 0x7bfb940d, 0, p2);
         }
     }
