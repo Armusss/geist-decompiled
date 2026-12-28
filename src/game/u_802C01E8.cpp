@@ -372,15 +372,15 @@ struct AnimRequest {
 };
 
 extern "C" void* memset(void* dst, int c, unsigned long n);
-extern "C" int fn_800B26B8(Owner* owner);
+extern "C" int fn_800B26B8(void* owner);
 extern "C" int fn_800BF2D0(void* p);
-extern "C" int fn_800B1EF4(Owner* owner, int kind);
-extern "C" void fn_800B261C(Owner* owner, int kind, void* out);
+extern "C" int fn_800B1EF4(void* owner, int kind);
+extern "C" void fn_800B261C(void* owner, int kind, void* out);
 extern "C" void fn_800B22F8(Owner* owner, int kind);
-extern "C" void fn_800B1F20(Owner* owner, int kind);
-extern "C" void fn_800B1AB8(float v, Owner* owner, int kind, int a);
-extern "C" int fn_800B2418(float v, Owner* owner, int kind);
-extern "C" int fn_800B2454(Owner* owner, int kind);
+extern "C" void fn_800B1F20(void* owner, int kind);
+extern "C" void fn_800B1AB8(float v, void* owner, int kind, int a);
+extern "C" int fn_800B2418(float v, void* owner, int kind);
+extern "C" int fn_800B2454(void* owner, int kind);
 
 // Per-frame follow/anim tick: pushes the actor position to the anim target,
 // advances the follow range and stores a newly found follow target.
@@ -514,10 +514,10 @@ struct ActionMsg {
 // Evidence for the helper: the same block is in PossessedStatusUpdate twice, instruction for instruction.
 static inline int PossessedNextPoint(Owner* owner)
 {
-    BehaviorState* st = owner->state;
+    int next;
     int route;
     int current;
-    int next;
+    BehaviorState* st = owner->state;
 
     if (st->unk50 != 0)
         route = st->unk34[st->unk48];
@@ -549,10 +549,11 @@ static inline int PossessedNextPoint(Owner* owner)
 // while the owner stands still speeds it up or down towards the height of its route point. Then it handles
 // the follow target, starts the walk or run to the next route point (which ends the state), and times the
 // commands to its two attack objects.
-int PossessedStatusUpdate(Owner* owner)
+int PossessedStatusUpdate(void* arg)
 {
-    int ready = 1;
+    Owner* owner = (Owner*)arg;
     BehaviorState* st = owner->state;
+    int ready = 1;
     PlayerActor* player = GetPlayer();
     MsgTarget* target;
     Vec3 v;
@@ -619,22 +620,22 @@ int PossessedStatusUpdate(Owner* owner)
         }
     }
 
-    kind = fn_800B26B8(owner);
+    kind = fn_800B26B8(arg);
     target = (MsgTarget*)FollowGetTargetObj(owner->conditions);
     if (kind != 4) {
-        if (fn_800B1EF4(owner, kind) == 0) {
-            fn_800B261C(owner, kind, &target);
+        if (fn_800B1EF4(arg, kind) == 0) {
+            fn_800B261C(arg, kind, &target);
             fn_800B22F8(owner, kind);
             if (target != 0 && (int)(target->id >> 24) == 2) {
-                fn_800B1F20(owner, kind);
-                fn_800B2418(5000.0f, owner, kind);
-                fn_800B1AB8(-1.0f, owner, kind, 1);
+                fn_800B1F20(arg, kind);
+                fn_800B2418(5000.0f, arg, kind);
+                fn_800B1AB8(-1.0f, arg, kind, 1);
                 FollowSetTargetObj(owner->conditions, target);
                 ConditionUpdateBit(owner->conditions, 4, 1);
                 return 1;
             }
             target = 0;
-        } else if (fn_800B2454(owner, kind) != 0) {
+        } else if (fn_800B2454(arg, kind) != 0) {
             ready = 0;
         }
     } else {
