@@ -811,15 +811,15 @@ void fn_801D6104(Geom* space) {
             color[1] = 0;
             color[2] = 0;
             color[3] = 0x80;
-        } else if (dBodyIsEnabled(body) == 0) {
-            color[0] = 0;
-            color[1] = 0;
-            color[2] = 0xFF;
-            color[3] = 0xFF;
-        } else {
+        } else if (dBodyIsEnabled(body) != 0) {
             color[0] = 0;
             color[1] = 0xFF;
             color[2] = 0;
+            color[3] = 0xFF;
+        } else {
+            color[0] = 0;
+            color[1] = 0;
+            color[2] = 0xFF;
             color[3] = 0xFF;
         }
         GeomGetGFlags(g);
@@ -833,16 +833,19 @@ void fn_801D6104(Geom* space) {
             break;
         }
         case 1: {
-            Vec3 pos;
             float lengths[3];
+            Vec3 pos;
             Vec3 lo;
             Vec3 hi;
-            Mtx34 rot;
             Mtx34 m;
+            Mtx34 rot;
             float* p = GeomGetPosition(g);
-            pos.x = p[0] * 419.84f;
-            pos.y = p[1] * 419.84f;
-            pos.z = p[2] * 419.84f;
+            pos.x = p[0];
+            pos.y = p[1];
+            pos.z = p[2];
+            pos.x *= 419.84f;
+            pos.y *= 419.84f;
+            pos.z *= 419.84f;
             RotToMtx((float*)&rot, GeomGetRotation(g));
             dGeomBoxGetLengths(g, lengths);
             lengths[0] *= 419.84f;
@@ -865,9 +868,12 @@ void fn_801D6104(Geom* space) {
             float radius;
             float length;
             float* p = GeomGetPosition(g);
-            pos.x = p[0] * 419.84f;
-            pos.y = p[1] * 419.84f;
-            pos.z = p[2] * 419.84f;
+            pos.x = p[0];
+            pos.y = p[1];
+            pos.z = p[2];
+            pos.x *= 419.84f;
+            pos.y *= 419.84f;
+            pos.z *= 419.84f;
             RotToMtx((float*)&rot, GeomGetRotation(g));
             dGeomCCylinderGetParams(g, &radius, &length);
             radius *= 419.84f;
