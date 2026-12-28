@@ -724,8 +724,6 @@ void ZoneDashInit(ZoneDash* dash) {
     dash->unk50 = -1;
 }
 
-// Per-frame update: resets the block, fires a line query along the actor's
-// facing direction, walks the zone list and drives the dash animation state.
 // Message 0xC14 from `from` to `target`, if there is one.
 static inline void ZoneSendEvent(int target, u32 hash, int from) {
     if (target != -1) {
@@ -738,6 +736,8 @@ static inline void ZoneSendEvent(int target, u32 hash, int from) {
     }
 }
 
+// Per-frame update: resets the block, fires a line query along the actor's
+// facing direction, walks the zone list and drives the dash animation state.
 void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
     Mtx34i mtxI;
     Mtx34 mtxF;
