@@ -1312,7 +1312,8 @@ extern "C" void fn_80007400(int count, UnitRect* rects) {
     }
 }
 // Draws count black line segments (two points each) over the screen.
-extern "C" void fn_8000761C(int count, float (*points)[2]) {
+extern "C" void fn_8000761C(int count, void* data) {
+    float (*points)[2] = (float (*)[2])data;
     GfxSetVtxDesc(2);
     GfxSetMaterial(0);
     fn_80008D10();

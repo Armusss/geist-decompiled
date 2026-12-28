@@ -1330,7 +1330,7 @@ int fn_800C5E74(int view);
 void fn_80009E44(int a, int b);
 void fn_80008E5C(int a);
 void fn_8015779C(float dt, int pass, int view, int flag);
-void fn_8000761C(int a, int* b);
+void fn_8000761C(int a, void* b);
 void fn_80007400(int a, int* b);
 int fn_80220A38(void);
 void fn_80215A24(void);
