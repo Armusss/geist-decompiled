@@ -2011,3 +2011,19 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   HudMsgDispatch (registers), TextSetColor/TextSetStyle (one addi order; inlined), fn_802E2C30 (r30/r31),
   fn_802DE64C (id reloaded in the lookup loop), fn_8016ED08 (needs the Msx .bss block in the TU),
   fn_800AE0A8, fn_801D12D8 (registers), fn_80264D5C (f2/f3, 8 bytes of frame).
+
+### 2026-12-28 sonnet-1 p127 (Sonnet worker; Phase 2; no unit flipped)
+- u_801A28A4 GeistA28A4DogFetchUpdate 548 -> 0: GeistA28A4State.unk04 is a float, `|| unk08 > 5000.0f` (the draft had `<=`),
+  v[2] (not v[1]) is zeroed and the tag test reads the target, not the reply actor. New inline GeistA28A4SendFetch
+  (retail loads target and sender before the -1 test). DogFetchCheck 62 (retail has an empty branch on unk10),
+  FetchAimCheck 199 (VecNormalize asm): not changed.
+- u_8003CC90: fn_8003CC90 9 -> 0; fn_8003E0FC 11 -> 9. fn_8004065C 7, fn_8003E1C8 17: decl moves, no gain.
+- DbRoom: RoomsFindAtInt 20 -> 19. fn_8001ACD4 8: read only.
+- No change: BossRefreshStates 9, BossPartInit 30, BossHitFeedback 6 (read), fn_8013F4B8 4, GhostHintUpdate 2,
+  fn_80090778/0974/0B74 13, fn_8008910C 6, fn_800C2000 9, fn_800BF2D0 11, fn_80032014 7, fn_802C24E4 28,
+  SplineSlotAlloc 5, fn_8010FB24 9, HostBehaviourEnterState6 7, HostActorTimerDone 15, HostActorMessage 88 (frame
+  16 short), MineMsg 63, NavItemMsg 15, fn_801633FC 30, AnimTrackStart 10, AnimTrackBindResource/Id 3,
+  AnimTrackFileGroups 4, LightsSort 16, fn_80027158 240, BehParamsGhostRoamState 7, RideEventHandler 45,
+  RideEnterDamagedType 10 (read).
+- SplineAssetResolve 11 looks like it needs the StrHash two-level wrapper (docs/regalloc.md): Lead decision, not tried.
+
