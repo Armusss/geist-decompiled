@@ -375,10 +375,10 @@ int Fn800F7F5C(int emitter, int row, int a, int b, void* c, float dt) {
         return 0;
     }
     k = KindOfRow(row);
-    if (k == NULL || k->update == NULL) {
-        return 1;
+    if (k != NULL && k->update != NULL) {
+        return k->update(dt, &n->row, a, b, (int)c);
     }
-    return k->update(dt, &n->row, a, b, (int)c);
+    return 1;
 }
 
 // Returns the group-handle value stored for emitter `handle`, or -1.
