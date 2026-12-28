@@ -528,8 +528,13 @@ void FxEmitterDrawText(FxActor* actor)
         }
     }
 
-    if ((actor->cfg.flags & 1) && (actor->cfg.flags & 2) && (const char*)actor->cfg.handle != 0 &&
-        (actor->cfg.flags & 0x60) == 0) {
+    if (actor->cfg.flags & 1) {
+        if (!(actor->cfg.flags & 2)) {
+            return;
+        }
+        if ((const char*)actor->cfg.handle == 0 || (actor->cfg.flags & 0x60) != 0) {
+            return;
+        }
         int left;
         int right;
         int height = gFxTextBottom - gFxTextTop;
