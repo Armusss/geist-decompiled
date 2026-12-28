@@ -733,6 +733,16 @@ void fn_800FD998(void) {
     }
 }
 
+// Logs and runs the type's restart hook. Defined before fn_800FDA10: retail pools its string before the
+// "Terminating" one of that function.
+static void MinigameRestartType(void) {
+    fn_800872BC(0x40000, "Minigame : Reseting current game");
+    if (lbl_8039E748.type >= 0 && lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) && lbl_8039E730[lbl_8039E748.type] != NULL &&
+        lbl_8039E730[lbl_8039E748.type]->restart != NULL) {
+        lbl_8039E730[lbl_8039E748.type]->restart(&lbl_8039E748);
+    }
+}
+
 // Shuts the minigame engine down.
 void fn_800FDA10(void) {
     fn_800872BC(0x40000, "Minigame : Terminating minigame engine");
@@ -762,11 +772,7 @@ void fn_800FDA90(void) {
         lbl_8039E730[lbl_8039E748.type]->reset != NULL) {
         lbl_8039E730[lbl_8039E748.type]->reset(&lbl_8039E748);
     }
-    fn_800872BC(0x40000, "Minigame : Reseting current game");
-    if (lbl_8039E748.type >= 0 && lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) && lbl_8039E730[lbl_8039E748.type] != NULL &&
-        lbl_8039E730[lbl_8039E748.type]->restart != NULL) {
-        lbl_8039E730[lbl_8039E748.type]->restart(&lbl_8039E748);
-    }
+    MinigameRestartType();
 }
 
 void fn_800FDC48(void) {
