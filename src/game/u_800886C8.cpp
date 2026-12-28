@@ -2395,6 +2395,13 @@ void AdvanceScaledCounter(int* counter, int delta)
     }
 }
 
+// The entry of lbl_804416A0 a key selects (its top 13 bits); three functions below
+// compute it the same way.
+static inline int FxEntryIndex(unsigned int key)
+{
+    return (int)(key >> 16) / 8;
+}
+
 // fn_8008DA3C: clears the low state bits of one entry of the 0x24-byte table
 // at lbl_804416A0 and resets the two words after lbl_804482A0, returning the
 // old value of lbl_804482A0. Names are descriptive guesses.
@@ -2403,7 +2410,7 @@ int ClearEntryFlags(unsigned int param)
     int idx;
     u32* entry;
 
-    idx = (int)(param >> 16) / 8;
+    idx = FxEntryIndex(param);
     if (idx < 0 || idx >= 0x300) {
         return 0;
     }
@@ -2447,7 +2454,7 @@ unsigned int FxApplyEntryFlags(unsigned int key, int value)
     u32 flags;
     int i;
 
-    index = (int)(key >> 16) / 8;
+    index = FxEntryIndex(key);
     if (index < 0 || index >= 0x300) {
         return -1;
     }
