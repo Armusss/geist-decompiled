@@ -3476,6 +3476,7 @@ extern "C" void fn_8004D2D8(Actor* p, int emitter)
         if (p->mUnk1D9C == p->mUnk1288->mUnk04 || p->mUnk1D9C == p->mUnk1288->mUnk7C) {
             if (!(p->mState & 0x00800000) && 0.0f == p->mUnk2648) {
                 if (!PlayerInHostInline(p) || ((int)(target->mId >> 24) == 1 && fn_802837C4(*(int*)((HostObj*)target)->mKind1) == 0)) {
+                    // Retail really tests the kind twice (two `bne` in a row on one compare).
                     if ((int)(target->mId >> 24) != 1 ||
                         ((int)(target->mId >> 24) == 1 && fn_802837C4(*(int*)((HostObj*)target)->mKind1) != 0)) {
                         if (GhostPossessAttempt((GhostSlot*)&p->mUnk26E0)) {
