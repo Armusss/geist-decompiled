@@ -588,19 +588,17 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
     }
     {
         HudSlot* s = &lbl_8045D9F0[slot];
-        {
-            HudSlotEntry* e = &s->entries[idx];
-
-            strncat(e->text, text, 0xAE);
-            e->textHandle = -1;         // 0xCC: -1 draws the whole string
-            e->timer = 3000.0f;
-            e->colorR = r;
-            e->colorG = g;
-            e->colorB = b;
-            e->scale = 16.0f;
-            e->hash = hash;
-            e->state = 1;
-        }
+        // Retail takes the length again here and does not use it.
+        strlen(text);
+        strncat(s->entries[idx].text, text, 0xAE);
+        lbl_8045D9F0[slot].entries[idx].textHandle = -1;         // 0xCC: -1 draws the whole string
+        lbl_8045D9F0[slot].entries[idx].timer = 3000.0f;
+        lbl_8045D9F0[slot].entries[idx].colorR = r;
+        lbl_8045D9F0[slot].entries[idx].colorG = g;
+        lbl_8045D9F0[slot].entries[idx].colorB = b;
+        lbl_8045D9F0[slot].entries[idx].scale = 16.0f;
+        lbl_8045D9F0[slot].entries[idx].hash = hash;
+        lbl_8045D9F0[slot].entries[idx].state = 1;
     }
 }
 
@@ -622,19 +620,17 @@ void HudMessagePush(int slot, const char* text, float r, float g, float b, float
     }
     {
         HudSlot* s = &lbl_8045D9F0[slot];
-        {
-            HudSlotEntry* e = &s->entries[idx];
-
-            strncat(e->text, text, 0xAE);
-            e->textHandle = -1;
-            e->timer = 3000.0f;
-            e->colorR = r;
-            e->colorG = g;
-            e->colorB = b;
-            e->scale = scale;
-            e->hash = hash;
-            e->state = 1;
-        }
+        // Retail takes the length again here and does not use it.
+        strlen(text);
+        strncat(s->entries[idx].text, text, 0xAE);
+        lbl_8045D9F0[slot].entries[idx].textHandle = -1;
+        lbl_8045D9F0[slot].entries[idx].timer = 3000.0f;
+        lbl_8045D9F0[slot].entries[idx].colorR = r;
+        lbl_8045D9F0[slot].entries[idx].colorG = g;
+        lbl_8045D9F0[slot].entries[idx].colorB = b;
+        lbl_8045D9F0[slot].entries[idx].scale = scale;
+        lbl_8045D9F0[slot].entries[idx].hash = hash;
+        lbl_8045D9F0[slot].entries[idx].state = 1;
     }
 }
 
