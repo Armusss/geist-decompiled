@@ -68,7 +68,7 @@ String operator+(const String& a, const String& b); // 0x800225C8
 // The 0x24-byte state block hung at actor +0x130.
 struct GeistA28A4State {
     float unk00;    // 0x00: time in the current state
-    int unk04;      // 0x04
+    float unk04;    // 0x04
     float unk08;    // 0x08
     float unk0C;    // 0x0C
     int unk10;      // 0x10: fetch target (-1 none)
@@ -349,6 +349,18 @@ static inline void GeistA28A4SetVarInt(int target, u32 hash, int value)
     SendMsg(target, 0x41D, &m);
 }
 
+// Sends the 0x21C664 request of message 0xC14 (sender `from`) to `target`; retail loads both before the test.
+static inline void GeistA28A4SendFetch(int target, int from)
+{
+    if (target != -1) {
+        int msgData[4];
+        msgData[2] = from;
+        msgData[3] = 0x21C664;
+        msgData[1] = 0;
+        SendMsg(target, 0xc14, msgData);
+    }
+}
+
 // Dog-fetch state check: while the actor's condition flag is clear it
 // releases the actor's slots and broadcasts the fetch request for each of
 // its four sub-objects; otherwise it updates the owner's slots normally.
@@ -419,6 +431,9 @@ extern int lbl_804D5168;
 float __fabsf(float f);
 inline float fabsf(float x) { return __fabsf(x); }
 
+void FollowSetTargetObj(void* follow, void* obj);
+void ConditionUpdateBit(void* mem, int bit, int value);
+void ConditionSetBit(void* mem, int bit, int value);
 extern "C" int fn_800B26B8(int actor);
 extern "C" u32 fn_800B1ED4(int actor, int mode);
 extern "C" int fn_800B1EF4(int actor, int mode);
@@ -443,11 +458,14 @@ extern "C" void fn_8016F120(int a, int b);
 
 // Dog-fetch state update: tracks the target, aims at it and runs the
 // avoidance/approach state machine held in the +0x130 block.
-u32 GeistA28A4DogFetchUpdate(int actor)
+u32 GeistA28A4DogFetchUpdate(int id)
 {
+    GeistA28A4State* obj;
+    int mode;
     u32 flags = 0;
-    GeistA28A4State* obj = *(GeistA28A4State**)(actor + 0x130);
-    int mode = fn_800B26B8(actor);
+    char* actor = (char*)id;
+    obj = *(GeistA28A4State**)(actor + 0x130);
+    mode = fn_800B26B8((int)actor);
     float pos[3];
     float aimPitch;
     float aimYaw;
@@ -458,7 +476,7 @@ u32 GeistA28A4DogFetchUpdate(int actor)
     char* tgt2;
 
     if (mode != 4)
-        flags = fn_800B1ED4(actor, mode);
+        flags = fn_800B1ED4((int)actor, mode);
 
     tgt = (char*)FollowGetTargetObj((void*)(actor + 0x270));
     if (tgt != 0) {
@@ -493,7 +511,7 @@ u32 GeistA28A4DogFetchUpdate(int actor)
         return 1;
     }
 
-    if (fn_800BAF40(actor) == -1 && *(int*)(actor + 0x224) != -1) {
+    if (fn_800BAF40((int)actor) == -1 && *(int*)(actor + 0x224) != -1) {
         ActorPlayAnim(*(int*)(actor + 0x224), *(u32*)(actor + 0x228), *(int*)(actor + 0x38));
         *(int*)(actor + 0x224) = -1;
     }
@@ -502,7 +520,7 @@ u32 GeistA28A4DogFetchUpdate(int actor)
         if (aimPitch2 < 650.0f) {
             obj->unk15 &= ~0x10;
             obj->unk15 |= 0x40;
-            fn_800BBCA8(actor);
+            fn_800BBCA8((int)actor);
             *(int*)(actor + 0x288) = 0;
             float mtx[12];
             float v[3];
@@ -514,22 +532,22 @@ u32 GeistA28A4DogFetchUpdate(int actor)
             v[1] += *(float*)(actor + 0x88);
             v[2] += *(float*)(actor + 0x8c);
             FollowSetTargetVec((void*)(actor + 0x270), v);
-            fn_800A7B08(actor + 0x270, 4, 1);
+            ConditionUpdateBit((void*)(actor + 0x270), 4, 1);
         } else if (fabsf(aimYaw2) > 5.0f) {
-            fn_800A7B08(actor + 0x270, 4, 1);
-            fn_800A78A0(actor + 0x270, (int)tgt2);
+            ConditionUpdateBit((void*)(actor + 0x270), 4, 1);
+            FollowSetTargetObj((void*)(actor + 0x270), (void*)tgt2);
         } else {
             obj->unk15 &= ~0x10;
             obj->unk15 |= 0x20;
-            fn_800BC56C(actor, (int)tgt2);
+            fn_800BC56C((int)actor, (int)tgt2);
             *(int*)(actor + 0x288) = 2;
         }
     } else if (obj->unk15 & 0x20) {
         obj->unk08 += *(float*)(actor + 0x138);
-        if (aimPitch2 < 650.0f || fn_800BAF40(actor) == -1 || obj->unk08 <= 5000.0f) {
+        if (aimPitch2 < 650.0f || fn_800BAF40((int)actor) == -1 || obj->unk08 > 5000.0f) {
             obj->unk15 &= ~0x20;
             obj->unk15 |= 0x40;
-            fn_800BBCA8(actor);
+            fn_800BBCA8((int)actor);
             *(int*)(actor + 0x288) = 0;
             float mtx[12];
             float v[3];
@@ -541,19 +559,13 @@ u32 GeistA28A4DogFetchUpdate(int actor)
             v[1] += *(float*)(actor + 0x88);
             v[2] += *(float*)(actor + 0x8c);
             FollowSetTargetVec((void*)(actor + 0x270), v);
-            fn_800A7B08(actor + 0x270, 4, 1);
+            ConditionUpdateBit((void*)(actor + 0x270), 4, 1);
         }
     } else if (obj->unk15 & 0x40) {
         if (fabsf(aimYaw) < 5.0f) {
             obj->unk15 &= ~0x40;
-            fn_800A7B08(actor + 0x270, 4, 0);
-            if (obj->unk10 != -1) {
-                int msgData[4];
-                msgData[1] = 0;
-                msgData[2] = *(int*)(actor + 0x38);
-                msgData[3] = 0x21C664;
-                SendMsg(obj->unk10, 0xc14, msgData);
-            }
+            ConditionUpdateBit((void*)(actor + 0x270), 4, 0);
+            GeistA28A4SendFetch(obj->unk10, *(int*)(actor + 0x38));
         }
     } else if (obj->unk15 & 4) {
         *(int*)(actor + 0x288) = 0;
@@ -561,91 +573,93 @@ u32 GeistA28A4DogFetchUpdate(int actor)
             obj->unk15 &= ~4;
     } else if (obj->unk15 & 8) {
         if (fabsf(aimYaw) <= 5.0f || aimPitch < 0.0f) {
-            fn_800A7B08(actor + 0x270, 4, 0);
-            fn_800A7A54(actor + 0x270, 0x29, 1);
+            ConditionUpdateBit((void*)(actor + 0x270), 4, 0);
+            ConditionSetBit((void*)(actor + 0x270), 0x29, 1);
             obj->unk15 &= ~8;
             obj->unk15 |= 4;
         } else {
-            fn_800A7B08(actor + 0x270, 4, 1);
+            ConditionUpdateBit((void*)(actor + 0x270), 4, 1);
         }
-    } else if (tgt == 0 || (int)(*(u32*)(tgt + 0x38) >> 24) != 0x4a) {
-        if (mode < 4 && (flags & 0x40) && (flags & 0x100) && fn_800B1EF4(actor, mode) == 0) {
-            int picked;
-            fn_800B1F20(actor, mode);
-            fn_800B2418(2000.0f, actor, mode);
-            if (fn_800B261C(actor, mode, &picked) != 0) {
-                *(float*)&obj->unk04 = 10000.0f;
-                fn_800A78A0(actor + 0x270, picked);
-                fn_800BC56C(actor, picked);
-                *(int*)(actor + 0x288) = 3;
-                fn_8016F120(lbl_804D3098, actor + 0x24);
+    } else {
+        if (tgt == 0 || (int)(*(u32*)(tgt + 0x38) >> 24) != 0x4a) {
+            if (mode < 4 && (flags & 0x40) && (flags & 0x100) && fn_800B1EF4((int)actor, mode) == 0) {
+                int picked;
+                fn_800B1F20((int)actor, mode);
+                fn_800B2418(2000.0f, (int)actor, mode);
+                if (fn_800B261C((int)actor, mode, &picked) != 0) {
+                    obj->unk04 = 10000.0f;
+                    FollowSetTargetObj((void*)(actor + 0x270), (void*)picked);
+                    fn_800BC56C((int)actor, picked);
+                    *(int*)(actor + 0x288) = 3;
+                    fn_8016F120(lbl_804D3098, (int)actor + 0x24);
+                }
                 goto done;
             }
         }
-    }
 
-    if (tgt != 0) {
-        if ((int)(*(u32*)(tgt + 0x38) >> 24) == 0x4a) {
-            if (fn_800BAF40(actor) != -1) {
-                if (mode == 4) {
-                    RangeResetPending((void*)(actor + 0x270));
-                    *(int*)(actor + 0x288) = 0;
-                }
-                *(float*)&obj->unk04 = *(float*)&obj->unk04 - *(float*)(actor + 0x138);
-                if (*(float*)&obj->unk04 <= 0.0f) {
-                    fn_800BBCA8(actor);
-                    RangeResetPending((void*)(actor + 0x270));
-                    *(int*)(actor + 0x288) = 0;
-                }
-                if (aimPitch < 350.0f) {
-                    if (fabsf((210.0f + (float)*(int*)(tgt + 0x2c)) - *(float*)(actor + 0x8c)) < 30.0f) {
-                        fn_800BBCA8(actor);
-                        obj->unk15 |= 8;
+        if (tgt != 0) {
+            if ((int)(*(u32*)(tgt + 0x38) >> 24) == 0x4a) {
+                if (fn_800BAF40((int)actor) != -1) {
+                    if (mode == 4) {
+                        RangeResetPending((void*)(actor + 0x270));
                         *(int*)(actor + 0x288) = 0;
                     }
+                    obj->unk04 = obj->unk04 - *(float*)(actor + 0x138);
+                    if (obj->unk04 <= 0.0f) {
+                        fn_800BBCA8((int)actor);
+                        RangeResetPending((void*)(actor + 0x270));
+                        *(int*)(actor + 0x288) = 0;
+                    }
+                    if (aimPitch < 350.0f) {
+                        if (fabsf((210.0f + (float)*(int*)(tgt + 0x2c)) - *(float*)(actor + 0x8c)) < 30.0f) {
+                            fn_800BBCA8((int)actor);
+                            obj->unk15 |= 8;
+                            *(int*)(actor + 0x288) = 0;
+                        }
+                    }
+                } else {
+                    *(int*)(actor + 0x288) = 0;
+                    if (aimPitch < 350.0f)
+                        obj->unk15 |= 8;
+                    else
+                        RangeResetPending((void*)(actor + 0x270));
                 }
-            } else {
-                *(int*)(actor + 0x288) = 0;
-                if (aimPitch < 350.0f)
-                    obj->unk15 |= 8;
+            } else if ((int)(*(u32*)(tgt + 0x38) >> 24) != 2) {
+                if (fn_800BAF40((int)actor) != -1) {
+                    *(int*)(actor + 0x288) = 3;
+                } else {
+                    *(int*)(actor + 0x288) = 0;
+                    if (!(aimPitch < 100.0f))
+                        RangeResetPending((void*)(actor + 0x270));
+                }
+            }
+        } else {
+            if (lbl_804D5168 != 0) {
+                int found = fn_800B912C(0, 0xD1BE1DD, *(int*)(actor + 0x38), 1, (void*)&GeistA28A4FetchAimCheck, (void*)actor);
+                if (found == -1)
+                    found = fn_800B9360(0, 0xD1BE1DD, *(int*)(actor + 0x38), 1);
+                if (found != -1) {
+                    char* msgBuf[8];
+                    memset(msgBuf, 0, 0x20);
+                    if (SendMsg(found, 0x400, msgBuf) != 0 && msgBuf[0] != 0) {
+                        FollowSetTargetObj((void*)(actor + 0x270), (void*)msgBuf[0]);
+                        fn_800BC56C((int)actor, (int)msgBuf[0]);
+                    }
+                }
+            }
+            if (fn_800BAF40((int)actor) == -1) {
+                if (aimPitch2 > 1000.0f)
+                    ConditionSetBit((void*)(actor + 0x270), 0x3c, 1);
                 else
-                    RangeResetPending((void*)(actor + 0x270));
+                    ConditionSetBit((void*)(actor + 0x270), 0x3c, 0);
             }
-        } else if ((int)(*(u32*)(tgt + 0x38) >> 24) != 2) {
-            if (fn_800BAF40(actor) != -1) {
-                *(int*)(actor + 0x288) = 3;
-            } else {
-                *(int*)(actor + 0x288) = 0;
-                if (aimPitch >= 100.0f)
-                    RangeResetPending((void*)(actor + 0x270));
-            }
-        }
-    } else {
-        if (lbl_804D5168 != 0) {
-            int found = fn_800B912C(0, 0xD1BE1DD, *(int*)(actor + 0x38), 1, (void*)&GeistA28A4FetchAimCheck, (void*)actor);
-            if (found == -1)
-                found = fn_800B9360(0, 0xD1BE1DD, *(int*)(actor + 0x38), 1);
-            if (found != -1) {
-                int msgBuf[8];
-                memset(msgBuf, 0, 0x20);
-                if (SendMsg(found, 0x400, msgBuf) != 0 && msgBuf[0] != 0) {
-                    fn_800A78A0(actor + 0x270, msgBuf[0]);
-                    fn_800BC56C(actor, msgBuf[0]);
-                }
-            }
-        }
-        if (fn_800BAF40(actor) == -1) {
-            if (aimPitch2 > 1000.0f)
-                fn_800A7A54(actor + 0x270, 0x3c, 1);
-            else
-                fn_800A7A54(actor + 0x270, 0x3c, 0);
         }
     }
 
 done:
     if (HasCondition((void*)(actor + 0x270), 0x3c) != 0) {
-        if ((obj->unk15 & 0x70) != 0 || (obj->unk15 & 0x0c) != 0 || fn_800BAF40(actor) != -1)
-            fn_800A7A54(actor + 0x270, 0x3c, 0);
+        if ((obj->unk15 & 0x70) != 0 || (obj->unk15 & 0x0c) != 0 || fn_800BAF40((int)actor) != -1)
+            ConditionSetBit((void*)(actor + 0x270), 0x3c, 0);
     }
     return 0;
 }
