@@ -1752,6 +1752,7 @@ int FindItemTarget(void* arg, int mode)
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
     int found[9];
+    int* next;
     Msg400 reply;
     PosReply posReply;
     Msg400 targetReply;
@@ -1762,7 +1763,7 @@ int FindItemTarget(void* arg, int mode)
     int bestStat = -99999;
     int count = 0;
     float bestValue = 1000000.0f;
-    int result = -1;
+    int result;
     int handle;
     int named;
     int i;
@@ -1778,10 +1779,10 @@ int FindItemTarget(void* arg, int mode)
 
         for (i = 0; i < 4; i++) {
             if (slots[i].handle != -1) {
-                if ((unsigned long)slots[i].handle >> 24 == 1) {
-                    named = QueryName(slots[i].handle, 0x1C1A4CC9);
+                if ((int)((unsigned long)slots[i].handle >> 24) == 1) {
+                    QueryNameInto(slots[i].handle, 0x1C1A4CC9, &named);
                 } else {
-                    named = QueryName(slots[i].handle, 0x6C47D293);
+                    QueryNameInto(slots[i].handle, 0x6C47D293, &named);
                 }
                 if ((named == -1 || named == 0) &&
                     SendMsg(slots[i].handle, 0x400, &reply) != 0 &&
@@ -1792,6 +1793,8 @@ int FindItemTarget(void* arg, int mode)
             }
         }
     }
+    result = -1;
+    next = found;
     for (i = 0; i < fn_800FD3EC(); i++) {
         handle = fn_800FD6EC(i);
         if (IsValidAttackTarget((Owner*)arg, handle) == 0) {
@@ -1799,7 +1802,8 @@ int FindItemTarget(void* arg, int mode)
         }
         switch (mode) {
         case 0:
-            found[count++] = handle;
+            *next++ = handle;
+            count++;
             break;
         case 1:
             SendMsg(handle, 0x6705, &stateReply);
@@ -1842,10 +1846,10 @@ int FindItemTarget(void* arg, int mode)
         }
     }
     if (mode == 0) {
-        if (count < 1) {
-            result = -1;
-        } else {
+        if (count > 0) {
             result = found[Rand() % count];
+        } else {
+            result = -1;
         }
     }
     if (result != -1) {
