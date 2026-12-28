@@ -242,7 +242,7 @@ extern int SendMsgOut(int to, int msg, void* data);
 extern int lbl_804D3348;      // sCrouchUnk
 extern int lbl_804D334C;     // sCrouchBone
 
-int CrouchUpdate(Actor* a);
+int CrouchUpdate(void* owner);
 int CrouchSmHandlerA(int msg, void* p);
 int CrouchSmHandlerB(int msg, void* p);
 int CrouchLeaveClear(Actor* a);
@@ -434,7 +434,8 @@ int CrouchMsg(int msg, void* p) {
 }
 
 // 0x801F8328: per-frame update.
-int CrouchUpdate(Actor* a) {
+int CrouchUpdate(void* owner) {
+    Actor* a = (Actor*)owner;
     CrouchBeh* b;
     int next;
     if (a == 0) {
@@ -473,8 +474,8 @@ int CrouchUpdate(Actor* a) {
         if (a->handle != -1) {
             EventMsg e;
             e.key = 0x7DF38296;
-            e.value = 0;
             e.target = a->handle;
+            e.value = 0;
             SendMsg(a->handle, 0xC14, &e);
         }
         if (msg != -1 && data != 0) {
@@ -503,7 +504,7 @@ void CrouchCreate(int unused, void* aArg) {
     CrouchBeh* b;
     if (aArg != 0) {
         Actor* a = (Actor*)aArg;
-        a->update = CrouchUpdate;
+        a->update = (UpdateFn)CrouchUpdate;
         a->unk118 = fn_800CDD10;
         b = (CrouchBeh*)VAlloc(0x34);
         if (b == 0) {
