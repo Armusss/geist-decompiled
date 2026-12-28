@@ -765,7 +765,7 @@ int FollowSelectTarget(void* p, void* s) {
     }
 
     int mode;
-    if (state->stateId == (int)0xACBFC0A8) {
+    if (state->stateId == (int)0xACBEC0A8) {
         if (state->stateKind == 1) {
             return -1;
         }

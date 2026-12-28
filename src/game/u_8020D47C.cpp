@@ -855,13 +855,13 @@ int PossessShotFire(void* data, int a, int b)
                 scale = fmax(angle, cube);
                 lbl_803BB968.unk1C = (int)(lbl_804D9428 * scale);
 
-                if (adata->unk1C == (int)0x946B64F0) {
+                if (adata->unk1C == (int)0x942B64F0) {
                     anim = ModelAnimate(model2, 0, 0);
                     node = fn_8003A1F0(adata->unk10, actor->bones, anim);
                 }
                 fn_8003F15C(model2, (int)node, actor->unk94, 0, &lbl_803BB968,
                             lbl_804D93EC);
-                if (adata->unk1C == (int)0x946B64F0) {
+                if (adata->unk1C == (int)0x942B64F0) {
                     anim = ModelAnimate(actor->unk90, 0, 0);
                     node = fn_8003A1F0(actor->unk90, actor->bones, anim);
                 }
