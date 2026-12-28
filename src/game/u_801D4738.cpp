@@ -1178,20 +1178,18 @@ void fn_801D7068(Geom* space, Geom* g) {
                 other[4] += p[2];
                 other[5] += p[2];
                 float dx = BoxCenter(other, 0) - BoxCenter(box, 0);
-                float sx = BoxHalf(box, 0) + BoxHalf(other, 0);
                 float dy = BoxCenter(other, 2) - BoxCenter(box, 2);
-                float sy = BoxHalf(box, 2) + BoxHalf(other, 2);
                 float dz = BoxCenter(other, 4) - BoxCenter(box, 4);
-                float sz = BoxHalf(box, 4) + BoxHalf(other, 4);
-                if (__fabsf(dx) <= sx &&
-                    __fabsf(dy) <= sy &&
-                    __fabsf(dz) <= sz) {
+                if (__fabsf(dx) <= BoxHalf(box, 0) + BoxHalf(other, 0) &&
+                    __fabsf(dy) <= BoxHalf(box, 2) + BoxHalf(other, 2) &&
+                    __fabsf(dz) <= BoxHalf(box, 4) + BoxHalf(other, 4)) {
                     hit = 1;
                 } else {
                     hit = 0;
                 }
                 if (hit) {
-                    GeomGetGFlags(h)->idle = 0.0f;
+                    PhysObj* o = GeomGetGFlags(h);
+                    o->idle = 0.0f;
                     dBodyEnable(body);
                     fn_801D7068(space, h);
                 }
