@@ -505,7 +505,8 @@ static inline u32 HudHashText(const char* text, int len) {
         hash *= 31;
         hash += (u8)text[i];
     }
-    return hash % 0xFFFFFFFFu;
+    hash %= 0xFFFFFFFFu;
+    return hash;
 }
 
 // The entry a message goes to: -1 when its hash is already shown, else one whose timer ran out,
