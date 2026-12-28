@@ -1994,38 +1994,43 @@ void ClockCheckProximityTrigger(struct ClockProximitySource* source, struct Cloc
 int* ViewOctahedronBounds(int* model, const void* actor);
 extern "C" void fn_80021D64(Room* room, void* probe);
 
-// RoomsTickViews: for every view, checks the proximity triggers (actor flag 0x1000) of the actors in the view's
-// room that the view can see, giving them their lights.
-extern "C" void fn_8001CE28(void) {
+// Inline: retail starts this loop with "li r31,0; mr r27,r31", the zero copy of an inlined body.
+static inline void RoomsLightViewActors(void) {
     int i;
 
-    lbl_804D41F8++;
-    if (lbl_804D41D4 != 0) {
-        for (i = 0; i < lbl_804D4200; i++) {
-            Room* room = &lbl_804D41D4[lbl_804D4204[i].room];
-            Frustum* probe = &lbl_804D4204[i].probe;
+    for (i = 0; i < lbl_804D4200; i++) {
+        Room* room = &lbl_804D41D4[lbl_804D4204[i].room];
+        Frustum* probe = &lbl_804D4204[i].probe;
 
-            if (lbl_804D4228 == 0) {
-                for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
-                    Actor* actor = lbl_804D41EC[n].actor;
+        if (lbl_804D4228 == 0) {
+            for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+                Actor* actor = lbl_804D41EC[n].actor;
 
-                    if ((actor->flags & 0x1000) && actor->objIndex2 != lbl_804D41F8) {
-                        Box b;
+                if ((actor->flags & 0x1000) && actor->objIndex2 != lbl_804D41F8) {
+                    Box b;
 
-                        fn_8016D864(&b, ViewOctahedronBounds((int*)actor->model, actor));
-                        if (HuntBotHit(probe, &b.min.x) != -1) {
-                            ActorLights lights;
+                    fn_8016D864(&b, ViewOctahedronBounds((int*)actor->model, actor));
+                    if (HuntBotHit(probe, &b.min.x) != -1) {
+                        ActorLights lights;
 
-                            ActorMarkLights(actor, 0x20);
-                            fn_80026B50(&lights, 0x20, 0);
-                            ClockCheckProximityTrigger((struct ClockProximitySource*)actor,
-                                                       (struct ClockProximityTarget*)&lights,
-                                                       (void*)(room - lbl_804D41D4));
-                        }
+                        ActorMarkLights(actor, 0x20);
+                        fn_80026B50(&lights, 0x20, 0);
+                        ClockCheckProximityTrigger((struct ClockProximitySource*)actor,
+                                                   (struct ClockProximityTarget*)&lights,
+                                                   (void*)(room - lbl_804D41D4));
                     }
                 }
             }
         }
+    }
+}
+
+// RoomsTickViews: for every view, checks the proximity triggers (actor flag 0x1000) of the actors in the view's
+// room that the view can see, giving them their lights.
+extern "C" void fn_8001CE28(void) {
+    lbl_804D41F8++;
+    if (lbl_804D41D4 != 0) {
+        RoomsLightViewActors();
     }
 }
 
