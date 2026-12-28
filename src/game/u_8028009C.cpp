@@ -809,7 +809,7 @@ void ExtrasMoviePage(float dt) {
             for (i = gMovieSel; i < gMovieCount - 1; i++) {
                 if (((data = VarObjData(0xD8E68AB7, i)) == NULL || *data == 0)) {
                     if (ExtrasFindGatedBelow(0xD8E68AB7, 0x273D2D, i) == -1) {
-                        gMovieSel = i - 1;
+                        gMovieSel = --i;
                     } else {
                         gMovieSel = i + 1;
                     }
@@ -899,7 +899,7 @@ void ExtrasMusicPage(float dt) {
             for (i = gMusicSel; i < gMusicCount - 1; i++) {
                 if (((data = VarObjData(0x258124CE, i)) == NULL || *data == 0)) {
                     if (ExtrasFindGatedBelow(0x258124CE, 0x273D2D, i) == -1) {
-                        gMusicSel = i - 1;
+                        gMusicSel = --i;
                     } else {
                         gMusicSel = i + 1;
                     }
@@ -989,7 +989,7 @@ void ExtrasArtPage(float dt) {
             for (i = gArtSel; i < gArtCountB - 1; i++) {
                 if (((data = VarObjData(0x80EDD05C, i)) == NULL || *data == 0)) {
                     if (ExtrasFindGatedBelow(0x80EDD05C, 0x198917DC, i) == -1) {
-                        gArtSel = i - 1;
+                        gArtSel = --i;
                     } else {
                         gArtSel = i + 1;
                     }
@@ -1105,7 +1105,7 @@ void ExtrasBonusPage(float dt) {
             for (i = gBonusSel; i < gBonusCount - 1; i++) {
                 if (((data = VarObjData(0x5E130113, i)) == NULL || *data == 0)) {
                     if (ExtrasFindGatedBelow(0x5E130113, 0x198917DC, i) == -1) {
-                        gBonusSel = i - 1;
+                        gBonusSel = --i;
                     } else {
                         gBonusSel = i + 1;
                     }
@@ -1226,7 +1226,7 @@ void ExtrasSecretPage(float dt) {
             for (i = gSecretSel; i < gSecretCount - 1; i++) {
                 if (((data = VarObjData(0x5EB7A22E, i)) == NULL || *data == 0)) {
                     if (ExtrasFindGatedBelow(0x5EB7A22E, 0x273D2D, i) == -1) {
-                        gSecretSel = i - 1;
+                        gSecretSel = --i;
                     } else {
                         gSecretSel = i + 1;
                     }
