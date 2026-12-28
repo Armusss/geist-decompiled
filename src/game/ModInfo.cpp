@@ -249,7 +249,7 @@ int ModelNodeFind(int model, int name) {
         u16* textures = lbl_804D4300->array44 + n->field36;
         u16* nodes = lbl_804D4300->array48 + n->field42;
         if (name >= 0 && name < lbl_804D4300->field18) {
-            ModelMapTextures(idx);
+            ModelMapTextures((u16)model);
             int i;
             for (i = 0; i < n->field34; i++) {
                 int e = gModInfoBits0[textures[i]];
@@ -271,7 +271,7 @@ extern "C" int fn_800376F0(int model, int texture) {
     if (idx >= 0 && idx < lbl_804D4300->count) {
         u16* nodes = lbl_804D4300->array48 + lbl_804D4300->nodes[idx].field42;
         if (texture >= 0 && texture < lbl_804D4300->field0C) {
-            ModelMapTextures(idx);
+            ModelMapTextures((u16)model);
             int e = gModInfoBits0[texture];
             if (e != 0xFF) {
                 u32 list[0x20];
@@ -291,7 +291,7 @@ extern "C" int fn_80037930(int model, int id) {
         ModelNode* n = &lbl_804D4300->nodes[idx];
         u16* nodes = lbl_804D4300->array48 + n->field42;
         if (id >= 0 && id < lbl_804D4300->field18) {
-            ModelMapNodes(idx);
+            ModelMapNodes((u16)model);
             int e = gModInfoBits1[id];
             if (e != 0xFF) {
                 ModelBone* bone = &lbl_804D4300->array30[n->field3E + e];
@@ -892,7 +892,7 @@ extern "C" Mtx34* fn_8003A3F0(int model, Bone* pose, u8* map) {
 void ModelSetMatrix(int model, Mtx34* m, char* name) {
     int idx = (u16)model;
     if (idx >= 0 && idx < lbl_804D4300->count) {
-        ModelMapNodes(idx);
+        ModelMapNodes((u16)model);
         ModelNode* n = &lbl_804D4300->nodes[idx];
         u8* map = gModInfoBits1;
         ModelBone* bone = &lbl_804D4300->array30[n->field3E];
