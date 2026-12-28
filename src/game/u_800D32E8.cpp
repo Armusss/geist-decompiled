@@ -3363,346 +3363,332 @@ static inline int PadButtonOr(int player, int primary, int fallback)
 int PadButtonForAction(int player, int mode, int action)
 {
     int state;
-    int v;
 
     if (player < 4) {
         state = *(int*)((u8*)lbl_80452560 + player * 0x8C);
     } else {
         state = 0;
     }
-    if (state == 0) {
-        v = -99;
-    } else {
+    if (state != 0) {
         if ((lbl_804D2BD8 & (1 << player)) == 0) {
             return 0;
         }
         switch (mode) {
-        case 0:
-        default:
-        generic:
+        case 11:
             switch (action) {
-            case 0:  v = PadButtonOr(player, 3, 0x11); break;
-            case 1:  v = PadButtonOr(player, 2, 0x10); break;
-            case 2:  v = PadButtonOr(player, 0xC, 0x18); break;
-            case 3:  v = PadButtonOr(player, 8, 0x18); break;
-            case 4:  v = PadButtonOr(player, 9, 0x18); break;
-            case 5:  v = PadButtonOr(player, 0, 0xE); break;
-            case 6:  v = PadButtonOr(player, 1, 0xF); break;
-            case 7:  v = PadButtonState(player, 2); break;
-            case 8:  v = PadButtonOr(player, 0xB, 0x18); break;
-            case 9:  v = PadButtonOr(player, 10, 0x18); break;
-            case 10: v = PadButtonOr(player, 6, 0x18); break;
-            case 11: v = PadButtonOr(player, 5, 0x18); break;
-            case 12: v = PadButtonState(player, 3); break;
-            case 13: v = PadButtonState(player, 2); break;
-            case 14: v = PadButtonState(player, 0); break;
-            case 15: v = PadButtonState(player, 1); break;
-            case 16: v = PadButtonState(player, 4); break;
-            case 17: v = PadButtonOr(player, 4, 0x18); break;
-            case 18: v = PadButtonState(player, 10); break;
-            case 19: v = PadButtonState(player, 0xB); break;
-            default: v = -99; break;
-            }
-            break;
-        case 1:
-            switch (action) {
-            case 0:  v = PadButtonState(player, 3); break;
-            case 1:  v = PadButtonState(player, 2); break;
-            case 2:  v = PadButtonState(player, 0); break;
-            case 3:  v = PadButtonState(player, 1); break;
-            case 4:  v = PadButtonOr(player, 0xB, 0x18); break;
-            case 5:  v = PadButtonState(player, 0x17); break;
-            case 6:  v = PadButtonState(player, 0x16); break;
-            case 7:  v = PadButtonState(player, 8); break;
-            case 8:  v = PadButtonState(player, 9); break;
-            case 9:  v = PadButtonState(player, 10); break;
-            case 10: v = PadButtonState(player, 2); break;
-            case 11: v = PadButtonState(player, 2); break;
-            case 12: v = PadButtonState(player, 0x18); break;
-            case 13: v = PadButtonState(player, 0x18); break;
-            case 14: v = PadButtonState(player, 4); break;
-            default: goto generic;
-            }
-            break;
-        case 2:
-            switch (action) {
-            case 0:  v = PadButtonOr(player, 0x11, 0x18); break;
-            case 1:  v = PadButtonOr(player, 0x10, 0x18); break;
-            case 2:  v = PadButtonOr(player, 0x12, 0x18); break;
-            case 3:  v = PadButtonOr(player, 0x13, 0x18); break;
-            case 4:  v = PadButtonOr(player, 0xE, 0x18); break;
-            case 5:  v = PadButtonOr(player, 0xF, 0x18); break;
-            case 6:  v = PadButtonOr(player, 0x15, 0x18); break;
-            case 7:  v = PadButtonOr(player, 0x14, 0x18); break;
-            case 8:  v = PadButtonOr(player, 0x16, 0x18); break;
-            case 9:  v = PadButtonOr(player, 4, 0x18); break;
-            case 10: v = PadButtonOr(player, 8, 0x18); break;
-            case 11: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 12: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 13: v = PadButtonOr(player, 0x17, 0x18); break;
-            case 14: v = PadButtonOr(player, 8, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 17: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 0x13: v = 0; break;
-            case 0x16: v = PadButtonState(player, 6); break;
-            case 0x17: v = PadButtonState(player, 9); break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
-            }
-            break;
-        case 3:
-            switch (action) {
-            case 0:  v = PadButtonOr(player, 0x11, 0x18); break;
-            case 1:  v = PadButtonOr(player, 0x10, 0x18); break;
-            case 2:  v = PadButtonOr(player, 0xE, 0x18); break;
-            case 3:  v = PadButtonOr(player, 0xF, 0x18); break;
-            case 4:  v = PadButtonOr(player, 0x12, 0x18); break;
-            case 5:  v = PadButtonOr(player, 0x13, 0x18); break;
-            case 6:  v = PadButtonOr(player, 0x15, 0x18); break;
-            case 7:  v = PadButtonOr(player, 0x14, 0x18); break;
-            case 8:  v = PadButtonOr(player, 0x16, 0x18); break;
-            case 9:  v = PadButtonOr(player, 4, 0x18); break;
-            case 10: v = PadButtonOr(player, 8, 0x18); break;
-            case 11: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 12: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 13: v = PadButtonOr(player, 0x17, 0x18); break;
-            case 14: v = PadButtonOr(player, 9, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 17: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 0x13: v = 0; break;
-            case 0x16: v = PadButtonState(player, 6); break;
-            case 0x17: v = PadButtonState(player, 9); break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
-            }
-            break;
-        case 4:
-            switch (action) {
-            case 0:  v = PadButtonOr(player, 0x11, 0x18); break;
-            case 1:  v = PadButtonOr(player, 0x10, 0x18); break;
-            case 2:  v = PadButtonOr(player, 0x12, 0x18); break;
-            case 3:  v = PadButtonOr(player, 0x13, 0x18); break;
-            case 4:  v = PadButtonOr(player, 0xE, 0x18); break;
-            case 5:  v = PadButtonOr(player, 0xF, 0x18); break;
-            case 6:  v = PadButtonOr(player, 0x15, 0x18); break;
-            case 7:  v = PadButtonOr(player, 0x14, 0x18); break;
-            case 8:  v = PadButtonOr(player, 0x16, 0x18); break;
-            case 9:  v = PadButtonOr(player, 4, 0x18); break;
-            case 10: v = PadButtonOr(player, 8, 0x18); break;
-            case 11: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 12: v = PadButtonOr(player, 10, 0x18); break;
-            case 13: v = PadButtonOr(player, 0x17, 0x18); break;
-            case 14: v = PadButtonOr(player, 9, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 17: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 0x13: v = 0; break;
-            case 0x17: v = PadButtonState(player, 9); break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
-            }
-            break;
-        case 5:
-            switch (action) {
-            case 0:  v = PadButtonOr(player, 0x11, 0x18); break;
-            case 1:  v = PadButtonOr(player, 0x10, 0x18); break;
-            case 2:  v = PadButtonOr(player, 0xE, 0x18); break;
-            case 3:  v = PadButtonOr(player, 0xF, 0x18); break;
-            case 4:  v = PadButtonOr(player, 0x12, 0x18); break;
-            case 5:  v = PadButtonOr(player, 0x13, 0x18); break;
-            case 6:  v = PadButtonOr(player, 0x15, 0x18); break;
-            case 7:  v = PadButtonOr(player, 0x14, 0x18); break;
-            case 8:  v = PadButtonOr(player, 0x16, 0x18); break;
-            case 9:  v = PadButtonOr(player, 4, 0x18); break;
-            case 10: v = PadButtonOr(player, 8, 0x18); break;
-            case 11: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 12: v = PadButtonOr(player, 10, 0x18); break;
-            case 13: v = PadButtonOr(player, 0x17, 0x18); break;
-            case 14: v = PadButtonOr(player, 9, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 17: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 0x13: v = 0; break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
-            }
-            break;
-        case 6:
-            switch (action) {
-            case 0:  v = PadButtonOr(player, 0x11, 0x18); break;
-            case 1:  v = PadButtonOr(player, 0x10, 0x18); break;
-            case 2:  v = PadButtonOr(player, 0xE, 0x18); break;
-            case 3:  v = PadButtonOr(player, 0xF, 0x18); break;
-            case 4:  v = PadButtonOr(player, 0x12, 0x18); break;
-            case 5:  v = PadButtonOr(player, 0x13, 0x18); break;
-            case 6:  v = PadButtonOr(player, 0x15, 0x18); break;
-            case 7:  v = PadButtonOr(player, 0x14, 0x18); break;
-            case 8:  v = PadButtonOr(player, 0x16, 0x18); break;
-            case 9:  v = PadButtonOr(player, 0x17, 0x18); break;
-            case 10: v = PadButtonOr(player, 8, 0x18); break;
-            case 11: v = PadButtonOr(player, 4, 0x18); break;
-            case 12: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 13: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 14: v = PadButtonOr(player, 8, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 17: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 18: v = PadButtonOr(player, 3, 0); break;
-            case 19: v = 0; break;
-            case 20: v = PadButtonState(player, 5); break;
-            case 21: v = PadButtonState(player, 6); break;
-            case 22: v = PadButtonState(player, 6); break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            case 0x1C: v = PadButtonState(player, 0x18); break;
-            case 0x1D: v = PadButtonState(player, 0x18); break;
-            case 0x1E: v = PadButtonState(player, 0x18); break;
-            case 0x1F: v = PadButtonState(player, 0x18); break;
-            case 0x20: v = PadButtonState(player, 0x18); break;
-            case 0x21: v = PadButtonState(player, 0x18); break;
-            case 0x22: v = PadButtonState(player, 0x18); break;
-            case 0x23: v = PadButtonState(player, 0x18); break;
-            case 0x24: v = PadButtonState(player, 0x18); break;
-            case 0x25: v = PadButtonState(player, 0x18); break;
-            default: v = 0; break;
-            }
-            break;
-        case 7:
-            switch (action) {
-            case 8:  v = PadButtonOr(player, 8, 0x18); break;
-            case 9:  v = PadButtonOr(player, 9, 0x18); break;
-            case 10: v = PadButtonOr(player, 0x16, 0x18); break;
-            case 11: v = PadButtonOr(player, 10, 0x18); break;
-            case 13: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 14: v = PadButtonOr(player, 4, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x17, 0x18); break;
-            case 0x13: v = 0; break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
-            }
-            break;
-        case 8:
-            switch (action) {
-            case 8:  v = PadButtonOr(player, 8, 0x18); break;
-            case 9:  v = PadButtonOr(player, 4, 0x18); break;
-            case 10: v = PadButtonOr(player, 10, 0x18); break;
-            case 11: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 12: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 13: v = PadButtonOr(player, 9, 0x18); break;
-            case 14: v = PadButtonOr(player, 10, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x16, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 17: v = PadButtonOr(player, 0x17, 0x18); break;
-            case 0x13: v = 0; break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
-            }
-            break;
-        case 9:
-            switch (action) {
-            case 4:  v = PadButtonOr(player, 0x18, 0x18); break;
-            case 5:  v = PadButtonOr(player, 0x18, 0x18); break;
-            case 8:  v = PadButtonOr(player, 0x16, 0x18); break;
-            case 9:  v = PadButtonOr(player, 0x17, 0x18); break;
-            case 10: v = PadButtonOr(player, 8, 0x18); break;
-            case 11: v = PadButtonOr(player, 4, 0x18); break;
-            case 13: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 14: v = PadButtonOr(player, 8, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 0x13: v = 0; break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
+            case 17: return PadButtonOr(player, 0x18, 0x18);
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 15: return PadButtonOr(player, 0x16, 0x18);
+            case 10: return PadButtonOr(player, 9, 0x18);
+            case 14: return PadButtonOr(player, 9, 0x18);
+            case 8:  return PadButtonOr(player, 8, 0x18);
+            case 9:  return PadButtonOr(player, 10, 0x18);
+            case 11: return PadButtonOr(player, 4, 0x18);
+            case 13: return PadButtonOr(player, 0xB, 0x18);
+            case 12: return PadButtonOr(player, 0x18, 0x18);
+            case 0x13: return PadButtonOr(player, 0x17, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            default: return 0;
             }
             break;
         case 10:
             switch (action) {
-            case 8:  v = PadButtonOr(player, 8, 0x18); break;
-            case 9:  v = PadButtonOr(player, 9, 0x18); break;
-            case 10: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 11: v = PadButtonOr(player, 4, 0x18); break;
-            case 12: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 13: v = PadButtonOr(player, 10, 0x18); break;
-            case 14: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 17: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 0x13: v = 0; break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
+            case 17: return PadButtonOr(player, 0x18, 0x18);
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 15: return PadButtonOr(player, 0x18, 0x18);
+            case 10: return PadButtonOr(player, 0xB, 0x18);
+            case 14: return PadButtonOr(player, 0xB, 0x18);
+            case 8:  return PadButtonOr(player, 8, 0x18);
+            case 9:  return PadButtonOr(player, 9, 0x18);
+            case 11: return PadButtonOr(player, 4, 0x18);
+            case 13: return PadButtonOr(player, 10, 0x18);
+            case 12: return PadButtonOr(player, 0x18, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 0x13: return 0;
+            default: return 0;
             }
             break;
-        case 11:
+        case 8:
             switch (action) {
-            case 8:  v = PadButtonOr(player, 8, 0x18); break;
-            case 9:  v = PadButtonOr(player, 10, 0x18); break;
-            case 10: v = PadButtonOr(player, 9, 0x18); break;
-            case 11: v = PadButtonOr(player, 4, 0x18); break;
-            case 12: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 13: v = PadButtonOr(player, 0xB, 0x18); break;
-            case 14: v = PadButtonOr(player, 9, 0x18); break;
-            case 15: v = PadButtonOr(player, 0x16, 0x18); break;
-            case 16: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 17: v = PadButtonOr(player, 0x18, 0x18); break;
-            case 0x13: v = PadButtonOr(player, 0x17, 0x18); break;
-            case 0x18: v = PadButtonState(player, 1); break;
-            case 0x19: v = PadButtonState(player, 3); break;
-            case 0x1A: v = PadButtonState(player, 0); break;
-            case 0x1B: v = PadButtonState(player, 2); break;
-            default: v = 0; break;
+            case 15: return PadButtonOr(player, 0x16, 0x18);
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 9:  return PadButtonOr(player, 4, 0x18);
+            case 17: return PadButtonOr(player, 0x17, 0x18);
+            case 8:  return PadButtonOr(player, 8, 0x18);
+            case 13: return PadButtonOr(player, 9, 0x18);
+            case 10: return PadButtonOr(player, 10, 0x18);
+            case 12: return PadButtonOr(player, 0x18, 0x18);
+            case 11: return PadButtonOr(player, 0xB, 0x18);
+            case 14: return PadButtonOr(player, 10, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 0x13: return 0;
+            default: return 0;
+            }
+            break;
+        case 7:
+            switch (action) {
+            case 16: return PadButtonOr(player, 0x17, 0x18);
+            case 15: return PadButtonOr(player, 0x18, 0x18);
+            case 10: return PadButtonOr(player, 0x16, 0x18);
+            case 14: return PadButtonOr(player, 4, 0x18);
+            case 8:  return PadButtonOr(player, 8, 0x18);
+            case 9:  return PadButtonOr(player, 9, 0x18);
+            case 11: return PadButtonOr(player, 10, 0x18);
+            case 13: return PadButtonOr(player, 0xB, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 0x13: return 0;
+            default: return 0;
+            }
+            break;
+        case 9:
+            switch (action) {
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 15: return PadButtonOr(player, 0x18, 0x18);
+            case 10: return PadButtonOr(player, 8, 0x18);
+            case 14: return PadButtonOr(player, 8, 0x18);
+            case 8:  return PadButtonOr(player, 0x16, 0x18);
+            case 9:  return PadButtonOr(player, 0x17, 0x18);
+            case 11: return PadButtonOr(player, 4, 0x18);
+            case 13: return PadButtonOr(player, 0xB, 0x18);
+            case 4:  return PadButtonOr(player, 0x18, 0x18);
+            case 5:  return PadButtonOr(player, 0x18, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 0x13: return 0;
+            default: return 0;
+            }
+            break;
+        case 2:
+            switch (action) {
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 15: return PadButtonOr(player, 0x18, 0x18);
+            case 0:  return PadButtonOr(player, 0x11, 0x18);
+            case 1:  return PadButtonOr(player, 0x10, 0x18);
+            case 4:  return PadButtonOr(player, 0xE, 0x18);
+            case 5:  return PadButtonOr(player, 0xF, 0x18);
+            case 2:  return PadButtonOr(player, 0x12, 0x18);
+            case 3:  return PadButtonOr(player, 0x13, 0x18);
+            case 6:  return PadButtonOr(player, 0x15, 0x18);
+            case 7:  return PadButtonOr(player, 0x14, 0x18);
+            case 0x17: return PadButtonState(player, 9);
+            case 8:  return PadButtonOr(player, 0x16, 0x18);
+            case 9:  return PadButtonOr(player, 4, 0x18);
+            case 10: return PadButtonOr(player, 8, 0x18);
+            case 14: return PadButtonOr(player, 8, 0x18);
+            case 11: return PadButtonOr(player, 0xB, 0x18);
+            case 12: return PadButtonOr(player, 0x18, 0x18);
+            case 13: return PadButtonOr(player, 0x17, 0x18);
+            case 0x16: return PadButtonState(player, 6);
+            case 17: return PadButtonOr(player, 0x18, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 0x13: return 0;
+            default: return 0;
+            }
+            break;
+        case 4:
+            switch (action) {
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 15: return PadButtonOr(player, 0x18, 0x18);
+            case 0:  return PadButtonOr(player, 0x11, 0x18);
+            case 1:  return PadButtonOr(player, 0x10, 0x18);
+            case 4:  return PadButtonOr(player, 0xE, 0x18);
+            case 5:  return PadButtonOr(player, 0xF, 0x18);
+            case 2:  return PadButtonOr(player, 0x12, 0x18);
+            case 3:  return PadButtonOr(player, 0x13, 0x18);
+            case 6:  return PadButtonOr(player, 0x15, 0x18);
+            case 7:  return PadButtonOr(player, 0x14, 0x18);
+            case 0x17: return PadButtonState(player, 9);
+            case 8:  return PadButtonOr(player, 0x16, 0x18);
+            case 9:  return PadButtonOr(player, 4, 0x18);
+            case 10: return PadButtonOr(player, 8, 0x18);
+            case 14: return PadButtonOr(player, 9, 0x18);
+            case 11: return PadButtonOr(player, 0xB, 0x18);
+            case 12: return PadButtonOr(player, 10, 0x18);
+            case 13: return PadButtonOr(player, 0x17, 0x18);
+            case 17: return PadButtonOr(player, 0x18, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 0x13: return 0;
+            default: return 0;
+            }
+            break;
+        case 3:
+            switch (action) {
+            case 0:  return PadButtonOr(player, 0x11, 0x18);
+            case 1:  return PadButtonOr(player, 0x10, 0x18);
+            case 4:  return PadButtonOr(player, 0x12, 0x18);
+            case 5:  return PadButtonOr(player, 0x13, 0x18);
+            case 2:  return PadButtonOr(player, 0xE, 0x18);
+            case 3:  return PadButtonOr(player, 0xF, 0x18);
+            case 6:  return PadButtonOr(player, 0x15, 0x18);
+            case 7:  return PadButtonOr(player, 0x14, 0x18);
+            case 8:  return PadButtonOr(player, 0x16, 0x18);
+            case 9:  return PadButtonOr(player, 4, 0x18);
+            case 10: return PadButtonOr(player, 8, 0x18);
+            case 0x17: return PadButtonState(player, 9);
+            case 14: return PadButtonOr(player, 9, 0x18);
+            case 11: return PadButtonOr(player, 0xB, 0x18);
+            case 12: return PadButtonOr(player, 0x18, 0x18);
+            case 13: return PadButtonOr(player, 0x17, 0x18);
+            case 0x16: return PadButtonState(player, 6);
+            case 15: return PadButtonOr(player, 0x18, 0x18);
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 17: return PadButtonOr(player, 0x18, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 0x13: return 0;
+            default: return 0;
+            }
+            break;
+        case 5:
+            switch (action) {
+            case 0:  return PadButtonOr(player, 0x11, 0x18);
+            case 1:  return PadButtonOr(player, 0x10, 0x18);
+            case 4:  return PadButtonOr(player, 0x12, 0x18);
+            case 5:  return PadButtonOr(player, 0x13, 0x18);
+            case 2:  return PadButtonOr(player, 0xE, 0x18);
+            case 3:  return PadButtonOr(player, 0xF, 0x18);
+            case 6:  return PadButtonOr(player, 0x15, 0x18);
+            case 7:  return PadButtonOr(player, 0x14, 0x18);
+            case 8:  return PadButtonOr(player, 0x16, 0x18);
+            case 9:  return PadButtonOr(player, 4, 0x18);
+            case 10: return PadButtonOr(player, 8, 0x18);
+            case 14: return PadButtonOr(player, 9, 0x18);
+            case 11: return PadButtonOr(player, 0xB, 0x18);
+            case 12: return PadButtonOr(player, 10, 0x18);
+            case 13: return PadButtonOr(player, 0x17, 0x18);
+            case 15: return PadButtonOr(player, 0x18, 0x18);
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 17: return PadButtonOr(player, 0x18, 0x18);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 0x13: return 0;
+            default: return 0;
+            }
+            break;
+        case 6:
+            switch (action) {
+            case 0:  return PadButtonOr(player, 0x11, 0x18);
+            case 1:  return PadButtonOr(player, 0x10, 0x18);
+            case 4:  return PadButtonOr(player, 0x12, 0x18);
+            case 5:  return PadButtonOr(player, 0x13, 0x18);
+            case 2:  return PadButtonOr(player, 0xE, 0x18);
+            case 3:  return PadButtonOr(player, 0xF, 0x18);
+            case 6:  return PadButtonOr(player, 0x15, 0x18);
+            case 7:  return PadButtonOr(player, 0x14, 0x18);
+            case 8:  return PadButtonOr(player, 0x16, 0x18);
+            case 9:  return PadButtonOr(player, 0x17, 0x18);
+            case 10: return PadButtonOr(player, 8, 0x18);
+            case 14: return PadButtonOr(player, 8, 0x18);
+            case 11: return PadButtonOr(player, 4, 0x18);
+            case 12: return PadButtonOr(player, 0x18, 0x18);
+            case 13: return PadButtonOr(player, 0xB, 0x18);
+            case 15: return PadButtonOr(player, 0x18, 0x18);
+            case 16: return PadButtonOr(player, 0x18, 0x18);
+            case 17: return PadButtonOr(player, 0x18, 0x18);
+            case 18: return PadButtonOr(player, 3, 0);
+            case 0x18: return PadButtonState(player, 1);
+            case 0x19: return PadButtonState(player, 3);
+            case 0x1A: return PadButtonState(player, 0);
+            case 0x1B: return PadButtonState(player, 2);
+            case 20: return PadButtonState(player, 5);
+            case 21: return PadButtonState(player, 6);
+            case 22: return PadButtonState(player, 6);
+            case 19: return 0;
+            case 0x1C: return PadButtonState(player, 0x18);
+            case 0x1D: return PadButtonState(player, 0x18);
+            case 0x1E: return PadButtonState(player, 0x18);
+            case 0x1F: return PadButtonState(player, 0x18);
+            case 0x20: return PadButtonState(player, 0x18);
+            case 0x21: return PadButtonState(player, 0x18);
+            case 0x22: return PadButtonState(player, 0x18);
+            case 0x23: return PadButtonState(player, 0x18);
+            case 0x24: return PadButtonState(player, 0x18);
+            case 0x25: return PadButtonState(player, 0x18);
+            default: return 0;
             }
             break;
         case 12:
-            if (action == 2) {
-                v = PadButtonState(player, 0xC);
-            } else if (action < 2) {
-                if (action == 0) {
-                    v = PadButtonState(player, 8);
-                    return v;
-                }
-                if (action >= 0) {
-                    v = PadButtonState(player, 9);
-                    return v;
-                }
-            } else if (action < 4) {
-                v = PadButtonState(player, 4);
-                return v;
-            } else {
-                v = 0;
+            switch (action) {
+            case 0:  return PadButtonState(player, 8);
+            case 1:  return PadButtonState(player, 9);
+            case 2:  return PadButtonState(player, 0xC);
+            case 3:  return PadButtonState(player, 4);
+            default: return 0;
+            }
+        case 1:
+            switch (action) {
+            case 0:  return PadButtonState(player, 3);
+            case 1:  return PadButtonState(player, 2);
+            case 2:  return PadButtonState(player, 0);
+            case 3:  return PadButtonState(player, 1);
+            case 4:  return PadButtonOr(player, 0xB, 0x18);
+            case 5:  return PadButtonState(player, 0x17);
+            case 6:  return PadButtonState(player, 0x16);
+            case 7:  return PadButtonState(player, 8);
+            case 8:  return PadButtonState(player, 9);
+            case 9:  return PadButtonState(player, 10);
+            case 12: return PadButtonState(player, 0x18);
+            case 13: return PadButtonState(player, 0x18);
+            case 10: return PadButtonState(player, 2);
+            case 11: return PadButtonState(player, 2);
+            case 14: return PadButtonState(player, 4);
+            default: goto generic;
+            }
+            break;
+        case 0:
+        default:
+        generic:
+            switch (action) {
+            case 0:  return PadButtonOr(player, 3, 0x11);
+            case 1:  return PadButtonOr(player, 2, 0x10);
+            case 5:  return PadButtonOr(player, 0, 0xE);
+            case 6:  return PadButtonOr(player, 1, 0xF);
+            case 2:  return PadButtonOr(player, 0xC, 0x18);
+            case 3:  return PadButtonOr(player, 8, 0x18);
+            case 4:  return PadButtonOr(player, 9, 0x18);
+            case 17: return PadButtonOr(player, 4, 0x18);
+            case 7:  return PadButtonState(player, 2);
+            case 8:  return PadButtonOr(player, 0xB, 0x18);
+            case 9:  return PadButtonOr(player, 10, 0x18);
+            case 10: return PadButtonOr(player, 6, 0x18);
+            case 11: return PadButtonOr(player, 5, 0x18);
+            case 16: return PadButtonState(player, 4);
+            case 12: return PadButtonState(player, 3);
+            case 13: return PadButtonState(player, 2);
+            case 15: return PadButtonState(player, 1);
+            case 14: return PadButtonState(player, 0);
+            case 18: return PadButtonState(player, 10);
+            case 19: return PadButtonState(player, 0xB);
+            default: break;
             }
             break;
         }
     }
-    return v;
+    return -99;
 }
 
 // Returns one button mask of a pad channel's button table; out-of-range
