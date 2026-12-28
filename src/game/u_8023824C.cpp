@@ -504,10 +504,10 @@ int FollowTargetValidateTick(void* p) {
     if (owner == 0) {
         return 0;
     }
+    int result;
     FollowState* state = owner->state;
     state->stateKind = 0;
     state->stateId = 0;
-    int result;
     switch (owner->unk5D0) {
     case 0:
         result = FollowScanRandomTarget(owner);
@@ -543,13 +543,13 @@ int FollowTargetValidateTick(void* p) {
     state->msgTarget = result;
     if (state->msgTarget == -1) {
         FollowPickRandomTarget(owner);
-    } else {
-        float dist = 800.0f;
-        ClearStateMachine(owner);
-        SetStateMachineState(owner, 0x469ABA3B);
-        fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
-        fn_80118084(owner->unk5EC, 0x033FA508, (int*)&dist);
+        return 1;
     }
+    float dist = 800.0f;
+    ClearStateMachine(owner);
+    SetStateMachineState(owner, 0x469ABA3B);
+    fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
+    fn_80118084(owner->unk5EC, 0x033FA508, (int*)&dist);
     return 1;
 }
 
