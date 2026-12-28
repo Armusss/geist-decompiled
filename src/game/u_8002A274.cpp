@@ -1590,7 +1590,7 @@ extern "C" int fn_8002F830(Vec3* poly, int count, Vec3* center, Vec3* outPoint, 
 }
 
 // 0x8002FA34
-bool StreamSlotIdle(int index) {
+int StreamSlotIdle(int index) {
     if (index >= 0 && index < lbl_804D42E8) {
         StreamSlot* s = &lbl_804D42E4[index];
         bool r = false;

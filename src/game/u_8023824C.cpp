@@ -477,11 +477,11 @@ int FollowCheckTargetState(void* p) {
     state->targetId = -1;
     if (state->msgTarget == -1) {
         FollowPickRandomTarget(owner);
-    } else {
-        ClearStateMachine(owner);
-        SetStateMachineState(owner, 0xDF1271D9);
-        fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
+        return 1;
     }
+    ClearStateMachine(owner);
+    SetStateMachineState(owner, 0xDF1271D9);
+    fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
     return 1;
 }
 

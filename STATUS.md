@@ -190,6 +190,16 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-28 sonnet-1 p126 (close-the-gaps round; no unit flipped):
+  - Matched: u_8028DA1C HostDriveAnimEvent; u_80176044 GunTrailEntryInit8017AFA4; u_800886C8 FxApplyEntryFlags
+    (inline FxEntryIndex); u_800BAA14 NavSteerToGraph (now void* owner); FearMap2 fn_80201260; u_800265C8 fn_8002756C.
+  - Improved (diffs): u_8023824C FollowCheckTargetState 36->14; u_8002A274 StreamSlotIdle 13->5 (returns int);
+    u_80064FD4 PlayerModelUpdate 43->11 (string table); u_800886C8 FxResolveScrollEntry 51->50,
+    FxDrawStripProjected 75->53; u_800BAA14 NavTargetLinkCost 76->70 (frame 32 bytes short); u_800B5028 fn_800B93DC
+    47->13; DbRoom fn_8001BC84/fn_8001CAAC (inline BitTestAt).
+  - Tried, not solved: SplineSlotAlloc 5, fn_8008910C 6, AnimTrackBindResource 3, fn_80032014 7, fn_800EBBB8 2,
+    Crc32Compute 2, BehParamsUpdate 2, fn_8025E7F4 15, ClearEntryFlags 10, ScriptOpConvert 34, fn_800BC01C 42,
+    ObjMenuAdvance 55, fn_800B8D68 24, fn_801E4850 62: register allocation or instruction order.
 - 2026-12-25 opus-1 p105 (close-the-gaps round; +9 matched functions, none worse, no unit flipped):
   - Matched: u_80093BF0 fn_80097CDC; u_80100EB0 SplineSceneUnload; u_80125DE4 PickupKeyUpdate; Corona fn_80234900/
     fn_80234EE0; u_802B4600 CrabRender/CrabSetAnim; u_802C30A4 BossInit; u_802D4D18 RideUpdatePartVisuals.

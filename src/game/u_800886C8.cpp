@@ -261,8 +261,8 @@ extern unsigned int lbl_80441670[];
 // descriptive guesses.
 unsigned int* FxResolveScrollEntry(unsigned int* key)
 {
-    ScrollSource* source;
     ScrollHandler handler;
+    int mode;
     int type;
     void* ctx;
 
@@ -270,9 +270,10 @@ unsigned int* FxResolveScrollEntry(unsigned int* key)
         return key;
     }
 
-    type = lbl_804415D8.mode;
-    if (type == -1) {
+    mode = lbl_804415D8.mode;
+    if (mode == -1) {
         int index = *key & 0xfff;
+        ScrollSource* source;
         if (index >= 0 && index < lbl_804D4704 && (source = lbl_804D4700[index]) != 0 &&
             (source->flags & 2) != 0 && lbl_80398468[source->type].handler != 0) {
             type = source->type;
@@ -280,11 +281,11 @@ unsigned int* FxResolveScrollEntry(unsigned int* key)
         } else {
             return key;
         }
-    } else {
-        if (lbl_80398468[type].handler == 0) {
-            return key;
-        }
+    } else if (lbl_80398468[mode].handler != 0) {
+        type = mode;
         ctx = &lbl_804415D8;
+    } else {
+        return key;
     }
 
     handler = lbl_80398468[type].handler;
@@ -1703,9 +1704,9 @@ int FxDrawStripProjected(void* owner, void* data, void* state)
         GXPosition3f32(strip->vectors[n2].x, strip->vectors[n2].y, strip->vectors[n2].z);
         GXColor4u8(lbl_804D2A3C, lbl_804D2A40, lbl_804D2A44, alpha);
         int offset = s->unk1C * s->unk14;
-        GXTexCoord2s16((s16)(int)((float)s->unk10 * (2.0f * strip->positions[posIdx].x) +
-                                  0.01f * (float)offset),
-                       (s16)(int)(2.0f * strip->positions[posIdx].z + (float)offset));
+        int u = (int)((float)s->unk10 * (2.0f * strip->positions[posIdx].x) + 0.01f * (float)offset);
+        int v = (int)(2.0f * strip->positions[posIdx].z + (float)offset);
+        GXTexCoord2s16(u, v);
     }
 
     GfxSetVtxDesc(7);
@@ -2395,6 +2396,13 @@ void AdvanceScaledCounter(int* counter, int delta)
     }
 }
 
+// The entry of lbl_804416A0 a key selects (its top 13 bits); three functions below
+// compute it the same way.
+static inline int FxEntryIndex(unsigned int key)
+{
+    return (int)(key >> 16) / 8;
+}
+
 // fn_8008DA3C: clears the low state bits of one entry of the 0x24-byte table
 // at lbl_804416A0 and resets the two words after lbl_804482A0, returning the
 // old value of lbl_804482A0. Names are descriptive guesses.
@@ -2403,7 +2411,7 @@ int ClearEntryFlags(unsigned int param)
     int idx;
     u32* entry;
 
-    idx = (int)(param >> 16) / 8;
+    idx = FxEntryIndex(param);
     if (idx < 0 || idx >= 0x300) {
         return 0;
     }
@@ -2447,7 +2455,7 @@ unsigned int FxApplyEntryFlags(unsigned int key, int value)
     u32 flags;
     int i;
 
-    index = (int)(key >> 16) / 8;
+    index = FxEntryIndex(key);
     if (index < 0 || index >= 0x300) {
         return -1;
     }

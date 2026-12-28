@@ -167,7 +167,7 @@ extern ObjState lbl_803BA090[];   // gObjStates
 void fn_80202534(void);
 void fn_802016DC(int id, int type);
 void fn_80202728(float dt);
-int fn_80200670(int arg);
+int fn_80200670(float dt, int arg);
 void fn_80201430(int pos, int cursor, int count);
 void fn_80201DC0(int index);
 int SendMsg(int to, int msg, void* data);
@@ -1144,7 +1144,7 @@ static inline int ObjIsFading(int index) {
 
 // 0x80200670 scrolls and draws the Objectives list; a new entry is revealed by a fading edge that runs through
 // its text.  Text control codes: 1 starts a run of characters, 2 a colour.
-int fn_80200670(int title) {
+int fn_80200670(float dt, int title) {
     int i;
 
     if (lbl_804D5374 > 0) {
@@ -1439,8 +1439,8 @@ void fn_80201260(float dt, int arg, int closing) {   // ObjMenuUpdate; called fr
         lbl_804D5378 = 1;
     }
     if (lbl_804D5378 == 1 && closing == 0) {
-        if (lbl_803BA090[1].exit != 0) {
-            lbl_803BA090[1].exit();
+        if (lbl_803BA090[lbl_804D5378].exit != 0) {
+            lbl_803BA090[lbl_804D5378].exit();
         }
         if (lbl_803BA090[2].enter != 0) {
             lbl_803BA090[2].enter();
@@ -1459,7 +1459,7 @@ void fn_80201260(float dt, int arg, int closing) {   // ObjMenuUpdate; called fr
             }
         }
     }
-    fn_80200670(arg);
+    fn_80200670(dt, arg);
 }
 
 // 0x80201430 pad callback: sets the up/down button flags from the scroll position.

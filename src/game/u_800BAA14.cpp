@@ -1356,32 +1356,31 @@ extern "C" int fn_800BC01C(void* owner, Vec3* target) {
 }
 
 // NavSteerToGraph: graph-only variant of NavSteerTo.
-int NavSteerToGraph(Actor* owner, Vec3* targetPos) {
-    Actor* actor;
-    Vec3* target;
+int NavSteerToGraph(void* owner, Vec3* targetPos) {
     int a, b;
-    if (owner == 0 || targetPos == 0) {
+    Actor* actor = (Actor*)owner;
+    Vec3* target = targetPos;
+    if (owner == 0 || target == 0) {
         return 0;
     }
-    actor = (Actor*)owner;
-    target = (Vec3*)targetPos;
     if (actor->navLinkA == -1 && actor->navLinkB == -1 &&
         GraphFindBestLink(gNavGraph, NavLinkCost, actor, &actor->navLinkA, &actor->navLinkB) == 0) {
         return 0;
     }
     if (GraphFindBestLink(gNavGraph, NavTargetLinkCost, target, &a, &b) != 0) {
         int to;
-        int link = actor->navLinkB;
-        if (a == link) {
+        if (a == actor->navLinkB) {
             to = b;
-        } else if (b == link) {
+        } else if (b == actor->navLinkB) {
             to = a;
         } else if (a == actor->navLinkA) {
             to = b;
+        } else if (b == actor->navLinkA) {
+            to = a;
         } else {
             to = a;
         }
-        if (GraphSearchTo(gNavGraph, 2, link, to, actor, NavRouteCost, 0, &actor->query) != 1e9f) {
+        if (GraphSearchTo(gNavGraph, 2, actor->navLinkB, to, actor, NavRouteCost, 0, &actor->query) != 1e9f) {
             return 1;
         }
     }
@@ -1635,9 +1634,12 @@ float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state
         if (t > 1.0f) {
             return -1.0f;
         }
-        ey -= dy * t;
-        ex -= dx * t;
-        ez -= dz * t;
+        dy *= t;
+        dx *= t;
+        dz *= t;
+        ey -= dy;
+        ex -= dx;
+        ez -= dz;
         return ey * ey + ex * ex + ez * ez;
     }
 }

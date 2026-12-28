@@ -2169,9 +2169,8 @@ extern "C" int fn_800B9388(u32 id, int skipUnused)
 // Emit a handle for every group whose data id appears in `ids`.
 extern "C" int fn_800B93DC(u32* ids, int idCount, u32* out, int max, int includeUnused)
 {
-    int i = 0;
     int count = 0;
-    for (; i < lbl_804D4838; i++) {
+    for (int i = 0; i < lbl_804D4838; i++) {
         if (includeUnused == 0 &&
             (s32)((GroupEntry*)lbl_804D4830)[i].asset != -1) {
             continue;
@@ -2179,7 +2178,7 @@ extern "C" int fn_800B93DC(u32* ids, int idCount, u32* out, int max, int include
         u32 handle = (i & 0xffffff) | 0x03000000;
         for (int j = 0; j < idCount; j++) {
             if (((GroupEntry*)lbl_804D4830)[i].data->id == ids[j]) {
-                *out++ = handle;
+                out[count] = handle;
                 count++;
                 if (count == max) {
                     return count;

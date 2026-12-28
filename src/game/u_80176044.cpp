@@ -3358,9 +3358,7 @@ extern "C" int fn_8017AEAC(void* ownerArg, void* behArg) {
 // Trail sample copied into a live trail entry (offsets from retail; the meaning of
 // each vector is a guess).
 struct GunTrailData8017AFA4 {
-    Vec3 vec0;  // 0x00
-    Vec3 vec1;  // 0x0c
-    Vec3 vec2;  // 0x18
+    float rot[9];  // 0x00 orientation (copied word pair by word pair)
     Vec3 vec3;  // 0x24 position handed to the trail buffer
 };
 

@@ -265,6 +265,10 @@ void VecSwapXY2(IVec3* out, IVec3* in);                    // 0x8016D18C
 void MakeVec(IVec3* out, int x, int y, int z);             // 0x8016D430
 int PadPressed(int, int, int);                             // 0x800DC930
 
+// Action names that open the unit's string pool in retail (0x80342C20); unreferenced in the DOL.
+static const char* sPlayerActionNames[] = {"POSSESS",    "GHOSTACTION", "SLIP",     "HIJACK", "HOSTACTION",
+                                           "EXCHANGE",   "H_HIJACK",    "TALK",     "SCAN"};
+
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t); // 0x8030D4D0

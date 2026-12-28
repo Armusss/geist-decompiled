@@ -550,10 +550,9 @@ extern "C" void fn_8002756C() {
                 u8 r = (u8)(int)(255.0f * lbl_804D4280[i].color[0]);
                 u8 g = (u8)(int)(255.0f * lbl_804D4280[i].color[1]);
                 u8 b = (u8)(int)(255.0f * lbl_804D4280[i].color[2]);
-                float rad = lbl_804D4280[i].radius;
+                float rad = (lbl_804D4280[i].radius > 100.0f) ? lbl_804D4280[i].radius : 100.0f;
                 Vec3 box[2];     // min, max
                 Mtx34 m;
-                rad = (rad > 100.0f) ? rad : 100.0f;
                 DebugDrawSphere(lbl_804D4280[i].sphere[0], lbl_804D4280[i].sphere[1],
                                 lbl_804D4280[i].sphere[2], rad, r, g, b, 100);
                 fn_8016D864(box, lbl_804D4280[i].boundsMin);
