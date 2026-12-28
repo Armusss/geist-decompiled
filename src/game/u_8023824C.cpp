@@ -1426,8 +1426,8 @@ void ZoneUpdate(void* zone, IVec3* pos);
 // (marker updates, target queries, state changes).  Message ids and payload
 // fields are guesses derived from the retail code.
 int FollowBehaviourMessage(int msg, void* data) {
+    Owner* owner = ((FollowMsg*)data)->owner;
     FollowMsg* m = (FollowMsg*)data;
-    Owner* owner = m->owner;
     if (((FollowSink*)owner->unk5EC)->filter != 0 &&
         ((FollowSink*)owner->unk5EC)->filter(msg, data, (FollowSink*)owner->unk5EC) != 0) {
         return 1;
