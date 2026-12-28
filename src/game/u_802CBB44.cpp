@@ -113,6 +113,11 @@ struct Vec3 {
     /*0x08*/ float z;
 };
 
+// A bone rotation (game/types.h Quat).
+struct Quat {
+    float x, y, z, w;
+};
+
 struct Vec3i {
     /*0x00*/ int x;
     /*0x04*/ int y;
@@ -278,7 +283,7 @@ extern "C" void fn_8029B070(void* actor, int msg);
 extern "C" void fn_8029B218(void* actor, int msg);
 extern "C" int fn_800A1BC8(int a, int b, int id, int variant, int c);
 extern "C" int fn_8008F054(void);
-extern "C" void fn_8008EE1C(int handle, int frame, int a, Vec3* pos, void* work);
+extern "C" void fn_8008EE1C(int handle, int frame, int a, Vec3* pos, Quat* rot);
 extern "C" void fn_8009F63C(void* out, void* actor);
 extern "C" int fn_800BB218(void* a, int b, Vec3* localPos, Vec3* worldPos,
                            void* c, int* out1, int* out2, int* out3,
@@ -1094,11 +1099,11 @@ int StoneMenProbeWalkState(void* owner)
                          lbl_803C51F8[2].field00,
                          (ctrl->field0C + 1) % 2, 0);
     frames = fn_8008F054();
-    fn_8008EE1C(handle, frames - 1, self->field0CC, &animPos, work);
+    fn_8008EE1C(handle, frames - 1, self->field0CC, &animPos, (Quat*)work);
     rel.x = (int)animPos.x;
     rel.y = (int)animPos.y;
     rel.z = (int)animPos.z;
-    fn_8008EE1C(handle, 0, self->field0CC, &animPos, work);
+    fn_8008EE1C(handle, 0, self->field0CC, &animPos, (Quat*)work);
     rel.x -= (int)animPos.x;
     rel.y -= (int)animPos.y;
     rel.z -= (int)animPos.z;
@@ -1180,37 +1185,35 @@ int StoneMenProbeWalkState(void* owner)
 // played at the actor position and state 1 is entered.
 int StoneMenBeginWalkState(void* owner)
 {
-    Actor* self;
     StateControl* ctrl;
-    Vec3 animPos;
-    u8 work[0xFE0];
+    Actor* self;
+    Vec3 animPos[0xFE];
+    Quat animRot[0xFE];
     float mtx[12];
-    Vec3i rel;
-    Vec3i sample;
-    Vec3 localPos;
     Vec3 worldPos;
+    Vec3 localPos;
+    Vec3i sample;
+    Vec3i rel;
     int out1;
     int out2;
     int out3;
     int handle;
     int frames;
 
-    if (owner == 0)
+    self = (Actor*)owner;
+    if (self == 0)
         return 0;
 
-    self = (Actor*)owner;
     ctrl = self->control;
     handle = fn_800A1BC8(self->field0C4->field14, self->field0C4->field1C,
                          lbl_803C51F8[1].field00, 0, 0);
     frames = fn_8008F054();
-    fn_8008EE1C(handle, frames - 1, self->field0CC, &animPos, work);
-    rel.x = (int)animPos.x;
-    rel.y = (int)animPos.y;
-    rel.z = (int)animPos.z;
-    fn_8008EE1C(handle, 0, self->field0CC, &animPos, work);
-    rel.x -= (int)animPos.x;
-    rel.y -= (int)animPos.y;
-    rel.z -= (int)animPos.z;
+    fn_8008EE1C(handle, frames - 1, self->field0CC, animPos, animRot);
+    Vec3iPut(&rel, (int)animPos[0].x, (int)animPos[0].y, (int)animPos[0].z);
+    fn_8008EE1C(handle, 0, self->field0CC, animPos, animRot);
+    rel.x -= (int)animPos[0].x;
+    rel.y -= (int)animPos[0].y;
+    rel.z -= (int)animPos[0].z;
 
     fn_8009F63C(mtx, self);
     sample.x = self->field024;
