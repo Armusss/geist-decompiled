@@ -174,7 +174,7 @@ inline void BeamInit(Beam* b, int style) {
 
 inline int BeamTune(BeamObj* obj, BeamCmdMsg* m) {
     switch (m->cmd) {
-    case 0x82A0A6E8:
+    case 0x829FA6E8:
         if (m->arg >= 0) {
             obj->beam.def.amplitude = m->arg / 100.0f;
             return 1;
