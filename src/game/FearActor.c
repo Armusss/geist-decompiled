@@ -2440,6 +2440,15 @@ struct CameraQuery {
     int mUnk2C;        // 0x2C
 };
 
+// Retail leaves the expansion with `bge` over a branch: two returns.
+static inline float LimitFloat(float x, float high)
+{
+    if (x < high) {
+        return x;
+    }
+    return high;
+}
+
 static inline int PlayerIsPaused(Actor* p)
 {
     if (p->mFlags & 0x00800000) {
@@ -3822,8 +3831,7 @@ extern "C" void fn_8004E168(Actor* p, int index, float dt)
         p->mUnk650.z = 0.0f;
         p->mUnk1BB4 += dt;
         float travelled = 0.5f * lbl_804D2804 * p->mUnk1BB4 * p->mUnk1BB4;
-        float t = travelled / ViewBezierSweepLen((int*)&p->mUnk1C4C);
-        t = t < 1.0f ? t : 1.0f;
+        float t = LimitFloat(travelled / ViewBezierSweepLen((int*)&p->mUnk1C4C), 1.0f);
         float x = p->mUnk67C.x;
         float y = p->mUnk67C.y;
         float z = p->mUnk67C.z;
