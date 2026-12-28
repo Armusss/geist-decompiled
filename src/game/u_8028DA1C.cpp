@@ -570,7 +570,7 @@ struct HostLinkQuery {
     String result;          // 0x0C
 };
 
-static inline int HostQueryLink(int target, u32* out) {
+static inline int HostQueryLink(int target, int* out) {
     HostLinkQuery m;
     int ok;
 
@@ -578,7 +578,7 @@ static inline int HostQueryLink(int target, u32* out) {
     m.key = 0x1C1A4CC9;
     m.unk08 = 0;
     ok = SendMsg(target, 0x41E, &m);
-    *out = *(u32*)&m.result;
+    *out = *(int*)&m.result;
     return ok;
 }
 
@@ -604,13 +604,13 @@ int HostDriveUpdate(Actor* a) {
         }
     }
     if (b->linked != -1) {
-        u32 other;
+        int other;
         int ok = HostQueryLink(b->linked, &other);
         float tb;
         float ta;
 
-        if (ok != 0 && other != 0xFFFFFFFF && (other >> 24) == 2) {
-            int info[9];
+        if (ok != 0 && other != -1 && (int)((u32)other >> 24) == 2) {
+            u32 info[9];
 
             if (SendMsg(other, 0x400, info) == 0 || info[0] == 0) {
                 tb = 0.0f;
