@@ -2514,7 +2514,7 @@ extern u32 lbl_804D4030;    // retraces to wait before aborting a frame
 extern int lbl_804D2524;    // VI is still blanked
 extern int lbl_804D40D4;    // tick of the last swap
 extern u32 lbl_804D40D8;    // CPU time of the frame in ticks
-void MemNop();
+void MemNop(void* buffer, void* (*alloc)(int), void (*release)(void*));
 void StreamUpdate();
 void StreamHeapFlush();
 void ClockFreeTexturePages();
@@ -2522,6 +2522,8 @@ extern "C" {
 void fn_8000C93C(void);
 void fn_8000CE28(void);
 int fn_80007254(u8* vfilter, float gamma, float scale);
+void* fn_8000D024(int size);
+void fn_8000D054(void* p);
 }
 
 // Retail has this same block in fn_8000C384 and fn_8000C93C.
@@ -2559,7 +2561,7 @@ extern "C" void fn_8000C030(void) {
         }
         GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
-        MemNop();
+        MemNop(lbl_804D3FF8, fn_8000D024, fn_8000D054);
         GXCopyDisp(lbl_804D3FF8, lbl_804D2580 & 1);
         lbl_804D40D8 = OSGetTick() - lbl_804D40D4 - lbl_804D40DC;
         lbl_804D40F0 = 0;
