@@ -1763,7 +1763,7 @@ int FindItemTarget(void* arg, int mode)
     int bestStat = -99999;
     int count = 0;
     float bestValue = 1000000.0f;
-    int result;
+    int result = -1;
     int handle;
     int named;
     int i;
@@ -1793,7 +1793,6 @@ int FindItemTarget(void* arg, int mode)
             }
         }
     }
-    result = -1;
     next = found;
     for (i = 0; i < fn_800FD3EC(); i++) {
         handle = fn_800FD6EC(i);
