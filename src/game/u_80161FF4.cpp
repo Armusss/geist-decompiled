@@ -1334,7 +1334,7 @@ extern "C" void fn_8013F8E8(int slot, float t);
 extern "C" int fn_8020B97C(Hud* hud);
 extern "C" void fn_80168988(int model, int alpha, char* bones, int anim);
 extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view);
-extern "C" void fn_80166A70(Hud* hud, HudElem* e);
+extern "C" void fn_80166A70(void* owner, HudElem* e);
 extern "C" void fn_801677B4(Hud* hud, HudElem* e);
 extern "C" void fn_80167E9C(Hud* hud);
 extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view);
@@ -2082,7 +2082,8 @@ extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view) {
 
 // Per-frame update of the element's host view: asks the player for two values, updates the four host indicators of
 // the model in slot 5 and draws the two prompts.
-extern "C" void fn_80166A70(Hud* hud, HudElem* e) {
+extern "C" void fn_80166A70(void* owner, HudElem* e) {
+    Hud* hud = (Hud*)owner;
     if (hud != 0 && e != 0) {
         int a;
         int b;
