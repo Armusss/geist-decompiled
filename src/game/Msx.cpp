@@ -591,7 +591,6 @@ extern "C" void fn_8016E768(float level, int on) {
 // SoundSetFilter: turns the filter on or off with a parameter for every playing sound.
 extern "C" void fn_8016E910(int on, int param) {
     int enable;
-    int off;
     u32 value;
     int i;
 
@@ -602,12 +601,12 @@ extern "C" void fn_8016E910(int on, int param) {
         value = param;
         lbl_804D2FD4 = param;
         lbl_804D2FDC = param;
-        for (i = 0, off = 0; i < 0x100; i++, off += sizeof(SoundSlot)) {
-            SoundSlot* slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+        for (i = 0; i < 0x100; i++) {
+            SoundSlot* slot = &lbl_804D4FBC[i];
             if (slot->kind != 0) {
                 if (slot->music == 0) {
                     if (SoundSlotSetParams(slot)) {
-                        SND_VOICEID vid = sndEmitterVoiceID(&((SoundSlot*)((char*)lbl_804D4FBC + off))->emitter);
+                        SND_VOICEID vid = sndEmitterVoiceID(&lbl_804D4FBC[i].emitter);
                         if (vid != -1) {
                             sndFXSetFilter(vid, enable, value);
                         }

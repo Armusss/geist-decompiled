@@ -2057,3 +2057,10 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   RideEnterDamagedType 10 (read).
 - SplineAssetResolve 11 looks like it needs the StrHash two-level wrapper (docs/regalloc.md): Lead decision, not tried.
 
+### 2026-12-28 opus-1 p129 (Sonnet 5.6 worker; Phase 2; no unit flipped)
+- Match: u_8011818C ItemHitMessage (posX first, then `dx -= msg->x`), Msx fn_8016E910 (index the slot table).
+- u_800FDDE4 HudMenuUpdate: only the 'MainMenu' string-pool offset differs (retail +78); HudMsgQuery 98.2 -> 99.3
+  (inline slot lookup, goto removed; retry lacks one `mr r3,r29`).
+- u_800F396C fn_800F6264 123 -> 30 (ripple table is this unit's .bss, size 129); u_800F77F8 fn_800F86A0 size exact
+  (second lookup before the free); u_8011818C HandleItemActionEvent 110 -> 95 (ItemCanUse shared).
+- FearActor fn_8005ADAC: retail stores each component of the second cross product twice; no source form found.
