@@ -835,12 +835,14 @@ void PlayerAirMove(Player* p, float dt) {
         speed = 0.0f;
     }
     if (sUnk44B0 == 0) {
-        speed = 0.0f;
         p->unk208 = 0.0f;
+        speed = 0.0f;
     } else if (speed > 0.61f) {
-        speed = (0.0025f * dt) * ((speed - 0.61f) / 0.39f - p->unk208);
+        float target = (speed - 0.61f) / 0.39f;
+        speed = (0.0025f * dt) * (target - p->unk208);
     } else {
-        speed = (0.0075f * dt) * (0.0f - p->unk208);
+        float target = 0.0f;
+        speed = (0.0075f * dt) * (target - p->unk208);
     }
     p->unk208 += speed;
 
