@@ -39,7 +39,8 @@ extern int lbl_804D2DC4;          // gTevPrevA
 extern int lbl_804D2DC8;          // gTevPrevB
 static Mtx gTevBaseMtx;        // 0x8045E860
 static GXTexObj gTevTexObjsLo[3];   // 0x8045E890 (fn_8010F110 initialises [0], fn_8010D258 loads [0] and [2])
-static GXTexObj gTevTexObjs[5];   // 0x8045E8F0 (texture objects set up by the effect code)
+static GXTexObj gTevTexObjs[4];   // 0x8045E8F0 (texture objects set up by the effect code)
+static GXTexObj gTevWarpTexObj;   // 0x8045E970 (the indirect warp texture of fn_801060C4)
 extern "C" float fn_80008C70(void);
 
 extern "C" void fn_8000FF7C(void);
@@ -415,7 +416,7 @@ extern "C" void fn_801060C4(float strength, GXColor* color) {   // called from o
     GXSetNumChans(0);
     GXSetNumTexGens(2);
     GfxSetChannelEnables(0, 0, 0);
-    GXLoadTexObj(&gTevTexObjs[4], GX_TEXMAP1);
+    GXLoadTexObj(&gTevWarpTexObj, GX_TEXMAP1);
     GXSetTevColor(GX_TEVREG0, *color);
     TexGen(0, 0, 0, 0x39, 0, 0x43);
     TexGen(1, 0, 1, 0x36, 0, 0x46);
@@ -424,12 +425,12 @@ extern "C" void fn_801060C4(float strength, GXColor* color) {   // called from o
     GXLoadTexMtxImm(m, 0x43, GX_MTX3x4);
     PSMTXScale(m, 1.0f, -1.0f, 1.0f);
     GXLoadTexMtxImm(m, 0x46, GX_MTX3x4);
-    ind[0][1] = 0.04f * strength;
     ind[0][0] = 0.0f;
+    ind[0][1] = 0.04f * strength;
     ind[0][2] = 0.0f;
-    ind[1][2] = 0.0f;
-    ind[1][1] = 0.0f;
     ind[1][0] = ind[0][1];
+    ind[1][1] = 0.0f;
+    ind[1][2] = 0.0f;
     GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD1, GX_TEXMAP1);
     GXSetIndTexCoordScale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
     GXSetIndTexMtx(GX_ITM_0, ind, 1);
