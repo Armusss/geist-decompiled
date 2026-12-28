@@ -846,11 +846,11 @@ static inline void EmitterSubScaleGroups(EmitterSub* sub)
     for (i = 0; i < sub->countA4; i++) {
         EmitterParticle* particle = &sub->listA8[i];
 
-        particle->field24 = particle->field24 * s;
-        particle->field20 = particle->field20 * s;
+        particle->field24 *= s;
+        particle->field20 *= s;
     }
     for (i = 0; i < sub->count9C; i++) {
-        sub->listA0[i].field20 = sub->listA0[i].field20 * 1152.0f;
+        sub->listA0[i].field20 *= 1152.0f;
     }
 
     sub->field88 |= 1;
