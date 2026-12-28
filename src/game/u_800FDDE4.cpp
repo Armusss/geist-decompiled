@@ -40,6 +40,34 @@ int ActorCount();                                      // ActorCount__Fv        
 const char* StrFindKeySkip(u32 hash);                  // StrFindKeySkip__FUl   0x80086364
 int PlayerGetPossessor(int id);                        // PlayerGetPossessor__Fi 0x80049888
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+extern "C" void fn_80100834(void);
+extern "C" void fn_80100830(void);
+extern "C" void fn_8010080C(void);
+void HudNotifyTick(float dt);
+void HudNotifyCheck(int owner, int arg);
+int HudNotifyMsg(void* state, int msg, void* data);
+
+// Descriptor of the HUD notifications as a game mode part; the default carries the name "No Bot".
+struct HudModeType {
+    const char* name;  // 0x00
+    void (*init)(void);
+    void (*enter)(void);
+    void (*exit)(void);
+    void (*update)(float dt);
+    void (*check)(int owner, int arg);
+    int (*msg)(void* state, int msg, void* data);
+    int unk1C;
+};
+
+HudModeType lbl_8039EA28 = {
+    "No Bot", fn_80100834, fn_80100830, fn_8010080C, HudNotifyTick, HudNotifyCheck, HudNotifyMsg, 0,
+};
+
 extern float lbl_804D2D8C;  // .sdata, 0x804D2D8C
 extern int lbl_804D4BD8;    // .sbss,  0x804D4BD8
 
@@ -136,8 +164,7 @@ extern "C" void fn_802A1DA4(void);                         // 0x802A1DA4
 extern "C" float fn_800A1394(void);                        // 0x800A1394
 int PlayerInHost(void* actor);                  // PlayerInHost__FP5Actor 0x80049750
 void ActorPlayAnim(int handle, u32 hash, int arg); // ActorPlayAnim__FiUli 0x800C5654
-u32 StrFindKey(u32 hash, u32* out);             // StrFindKey__FUlPUl 0x80086234
-void DebugTextSetKey(u32 key);
+const char* StrFindKey(u32 key, u32* len);             // StrFindKey__FUlPUl 0x80086234
 
 int HudMsgQuery(void* state, void* msg);
 int HudMsgSet(void* state, void* msg);
@@ -1102,7 +1129,8 @@ void HudNotifyDraw(int mode) {
         float b;
         float c;
         int found = 0;
-        int arg = 0;
+        u32 length;
+        const char* text;
 
         fn_8016359C(mode);
         a = 0.0f;
@@ -1150,7 +1178,9 @@ void HudNotifyDraw(int mode) {
             TextSetColor(0xFF, 0xFF, 0, 0xFF);
             TextSetAlign(1);
             TextSetFlags(2, 0);
-            DebugTextSetKey(StrFindKey(lbl_8045E740.f20, (u32*)&arg));
+            text = StrFindKey(lbl_8045E740.f20, &length);
+            TextDraw(text, length);
+            DebugText(" ");
         }
         {
             QueryMsg s;
@@ -1188,7 +1218,8 @@ void HudNotifyDraw(int mode) {
             DebugTextPos(0xA9, 0x1AE, 1);
             TextSetColor(0xFF, 0xFF, 0, 0xFF);
             TextSetAlign(1);
-            DebugText("");
+            DebugText("Stun");
+            DebugText(" ");
         }
     }
 }
