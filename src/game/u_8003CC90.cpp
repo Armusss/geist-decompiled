@@ -754,11 +754,12 @@ int ModelCollectTextures(u32 id, int mesh, u32* out, int max) {
 // Skins the vertices of one primitive with the bone matrix of its mesh and offsets them by the
 // matrix translation; writes `stride` floats apart into `out`.
 void fn_8003E0FC(ModelMesh* mesh, ModelPrim* prim, void* mats, float* out, int stride) {
+    float* v;
     int i;
     float* m = (float*)((char*)mats + mesh->bone * 0x30);
     fn_800A0100(m);
     for (i = 0; i < prim->count; i++) {
-        float* v = out + i * stride;
+        v = out + i * stride;
         u8* rec = prim->recs + i * 13;
         fn_800A0094(v, prim->verts + ((rec[12] << 8) | rec[13]) * 3);
         v[0] += m[9];
