@@ -224,7 +224,7 @@
 <rect x="568" y="336" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/utils/common/MWTrace.c - matching</title></rect>
 <rect x="588" y="336" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/utils/gc/MWCriticalSection_gc.c - matching</title></rect>
 <text x="8" y="386" font-family="sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Game code: 209/345 files (60.6%) byte-identical</text>
-<text x="8" y="406" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">136 files partly matched; functions matching: 6,296/7,151 (88.0%) (provisional file boundaries)</text>
+<text x="8" y="406" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">136 files partly matched; functions matching: 6,299/7,151 (88.1%) (provisional file boundaries)</text>
 <rect x="8" y="412" width="18" height="18" rx="2" fill="#2ea043"><title>game/VMBase.c - matching</title></rect>
 <rect x="28" y="412" width="18" height="18" rx="2" fill="#d29922"><title>game/Cube.cpp - partial: 90/112 functions match</title></rect>
 <rect x="48" y="412" width="18" height="18" rx="2" fill="#2ea043"><title>game/main.cpp - matching</title></rect>
@@ -238,7 +238,7 @@
 <rect x="208" y="412" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80022B10.cpp - partial: 29/41 functions match</title></rect>
 <rect x="228" y="412" width="18" height="18" rx="2" fill="#d29922"><title>game/u_800265C8.cpp - partial: 24/34 functions match</title></rect>
 <rect x="248" y="412" width="18" height="18" rx="2" fill="#d29922"><title>game/u_8002A274.cpp - partial: 26/62 functions match</title></rect>
-<rect x="268" y="412" width="18" height="18" rx="2" fill="#d29922"><title>game/ModInfo.cpp - partial: 15/37 functions match</title></rect>
+<rect x="268" y="412" width="18" height="18" rx="2" fill="#d29922"><title>game/ModInfo.cpp - partial: 16/37 functions match</title></rect>
 <rect x="288" y="412" width="18" height="18" rx="2" fill="#d29922"><title>game/u_8003B98C.cpp - partial: 9/11 functions match</title></rect>
 <rect x="308" y="412" width="18" height="18" rx="2" fill="#d29922"><title>game/u_8003CC90.cpp - partial: 35/52 functions match</title></rect>
 <rect x="328" y="412" width="18" height="18" rx="2" fill="#2ea043"><title>game/u_800448D0.cpp - matching</title></rect>
@@ -311,7 +311,7 @@
 <rect x="708" y="432" width="18" height="18" rx="2" fill="#d29922"><title>game/u_800F9458.cpp - partial: 19/19 functions match</title></rect>
 <rect x="728" y="432" width="18" height="18" rx="2" fill="#d29922"><title>game/u_800FA004.cpp - partial: 6/7 functions match</title></rect>
 <rect x="748" y="432" width="18" height="18" rx="2" fill="#d29922"><title>game/u_800FC2F4.cpp - partial: 28/34 functions match</title></rect>
-<rect x="768" y="432" width="18" height="18" rx="2" fill="#d29922"><title>game/u_800FDDE4.cpp - partial: 17/26 functions match</title></rect>
+<rect x="768" y="432" width="18" height="18" rx="2" fill="#d29922"><title>game/u_800FDDE4.cpp - partial: 18/26 functions match</title></rect>
 <rect x="788" y="432" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80100EB0.cpp - partial: 13/24 functions match</title></rect>
 <rect x="808" y="432" width="18" height="18" rx="2" fill="#d29922"><title>game/CubeTev.cpp - partial: 36/57 functions match</title></rect>
 <rect x="828" y="432" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80112308.cpp - partial: 47/62 functions match</title></rect>
@@ -340,7 +340,7 @@
 <rect x="328" y="452" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80142E88.cpp - partial: 54/65 functions match</title></rect>
 <rect x="348" y="452" width="18" height="18" rx="2" fill="#2ea043"><title>game/Skybox.cpp - matching</title></rect>
 <rect x="368" y="452" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80150300.cpp - partial: 57/60 functions match</title></rect>
-<rect x="388" y="452" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80153C10.cpp - partial: 15/22 functions match</title></rect>
+<rect x="388" y="452" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80153C10.cpp - partial: 16/22 functions match</title></rect>
 <rect x="408" y="452" width="18" height="18" rx="2" fill="#2ea043"><title>game/u_80157730.cpp - matching</title></rect>
 <rect x="428" y="452" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80158C3C.cpp - partial: 14/15 functions match</title></rect>
 <rect x="448" y="452" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80159AF4.cpp - partial: 16/19 functions match</title></rect>
