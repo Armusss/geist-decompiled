@@ -1119,6 +1119,10 @@ void fn_800930D0(void);
 }
 void BitClear(u32* bits, int n);
 extern "C" void fn_8001BC84(void);
+// The room bit of an object node; the unload checks test one bit in two sets, each
+// computing the word index again.
+static inline int BitTestAt(const u32* bits, int i) { return bits[i / 32] & (1 << (i & 31)); }
+
 extern "C" void fn_8001BE34(u32* outAround, u32* bits, int n, Vec3* pos);
 
 void BitsetCopy(void* dst, void* src, int n);
@@ -1211,11 +1215,7 @@ extern "C" void fn_8001BC84(void) {
 
                     while (link != -1) {
                         ObjNode* e = &lbl_804D41EC[link];
-                        if (sRoomsResident[e->owner / 32] & (1 << (e->owner & 31))) {
-                            all = 0;
-                            break;
-                        }
-                        if (!(sRoomsLoaded[e->owner / 32] & (1 << (e->owner & 31)))) {
+                        if (BitTestAt(sRoomsResident, e->owner) || !BitTestAt(sRoomsLoaded, e->owner)) {
                             all = 0;
                             break;
                         }
@@ -1567,11 +1567,7 @@ extern "C" void fn_8001CAAC(u32* loaded, u32* released, int n, Actor* actor) {
 
             while (node != -1) {
                 ObjNode* e = &lbl_804D41EC[node];
-                if (sRoomsResident[e->owner / 32] & (1 << (e->owner & 31))) {
-                    all = 0;
-                    break;
-                }
-                if (!(sRoomsLoaded[e->owner / 32] & (1 << (e->owner & 31)))) {
+                if (BitTestAt(sRoomsResident, e->owner) || !BitTestAt(sRoomsLoaded, e->owner)) {
                     all = 0;
                     break;
                 }
