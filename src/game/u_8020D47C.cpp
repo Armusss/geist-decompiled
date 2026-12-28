@@ -370,6 +370,24 @@ static inline float PossessClamp(float value, float low, float high)
     return value < low ? low : (value > high ? high : value);
 }
 
+// The 0x407 handler: retail copies the actor again at its start, so it reads it from the message.
+static inline int PossessHit(void* data, PossessionInfo* info)
+{
+    Actor* owner = ((PossessMsg*)data)->actor;
+    PossessFireMsg* m = (PossessFireMsg*)data;
+
+    PossessShotHit(owner, info, m);
+    if (info->unk10 > 0.0f && (info->flags & 8) == 0) {
+        info->unk10 -= m->damage;
+        if (info->unk10 <= 0.0f) {
+            ActorPlayAnim(owner->unk38, 0xDC04E3D5, m->anim);
+        }
+        info->unk10 = PossessClamp(info->unk10, lbl_804D93E8, owner->data->unk30);
+        info->unk14 = lbl_804D93E8;
+    }
+    return 1;
+}
+
 // PossessableMsg__FP5ActoriPvi: possession message handler.
 int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
     PossessMsg* d = (PossessMsg*)data;
@@ -384,20 +402,9 @@ int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
     case 0xc14:
         result = PossessStateEvent(data);
         break;
-    case 0x407: {
-        PossessFireMsg* m = (PossessFireMsg*)data;
-        PossessShotHit(owner, info, m);
-        if (info->unk10 > 0.0f && (info->flags & 8) == 0) {
-            info->unk10 -= m->damage;
-            if (info->unk10 <= 0.0f) {
-                ActorPlayAnim(owner->unk38, 0xDC04E3D5, m->anim);
-            }
-            info->unk10 = PossessClamp(info->unk10, lbl_804D93E8, owner->data->unk30);
-            info->unk14 = lbl_804D93E8;
-        }
-        result = 1;
+    case 0x407:
+        result = PossessHit(data, info);
         break;
-    }
     case 0x0:
         result = PossessShotFire(data, 0, 0);
         if (info->unk2C == 0x2CAD3C2E) {
