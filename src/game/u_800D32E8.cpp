@@ -261,7 +261,7 @@ int EmitterSubLookup(int handle, int arg, Emitter** out, int flag);
 int EmitterResolveHandle(int arg, Emitter** out);
 extern "C" int fn_800C5210(u32 handle, int msg, void* data);
 extern "C" int fn_80084540(u32 handle, int arg, Emitter** out, int* result);
-int EmitterMsgHandler(u32 arg, int msg, int* data);
+int EmitterMsgHandler(u32 arg, int msg, int* data, int flag);
 void EmitterSubScaleParams(EmitterSub* sub);
 Emitter* EmitterBuildFromSub(EmitterDesc* sub);
 
@@ -1874,7 +1874,7 @@ int EmitterSubLookup(int handle, int arg, Emitter** out, int flag)
     if (result == 0) {
         result = fn_80084540(id, arg, out, &result);
         if (result == 0) {
-            result = EmitterMsgHandler(id, arg, (int*)out);
+            result = EmitterMsgHandler(id, arg, (int*)out, flag);
         }
     }
     return result;
@@ -1882,7 +1882,7 @@ int EmitterSubLookup(int handle, int arg, Emitter** out, int flag)
 
 // Emitter message handler.  data is the message block; data[0] is the
 // emitter the message is about and the remaining words are the payload.
-int EmitterMsgHandler(u32 arg, int msg, int* data)
+int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
 {
     Emitter* em;
     EmitterSub* sub;
@@ -3655,12 +3655,11 @@ int PadButtonForAction(int player, int mode, int action)
             case 10: return PadButtonState(player, 2);
             case 11: return PadButtonState(player, 2);
             case 14: return PadButtonState(player, 4);
-            default: goto generic;
+            default: break;
             }
-            break;
+            // the actions not listed fall through to the default layout
         case 0:
         default:
-        generic:
             switch (action) {
             case 0:  return PadButtonOr(player, 3, 0x11);
             case 1:  return PadButtonOr(player, 2, 0x10);
