@@ -231,7 +231,7 @@ extern "C" int fn_80037230(int model, int id) {
     if (idx >= 0 && idx < lbl_804D4300->count) {
         ModelNode* n = &lbl_804D4300->nodes[idx];
         if (id >= 0 && id < lbl_804D4300->field18) {
-            ModelMapNodes(idx);
+            ModelMapNodes((u16)model);
             int e = gModInfoBits1[id];
             if (e != 0xFF) {
                 return lbl_804D4300->array30[n->field3E + e].flags;
