@@ -300,8 +300,9 @@ extern int lbl_804D4364;   // force the active parameter set
 // id and the min/max of its 4.12 fixed-point uvs (as floats), or -1 when the model is not loaded.
 extern "C" int fn_8003CC90(u32 id, int node, float* u0, float* v0, float* u1, float* v1) {
     int idx = id & 0xFFFF;
+    ModelEntry* e;
     int mesh = -1;
-    ModelEntry* e = &lbl_804D4340[idx];
+    e = &lbl_804D4340[idx];
     u16* nodes = fn_80037BAC(idx);
     ModelMesh* meshes;
     ModelPrim* prim;
@@ -325,10 +326,7 @@ extern "C" int fn_8003CC90(u32 id, int node, float* u0, float* v0, float* u1, fl
     maxU = -0x8000;
     prim = meshes[mesh].prims;
     maxV = -0x8000;
-    step = 1;
-    if (prim->flags & 1) {
-        step = 3;
-    }
+    step = (prim->flags & 1) ? 3 : 1;
     for (i = 0; i < prim->count - 2; i += step) {
         u8* rec = prim->recs + i * 13;
         short* uv = prim->uvs + ((rec[0x16] << 8) | rec[0x17]) * 2;
