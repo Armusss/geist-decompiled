@@ -3742,6 +3742,38 @@ int PadFindPressedPlayer(int mode, int action)
     return -1;
 }
 
+// Per-channel pad runtime state (0x8C bytes per channel).
+struct PadRuntimeChannel {
+    int active;                 // 0x00
+    int count[24];              // 0x04  hold counters: 0-6 face, 8-13 shoulder, 14-21 stick repeat, 22-23 triggers
+    float stickX;               // 0x64
+    float stickY;               // 0x68
+    float subStickX;            // 0x6C
+    float subStickY;            // 0x70
+    u8 pad74[8];                // 0x74
+    float triggerR;             // 0x7C
+    float triggerL;             // 0x80
+    u8 trigA[2];                // 0x84
+    u8 pad86[2];                // 0x86
+    u8 trigB[2];                // 0x88
+    u8 pad8A[2];                // 0x8A
+};
+
+// Whether any of a live channel's 24 buttons was pressed this frame.
+static inline int PadChannelPressed(int channel)
+{
+    int j;
+
+    if (channel < 4 && ((PadRuntimeChannel*)lbl_80452560)[channel].active != 0) {
+        for (j = 0; j < 24; j++) {
+            if (((PadRuntimeChannel*)lbl_80452560)[channel].count[j] == 1) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 // Scans the button masks of every live pad channel for the first mask whose
 // value is exactly 1 (pressed this frame).  The channel index sits in the high
 // word of the result and the scan position inside the channel in the low word;
@@ -3749,20 +3781,9 @@ int PadFindPressedPlayer(int mode, int action)
 int PadFirstPressedChannel(void)
 {
     int i;
-    int j;
-    int found;
 
     for (i = 0; i < 4; i++) {
-        found = 0;
-        if (*(int*)((u8*)lbl_80452560 + i * 0x8C) != 0) {
-            for (j = 0; j < 21; j++) {
-                if (*(int*)((u8*)lbl_80452560 + i * 0x8C + 4 + j * 4) == 1) {
-                    found = 1;
-                    break;
-                }
-            }
-        }
-        if (found != 0) {
+        if (PadChannelPressed(i) != 0) {
             return i;
         }
     }
@@ -3871,24 +3892,6 @@ struct PadStatusEntry {
     u8 pad0C[4];                // 0x0C
 };
 
-// Per-channel pad runtime state (0x8C bytes per channel).
-struct PadRuntimeChannel {
-    int active;                 // 0x00
-    int count[22];              // 0x04  hold counters: 0-6 face, 8-13 shoulder, 14-21 stick repeat
-    int triggerCount[2];        // 0x5C
-    float stickX;               // 0x64
-    float stickY;               // 0x68
-    float subStickX;            // 0x6C
-    float subStickY;            // 0x70
-    u8 pad74[8];                // 0x74
-    float triggerR;             // 0x7C
-    float triggerL;             // 0x80
-    u8 trigA[2];                // 0x84
-    u8 pad86[2];                // 0x86
-    u8 trigB[2];                // 0x88
-    u8 pad8A[2];                // 0x8A
-};
-
 extern "C" int lbl_804D4994;
 void ScreenPrintf(const char* fmt, ...);
 
@@ -3990,7 +3993,7 @@ void PadChannelUpdate(int channel, float value)
     // while the value has not dropped twenty units below the recorded trough.
     for (i = 0; i < 2; i++) {
         u8 v = status->trigger[i];
-        int prev = ch->triggerCount[i];
+        int prev = ch->count[22 + i];
         int next;
         u8 pressed = 0;
 
@@ -4014,7 +4017,7 @@ void PadChannelUpdate(int channel, float value)
                 ch->trigB[i] = (v < ch->trigB[i]) ? v : ch->trigB[i];
             }
         }
-        ch->triggerCount[i] = next;
+        ch->count[22 + i] = next;
     }
 
     // Shoulder buttons.
