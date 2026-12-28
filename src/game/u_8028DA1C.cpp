@@ -556,11 +556,6 @@ int HostDriveInit2(int* data) {
     return 1;
 }
 
-static inline int CondAny(Actor* a) {
-    return HasCondition(a->st, 0xD) != 0 || HasCondition(a->st, 9) != 0 || HasCondition(a->st, 10) != 0 ||
-           HasCondition(a->st, 0xB) != 0;
-}
-
 // 0x8028E334: per-frame update of the actor.
 // Reply of the 0x1C1A4CC9 variable query: the answer overwrites the first word of the String.
 struct HostLinkQuery {
@@ -595,7 +590,8 @@ int HostDriveUpdate(Actor* a) {
         lbl_803C2AA8[4].enter(a);
     }
     if (HasCondition(a->st, 0x1C) != 0 || fn_8008EA9C(a->anim, 0) == 0 || fn_8008EA9C(a->anim, 0) == 2) {
-        if (!CondAny(a)) {
+        if (HasCondition(a->st, 0xD) == 0 && HasCondition(a->st, 9) == 0 && HasCondition(a->st, 10) == 0 &&
+            HasCondition(a->st, 0xB) == 0) {
             lbl_803C2AA8[b->state].enter(a);
         }
         if (HasCondition(a->st, 0x1C) != 0 && HasCondition(a->st, 0xD) != 0 && fn_8008E964(a->anim) != 0) {
@@ -603,52 +599,45 @@ int HostDriveUpdate(Actor* a) {
             ConditionSetBit(a->st, 0x1D, 1);
         }
     }
-    if (b->linked != -1) {
-        int other;
-        int ok = HostQueryLink(b->linked, &other);
+    int other;
+    if (b->linked != -1 && HostQueryLink(b->linked, &other) != 0 && other != -1 && (int)((u32)other >> 24) == 2) {
         float tb;
         float ta;
+        u32 info[9];
 
-        if (ok != 0 && other != -1 && (int)((u32)other >> 24) == 2) {
-            u32 info[9];
+        if (SendMsg(other, 0x400, info) != 0 && info[0] != 0) {
+            int kind = *(int*)(info[0] + 0x588);
 
-            if (SendMsg(other, 0x400, info) == 0 || info[0] == 0) {
+            if (kind == 0xB || kind == 3) {
+                tb = *(float*)(info[0] + 0x390);
+                ta = *(float*)(info[0] + 0x394);
+            } else if (kind == 2) {
+                tb = *(float*)(info[0] + 0x38C);
+                ta = *(float*)(info[0] + 0x394);
+            } else {
                 tb = 0.0f;
                 ta = 0.0f;
-            } else {
-                int kind = *(int*)(info[0] + 0x588);
-
-                if (kind == 0xB || kind == 3) {
-                    tb = *(float*)(info[0] + 0x390);
-                    ta = *(float*)(info[0] + 0x394);
-                } else if (kind == 2) {
-                    tb = *(float*)(info[0] + 0x38C);
-                    ta = *(float*)(info[0] + 0x394);
-                } else {
-                    tb = 0.0f;
-                    ta = 0.0f;
-                }
             }
-            if (tb <= -0.5f && b->prevA > -0.5f) {
-                ActorPlayAnim(a->id, 0x15466978, 0x2000000);
-            } else if (tb >= 0.5f && b->prevA < 0.5f) {
-                ActorPlayAnim(a->id, 0x93DD26AB, 0x2000000);
-            } else if (__fabsf(tb) < 0.5f && __fabsf(b->prevA) >= 0.5f) {
-                ActorPlayAnim(a->id, 0xF5D9578C, 0x2000000);
-            }
-            if (ta <= -0.5f && b->prevB > -0.5f) {
-                ActorPlayAnim(a->id, 0xA1420B94, 0x2000000);
-            } else if (ta >= 0.5f && b->prevB < 0.5f) {
-                ActorPlayAnim(a->id, 0x1541CE58, 0x2000000);
-            } else if (__fabsf(ta) < 0.5f && __fabsf(b->prevB) >= 0.5f) {
-                ActorPlayAnim(a->id, 0xDA70951A, 0x2000000);
-            }
-            b->prevA = tb;
-            b->prevB = ta;
         } else {
-            b->prevA = 0.0f;
-            b->prevB = 0.0f;
+            tb = 0.0f;
+            ta = 0.0f;
         }
+        if (tb <= -0.5f && b->prevA > -0.5f) {
+            ActorPlayAnim(a->id, 0x15466978, 0x2000000);
+        } else if (tb >= 0.5f && b->prevA < 0.5f) {
+            ActorPlayAnim(a->id, 0x93DD26AB, 0x2000000);
+        } else if (__fabsf(tb) < 0.5f && __fabsf(b->prevA) >= 0.5f) {
+            ActorPlayAnim(a->id, 0xF5D9578C, 0x2000000);
+        }
+        if (ta <= -0.5f && b->prevB > -0.5f) {
+            ActorPlayAnim(a->id, 0xA1420B94, 0x2000000);
+        } else if (ta >= 0.5f && b->prevB < 0.5f) {
+            ActorPlayAnim(a->id, 0x1541CE58, 0x2000000);
+        } else if (__fabsf(ta) < 0.5f && __fabsf(b->prevB) >= 0.5f) {
+            ActorPlayAnim(a->id, 0xDA70951A, 0x2000000);
+        }
+        b->prevA = tb;
+        b->prevB = ta;
     } else {
         b->prevA = 0.0f;
         b->prevB = 0.0f;
