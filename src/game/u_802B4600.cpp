@@ -300,7 +300,7 @@ extern int lbl_804D391C;
 extern int lbl_804D395C;
 
 int CrabMsg(int msg, int* data);
-int CrabUpdate(Actor* a);
+int CrabUpdate(void* owner);
 void CrabFree(Actor* a);
 void CrabInit(int owner, Actor* a);
 void CrabRender(Actor* a);
@@ -426,7 +426,8 @@ int CrabMsg(int msg, int* data) {
 }
 
 // 0x802B4950: per-frame update.
-int CrabUpdate(Actor* a) {
+int CrabUpdate(void* owner) {
+    Actor* a = (Actor*)owner;
     CrabBeh* b = a->beh;
     int next = -1;
     int i;
