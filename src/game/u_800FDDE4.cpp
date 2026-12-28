@@ -868,7 +868,7 @@ int HudMenuUpdate(const char* title, float dt) {
         TextSetSize(0x10);
         TextSetColor(0xff, 0xff, 0xff, 0xff);
         TextSetBox(0, 0x280, 0, 0x82);
-        DebugText(StrFindKeySkip(SaveIsNewBest() ? 0xa6a8832c : 0x1f94e304));
+        DebugText(SaveIsNewBest() ? StrFindKeySkip(0xa6a8832c) : StrFindKeySkip(0x1f94e304));
         TextSetBox(0xf0, 0x140, 0, 0x48);
         if (sChoice == 0) {
             TextSetColor(0xff, 0xff, 0, 0xff);
@@ -940,6 +940,7 @@ int HudMenuUpdate(const char* title, float dt) {
             struct MenuMsg {
                 int kind;
                 const char* text;
+                int unk08[2];    // not set here; retail reserves 16 bytes
             } msg;
 
             if (sOption == 0) {
@@ -966,7 +967,6 @@ int HudMenuUpdate(const char* title, float dt) {
             fn_80173DD0(0x10);
             fn_80173DD0(0x11);
             fn_800E2300(0);
-            msg.kind = 0;
             msg.text = levelName;
             SendMsg(0x38000000, sMission, &msg);
             fn_800886F0();
