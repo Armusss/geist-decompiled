@@ -648,10 +648,9 @@ extern "C" int fn_800390F4(u32 handle) {
     int slot = handle >> 16;
     if (slot > 0 && slot < 0x300) {
         BitClear(lbl_803F9998, slot);
-        u8** data = &lbl_803E4998[slot].data;
-        if (*data != 0) {
-            VFree(*data);
-            *data = 0;
+        if (lbl_803E4998[slot].data != 0) {
+            VFree(lbl_803E4998[slot].data);
+            lbl_803E4998[slot].data = 0;
         }
         ModelSlot* s = &lbl_803E4998[slot];
         s->model = -1;
@@ -660,7 +659,7 @@ extern "C" int fn_800390F4(u32 handle) {
         BitsetClear(s->bitsA, 0xFE);
         BitsetSetAll(s->bitsB, 0xFE);
         BitsetClear(s->bitsC, 0xFE);
-        *data = 0;
+        lbl_803E4998[slot].data = 0;
         return (u16)handle;
     }
     return handle;
