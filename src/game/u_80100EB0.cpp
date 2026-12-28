@@ -1118,12 +1118,12 @@ void SplineSlotSetUsed(int index) {
 
 extern "C" int fn_80153B28(int id);
 
-// Links two players into the spline race and starts their timers.
 static inline int SplineAbs(int x) {
     int s = x >> 31;
     return (x ^ s) - s;
 }
 
+// Links two players into the spline race and starts their timers.
 int SplineEntryLink(int owner, int a, int b) {
     float time = 1.0f;
     int p1;
@@ -1148,10 +1148,10 @@ int SplineEntryLink(int owner, int a, int b) {
     }
     fn_8013FCF0(owner, p2, p1);
     if (t1 == t2) {
-        if (lbl_8039F6B0[10] != 0) {
-            int v = lbl_8039F6B0[10];
+        int v = lbl_8039F6B0[10];
+        if (v != 0) {
             if (lbl_8039F6B0[12] != 0) {
-                v = (v / SplineAbs(v)) * (1 << SplineAbs(v));
+                v = (v / __abs(v)) * (1 << __abs(v));
                 time = (float)v;
             } else {
                 time = (float)v;
