@@ -54,6 +54,7 @@ struct FollowModel {
     s32 unk30;  // 0x30
 };
 
+struct ExtraHolder;
 struct Owner {
     u8 unk000[0x24];
     s32 x;                     // 0x24
@@ -93,8 +94,8 @@ struct Owner {
     s32 unk5D0;                // 0x5D0 - distance mode selector
     u8 unk5D4[0x5EC - 0x5D4];
     int unk5EC;                // 0x5EC
-    s32 unk5F0;                // 0x5F0 - extra trail holder
-    s32 unk5F4;                // 0x5F4
+    ExtraHolder* unk5F0;       // 0x5F0 - extra trail holder
+    void* unk5F4;              // 0x5F4
     u8 unk5F8[0x600 - 0x5F8];
     void (*unk600)();          // 0x600 - behaviour tick callback
     void (*unk604)();          // 0x604 - message handler callback
@@ -503,10 +504,10 @@ int FollowTargetValidateTick(void* p) {
     if (owner == 0) {
         return 0;
     }
+    int result;
     FollowState* state = owner->state;
     state->stateKind = 0;
     state->stateId = 0;
-    int result;
     switch (owner->unk5D0) {
     case 0:
         result = FollowScanRandomTarget(owner);
@@ -542,13 +543,13 @@ int FollowTargetValidateTick(void* p) {
     state->msgTarget = result;
     if (state->msgTarget == -1) {
         FollowPickRandomTarget(owner);
-    } else {
-        float dist = 800.0f;
-        ClearStateMachine(owner);
-        SetStateMachineState(owner, 0x469ABA3B);
-        fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
-        fn_80118084(owner->unk5EC, 0x033FA508, (int*)&dist);
+        return 1;
     }
+    float dist = 800.0f;
+    ClearStateMachine(owner);
+    SetStateMachineState(owner, 0x469ABA3B);
+    fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
+    fn_80118084(owner->unk5EC, 0x033FA508, (int*)&dist);
     return 1;
 }
 
@@ -1005,7 +1006,7 @@ extern "C" void fn_802C24E4(void*, void*);
 extern "C" void fn_80090390(int, int);
 extern "C" void fn_8013F4B8(void*, int);
 extern "C" void fn_800B20B8(void*, int);
-extern "C" void fn_801D55CC(void);
+extern "C" void fn_801D55CC(void*);
 
 // Payload of the 0xC14 event issued when the behaviour's distance runs out.
 struct ExtraEventData {
@@ -1018,22 +1019,21 @@ struct ExtraEventData {
 // Extra behaviour tick: filters the incoming message, decays the behaviour's
 // remaining distance by the message value and drives the extra trail effect.
 // Returns whether the behaviour should keep running.  Names are guesses.
-int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
-    Owner* owner = (Owner*)p;
+int ExtraApplyDamageTick(Owner* owner, ExtraMsg* msg) {
     if (owner == 0) {
         return 0;
     }
     msg->unk54 = 1;
     float value = 0.0f;
-    int handle = LookupQuery(0x4B000000, 0x0E83B88B, 0);
-    if (handle == 0 && msg->handle != OwnerId(owner)) {
-        int team = PlayerTeam(HandleToPlayer(msg->handle));
-        if (PlayerTeam(HandleToPlayer(OwnerId(owner))) == team) {
+    int attacker;
+    int handle;
+    LookupQuerySent(0x4B000000, 0x0E83B88B, 0, &handle);
+    if (handle == 0 && OwnerId(owner) != msg->handle) {
+        if (PlayerTeam(HandleToPlayer(OwnerId(owner))) == PlayerTeam(HandleToPlayer(msg->handle))) {
             return 1;
         }
     }
-    int bone = (int)AssetFind(0xF1754BF2UL, 0x21C5E0UL);
-    if (ModelBoneName(owner->unkCC, msg->unk44) == bone) {
+    if (ModelBoneName(owner->unkCC, msg->unk44) == (int)AssetFind(0xF1754BF2UL, 0x21C5E0UL)) {
         *(float*)&msg->value = 3.0f * *(float*)&msg->value;
     }
     if (fn_800F7C64(owner->unk8EC, 0x32819B90UL) != 0 ||
@@ -1064,7 +1064,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
         break;
     case 0x403548D0:
         if (fn_80116E08(owner) == 0) {
-            value = *(float*)&msg->value * 0.5f;
+            value = *(float*)&msg->value / 2.0f;
         }
         break;
     case 0x672F35C2:
@@ -1085,7 +1085,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
     }
     if (owner->unk904 <= 0.0f) {
         if (owner->unk5F0 != 0) {
-            ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
+            ExtraTrailApply(owner->unk5F0, msg);
         }
         return 1;
     }
@@ -1098,11 +1098,12 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
                 fn_80090390(owner->unkD4, 0);
             }
             ConditionSetBit(&owner->followTarget, 9, 1);
-            int target = LookupQuery(0x4B000000, 0x2D88B734, 0);
+            int target;
+            LookupQuerySent(0x4B000000, 0x2D88B734, 0, &target);
             if (target != 0) {
                 fn_8013F4B8(owner, owner->unk38);
             }
-            int attacker = msg->handle;
+            attacker = msg->handle;
             int ownerId = OwnerId(owner);
             if (msg->handle != -1) {
                 ExtraEventData data;
@@ -1113,9 +1114,9 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
             }
             msg->unk54 = 0;
             if (owner->unk5F0 != 0) {
-                ExtraTrailAttach((ExtraHolder*)owner->unk5F0);
+                ExtraTrailAttach(owner->unk5F0);
                 if (owner->unk5F4 != 0) {
-                    fn_801D55CC();
+                    fn_801D55CC(owner->unk5F4);
                     owner->unk5F4 = 0;
                 }
             }
@@ -1130,7 +1131,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
         if (msg->stateId != 0x6CA5F172) {
             fn_800B20B8(owner, msg->handle);
             if (owner->unk5F0 != 0) {
-                ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
+                ExtraTrailApply(owner->unk5F0, msg);
             }
         }
     }
@@ -1425,8 +1426,8 @@ void ZoneUpdate(void* zone, IVec3* pos);
 // (marker updates, target queries, state changes).  Message ids and payload
 // fields are guesses derived from the retail code.
 int FollowBehaviourMessage(int msg, void* data) {
+    Owner* owner = ((FollowMsg*)data)->owner;
     FollowMsg* m = (FollowMsg*)data;
-    Owner* owner = m->owner;
     if (((FollowSink*)owner->unk5EC)->filter != 0 &&
         ((FollowSink*)owner->unk5EC)->filter(msg, data, (FollowSink*)owner->unk5EC) != 0) {
         return 1;

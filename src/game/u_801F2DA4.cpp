@@ -206,10 +206,10 @@ extern int MemFlagIsSet(void* flags, int bit);
 extern void VFree(void* p);
 extern void* VAlloc(int size);
 extern int AssetFind(u32 a, u32 b);
+extern int AnimBankGetSetCount(int a, int b, int hash);
 
 extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
-int AnimBankGetSetCount(int a, int b, int hash);
 int fn_8008E7D0(void);
 void fn_8008F4F0(int h, int n, float f);
 void fn_80090974(int h, int n, int v, float f, int m, int (*cb)(int, void*), Actor* a);
@@ -250,7 +250,7 @@ extern int SendMsgOut(int to, int msg, void* data);
 extern int lbl_804D3338;      // sFearUnk
 extern int lbl_804D333C;     // sFearBone
 
-int FearUpdate(Actor* a);
+int FearUpdate(void* owner);
 int FearSmHandlerA(int msg, void* p);
 int FearSmHandlerB(int msg, void* p);
 int FearLeaveClear(Actor* a);
@@ -450,7 +450,8 @@ int FearMsg(int msg, void* p) {
 }
 
 // 0x801F3184: per-frame update.
-int FearUpdate(Actor* a) {
+int FearUpdate(void* owner) {
+    Actor* a = (Actor*)owner;
     FearBeh* b;
     int next;
     if (a == 0) {
@@ -482,8 +483,8 @@ int FearUpdate(Actor* a) {
         void* data = b->pendingData;
         b->pendingMsg = -1;
         b->pendingData = 0;
-        a->unk2B0 = 0.0f;
         a->unk258 = 0.0f;
+        a->unk2B0 = 0.0f;
         ConditionSetBit(a->flags, 0xE, 1);
         fn_8008DE4C(a->unkD4, 0, b->anim, 0x18);
         fn_801BE690(a);
@@ -491,8 +492,8 @@ int FearUpdate(Actor* a) {
         if (a->handle != -1) {
             EventMsg e;
             e.key = 0x7DF38296;
-            e.value = 0;
             e.target = a->handle;
+            e.value = 0;
             SendMsg(a->handle, 0xC14, &e);
         }
         if (msg != -1 && data != 0) {
@@ -522,7 +523,7 @@ static inline void FearCreate(void* arg) {
     FearBeh* b;
     if (arg != 0) {
         Actor* a = (Actor*)arg;
-        a->update = FearUpdate;
+        a->update = (UpdateFn)FearUpdate;
         a->unk118 = fn_800CDD10;
         b = (FearBeh*)VAlloc(0x68);
         if (b == 0) {

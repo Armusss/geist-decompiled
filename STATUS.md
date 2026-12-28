@@ -2129,3 +2129,22 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   ItemStorePickRandomHandle, ItemStorePickClosestHandle, HostRideMsg, HostRideBMsg, fn_800E8760,
   HostFollowTargetDirection, MirrorObjRegister, GfxFrameBegin, ActorAimOffset3D, HudNotifyBar,
   FxEmitterStateUpdate, RepelPush, fn_80229838, ItemSetupNearest, fn_80159D48, fn_801E3F5C.
+### 2026-12-28 sonnet-1 p134 (Sonnet worker; Phase 2; no unit flipped)
+
+- Matching now: CrabUpdate (CrabUpdate__FPv), CrouchUpdate (CrouchUpdate__FPv), FearUpdate (FearUpdate__FPv; u_801F2DA4
+  28/28, ready to link, data not checked), ExtraApplyDamageTick (__FP5OwnerP8ExtraMsg), fn_800FDA10 (static
+  MinigameRestartType defined before it: retail pools "Reseting current game" before "Terminating").
+- Improved: AppRenderFrame 174->9 (the flag is `set->mCount > 1`, was a transcribed bit trick), FollowBehaviourMessage
+  200->183 (owner read before m), FollowTargetValidateTick 68->44 (early return), CrouchDrawA 49->21 (inline
+  CrouchDrawRing: retail loads col.r,g,b before the loop), HostDriveUpdate fuzzy 91.8->97.5 (diffs 303->311; signed link
+  target, one else), HostDriveMsg 197->193 (message 10 is 0x210 bytes), ObjMenuAdvance (decl order), fn_80166A70 (void*
+  owner), PlayerGroundMove (signed class compare).
+- Lever: `void* owner` + `T* a = (T*)owner;` changes register ranking. With void* owner HostDriveUpdate reaches 204
+  diffs with retail registers (not kept, not 0).
+- No gain (reverted): AramAllocPageBuffer, ScriptOpConvert, fn_8013F8E8, fn_8003BAD0, fn_800BCE68, fn_800BC5E4,
+  MineDetonate, FollowPickRandomTargetState, fn_800EFF88, BossPartInit (void* 35), SplineEntryUpdate, fn_8028A4BC,
+  FxResolveScrollEntry, RideEventHandler, SpawnEffectParticleTinted, fn_80042F18, fn_800C451C, fn_80168988,
+  DebugDrawSphereWire, fn_800BC01C (NavSteerToGraph form), fn_802D02EC, RideApplyDamage.
+- fn_8008FBD8: entry pointer after the validity test gives retail size and 82 diffs (was 247) but fuzzy 97.5->95.1;
+  reverted. Retail computes &t->entries[anim] before the t null test.
+- fn_801AEEF0: an inline VecNonZero(&pos) gives retail size but lowers fuzzy; reverted.

@@ -573,7 +573,7 @@ void PlayerGroundMove(Player* p, float dt) {
     PossessedHost* host = p->unk26E4;
     float speed;
     int limit;
-    if (host != 0 && (host->flags38 >> 24) == 1) {
+    if (host != 0 && (int)(host->flags38 >> 24) == 1) {
         PossessedObject* obj = host->obj;
         float ratio = obj->unk38 / 4096.0f;
         speed = 360.0f * ratio;

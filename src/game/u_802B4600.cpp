@@ -181,6 +181,8 @@ struct HitInfo {
     char pad54[0x5C - 0x54];
 };
 
+void ActorUpdateBoneBounds(void* p);
+
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 void fn_800CDD10(void);
@@ -190,7 +192,6 @@ String operator+(const String& a, const String& b);
 void fn_8028C188(Buffer* b, char* data, int len);
 void fn_8016EEF4(int handle);
 void fn_80211470(float dt, void* arr, int stride, int n);
-void fn_800A8500(Actor* a);
 void fn_8009F44C(int* v, Actor* a, int* out);
 void fn_8016E13C(void* st, int* v, int a);
 void fn_801D55CC(u32 handle);
@@ -300,7 +301,7 @@ extern int lbl_804D391C;
 extern int lbl_804D395C;
 
 int CrabMsg(int msg, int* data);
-int CrabUpdate(Actor* a);
+int CrabUpdate(void* owner);
 void CrabFree(Actor* a);
 void CrabInit(int owner, Actor* a);
 void CrabRender(Actor* a);
@@ -426,7 +427,8 @@ int CrabMsg(int msg, int* data) {
 }
 
 // 0x802B4950: per-frame update.
-int CrabUpdate(Actor* a) {
+int CrabUpdate(void* owner) {
+    Actor* a = (Actor*)owner;
     CrabBeh* b = a->beh;
     int next = -1;
     int i;
@@ -444,7 +446,7 @@ int CrabUpdate(Actor* a) {
         sStates[next].enter(a);
     }
     fn_80211470(a->dt, b->sparks, 0x44, 0x20);
-    fn_800A8500(a);
+    ActorUpdateBoneBounds(a);
     for (i = 0; i < 0x20; i++) {
         if (b->sparks[i].life > 0.0f && b->sparks[i].size > 0.0f) {
             int v[3];
