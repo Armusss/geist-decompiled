@@ -585,7 +585,7 @@ extern "C" int fn_800391DC(int model) {
     for (i = 0; i < n->field34; i++) {
         ModelSlotSetTexture(s, i, 1);
     }
-    return (model & 0xFFFF) | (slot << 16);
+    return (slot << 16) | (model & 0xFFFF);
 }
 
 // 0x80039478: the node id map of a model
