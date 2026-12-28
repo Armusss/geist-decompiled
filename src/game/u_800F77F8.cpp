@@ -720,25 +720,16 @@ int EffectTablesLoad(void) {
 // Sets up the emitter and instance pools and the effect vectors.
 int EffectEmitterInit(void) {
     int i;
-    char* p;
     memset(lbl_80457F70, 0, 0x1000);
     memset(lbl_80458F70, 0, 0x3800);
     lbl_804D4B88 = 0;
-    p = (char*)lbl_80457F70;
-    i = 0;
     lbl_804D4B8C = 0;
-    do {
-        fn_80086B60(&lbl_804D4B88, p);
-        i++;
-        p += 0x10;
-    } while (i < 0x100);
-    i = 0;
-    p = (char*)lbl_80458F70;
-    do {
-        fn_80086B60(&lbl_804D4B8C, p);
-        i++;
-        p += 0x1C;
-    } while (i < 0x200);
+    for (i = 0; i < 0x100; i++) {
+        fn_80086B60(&lbl_804D4B88, &lbl_80457F70[i]);
+    }
+    for (i = 0; i < 0x200; i++) {
+        fn_80086B60(&lbl_804D4B8C, &lbl_80458F70[i]);
+    }
     {
         Vector* v = (Vector*)VAlloc(0x14);
         if (v != NULL) {
