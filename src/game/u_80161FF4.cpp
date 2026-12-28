@@ -408,7 +408,13 @@ static inline void VecCross(Vec3* dst, const Vec3* a, const Vec3* b) {
 
 // The clamp is inlined in fn_801635F4 (twice) and Fn80161FF4 (the bounds are loaded into the result register first).
 static inline float ClampF(float v, float lo, float hi) {
-    return v < lo ? lo : v > hi ? hi : v;
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
 }
 
 // The repeated clamp of fn_80162EDC (twelve identical blocks in retail).
