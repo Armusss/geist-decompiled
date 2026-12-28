@@ -61,7 +61,7 @@ extern float lbl_804D2D18;      // weather Sq
 extern float lbl_804D2CB8;      // weather Base
 extern int lbl_804D4AB0;        // weather B0
 extern int lbl_804D4B38;        // weather AssetG
-extern int lbl_80457C4C[128];   // weather Table
+static int lbl_80457C4C[129];   // .bss 0x80457C4C: weather ripple table
 extern int lbl_804D4B4C;        // weather Init
 extern char lbl_804D4B50;       // weather InitDone
 extern int lbl_804D2C74;        // weather Enabled
