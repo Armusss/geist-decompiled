@@ -1075,57 +1075,60 @@ int StoneMenEnterStateThree(void* owner)
 // optional target accepted our 0x400 query).
 int StoneMenProbeWalkState(void* owner)
 {
-    Actor* self;
     StateControl* ctrl;
-    Vec3 animPos;
-    u8 work[0xFE0];
+    Actor* self;
+    Vec3 animPos[0xFE];
+    Quat animRot[0xFE];
     float mtx[12];
-    Vec3i rel;
-    Vec3i sample;
-    Vec3 localPos;
     Vec3 worldPos;
+    Vec3 localPos;
+    Vec3i sample;
+    Vec3i rel;
     int out1;
     int out2;
     int out3;
     int handle;
     int frames;
 
-    if (owner == 0)
+    self = (Actor*)owner;
+    if (self == 0)
         return 0;
 
-    self = (Actor*)owner;
     ctrl = self->control;
     handle = fn_800A1BC8(self->field0C4->field14, self->field0C4->field1C,
                          lbl_803C51F8[2].field00,
                          (ctrl->field0C + 1) % 2, 0);
     frames = fn_8008F054();
-    fn_8008EE1C(handle, frames - 1, self->field0CC, &animPos, (Quat*)work);
-    rel.x = (int)animPos.x;
-    rel.y = (int)animPos.y;
-    rel.z = (int)animPos.z;
-    fn_8008EE1C(handle, 0, self->field0CC, &animPos, (Quat*)work);
-    rel.x -= (int)animPos.x;
-    rel.y -= (int)animPos.y;
-    rel.z -= (int)animPos.z;
+    fn_8008EE1C(handle, frames - 1, self->field0CC, animPos, animRot);
+    Vec3iPut(&rel, (int)animPos[0].x, (int)animPos[0].y, (int)animPos[0].z);
+    fn_8008EE1C(handle, 0, self->field0CC, animPos, animRot);
+    rel.x -= (int)animPos[0].x;
+    rel.y -= (int)animPos[0].y;
+    rel.z -= (int)animPos[0].z;
 
     fn_8009F63C(mtx, self);
     sample.x = self->field024;
     sample.y = self->field028;
     sample.z = self->field02C;
-    localPos.x = (float)(u32)self->field024;
-    localPos.y = (float)(u32)self->field028;
-    localPos.z = (float)(u32)self->field02C;
+    localPos.x = (float)self->field024;
+    localPos.y = (float)self->field028;
+    localPos.z = (float)self->field02C;
     fn_8009F44C(&sample, mtx, &rel);
-    worldPos.x = (float)(u32)sample.x * 1.1f + self->field084;
-    worldPos.y = (float)(u32)sample.y * 1.1f + self->field088;
-    worldPos.z = (float)(u32)sample.z * 1.1f + self->field08C;
+    worldPos.x = (float)sample.x;
+    worldPos.y = (float)sample.y;
+    worldPos.z = (float)sample.z;
+    worldPos.x *= 1.1f;
+    worldPos.y *= 1.1f;
+    worldPos.z *= 1.1f;
+    worldPos.x += self->field084;
+    worldPos.y += self->field088;
+    worldPos.z += self->field08C;
 
     if (fn_800BB218(self, self->field2C4, &localPos, &worldPos, self,
                     &out1, &out2, &out3, self->field900) != 0) {
         // Enter state 3 (the shared entry helper re-tests its argument).
-        if (owner == 0)
+        if (self == 0)
             return 0;
-        self = (Actor*)owner;
         ctrl = self->control;
         ctrl->state = 3;
         ctrl->pending = 0;
@@ -1143,13 +1146,15 @@ int StoneMenProbeWalkState(void* owner)
 
         if (SendMsg(self->field608, 0x400, reply) != 0 && reply[3] != 0) {
             if (ctrl->field14 == 0) {
-                if (--ctrl->field18 == 0) {
+                ctrl->field18--;
+                if (ctrl->field18 == 0) {
                     ctrl->field18 = lbl_804D3B74 +
                                     Rand() % (lbl_804D3B78 - lbl_804D3B74);
                     ctrl->field14 = 1;
                 }
             } else {
-                if (--ctrl->field18 == 0) {
+                ctrl->field18--;
+                if (ctrl->field18 == 0) {
                     ctrl->field18 = lbl_804D3B7C +
                                     Rand() % (lbl_804D3B80 - lbl_804D3B7C);
                     ctrl->field14 = 0;
@@ -1157,13 +1162,15 @@ int StoneMenProbeWalkState(void* owner)
             }
         } else {
             if (ctrl->field14 == 0) {
-                if (--ctrl->field18 == 0) {
+                ctrl->field18--;
+                if (ctrl->field18 == 0) {
                     ctrl->field18 = lbl_804D3B84 +
                                     Rand() % (lbl_804D3B88 - lbl_804D3B84);
                     ctrl->field14 = 1;
                 }
             } else {
-                if (--ctrl->field18 == 0) {
+                ctrl->field18--;
+                if (ctrl->field18 == 0) {
                     ctrl->field18 = lbl_804D3B8C +
                                     Rand() % (lbl_804D3B90 - lbl_804D3B8C);
                     ctrl->field14 = 0;
