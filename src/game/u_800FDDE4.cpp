@@ -17,7 +17,7 @@ int fn_80128DE0(void* owner, int msg, void* data, int arg);  // 0x80128DE0 (symb
 void fn_80140834(int arg);                                   // 0x80140834
 u32 fn_8014CCB4(void* data);                                 // 0x8014CCB4
 u32 fn_8014CDA8(void* data);                                 // 0x8014CDA8
-u32 fn_80153B9C(void);                                       // 0x80153B9C
+int fn_80153B9C(int id);                                     // 0x80153B9C
 int fn_802A1D04(void);                                       // 0x802A1D04
 void fn_802A1D0C(int mode);                                  // 0x802A1D0C
 void* memcpy(void* dst, const void* src, unsigned long n);
@@ -263,7 +263,7 @@ static inline int HudSlotOfHandle(int handle) {
         if ((int)((u32)handle >> 24) != 0x13) {
             break;
         }
-        int next = fn_80153B9C();
+        int next = fn_80153B9C(handle);
         if ((int)((u32)next >> 24) != 2) {
             break;
         }
