@@ -89,6 +89,8 @@ static inline int FollowIsLocked(void* range)
 
 // Release the pending count word of a range, unless the range carries the
 // busy flag at 0x24.  A null range is ignored.
+// Retail calls this out of line from fn_800AB604.
+#pragma auto_inline off
 void RangeResetPending(void* range)
 {
     int busy;
@@ -102,6 +104,7 @@ void RangeResetPending(void* range)
     }
     *(unsigned long*)((char*)range + 0x20) = 0;
 }
+#pragma auto_inline on
 
 void Vec3Set(Vec3* v, float x, float y, float z);
 
@@ -1473,6 +1476,8 @@ float OwnerValue(Owner* owner, Vec3* vec);
 
 // Distance from an owner to a point whose position is three packed integers at
 // +0x24, +0x28 and +0x2C.
+// Retail calls this out of line from fn_800AB604.
+#pragma auto_inline off
 float OwnerValue(Owner* owner, void* value)
 {
     if (owner != 0 && value != 0) {
@@ -1485,6 +1490,7 @@ float OwnerValue(Owner* owner, void* value)
     }
     return 0.0f;
 }
+#pragma auto_inline on
 
 // Distance from an owner's integer position to a float point.
 float OwnerValue(Owner* owner, Vec3* vec)
