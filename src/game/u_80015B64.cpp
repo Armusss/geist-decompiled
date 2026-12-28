@@ -164,7 +164,8 @@ u32 ViewFrustumTestOctahedron(const int* planes, const int* src) {
             fv[0] = (f32)v[j + 0];
             fv[1] = (f32)v[j + 1];
             fv[2] = (f32)v[j + 2];
-            d = p[0] * fv[0] + p[1] * fv[1] + p[2] * fv[2] + p[3];
+            d = p[0] * fv[0] + p[1] * fv[1] + p[2] * fv[2];
+            d += p[3];
             bits = *(int*)&d;
             bit = (u32)((1 - (bits >> 31)) & 1) << n;
             any |= bit;
