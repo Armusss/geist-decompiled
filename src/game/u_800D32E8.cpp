@@ -382,7 +382,8 @@ static inline float EmitterSubPeriod(const EmitterSub* sub, float scale)
     } else {
         length = sub->field94;
     }
-    return length * scale;
+    length *= scale;
+    return length;
 }
 
 // Enable or disable an emitter. Returns 0 for a bad handle, 1 otherwise.
