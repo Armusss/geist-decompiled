@@ -296,6 +296,8 @@ int ZoneUnlinkNode(ZoneList* list, u32 key) {
 typedef int (*ZoneNodeCallback)(u32 key, u32 value, float f, int param);
 
 // Walks the list and stops at the first node whose callback returns 0. Always reports success.
+// Retail's ZoneDashUpdate calls it out of line.
+#pragma auto_inline off
 int ZoneWalkNodes(ZoneList* list, ZoneNodeCallback cb, int param) {
     ZoneListNode* node = list->head;
 
@@ -307,6 +309,7 @@ int ZoneWalkNodes(ZoneList* list, ZoneNodeCallback cb, int param) {
     }
     return 1;
 }
+#pragma auto_inline on
 
 int ZoneHitListAdd(Actor* actor, ZoneList* list, float value);
 int ZoneHitListAddRaw(Actor* actor, ZoneList* list, float value);
@@ -611,16 +614,24 @@ struct ZoneDash {
 
 // Matrix produced from a PlaceF; PlacementToMatrix stores fixed-point integers.
 struct Mtx34i {
-    int m[3][4];
+    int m[4][3];    // the fourth row is the translation
 };
 
-// Line query handed to the spatial query helper: two integer endpoints and the
-// same first endpoint as floats.
-struct ZoneLineMsg {
+// The line handed to the spatial query helper: two integer endpoints.
+struct ZoneLineSeg {
     int pos[3];     // 0x00
     int end[3];     // 0x0C
-    void* owner;    // 0x18
-    float fpos[3];  // 0x1C
+};
+
+struct ZoneLineHit;
+
+// Description of the line query handed to the spatial walk.
+struct ZoneLineQuery {
+    ZoneLineHit* hit;   // 0x00
+    float x;            // 0x04
+    float y;            // 0x08
+    float z;            // 0x0C
+    Actor* owner;       // 0x10
 };
 
 // Argument block of the 0x400 handler at slot 0x30 of a linked object.
@@ -632,6 +643,7 @@ struct ZoneRefInfo {
     u32 unk10;      // 0x10
     u32 unk14;      // 0x14
     int unk18;      // 0x18
+    u32 unk1C;      // 0x1C
 };
 
 struct ZoneRefHandler {
@@ -661,7 +673,6 @@ extern "C" int fn_8008E7D0(int i);                                    // 0x8008E
 struct ZoneHitEntry;
 struct ZoneDistQuery;
 struct ZoneLineEntry;
-struct ZoneLineQuery;
 
 int ZoneActorFilter(u32* stored, u32 actor);
 void ZoneLinkedUpdate(Actor* actor);
@@ -715,16 +726,29 @@ void ZoneDashInit(ZoneDash* dash) {
 
 // Per-frame update: resets the block, fires a line query along the actor's
 // facing direction, walks the zone list and drives the dash animation state.
+// Message 0xC14 from `from` to `target`, if there is one.
+static inline void ZoneSendEvent(int target, u32 hash, int from) {
+    if (target != -1) {
+        int buf[4];
+
+        buf[1] = 0;
+        buf[2] = from;
+        buf[3] = hash;
+        SendMsg(target, 0xC14, buf);
+    }
+}
+
 void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
-    Vec3 euler;
-    int vec[3];
-    ZoneRefInfo info;
-    ZoneLineMsg msg;
     Mtx34i mtxI;
     Mtx34 mtxF;
     PlaceF place;
-    Actor* saved;
+    ZoneLineQuery query;
+    ZoneLineSeg line;
+    ZoneRefInfo info;
+    int vec[3];
+    Vec3 euler;
     Actor* linked;
+    Actor* saved;
     float keep;
     int id;
 
@@ -757,6 +781,7 @@ void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
     dash->unk6C = 0;
     dash->unk50 = -1;
     ZoneUpdate(&dash->zone, (IVec3*)&actor->x);
+    query.owner = actor;
 
     fn_8016D440(&euler, &actor->place.rot);
     MtxSetEuler((Mtx34*)&place.rot, &euler);
@@ -767,20 +792,19 @@ void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
     vec[1] = 0x4000;
     vec[2] = 0;
     fn_8009F44C(vec, &mtxF, vec);
-    msg.pos[0] = mtxI.m[2][0];
-    msg.pos[1] = mtxI.m[2][1];
-    msg.pos[2] = mtxI.m[2][2];
-    msg.end[0] = msg.pos[0] + vec[0];
-    msg.end[1] = msg.pos[1] + vec[1];
-    msg.end[2] = msg.pos[2] + vec[2];
-    msg.owner = dash;
-    msg.fpos[0] = (float)msg.pos[0];
-    msg.fpos[1] = (float)msg.pos[1];
-    msg.fpos[2] = (float)msg.pos[2];
+    line.pos[0] = mtxI.m[3][0];
+    line.pos[1] = mtxI.m[3][1];
+    line.pos[2] = mtxI.m[3][2];
+    line.end[0] = line.pos[0] + vec[0];
+    line.end[1] = line.pos[1] + vec[1];
+    line.end[2] = line.pos[2] + vec[2];
+    query.hit = (ZoneLineHit*)dash;
+    query.x = (float)line.pos[0];
+    query.y = (float)line.pos[1];
+    query.z = (float)line.pos[2];
     if (PlayerInHost(actor) == 1 && PlayerGetHeldSlotIndex(actor) != 0) {
         lbl_804D4948 = &actor->link.unk1D64;
-        fn_8001F928(actor, (int*)&msg, 0x16002800, (void (*)())ZoneLineFilter,
-                    (void**)&msg.owner);
+        fn_8001F928(actor, (int*)&line, 0x16002800, (void (*)())ZoneLineFilter, (void**)&query);
     }
 
     fn_800F94C8(actor->unk184);
@@ -790,21 +814,20 @@ void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
     vec[1] = 0x4000;
     vec[2] = 0;
     fn_8009F44C(vec, &mtxF, vec);
-    msg.pos[0] = mtxI.m[2][0];
-    msg.pos[1] = mtxI.m[2][1];
-    msg.pos[2] = mtxI.m[2][2];
-    msg.end[0] = msg.pos[0] + vec[0];
-    msg.end[1] = msg.pos[1] + vec[1];
-    msg.end[2] = msg.pos[2] + vec[2];
-    msg.owner = dash;
-    msg.fpos[0] = (float)msg.pos[0];
-    msg.fpos[1] = (float)msg.pos[1];
-    msg.fpos[2] = (float)msg.pos[2];
+    line.pos[0] = mtxI.m[3][0];
+    line.pos[1] = mtxI.m[3][1];
+    line.pos[2] = mtxI.m[3][2];
+    line.end[0] = line.pos[0] + vec[0];
+    line.end[1] = line.pos[1] + vec[1];
+    line.end[2] = line.pos[2] + vec[2];
+    query.hit = (ZoneLineHit*)dash;
+    query.x = (float)line.pos[0];
+    query.y = (float)line.pos[1];
+    query.z = (float)line.pos[2];
     lbl_804D4948 = &actor->link.unk1D68;
     keep = actor->link.unk1D84;
     actor->link.unk1D84 = 3.4028235e+38f;
-    fn_8001F928(actor, (int*)&msg, 0x16002800, (void (*)())ZoneLineFilter,
-                (void**)&msg.owner);
+    fn_8001F928(actor, (int*)&line, 0x16002800, (void (*)())ZoneLineFilter, (void**)&query);
 
     ZoneWalkNodes(&dash->zone, (ZoneNodeCallback)ZoneDashNode, (int)actor);
 
@@ -831,13 +854,8 @@ void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
                 ActorPlayAnim(linked->unk38, 0xDCC36A29, actor->unk38);
             }
         }
-        if (linked != 0 && linked->unk38 != -1) {
-            int buf[5];
-
-            buf[1] = 0;
-            buf[2] = actor->unk38;
-            buf[3] = 0xC36DA63E;
-            SendMsg(linked->unk38, 0xC14, buf);
+        if (linked != 0) {
+            ZoneSendEvent(linked->unk38, 0xC36DA63E, actor->unk38);
         }
     } else if (saved != 0) {
         ActorPlayAnim(saved->unk38, 0x852DE19B, actor->unk38);
@@ -1382,14 +1400,6 @@ struct ZoneLineHit {
     int invalid;        // 0x6C
 };
 
-// Description of the line query handed to the spatial walk.
-struct ZoneLineQuery {
-    ZoneLineHit* hit;   // 0x00
-    float x;            // 0x04
-    float y;            // 0x08
-    float z;            // 0x0C
-    Actor* owner;       // 0x10
-};
 
 // 0x400 reply, filled for the query owner and for the candidate alike; bit 11
 // of `mask` tags the bones the line may hit.
