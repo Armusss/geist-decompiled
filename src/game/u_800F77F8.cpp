@@ -420,24 +420,22 @@ int fn_800F81EC(u32 handle) {
 
 // Removes `n` copies of effect `row` from `emitter`; returns how many were removed.
 int fn_800F825C(u32 handle, u32 row, int n) {
-    Emitter* e;
-    EffectInst* inst;
-    EffectKind* k;
     if (!RowValid(row)) {
         return 0;
     }
-    e = EmitterOf(handle);
+    Emitter* e = EmitterOf(handle);
     if (e == NULL) {
         return 0;
     }
-    inst = fn_80086928(e->list, row, (void*)InstRowDiffers);
+    EffectInst* inst = fn_80086928(e->list, row, (void*)InstRowDiffers);
     if (inst == NULL) {
         return 0;
     }
-    k = KindOfRow(row);
+    EffectKind* k = KindOfRow(row);
+    int removed = n;
     inst->count -= n;
-    if (inst->count < 1) {
-        n = inst->count + n;
+    if (inst->count <= 0) {
+        removed = inst->count + n;
         if (k != NULL && k->destroy != NULL) {
             k->destroy(&inst->row);
         }
@@ -445,7 +443,7 @@ int fn_800F825C(u32 handle, u32 row, int n) {
         inst->active = 0;
         fn_80086B20(&lbl_804D4B8C, inst);
     }
-    return n;
+    return removed;
 }
 
 // Adds `n` copies of effect `row` to `emitter`; returns how many were added.
