@@ -25,6 +25,25 @@ struct ChunkHeader {
     int mCount;    // 0x04 number of ChunkEntry records following the header
 };
 
+// From a shared header: names of the ghost actions (the table itself is unused here). It opens this
+// file's string pool at 0x80343E60.
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// The splash texts of fn_80087428.
+const char* lbl_804D2A10[2] = {"\001Loading...", "\001Press START"};
+
+// The assert banner: unreferenced in the DOL (its function was dead-stripped), but its strings stay in
+// the pool before the ones of the functions below.
+static const char* sAssertBanner[] = {
+    "\n\n",
+    "    *********************************\n",
+    "    *            ASSERT!            *\n",
+    "    * File : %-23s*\n",
+    "    * Line : %-6d                 *\n",
+};
+
 // Intrusive doubly linked list node. The list head points at the first node, whose mPrev is the last node;
 // the last node's mNext is null.
 struct ListNode {
@@ -698,6 +717,10 @@ extern "C" const char* fn_80086B9C(const char* level, int* arg)
     AppSystemsShutdown();
     return strlen(lbl_80441488) != 0 ? lbl_80441488 : 0;
 }
+
+// Unreferenced in the DOL (an assert's file name in dead-stripped code): it keeps its place in the pool
+// between "Fade Out" and "MAINMENU".
+static const char* sSourceName[] = {"AppMain.c"};
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -862,7 +885,6 @@ extern const float lbl_804D6880;
 extern const float lbl_804D6884;
 extern const float lbl_804D6888;
 
-extern const char* lbl_804D2A10[2];  // splash texts ("Loading..." / "Press START")
 extern int lbl_804D46F4;             // cleared when the splash starts
 
 int fn_80142E94(void);               // picture variant (0-2, else default)

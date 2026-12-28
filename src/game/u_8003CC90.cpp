@@ -610,7 +610,12 @@ int fn_8003D988(float* box, u32 id) {
     int tex = -1;
     if ((int)(id & 0xFFFF) >= 0 && (int)(id & 0xFFFF) < lbl_804D4350) {
         ModelEntry* e = &lbl_804D4340[id & 0xFFFF];
-        ModelMesh* mesh = e->hasData != 0 ? (ModelMesh*)e->data : 0;
+        ModelMesh* mesh;
+        if (e->hasData != 0) {
+            mesh = (ModelMesh*)e->data;
+        } else {
+            mesh = 0;
+        }
         if (mesh != 0) {
             int found = 0;
             float small = lbl_804D6224;
@@ -635,7 +640,7 @@ int fn_8003D988(float* box, u32 id) {
                         int length = prim->count * 13;
                         for (int off = 0; off < length; off += 13) {
                             u8* rec = prim->recs + off;
-                            float* pt = prim->verts + (rec[13] | (rec[12] << 8)) * 3;
+                            float* pt = prim->verts + ((rec[12] << 8) | rec[13]) * 3;
                             box[0] = BoxMin(pt[0], box[0]);
                             box[1] = BoxMin(pt[1], box[1]);
                             box[2] = BoxMin(pt[2], box[2]);

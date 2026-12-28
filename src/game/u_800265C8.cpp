@@ -1230,10 +1230,10 @@ extern "C" int fn_80029080(int msg, void* data) {
             }
             return 1;
         case 0xC15:
-            a->targetColor[0] = m->color[0] / 255.0f;
-            a->targetColor[1] = m->color[1] / 255.0f;
-            a->targetColor[2] = m->color[2] / 255.0f;
-            a->targetColor[3] = m->color[3] / 255.0f;
+            a->targetColor[0] = m->color[0] * (1.0f / 255.0f);
+            a->targetColor[1] = m->color[1] * (1.0f / 255.0f);
+            a->targetColor[2] = m->color[2] * (1.0f / 255.0f);
+            a->targetColor[3] = m->color[3] * (1.0f / 255.0f);
             if (!(a->flags & 0x400)) {
                 a->flags |= 0x400;
                 a->unk94 = 0.0f;

@@ -124,14 +124,14 @@ u32 OwnerGetInfo(u32 owner) {
 }
 
 void DebugDrawModelBones(int model, int count, u8* colors, int filter) {
-    SBox* pos = ModelBoneBoxes(model);
+    SBox* boxes = ModelBoneBoxes(model);
     u16* idx = (u16*)fn_80037B6C(model);
-    for (int i = 0; i < count; i++, pos++, idx++, colors += 0x30) {
+    for (int i = 0; i < count; i++, colors += 0x30) {
         if (filter != -1 && filter != i)
             continue;
         Box v;
-        ShortBoxToBox(&v, pos);
-        u32 f = fn_80037230(model, *idx);
+        ShortBoxToBox(&v, &boxes[i]);
+        u32 f = fn_80037230(model, idx[i]);
         if (f & 0x1000)
             DebugDrawBoneBox(&v.min, colors, 0xff, 0xff, 0);
         else if (f & 0x800)

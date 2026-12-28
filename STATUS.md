@@ -2079,3 +2079,17 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - u_800F396C fn_800F6264 123 -> 30 (ripple table is this unit's .bss, size 129); u_800F77F8 fn_800F86A0 size exact
   (second lookup before the free); u_8011818C HandleItemActionEvent 110 -> 95 (ItemCanUse shared).
 - FearActor fn_8005ADAC: retail stores each component of the second cross product twice; no source form found.
+
+### 2026-12-28 sonnet-1 p132 (Sonnet worker; Phase 2, close the gaps; no unit flipped)
+- Match: AppMain fn_800880F8 (255 -> 0, unreferenced string tables from a shared header at their pool position;
+  fn_80086B9C fuzzy 96.06 -> 96.65 but unit.py count 152 -> 367, it grew from +8 to +16 bytes).
+- Improved: DebugDrawModelBones 58 -> 15, GhostHintDebugDraw 172 -> 6 (nested StrFindKeySkip in sprintf args), RivetMsg
+  174 -> 81 (same string-pool idea), fn_8003D988 126 -> 24,
+  fn_80029080 (colour bytes times 1/255, 98.8 -> 99.1), PlayerAirMove (97.9 -> 99.3: target locals
+  in the ramp, stack order, turn local; one fmr left), fn_8012CB60 24 -> 12 (IVec3 for the old position).
+- No gain (reverted): Crc32Compute, SplineSlotAlloc, SplinePoolAlloc, ItemColorApply, HostRideEffectUpdate, FearUpdate,
+  fn_802C24E4, SpawnEffectParticleTinted, SplineEntryAttach, GhostHintDrawText, fn_80202728, FollowTargetValidateTick,
+  fn_800BCE68, fn_800BDF24, fn_800434FC, fn_8029A5E4, fn_8025E7F4, fn_80140030, fn_801401B8, CrabUpdate, fn_80168988,
+  fn_80021284, SysCheckMemory, ObjMenuAdvance, SplineSetup, fn_802D02EC (14, clamp forms worse),
+  BitsetAllocIndices, ClearEntryFlags, fn_8012DC68, RicoUpdateState4, PossessableMsg (a helper re-reading the actor
+  gave 331 -> 159 but only +0.04 fuzzy on weak evidence: not kept).
