@@ -581,7 +581,11 @@ void ExtrasHudDraw(int alpha) {
         gMenuInPage = 0;
     } else if (gMovieBusy == 0) {
         sFade++;
-        sFade = sFade > 0xFF ? 0xFF : sFade;
+        int top = 0xFF;
+        if (sFade <= 0xFF) {
+            top = sFade;
+        }
+        sFade = top;
         lines = gHudLines - 1;
         for (i = 0; i < lines; i++) {
             int* line = fn_8014FEE4(i);
