@@ -4377,7 +4377,7 @@ extern "C" int fn_800B0E68(OwnerQuery* q) {
         q->result = actor->flags4C & 0x20000;
         break;
     case 0xBBF856E1:
-        q->result = (unsigned char)!HasCondition(actor->conditions, 2);
+        q->result = HasCondition(actor->conditions, 2) == 0;
         return 1;
     case 0x717E6E02:
         if (actor->hold != 0 && actor->hold->actor != 0) {
@@ -4435,7 +4435,7 @@ extern "C" int fn_800B0E68(OwnerQuery* q) {
         q->result = 1;
         return 1;
     case 0x9B94D332:
-        q->result = !MemFlagIsSet(actor->conditions, 0x1e);
+        q->result = MemFlagIsSet(actor->conditions, 0x1e) ? 0 : 1;
         return 1;
     case 0x5768FC7D:
         q->result = MemFlagIsSet(actor->conditions, 0x1f) != 0;
@@ -4447,10 +4447,10 @@ extern "C" int fn_800B0E68(OwnerQuery* q) {
         q->result = MemFlagIsSet(actor->conditions, 0x21) != 0;
         return 1;
     case 0xCA4F2282:
-        q->result = !MemFlagIsSet(actor->conditions, 0x22);
+        q->result = MemFlagIsSet(actor->conditions, 0x22) ? 0 : 1;
         return 1;
     case 0x08783452:
-        q->result = !MemFlagIsSet(actor->conditions, 0x23);
+        q->result = MemFlagIsSet(actor->conditions, 0x23) ? 0 : 1;
         return 1;
     case 0x17F428F8:
         q->result = ActorPlayAnim(actor->id, 0x17F428F8, 0x2000000);

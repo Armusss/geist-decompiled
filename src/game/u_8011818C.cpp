@@ -5,6 +5,12 @@
 #include "game/types.h"
 #include "game/string.h"
 
+// From a shared header: names of the ghost actions (the table itself is unused here). Its strings start
+// this unit's pool (retail 0x80345858).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+};
+
 #pragma auto_inline off
 
 // State-machine table used by this unit. Entry layout (0x1C bytes):
@@ -232,7 +238,6 @@ int IsValidAttackTarget(Owner* self, int handle)
 {
     Msg400 info;
     int type;
-    int result;
 
     if (handle == OwnerId(self)) {
         return 0;
@@ -241,14 +246,15 @@ int IsValidAttackTarget(Owner* self, int handle)
         info.actor != 0 &&
         info.state == 1) {
         int targetTeam = PlayerTeam(HandleToPlayer(handle));
-        if (PlayerTeam(HandleToPlayer(OwnerId(self))) == targetTeam) {
+        int selfTeam = PlayerTeam(HandleToPlayer(OwnerId(self)));
+        if (selfTeam == targetTeam) {
             return 0;
         }
         if (fn_800B21EC(self, handle, &type) != 0 && type == 5) {
             return 0;
         }
         if (PlayerTeam(HandleToPlayer(handle)) == -1) {
-            result = QueryName(handle, 0xDC13F8AB);
+            int result = QueryName(handle, 0xDC13F8AB);
             if (result != 0) {
                 return 0;
             }
@@ -308,6 +314,13 @@ int HasCondition(void* owner, int condition);
 int ItemColorDrawQuad(int index, float* pos, int width, int height, int color);
 int ItemColorDrawQuadRange(int index, float* pos, int width, int height, int color);
 
+// The mark in a team's colour (retail repeats the block in all eight branches and takes the texture first).
+static inline void DrawTeamMark(float* pos, int team)
+{
+    int texture = fn_801409EC(3);
+    ItemColorDrawQuadRange(texture, pos, 0xC0, 0xC0, fn_800FD424(team));
+}
+
 // Draws the owner's item icons on the HUD: the carried item, the highlight
 // for a matching item of the other player, then the pickup/drop indicator
 // that belongs to the owner's current item state.
@@ -332,35 +345,36 @@ void DrawItemStatusIcons(void* arg)
 
     pos[0] = (float)owner->posX;
     pos[1] = (float)owner->posY;
-    pos[2] = (float)owner->posZ + 450.0f;
+    pos[2] = (float)owner->posZ;
+    pos[2] += 450.0f;
 
     if (QueryName(0x4B000000, 0x896F8C7F) == 0) {
         ItemColorDrawQuad(fn_801409EC(5), pos, 0x60, 0x60, color);
     }
     if (QueryName(0x4B000000, 0xBDEDC248) != 0) {
         fn_8012071C(0xE2D6A9C0, 0, &value, 1, 1);
-        if (fn_80120C14(0xE2D6A9C0, 0, player) ==
-            fn_80120C14(0xE2D6A9C0, 0, value)) {
+        double mine = fn_80120C14(0xE2D6A9C0, 0, player);
+        if (mine == fn_80120C14(0xE2D6A9C0, 0, value)) {
             ItemColorDrawQuadRange(fn_801409EC(2), pos, 0xC0, 0xC0, color);
         }
     }
 
     if (fn_800F7C64(owner->itemState, 0x6B4B4A10) != 0) {
-        ItemColorDrawQuadRange(fn_801409EC(3), pos, 0xC0, 0xC0, fn_800FD424(1));
+        DrawTeamMark(pos, 1);
     } else if (fn_800F7C64(owner->itemState, 0x114F1979) != 0) {
-        ItemColorDrawQuadRange(fn_801409EC(3), pos, 0xC0, 0xC0, fn_800FD424(0));
+        DrawTeamMark(pos, 0);
     } else if (fn_800F7C64(owner->itemState, 0x21425B82) != 0) {
-        ItemColorDrawQuadRange(fn_801409EC(3), pos, 0xC0, 0xC0, fn_800FD424(2));
+        DrawTeamMark(pos, 2);
     } else if (fn_800F7C64(owner->itemState, 0xFAD5AC93) != 0) {
-        ItemColorDrawQuadRange(fn_801409EC(3), pos, 0xC0, 0xC0, fn_800FD424(3));
+        DrawTeamMark(pos, 3);
     } else if (fn_800F7C64(owner->itemState, 0x6BA1BC35) != 0) {
-        ItemColorDrawQuadRange(fn_801409EC(3), pos, 0xC0, 0xC0, fn_800FD424(4));
+        DrawTeamMark(pos, 4);
     } else if (fn_800F7C64(owner->itemState, 0xDBEC014D) != 0) {
-        ItemColorDrawQuadRange(fn_801409EC(3), pos, 0xC0, 0xC0, fn_800FD424(5));
+        DrawTeamMark(pos, 5);
     } else if (fn_800F7C64(owner->itemState, 0xE54B6BDB) != 0) {
-        ItemColorDrawQuadRange(fn_801409EC(3), pos, 0xC0, 0xC0, fn_800FD424(6));
+        DrawTeamMark(pos, 6);
     } else if (fn_800F7C64(owner->itemState, 0x154F7C95) != 0) {
-        ItemColorDrawQuadRange(fn_801409EC(3), pos, 0xC0, 0xC0, fn_800FD424(7));
+        DrawTeamMark(pos, 7);
     }
 }
 

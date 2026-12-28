@@ -654,8 +654,8 @@ void EmittersUpdate(float dt) {
 // Calls every live instance's "added" handler.
 void fn_800F8ED0(void) {
     int i;
-    EffectInst* n = lbl_80458F70;
-    for (i = 0; i < 0x200; i++, n++) {
+    for (i = 0; i < 0x200; i++) {
+        EffectInst* n = &lbl_80458F70[i];
         if (n->active != 0) {
             EffectKind* k = KindOfRow(n->row);
             if (k != NULL && k->onAdd != NULL) {

@@ -188,6 +188,15 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2026-12-28 opus-1 p131 (Sonnet)
+
+- Matched: FearActor fn_8004D2D8 (`tid != 1 || (tid == 1 && fn != 0)`, retail tests the host byte twice);
+  u_800F77F8 fn_800F8ED0 (indexed loop).
+- Closer: u_8011818C DrawItemStatusIcons 239 -> 12 (DrawTeamMark inline), fn_8011F66C 137 -> 3 (unit pool starts with
+  sActionNames; its pointer table lands in .data, check before linking), IsValidAttackTarget 23 -> 22;
+  u_800A6F18 fn_800B0E68 99.3 -> 99.8 (left: one doubled beq); u_8028009C list pages `gSel = --i`.
+- Details of what was tried without result: ds/opus-1-scratch/p131-report.md.
+
 ### 2026-12-28 sonnet-1 p130
 - CubeTev fn_801060C4 matches (99 -> 0): the warp texture object is a separate static (gTevWarpTexObj, 0x8045E970) after gTevTexObjs[4]; indirect matrix written in row order.
 - Tried without gain (reverted): AppMain fn_80087428, fn_800869EC; HostBehaviourEnterFlinchState; RideApplyDamage; fn_800C2514; fn_800C451C; ModInfoLoad; ScoreBoardDrawPlayers; fn_80201DC0; AuxMsgHandler32.
