@@ -15,8 +15,9 @@ typedef unsigned char u8;
 
 #define NULL 0
 
+// A GXColor held as one word (retail copies it with lwz/stw).
 struct Color4 {
-    u8 r, g, b, a;
+    u32 rgba;
 };
 
 // SDK card types (only the parts used here).
@@ -107,7 +108,7 @@ void fn_800EC0C4(int style, int height);
 void fn_800EC214(int style, int oldHeight, int newHeight);
 void fn_800ECB18(void);
 void fn_800EBBB8(int x, int y, float scale);
-void fn_801EA880(const char* text, Color4* color, int x, int y, int font, int a, int b);
+void fn_801EA880(const char* text, Color4 color, int x, int y, int font, int a, int b);
 void fn_801EAEAC(void);
 }
 
@@ -255,8 +256,8 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
     static int sShownId = 0;            // 0x804D5868
     static float sTimer = 0.0f;         // 0x804D5870
     static float sDelay = 0.0f;         // 0x804D5878
-    bool fresh = false;
-    u32 accept = 0;
+    int fresh = 0;
+    int accept = 0;
     CardMsg* msg;
     int i;
     int count;
@@ -280,24 +281,19 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
                 }
                 {
                     int y = (0x1E0 - (0x1E0 - lbl_804D5854) / 2) - lbl_804D3DA8;
-                    Color4 color;
                     sTimer -= LoadingTime();
                     fn_800ECB18();
                     fn_800EC0C4(lbl_804D3DA4, lbl_804D5854);
-                    color = lbl_804D3D90;
-                    fn_801EA880(line, &color, lbl_804D3D98, y, lbl_804D3D94, 0x10, 0);
+                    fn_801EA880(line, lbl_804D3D90, lbl_804D3D98, y, lbl_804D3D94, 0x10, 0);
                     fn_801EAEAC();
                 }
             }
         }
-        fresh = true;
+        fresh = 1;
         sShownId = msgId;
     }
     msg = CardMsgFind(msgId);
-    if (msg == NULL) {
-        count = 0;
-        lbl_804D5864 = 0;
-    } else {
+    if (msg != NULL) {
         if (fresh) {
             lbl_804D5864 = msg->defaultSel;
             if ((mode == 2 || mode == 1) && lbl_804D5860 == 0) {
@@ -332,9 +328,8 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
         fn_800ECB18();
         fn_800EC0C4(lbl_804D3DA4, lbl_804D5854);
         {
-            Color4 color = lbl_804D3D90;
             int y = (0x1E0 - (0x1E0 - lbl_804D5854) / 2) - lbl_804D3DA8;
-            fn_801EA880(line, &color, lbl_804D3D98, y, lbl_804D3D94, 0x10, 0);
+            fn_801EA880(line, lbl_804D3D90, lbl_804D3D98, y, lbl_804D3D94, 0x10, 0);
             if (count > 0) {
                 int font = lbl_804D3D94;
                 for (i = 0; i < msg->count; i++) {
@@ -345,14 +340,13 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
                 y -= lbl_804D5858;
                 for (i = 0; i < msg->count; i++) {
                     const char* label;
-                    if (strstr(msg->choice[i].label, "%s") == 0) {
-                        label = msg->choice[i].label;
-                    } else {
+                    if (strstr(msg->choice[i].label, "%s") != 0) {
                         sprintf(fmt, msg->choice[i].label, lbl_804A4A88);
                         label = fmt;
+                    } else {
+                        label = msg->choice[i].label;
                     }
-                    color = lbl_804D3D90;
-                    fn_801EA880(label, &color, lbl_804D3D98 + 0x1E, y, font, 0x10, 0);
+                    fn_801EA880(label, lbl_804D3D90, lbl_804D3D98 + 0x1E, y, font, 0x10, 0);
                     if (i == lbl_804D5864) {
                         fn_800EBBB8(lbl_804D3DAC + 100, y + lbl_804D3DB0, dt);
                     }
@@ -361,13 +355,19 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
             }
         }
         fn_801EAEAC();
+    } else {
+        count = 0;
+        lbl_804D5864 = 0;
     }
     if (count < 0) {
         sTimer -= dt;
         if (sTimer <= 0.0f) {
             return 1;
         }
-    } else if (sDelay <= 0.0f) {
+    } else if (sDelay > 0.0f) {
+        sDelay -= dt;
+        accept = 0;
+    } else {
         if (fn_800059D0(0xD) == 1) {
             lbl_804D5864--;
         }
@@ -378,15 +378,12 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
             lbl_804D5864 = count - 1;
         }
         lbl_804D5864 = lbl_804D5864 % count;
-        accept = (fn_800059D0(0x14) == 1);
-    } else {
-        sDelay -= dt;
-        accept = 0;
+        accept = fn_800059D0(0x14) == 1;
     }
-    if (accept == 0 || msg == NULL) {
-        return 0;
+    if (accept != 0 && msg != NULL) {
+        return msg->choice[lbl_804D5864].result;
     }
-    return msg->choice[lbl_804D5864].result;
+    return 0;
 }
 
 // Looks up message `msgId`: returns its choice count (1 for timed messages, with *out set to 1)
