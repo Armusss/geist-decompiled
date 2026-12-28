@@ -188,6 +188,15 @@ inline void IVecToVec(Vec3* out, IVec3* in) {
     out->z = (float)in->z;
 }
 
+// Tells the light to switch on.
+static inline void LightTurnOn(int light) {
+    QueryMsg m;
+    m.hash = 0xFCC8CDD8;
+    *(int*)&m.result = 1;
+    m.unk8 = 0;
+    SendMsg(light, 0x41D, &m);
+}
+
 // Moves the group's light to the centre of its burning fires (or removes it).
 inline void FireGroupLight(FireGroup* g) {
     int n = 0;
@@ -203,19 +212,18 @@ inline void FireGroupLight(FireGroup* g) {
                 ActorFn80022FD8((Actor*)r.p)) {
                 Actor* a = (Actor*)r.p;
                 n++;
+                float x = a->place.pos.x;
                 float y = a->place.pos.y;
                 float z = a->place.pos.z;
-                float x = a->place.pos.x;
 
+                c.x += x;
                 c.y += y;
                 c.z += z;
-                c.x += x;
             }
         }
         if (n > 0) {
             int radius;
             float inv;
-            int light;
             if (g->light == -1) {
                 g->light = fn_80027A58(1, &c, &lbl_803ADB80, 2000, 9);
             }
@@ -225,12 +233,7 @@ inline void FireGroupLight(FireGroup* g) {
             c.y *= inv;
             c.z *= inv;
             fn_800277B0(g->light, &c, 0, &radius);
-            light = g->light;
-            QueryMsg m;
-            m.hash = 0xFCC8CDD8;
-            *(int*)&m.result = 1;
-            m.unk8 = 0;
-            SendMsg(light, 0x41D, &m);
+            LightTurnOn(g->light);
         } else {
             if (g->light != -1) {
                 fn_80027690(g->light);
