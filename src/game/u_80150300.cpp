@@ -1435,7 +1435,7 @@ void fn_80152990(Actor* a) {
         int spine = ModelFindBone(a->iCC, AssetFind(0xF1754BF2, 0x922BF04E));
         int neck = ModelFindBone(a->iCC, AssetFind(0xF1754BF2, 0x21C5E0));
         SplineQuatRotateRange(a->rot.x * 0.5f, (float*)a->bones, spine, spine, ((HostParams*)a->iC4)->id);
-        SplineQuatRotateRange(a->rot.x * 1.75, (float*)a->bones, neck, neck, ((HostParams*)a->iC4)->id);
+        SplineQuatRotateRange(a->rot.x * 0.5, (float*)a->bones, neck, neck, ((HostParams*)a->iC4)->id);
     }
     if (!HasCondition(&a->i270, 13) && !HasCondition(&a->i270, 12)) {
         float x = a->rot.x;

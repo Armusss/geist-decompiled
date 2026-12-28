@@ -212,9 +212,9 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
             float d;
             int j;
 
-            c->pos[0] = 0.0023818625f * (tri.v[0].x + e2.x * v + e1.x * u);
-            c->pos[1] = 0.0023818625f * (tri.v[0].y + e2.y * v + e1.y * u);
-            c->pos[2] = 0.0023818625f * (tri.v[0].z + e2.z * v + e1.z * u);
+            c->pos[0] = 0.0023818598f * (tri.v[0].x + e2.x * v + e1.x * u);
+            c->pos[1] = 0.0023818598f * (tri.v[0].y + e2.y * v + e1.y * u);
+            c->pos[2] = 0.0023818598f * (tri.v[0].z + e2.z * v + e1.z * u);
             c->pos[3] = surface;
             c->normal[0] = -n.x;
             c->normal[1] = -n.y;
@@ -226,7 +226,7 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
             }
             c->depth = radius - d;
             c->depth = c->depth < -10.0f ? -10.0f : c->depth > 10.0f ? 10.0f : c->depth;
-            c->depth *= 0.0023818625f;
+            c->depth *= 0.0023818598f;
             c->count = 1;
             c->tri = i;
             for (j = 0; j < count; j++) {
@@ -349,15 +349,15 @@ int RoomGeomSphereCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, 
                 ContactGeom* c = (ContactGeom*)((u8*)contacts + count * skip);
 
                 count++;
-                c->pos[0] = 0.0023818625f * q.x;
-                c->pos[1] = 0.0023818625f * q.y;
-                c->pos[2] = 0.0023818625f * q.z;
+                c->pos[0] = 0.0023818598f * q.x;
+                c->pos[1] = 0.0023818598f * q.y;
+                c->pos[2] = 0.0023818598f * q.z;
                 c->pos[3] = surface;
                 c->normal[0] = -n.x;
                 c->normal[1] = -n.y;
                 c->normal[2] = -n.z;
                 c->normal[3] = 0.0f;
-                c->depth = 0.0023818625f * d;
+                c->depth = 0.0023818598f * d;
                 c->g1 = o1;
                 c->g2 = o2;
                 if (count >= flags) {
@@ -632,10 +632,10 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
             gRoomGeomDebugNormals[k + 1].y = c->pos[1] + c->normal[1] * -128.0f;
             gRoomGeomDebugNormals[k + 1].z = c->pos[2] + c->normal[2] * -128.0f;
         }
-        c->pos[0] *= 0.0023818625f;
-        c->pos[1] *= 0.0023818625f;
-        c->pos[2] *= 0.0023818625f;
-        c->depth *= 0.0023818625f;
+        c->pos[0] *= 0.0023818598f;
+        c->pos[1] *= 0.0023818598f;
+        c->pos[2] *= 0.0023818598f;
+        c->depth *= 0.0023818598f;
         c->g1 = o1;
         c->g2 = o2;
     }

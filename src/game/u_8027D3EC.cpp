@@ -1473,7 +1473,7 @@ void WhiteOutInit(void) {
                            &lbl_804D55C4);
     lbl_804D55C8 = 0;
     lbl_804D55CC = 0;
-    WhiteOutFindSlotObject(0x5eb8a22e, 0x273d2d, (s32)gWhiteOutMask6Bits,
+    WhiteOutFindSlotObject(0x5eb7a22e, 0x273d2d, (s32)gWhiteOutMask6Bits,
                            &lbl_804D55DC);
     lbl_804D55E0 = 0;
 }

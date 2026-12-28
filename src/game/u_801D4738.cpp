@@ -1338,7 +1338,7 @@ void fn_801D77C4(PhysObj* o, const float* vel) {
         } else {
             float s = LenSq(vel);
             float c = s < 1.0f ? 1.0f : (s > 40.0f ? 40.0f : s);
-            float d = 0.1010101f * c - 0.01010101f;
+            float d = 0.10101011f * c - 0.01010101f;
             float t = d < 0.0f ? 0.0f : (d > 1.0f ? 1.0f : d);
             fn_801D8FD4(o->owner, GeomOwnerId(o->other), 4, t, o->surface, &o->normal, o->material);
         }

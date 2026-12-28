@@ -147,7 +147,7 @@ void fn_800EBBB8(int x, int y, float speed) {
         sPulse = 1.0f - (sPulse - 1.0f);
     }
 
-    float size = 8.0f * sPulse + 1.0f;
+    float size = 10.0f * sPulse + 15.0f;
     fn_800ECB60(lbl_804D2C40, x, y, size, size);
 }
 

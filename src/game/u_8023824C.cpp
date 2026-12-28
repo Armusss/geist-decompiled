@@ -817,7 +817,7 @@ int FollowSelectTarget(void* p, void* s) {
 
     float bestTime = 100000000.0f;
     float bestDist = 1000000.0f;
-    int bestScore = -100000;
+    int bestScore = -99999;
     int found[8];
     int foundCount = 0;
     int picked = -1;
