@@ -929,7 +929,7 @@ void ModelSetMatrix(int model, Mtx34* m, char* name) {
                 neg.x = -p->rot.x;
                 neg.y = -p->rot.y;
                 neg.z = -p->rot.z;
-                neg.w = -p->rot.w;
+                neg.w = p->rot.w;
                 QuatRotateVec(&pos, &neg.x, &b->pos);
                 pos.x += p->pos.x;
                 pos.y += p->pos.y;
