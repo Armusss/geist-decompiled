@@ -2041,3 +2041,11 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   HudMsgDispatch (registers), TextSetColor/TextSetStyle (one addi order; inlined), fn_802E2C30 (r30/r31),
   fn_802DE64C (id reloaded in the lookup loop), fn_8016ED08 (needs the Msx .bss block in the TU),
   fn_800AE0A8, fn_801D12D8 (registers), fn_80264D5C (f2/f3, 8 bytes of frame).
+
+### 2026-12-28 opus-1 p129 (Sonnet 5.6 worker; Phase 2; no unit flipped)
+- Match: u_8011818C ItemHitMessage (posX first, then `dx -= msg->x`), Msx fn_8016E910 (index the slot table).
+- u_800FDDE4 HudMenuUpdate: only the 'MainMenu' string-pool offset differs (retail +78); HudMsgQuery 98.2 -> 99.3
+  (inline slot lookup, goto removed; retry lacks one `mr r3,r29`).
+- u_800F396C fn_800F6264 123 -> 30 (ripple table is this unit's .bss, size 129); u_800F77F8 fn_800F86A0 size exact
+  (second lookup before the free); u_8011818C HandleItemActionEvent 110 -> 95 (ItemCanUse shared).
+- FearActor fn_8005ADAC: retail stores each component of the second cross product twice; no source form found.
