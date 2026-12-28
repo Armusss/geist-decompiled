@@ -1254,7 +1254,7 @@ int StoneMenClearState(void* owner)
 extern "C" void* fn_800AFD20(void* actor);
 extern "C" void* fn_8003A1F0(void* a, int b, int c);
 extern "C" void fn_8003F15C(void* a, void* b, int c, void* pos, int e, float t);
-extern "C" unsigned int fn_800BA84C(int a);
+extern "C" int fn_800BA84C(int a);
 char* ModelAnimate(int handle, char* name, int a);
 void Draw3DBeginLine(int a, void* b, float c);
 void DrawLine(float* a, float* b, unsigned char c1, unsigned char c2,
@@ -1265,14 +1265,24 @@ void DrawDisableTexOffsets();
 // Per-tick handler: plays the hurt animation when the timer runs down, drives
 // the character model, and (in the debug view) draws a line from the tracked
 // ground point to the position the actor reports back for message 0x411.
+// Early-return clamp: retail branches around each bound (bge/b, ble/b).
+static inline float ClampRange(float x, float lo, float hi)
+{
+    if (x < lo)
+        return lo;
+    if (x > hi)
+        return hi;
+    return x;
+}
+
 int StoneMenTick(void* data)
 {
     int* d = (int*)data;
     Actor* self = (Actor*)d[0];
-    void* anim;
     void* model;
+    void* anim;
 
-    if (20000.0f < self->field13C)
+    if (self->field13C > 20000.0f)
         ActorPlayAnim(self->field038, 0xdbe2cae6, self->field038);
     self->field13C = 0.0f;
 
@@ -1281,17 +1291,10 @@ int StoneMenTick(void* data)
                         (int)ModelAnimate(self->field0CC, 0, 0));
 
     if (self->field8F8 == 6) {
-        unsigned int r = fn_800BA84C(9);
+        int r = fn_800BA84C(9);
         float f = (float)r;
-        float t;
+        float t = ClampRange((f - self->field8FC) / f, 0.0f, 1.0f);
 
-        f = (f - self->field8FC) / f;
-        t = 0.0f;
-        if (f >= 0.0f) {
-            t = 1.0f;
-            if (f <= 1.0f)
-                t = f;
-        }
         if (t > 0.0f)
             fn_8003F15C(anim, model, self->field0D0, &d[4], 0, t);
     } else {
@@ -1299,8 +1302,8 @@ int StoneMenTick(void* data)
     }
 
     if (fn_801633BC(&self->field894) == 1) {
-        Vec3 linePos;
         Vec3 tracked;
+        Vec3 linePos;
         Msg411 msg;
 
         fn_80163378(&self->field894, &tracked);
