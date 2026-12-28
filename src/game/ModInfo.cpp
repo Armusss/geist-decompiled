@@ -689,7 +689,7 @@ extern "C" void fn_80039958(u32 handle, Mtx34* root, Mtx34* matrices, IBox* boun
         int i;
         Mtx34* mat = matrices;
 
-        for (i = 0; i < count; i++, boxes++, mat++, ids++) {
+        for (i = 0; i < count; boxes++, mat++, ids++, i++) {
             Box box;
 
             ShortBoxToBox(&box, boxes);
