@@ -314,8 +314,9 @@ void PossessedStatusFreeState(Owner* owner)
 // Allocates the 0x58-byte possession behaviour state, installs the callbacks
 // and timers on it, resets its target slots and enters the initial state
 // through the 0x803C4CE0 state table.
-void PossessedStatusInitState(Owner* owner)
+void PossessedStatusInitState(void* ownerArg)
 {
+    Owner* owner = (Owner*)ownerArg;
     BehaviorState* st = (BehaviorState*)VAlloc(0x58);
 
     if (st != 0) {
@@ -336,17 +337,17 @@ void PossessedStatusInitState(Owner* owner)
         st->unk14[1] = -1;
         st->unk1C[0] = -1;
         st->unk1C[1] = -1;
-        st->unk24[0] = 0;
-        st->unk24[1] = 0;
-        st->unk2C[0] = 0;
-        st->unk2C[1] = 0;
         st->unk34[0] = -1;
         st->unk34[1] = -1;
         st->unk34[2] = -1;
         st->unk40[0] = -1;
         st->unk40[1] = -1;
-        st->unk48 = 0;
+        st->unk24[0] = 0;
+        st->unk24[1] = 0;
+        st->unk2C[0] = 0;
+        st->unk2C[1] = 0;
         st->unk4C = 0;
+        st->unk48 = 0;
         st->unk50 = 0;
         ConditionUpdateBit(owner->conditions, 0x21, 1);
         lbl_803C4CE0[st->index].onEnter(owner);
