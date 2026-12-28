@@ -679,7 +679,6 @@ void AnimTrackUpdateScene(void) {
     AnimScene* node;
     AnimSceneEntry* entry;
     AnimEventSlot* trig;
-    AnimTrackSlot* slots;
     AnimTrackVis vis;
     int data[4];
     int nodeId;
@@ -689,7 +688,7 @@ void AnimTrackUpdateScene(void) {
     int k;
     int off;
     int n;
-    u32 asset;
+    int asset;
 
     if (lbl_804D4620 == 0) {
         return;
@@ -698,56 +697,55 @@ void AnimTrackUpdateScene(void) {
     for (i = 0; i < lbl_804D4638->count; i++) {
         trig->state = 0;
         lbl_804D4628[i].active = 0;
-        trig = (AnimEventSlot*)((char*)trig + 0x18 + 4 * trig->count);
+        trig = (AnimEventSlot*)&trig->ids[trig->count];
     }
     node = (AnimScene*)lbl_804D4620;
     nodeId = node->id;
     curId = 0;
-    for (i = 0; i < 8; i++) {
+    i = 0;
+    do {
         for (j = 0, off = 0; j < node->count; j++) {
             entry = (AnimSceneEntry*)((char*)node + 0x10 + off);
             if (j == 0 && entry->id == curId) {
                 if ((entry->flags & 4) == 0) {
                     curId = 0;
                 }
-            } else {
-                if ((entry->flags & 4) != 0) {
-                    curId = entry->id;
+                off += 4 * entry->count;
+                continue;
+            }
+            if ((entry->flags & 4) != 0) {
+                curId = entry->id;
+            }
+            if (entry->id == (int)0xB3D81E91) {
+                if (lbl_804D29CC != fn_800C64E4() && HookFalse0() == 0) {
+                    lbl_804D29D0 = fn_800C64E4();
+                    fn_800C6834(lbl_804D29CC);
                 }
-                if (entry->id == (int)0xB3D81E91) {
-                    if (lbl_804D29CC != fn_800C64E4() && HookFalse0() == 0) {
-                        lbl_804D29D0 = fn_800C64E4();
-                        fn_800C6834(lbl_804D29CC);
-                    }
+            }
+            n = lbl_804D4638->count;
+            for (k = 0; k < n; k++) {
+                if (lbl_804D4628[k].id == entry->id) {
+                    break;
                 }
-                slots = lbl_804D4628;
-                n = lbl_804D4638->count;
-                for (k = 0; k < n; k++) {
-                    if (slots[k].id == entry->id) {
-                        break;
-                    }
-                }
-                if (k != n) {
-                    slots[k].active = 1;
-                    slots[k].index = i;
-                    slots[k].set = (AnimTrackSet*)entry;
-                    slots[k].link->state = 1;
-                }
+            }
+            if (k != n) {
+                lbl_804D4628[k].active = 1;
+                lbl_804D4628[k].index = i;
+                lbl_804D4628[k].set = (AnimTrackSet*)entry;
+                lbl_804D4628[k].link->state = 1;
             }
             off += 4 * entry->count;
         }
-        node = (i == 7) ? 0 : (AnimScene*)fn_800807C8(lbl_804D29C4, i + 1);
-        if (node == 0 || node->id != nodeId) {
-            break;
-        }
-    }
+        i++;
+        node = (i == 8) ? 0 : (AnimScene*)fn_800807C8(lbl_804D29C4, i);
+    } while (node != 0 && node->id == nodeId);
     trig = lbl_804D463C;
     for (i = 0; i < lbl_804D4638->count; i++) {
         if (trig->state != trig->prevState && trig->id != (int)0xB3D81E91) {
             switch (trig->state) {
             case 0:
                 asset = AssetFind((u32)-1, trig->id);
-                if (asset != (u32)-1) {
+                if (asset != -1) {
                     SendMsg(asset, 0x300B, data);
                     vis.on = 0;
                     SendMsg(asset, 0xC00, &vis);
@@ -755,7 +753,7 @@ void AnimTrackUpdateScene(void) {
                 break;
             case 1:
                 asset = AssetFind((u32)-1, trig->id);
-                if (asset != (u32)-1) {
+                if (asset != -1) {
                     vis.on = 1;
                     SendMsg(asset, 0xC00, &vis);
                     SendMsg(asset, 0x3000, data);
@@ -764,7 +762,7 @@ void AnimTrackUpdateScene(void) {
             }
             trig->prevState = trig->state;
         }
-        trig = (AnimEventSlot*)((char*)trig + 0x18 + 4 * trig->count);
+        trig = (AnimEventSlot*)&trig->ids[trig->count];
     }
 }
 
