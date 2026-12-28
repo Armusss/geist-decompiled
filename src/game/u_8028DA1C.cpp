@@ -168,7 +168,7 @@ struct Msg7203 {
 };
 
 struct Msg108 {
-    int w[0x42];
+    int w[0x84];  // 0x210 bytes (retail copies 0x42 pairs)
 };
 
 extern "C" {
