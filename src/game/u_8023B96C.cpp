@@ -544,7 +544,6 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
     return 0;
 }
 
-// 0x8023D5AC: draw the phase banner and the per-player scores.
 // One player's score counter; inlined into RulesDraw (retail puts its layout below the other
 // inline locals on the stack).
 static inline void RulesDrawScore(int i) {
@@ -594,6 +593,7 @@ static inline void RulesDrawScore(int i) {
     DebugText("%02d", score);
 }
 
+// 0x8023D5AC: draw the phase banner and the per-player scores.
 void RulesDraw(Game* g, int sel) {
     if (lbl_804D5480 != 0 && sel == -1) {
         switch (lbl_804A28A0.phase) {
