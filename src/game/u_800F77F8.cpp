@@ -122,7 +122,7 @@ struct EffectKind {
     void (*destroy)(void* data);                        // 0x18
     int (*update)(float dt, void* data, int a, int b, int c);   // 0x1C
     int (*message)(void* data, int a, int b, int c);    // 0x20
-    u8 pad24[4];
+    void (*tick)(float dt, void* data);                 // 0x24
     void (*onAdd)(void* data);                          // 0x28
 };
 
@@ -629,23 +629,23 @@ struct ActorBits {
 // scale unless the owner is exempt).
 void EmittersUpdate(float dt) {
     int i;
-    EffectInst* n = lbl_80458F70;
-    for (i = 0; i < 0x200; i++, n++) {
+    for (i = 0; i < 0x200; i++) {
+        EffectInst* n = &lbl_80458F70[i];
         if (n->active != 0) {
             EffectKind* k = KindOfRow(n->row);
-            if (k != NULL && *(int*)((char*)k + 0x24) != 0) {
+            if (k != NULL && k->tick != NULL) {
+                float step = dt;
                 Emitter* e = EmitterOf(n->emitter);
                 int handle = (e == NULL) ? -1 : *(int*)((char*)e + 0xC);
                 struct {
                     ActorBits* actor;
                     int pad[9];
                 } info;
-                float step = dt;
                 if (SendMsg(handle, 0x400, &info) != 0 && info.actor != NULL &&
                     (info.actor->flags & 0x20000) == 0) {
-                    step = dt * fn_802A2080();
+                    step *= fn_802A2080();
                 }
-                (*(void (**)(float, void*))((char*)k + 0x24))(step, &n->row);
+                k->tick(step, &n->row);
             }
         }
     }
