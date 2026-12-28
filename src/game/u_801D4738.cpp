@@ -939,6 +939,47 @@ void fn_801D64B8(float radius, float length, Vec3* pos, Mtx34* rot, u8* color) {
     } while (angle < 360);
 }
 
+// Applies the queued forces; on the first step also wakes each target.
+static inline void ApplyForces(int step) {
+    int i;
+    int n = sForceCount;
+    Space* space = sSpace;
+    Force* f = gForces;
+    for (i = 0; i < n; i++, f++) {
+        if (f->type != 8) {
+            if (step == 0) {
+                fn_801D7068((Geom*)space, f->geom);
+            }
+            switch (f->type) {
+            case 0:
+                dBodyAddForce(f->body, f->a.x, f->a.y, f->a.z);
+                break;
+            case 1:
+                fn_80278790(f->a.x, f->a.y, f->a.z, f->body);
+                break;
+            case 2:
+                fn_802786A4(f->a.x, f->a.y, f->a.z, f->b.x, f->b.y, f->b.z, f->body);
+                break;
+            case 3:
+                fn_80278534(f->a.x, f->a.y, f->a.z, f->b.x, f->b.y, f->b.z, f->body);
+                break;
+            case 4:
+                fn_802785F8(f->a.x, f->a.y, f->a.z, f->b.x, f->b.y, f->b.z, f->body);
+                break;
+            case 5:
+                fn_8027841C(f->a.x, f->a.y, f->a.z, f->b.x, f->b.y, f->b.z, f->body);
+                break;
+            case 6:
+                dBodyAddTorque(f->body, f->a.x, f->a.y, f->a.z);
+                break;
+            case 7:
+                fn_80278720(f->a.x, f->a.y, f->a.z, f->body);
+                break;
+            }
+        }
+    }
+}
+
 // 0x801D6928: steps the world.
 void fn_801D6928(float dt) {
     int step;
@@ -953,43 +994,7 @@ void fn_801D6928(float dt) {
     }
     h = dt / (1000.0f * (float)sSteps);
     for (step = 0; step < sSteps; step++) {
-        Space* space = sSpace;
-        Force* f = gForces;
-        int n = sForceCount;
-        int i;
-        for (i = 0; i < n; i++, f++) {
-            if (f->type != 8) {
-                if (step == 0) {
-                    fn_801D7068((Geom*)space, f->geom);
-                }
-                switch (f->type) {
-                case 0:
-                    dBodyAddForce(f->body, f->a.x, f->a.y, f->a.z);
-                    break;
-                case 1:
-                    fn_80278790(f->a.x, f->a.y, f->a.z, f->body);
-                    break;
-                case 2:
-                    fn_802786A4(f->a.x, f->a.y, f->a.z, f->b.x, f->b.y, f->b.z, f->body);
-                    break;
-                case 3:
-                    fn_80278534(f->a.x, f->a.y, f->a.z, f->b.x, f->b.y, f->b.z, f->body);
-                    break;
-                case 4:
-                    fn_802785F8(f->a.x, f->a.y, f->a.z, f->b.x, f->b.y, f->b.z, f->body);
-                    break;
-                case 5:
-                    fn_8027841C(f->a.x, f->a.y, f->a.z, f->b.x, f->b.y, f->b.z, f->body);
-                    break;
-                case 6:
-                    dBodyAddTorque(f->body, f->a.x, f->a.y, f->a.z);
-                    break;
-                case 7:
-                    fn_80278720(f->a.x, f->a.y, f->a.z, f->body);
-                    break;
-                }
-            }
-        }
+        ApplyForces(step);
         {
             Space* sp = sSpace;
             int count = SpaceGetCount(sp);
