@@ -22,6 +22,7 @@ struct GhostHintObject {
     int mode;                 // 0x4C
     int blend;                // 0x50
     int priority;             // 0x54
+    unsigned char pad58[0x08]; // 0x58: symbols.txt gives the object 0x60 bytes
 };
 
 // One bone transform filled in by ModelAnimate (layout is a guess).
@@ -454,17 +455,17 @@ extern "C" void GhostHintInit(int index)
             i++;
         } while (i < pageCount);
     }
-    if (lbl_804D50F4 < 1) {
-        lbl_80495A20[0] = fn_8007EB34(0xbaa22e62, 0x3e7efa10);
-        lbl_80495A60[0] = fn_8007EB34(0xbaa22e62, 0x9ad9d6f5);
-        lbl_804959E0[0] = -1;
-        lbl_804D50F4 = 1;
-    } else {
+    if (lbl_804D50F4 > 0) {
         for (i = 0; i < lbl_804D50F4; i++) {
             short id = (short)lbl_804959E0[i];
 
             ModelLoadIds(&id, 1);
         }
+    } else {
+        lbl_80495A20[lbl_804D50F4] = fn_8007EB34(0xbaa22e62, 0x3e7efa10);
+        lbl_80495A60[lbl_804D50F4] = fn_8007EB34(0xbaa22e62, 0x9ad9d6f5);
+        lbl_804959E0[lbl_804D50F4] = -1;
+        lbl_804D50F4 = 1;
     }
 
     lbl_804D5100 = fn_800C6AE8(&lbl_80495AE0, 0, 0, 0);
