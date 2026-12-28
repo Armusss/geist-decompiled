@@ -513,9 +513,9 @@ static inline u32 HudHashText(const char* text, int len) {
 // else the last one after shifting the others down. Evidence: retail leaves this block through
 // `li r6,-1` / `li r6,3` branches to one join, in all three message adders.
 static inline int HudPickEntry(int slot, int hash) {
+    HudSlot* s = &lbl_8045D9F0[slot];
     int idx = -1;
     int i;
-    HudSlot* s = &lbl_8045D9F0[slot];
 
     for (i = 0; i < 4; i++) {
         HudSlotEntry* e = &s->entries[i];
@@ -577,28 +577,27 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
     int hash;
     int idx;
 
-    if (text == 0 || slot < 0 || slot >= 4) {
-        return;
-    }
-    hash = HudHashText(text, strlen(text));
+    if (text != 0 && slot >= 0 && slot < 4) {
+        hash = HudHashText(text, strlen(text));
 
-    idx = HudPickEntry(slot, hash);
-    if (idx < 0) {
-        return;
-    }
-    {
-        HudSlot* s = &lbl_8045D9F0[slot];
-        // Retail takes the length again here and does not use it.
-        strlen(text);
-        strncat(s->entries[idx].text, text, 0xAE);
-        lbl_8045D9F0[slot].entries[idx].textHandle = -1;         // 0xCC: -1 draws the whole string
-        lbl_8045D9F0[slot].entries[idx].timer = 3000.0f;
-        lbl_8045D9F0[slot].entries[idx].colorR = r;
-        lbl_8045D9F0[slot].entries[idx].colorG = g;
-        lbl_8045D9F0[slot].entries[idx].colorB = b;
-        lbl_8045D9F0[slot].entries[idx].scale = 16.0f;
-        lbl_8045D9F0[slot].entries[idx].hash = hash;
-        lbl_8045D9F0[slot].entries[idx].state = 1;
+        idx = HudPickEntry(slot, hash);
+        if (idx < 0) {
+            return;
+        }
+        {
+            HudSlot* s = &lbl_8045D9F0[slot];
+            // Retail takes the length again here and does not use it.
+            strlen(text);
+            strncat(s->entries[idx].text, text, 0xAE);
+            lbl_8045D9F0[slot].entries[idx].textHandle = -1;         // 0xCC: -1 draws the whole string
+            lbl_8045D9F0[slot].entries[idx].timer = 3000.0f;
+            lbl_8045D9F0[slot].entries[idx].colorR = r;
+            lbl_8045D9F0[slot].entries[idx].colorG = g;
+            lbl_8045D9F0[slot].entries[idx].colorB = b;
+            lbl_8045D9F0[slot].entries[idx].scale = 16.0f;
+            lbl_8045D9F0[slot].entries[idx].hash = hash;
+            lbl_8045D9F0[slot].entries[idx].state = 1;
+        }
     }
 }
 
