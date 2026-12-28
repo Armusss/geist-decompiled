@@ -502,10 +502,10 @@ int Fn800F840C(int handle, int row, int n) {
 
 // Removes every effect from `handle` and returns the emitter to the pool.
 void fn_800F86A0(u32 handle) {
-    Emitter* e = EmitterOf(handle);
-    int n;
     int i;
-    if (e == NULL) {
+    Emitter* e;
+    int n;
+    if (EmitterOf(handle) == NULL) {
         return;
     }
     n = fn_800F81EC(handle);
@@ -514,7 +514,8 @@ void fn_800F86A0(u32 handle) {
         int count = fn_800F7D28(handle, row);
         fn_800F825C(handle, row, count);
     }
-    if (EmitterOf(handle) != NULL) {
+    e = EmitterOf(handle);
+    if (e != NULL) {
         fn_80086B20(&lbl_804D4B88, e);
     }
 }
