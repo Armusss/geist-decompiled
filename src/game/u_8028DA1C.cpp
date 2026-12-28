@@ -1299,7 +1299,11 @@ void HostDriveAnimate(Actor* a) {
                     }
                     b->lean += d * ((diff - b->lean < 0.0f) ? -1.0f : 1.0f);
                 }
-                side = (b->lean < 0.0f) ? 2 : 1;
+                if (b->lean >= 0.0f) {
+        side = 1;
+    } else {
+        side = 2;
+    }
                 if (side != b->leanSide) {
                     int anim;
 
@@ -1412,9 +1416,6 @@ void HostDriveAnimate(Actor* a) {
 void HostDriveSetAnim(Actor* a) {
     Beh* b;
     int side;
-    int anim;
-    int anim2;
-    float blend;
 
     if (a == 0) {
         return;
@@ -1430,17 +1431,21 @@ void HostDriveSetAnim(Actor* a) {
         fn_8008F378(a->anim);
         fn_8008F4EC(a->anim, 0);
     }
-    side = (b->lean < 0.0f) ? 2 : 1;
-    blend = ClampF(__fabsf(b->lean) / 30.0f, 0.0f, 1.0f);
-    anim = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, 0, 0);
-    anim2 = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, side, 0);
+    if (b->lean >= 0.0f) {
+        side = 1;
+    } else {
+        side = 2;
+    }
+    float blend = ClampF(__fabsf(b->lean) / 30.0f, 0.0f, 1.0f);
+    int anim = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, 0, 0);
+    int anim2 = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, side, 0);
     if (fn_8008E7D0(anim) != 0) {
         ConditionSetBit(a->st, 0x1C, 0);
-        if (HasCondition(a->st, 0xE) == 0 && anim != b->anim) {
-            fn_8008F230(a->anim, 0, 1, 150.0f);
-        } else {
+        if (HasCondition(a->st, 0xE) != 0 || anim == b->anim) {
             fn_8008F230(a->anim, 0, 0, 0.0f);
             ConditionSetBit(a->st, 0xE, 0);
+        } else {
+            fn_8008F230(a->anim, 0, 1, 150.0f);
         }
         fn_80090974(a->anim, 0, anim, 1.0f, 9, (void*)lbl_803C2AA8[b->state].onAnim, a);
         fn_8008F230(a->anim, 1, 0, 0.0f);
