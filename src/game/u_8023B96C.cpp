@@ -70,6 +70,12 @@ struct EventMsg {
     u32 key;                // 0x0C
 };
 
+// HUD element placement filled by fn_8013E998 (layout as in u_8013CA38.cpp).
+struct HudLayout {
+    int x, y, w, h;         // 0x00
+    u8 r, g, b, a;          // 0x10
+};
+
 struct OwnerInfo {
     char pad00[0x358];
     int f358;               // 0x358
@@ -84,7 +90,7 @@ extern "C" {
 int SendMsg(int to, int msg, void* data);
 int fn_800FD3EC(void);
 void fn_8013FCF0(int a, int b, int c);
-void fn_8013E998(u32 hash, int* out);
+void fn_8013E998(u32 hash, HudLayout* out);
 void fn_801403D0(int a, int b, float f);
 void fn_80140918(void);
 void fn_801408C8(void);
@@ -538,6 +544,55 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
     return 0;
 }
 
+// One player's score counter; inlined into RulesDraw (retail puts its layout below the other
+// inline locals on the stack).
+static inline void RulesDrawScore(int i) {
+    HudLayout layout;
+    int score;
+    float* col;
+
+    ActorGet(i);
+    if (gRulesSlotA[i] != 0) {
+        gRulesSlotA[i] = 0;
+    }
+    {
+        int team = PlayerTeam(i);
+
+        col = fn_800FD424();
+        score = (int)StatGet(0xE2D6A9C0, 1, team);
+    }
+    switch (i) {
+    case 0:
+        fn_8013E998(0x4DA3732E, &layout);
+        break;
+    case 1:
+        fn_8013E998(0xB584A00D, &layout);
+        break;
+    case 2:
+        fn_8013E998(0x1D65CCEC, &layout);
+        break;
+    case 3:
+        fn_8013E998(0x8546F9CB, &layout);
+        break;
+    }
+    if (gRulesSlotC[i] == 0) {
+        gRulesShownScore[i] = score;
+        gRulesSlotC[i] = 1;
+    }
+    if (score != gRulesShownScore[i]) {
+        gRulesShownScore[i] = score;
+    }
+    if (gRulesSlotB[i] == 0) {
+        gRulesSlotB[i] = 1;
+    }
+    TextBegin();
+    TextSetColor((int)(255.0f * col[0]) & 0xFF, (int)(255.0f * col[1]) & 0xFF,
+                 (int)(255.0f * col[2]) & 0xFF, 0xFF);
+    TextSizeScaled(layout.h);
+    DebugTextPos(layout.x, layout.y, 2);
+    DebugText("%02d", score);
+}
+
 // 0x8023D5AC: draw the phase banner and the per-player scores.
 void RulesDraw(Game* g, int sel) {
     if (lbl_804D5480 != 0 && sel == -1) {
@@ -603,50 +658,7 @@ void RulesDraw(Game* g, int sel) {
             u32 h = fn_800FD6EC(i);
 
             if ((int)(h >> 24) == 2) {
-                int pos[4];
-                int score;
-                float* col;
-
-                ActorGet(i);
-                if (gRulesSlotA[i] != 0) {
-                    gRulesSlotA[i] = 0;
-                }
-                {
-                    int team = PlayerTeam(i);
-
-                    col = fn_800FD424();
-                    score = (int)StatGet(0xE2D6A9C0, 1, team);
-                }
-                switch (i) {
-                case 0:
-                    fn_8013E998(0x4DA3732E, pos);
-                    break;
-                case 1:
-                    fn_8013E998(0xB584A00D, pos);
-                    break;
-                case 2:
-                    fn_8013E998(0x1D65CCEC, pos);
-                    break;
-                case 3:
-                    fn_8013E998(0x8546F9CB, pos);
-                    break;
-                }
-                if (gRulesSlotC[i] == 0) {
-                    gRulesShownScore[i] = score;
-                    gRulesSlotC[i] = 1;
-                }
-                if (score != gRulesShownScore[i]) {
-                    gRulesShownScore[i] = score;
-                }
-                if (gRulesSlotB[i] == 0) {
-                    gRulesSlotB[i] = 1;
-                }
-                TextBegin();
-                TextSetColor((int)(255.0f * col[0]) & 0xFF, (int)(255.0f * col[1]) & 0xFF,
-                             (int)(255.0f * col[2]) & 0xFF, 0xFF);
-                TextSizeScaled(pos[3]);
-                DebugTextPos(pos[0], pos[1], 2);
-                DebugText("%02d", score);
+                RulesDrawScore(i);
             }
         }
     }

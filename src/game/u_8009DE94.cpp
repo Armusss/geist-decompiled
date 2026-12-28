@@ -602,6 +602,8 @@ static inline void SetAnglePair(float* sc, float a, float b)
 // of angles is turned into sines and cosines by one call to fn_800A0FC4: the
 // first two words hold the angles on entry and become their sines, followed by
 // their cosines. The (z, x) pair is evaluated together with the (y, 0) pair.
+// Retail calls this out of line from fn_800A6198.
+#pragma auto_inline off
 void MtxSetEuler(Mtx34* m, const Vec3* euler)
 {
     float y0[4];
@@ -636,6 +638,7 @@ void MtxSetEuler(Mtx34* m, const Vec3* euler)
     m->m[7] = -(cc * sx - ss);
     m->m[8] = cx * cy;
 }
+#pragma auto_inline on
 
 extern "C" float fn_800A109C(float x);           // acos
 extern "C" float fn_800A1128(float y, float x);  // atan2

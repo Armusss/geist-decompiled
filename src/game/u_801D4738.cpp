@@ -741,40 +741,40 @@ PhysObj* fn_801D59A4(int owner, int mat, Geom* g, Mass* m, int cat, Vec3* offset
     return o;
 }
 
+// Sphere object; no out-of-line copy. Evidence: fn_801D5B38 holds one Mass per shape on its stack, in expansion order.
+static inline PhysObj* SphereObject(float radius, int owner, int mat, int material, int cat, Vec3* offset,
+                                    int noBody) {
+    Mass m;
+    fn_8027649C(&m);
+    radius = 0.0023818598f * radius;
+    Geom* g = dCreateSphere(sSpace, radius);
+    if (noBody != 0) {
+        *(u32*)((char*)g + 4) |= 0x10;
+    }
+    GeomListAdd(g);
+    if (material == (int)0xBF4C00C0) {
+        fn_80276090(1.0f, 1.0f, 1.0f, 1.0f, &m);
+    } else {
+        fn_802762AC(gMaterials[MaterialIndex(material)].density, radius, &m);
+    }
+    return fn_801D59A4(owner, mat, g, &m, cat, offset, noBody);
+}
+
 // 0x801D5B38: object of any shape (capsule, sphere, box).
 PhysObj* fn_801D5B38(float x, float y, float z, int owner, int mat, int shape, int material, int cat,
                      Vec3* offset, int noBody) {
     switch (shape) {
-    case (int)0xEF17C6D3: {
-        if (y < x) {
-            y = x;
-        }
-        return fn_801D5694(0.5f * y, z, owner, mat, material, cat, 2, offset, noBody);
-    }
-    case (int)0x922B5BCD: {
-        if (y < x) {
-            y = x;
-        }
-        if (z < y) {
-            z = y;
-        }
-        Mass m;
-        fn_8027649C(&m);
-        float r = 0.0023818598f * (0.5f * z);
-        Geom* g = dCreateSphere(sSpace, r);
-        if (noBody != 0) {
-            *(u32*)((char*)g + 4) |= 0x10;
-        }
-        GeomListAdd(g);
-        if (material == (int)0xBF4C00C0) {
-            fn_80276090(1.0f, 1.0f, 1.0f, 1.0f, &m);
-        } else {
-            fn_802762AC(gMaterials[MaterialIndex(material)].density, r, &m);
-        }
-        return fn_801D59A4(owner, mat, g, &m, cat, offset, noBody);
-    }
     case 0x101AB:
         return fn_801D5810(x, y, z, owner, mat, material, cat, offset, noBody);
+    case (int)0x922B5BCD: {
+        float d = (x > y) ? x : y;
+        d = (d > z) ? d : z;
+        return SphereObject(0.5f * d, owner, mat, material, cat, offset, noBody);
+    }
+    case (int)0xEF17C6D3: {
+        float d = (x > y) ? x : y;
+        return fn_801D5694(0.5f * d, z, owner, mat, material, cat, 2, offset, noBody);
+    }
     }
     return fn_801D5810(x, y, z, owner, mat, material, cat, offset, noBody);
 }
@@ -811,15 +811,15 @@ void fn_801D6104(Geom* space) {
             color[1] = 0;
             color[2] = 0;
             color[3] = 0x80;
-        } else if (dBodyIsEnabled(body) == 0) {
-            color[0] = 0;
-            color[1] = 0;
-            color[2] = 0xFF;
-            color[3] = 0xFF;
-        } else {
+        } else if (dBodyIsEnabled(body) != 0) {
             color[0] = 0;
             color[1] = 0xFF;
             color[2] = 0;
+            color[3] = 0xFF;
+        } else {
+            color[0] = 0;
+            color[1] = 0;
+            color[2] = 0xFF;
             color[3] = 0xFF;
         }
         GeomGetGFlags(g);
@@ -833,16 +833,19 @@ void fn_801D6104(Geom* space) {
             break;
         }
         case 1: {
-            Vec3 pos;
             float lengths[3];
+            Vec3 pos;
             Vec3 lo;
             Vec3 hi;
-            Mtx34 rot;
             Mtx34 m;
+            Mtx34 rot;
             float* p = GeomGetPosition(g);
-            pos.x = p[0] * 419.84f;
-            pos.y = p[1] * 419.84f;
-            pos.z = p[2] * 419.84f;
+            pos.x = p[0];
+            pos.y = p[1];
+            pos.z = p[2];
+            pos.x *= 419.84f;
+            pos.y *= 419.84f;
+            pos.z *= 419.84f;
             RotToMtx((float*)&rot, GeomGetRotation(g));
             dGeomBoxGetLengths(g, lengths);
             lengths[0] *= 419.84f;
@@ -865,9 +868,12 @@ void fn_801D6104(Geom* space) {
             float radius;
             float length;
             float* p = GeomGetPosition(g);
-            pos.x = p[0] * 419.84f;
-            pos.y = p[1] * 419.84f;
-            pos.z = p[2] * 419.84f;
+            pos.x = p[0];
+            pos.y = p[1];
+            pos.z = p[2];
+            pos.x *= 419.84f;
+            pos.y *= 419.84f;
+            pos.z *= 419.84f;
             RotToMtx((float*)&rot, GeomGetRotation(g));
             dGeomCCylinderGetParams(g, &radius, &length);
             radius *= 419.84f;
@@ -1172,20 +1178,18 @@ void fn_801D7068(Geom* space, Geom* g) {
                 other[4] += p[2];
                 other[5] += p[2];
                 float dx = BoxCenter(other, 0) - BoxCenter(box, 0);
-                float sx = BoxHalf(box, 0) + BoxHalf(other, 0);
                 float dy = BoxCenter(other, 2) - BoxCenter(box, 2);
-                float sy = BoxHalf(box, 2) + BoxHalf(other, 2);
                 float dz = BoxCenter(other, 4) - BoxCenter(box, 4);
-                float sz = BoxHalf(box, 4) + BoxHalf(other, 4);
-                if (__fabsf(dx) <= sx &&
-                    __fabsf(dy) <= sy &&
-                    __fabsf(dz) <= sz) {
+                if (__fabsf(dx) <= BoxHalf(box, 0) + BoxHalf(other, 0) &&
+                    __fabsf(dy) <= BoxHalf(box, 2) + BoxHalf(other, 2) &&
+                    __fabsf(dz) <= BoxHalf(box, 4) + BoxHalf(other, 4)) {
                     hit = 1;
                 } else {
                     hit = 0;
                 }
                 if (hit) {
-                    GeomGetGFlags(h)->idle = 0.0f;
+                    PhysObj* o = GeomGetGFlags(h);
+                    o->idle = 0.0f;
                     dBodyEnable(body);
                     fn_801D7068(space, h);
                 }

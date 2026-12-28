@@ -66,7 +66,8 @@ static void* sMemCallback;
 
 inline void VMem::operator delete(void* p) { gVMem.Free(p); }
 
-void MemNop(void) {}
+// An empty hook: the renderer still passes it the frame buffer and its two memory callbacks before each copy.
+void MemNop(void* buffer, void* (*alloc)(int), void (*release)(void*)) {}
 
 void MemSetCallback(void* cb) { sMemCallback = cb; }
 

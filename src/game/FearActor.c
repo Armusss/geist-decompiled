@@ -2947,8 +2947,8 @@ extern "C" void fn_8004B378(void)
         lbl_804D27C8 = 4000.0f;
     }
     if (lbl_804D2774 > 0.0f) {
-        lbl_804D2738 = 0;
-        for (int player = 0; player < lbl_804D43E4; player++) {
+        int player;
+        for (lbl_804D2738 = player = 0; player < lbl_804D43E4; player++) {
             SendInt((player & 0xFFFFFF) | 0x02000000, 0x530BE0C7, (int)lbl_804D2774);
         }
     }

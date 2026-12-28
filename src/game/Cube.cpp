@@ -816,7 +816,16 @@ struct CameraState {
 };
 extern CameraState lbl_803CFF80;
 
-// LoadCameraMatrices: loads the current camera's projection and position/normal matrices into GX.
+// Loads a camera's projection and position/normal matrices into GX. Retail holds the block of fn_800092CC in
+// fn_8000BC5C too, on the camera pointer that function already holds.
+static inline void LoadCameraMatrices(CameraState* c) {
+    GXSetProjection(c->proj, GX_PERSPECTIVE);
+    GXLoadPosMtxImm(c->pos, 0);
+    GXLoadNrmMtxImm(c->nrm, 0);
+    GXSetCurrentMtx(0);
+}
+
+// LoadCameraMatrices: the current camera's.
 extern "C" void fn_800092CC(void) {
     CameraState* c = &lbl_803CFF80;
 
@@ -2493,7 +2502,7 @@ extern "C" void fn_8000BC5C(int index) {
         fn_8000FF7C();
         fn_801D8FC8();
         fn_8010F7EC();
-        fn_800092CC();
+        LoadCameraMatrices(c);
     }
 }
 extern int lbl_804D4044;    // display copy gamma
@@ -2505,7 +2514,7 @@ extern u32 lbl_804D4030;    // retraces to wait before aborting a frame
 extern int lbl_804D2524;    // VI is still blanked
 extern int lbl_804D40D4;    // tick of the last swap
 extern u32 lbl_804D40D8;    // CPU time of the frame in ticks
-void MemNop();
+void MemNop(void* buffer, void* (*alloc)(int), void (*release)(void*));
 void StreamUpdate();
 void StreamHeapFlush();
 void ClockFreeTexturePages();
@@ -2513,6 +2522,8 @@ extern "C" {
 void fn_8000C93C(void);
 void fn_8000CE28(void);
 int fn_80007254(u8* vfilter, float gamma, float scale);
+void* fn_8000D024(int size);
+void fn_8000D054(void* p);
 }
 
 // Retail has this same block in fn_8000C384 and fn_8000C93C.
@@ -2550,7 +2561,7 @@ extern "C" void fn_8000C030(void) {
         }
         GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
-        MemNop();
+        MemNop(lbl_804D3FF8, fn_8000D024, fn_8000D054);
         GXCopyDisp(lbl_804D3FF8, lbl_804D2580 & 1);
         lbl_804D40D8 = OSGetTick() - lbl_804D40D4 - lbl_804D40DC;
         lbl_804D40F0 = 0;

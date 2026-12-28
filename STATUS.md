@@ -188,6 +188,25 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2026-12-28 opus-1 p137 (Sonnet; near misses; no unit flipped)
+- Matched: FearActor fn_8004B378 (chain `lbl_804D2738 = player = 0`), u_8023B96C RulesDraw (RulesDrawScore inline).
+- Improved (report fuzzy %): u_8009DE94 fn_800A6198 94.6 -> 99.4 (MtxSetEuler out of line, scoped auto_inline);
+  u_800A6F18 fn_800AB604 94.6 -> 99.0 (RangeResetPending, OwnerValue out of line); Cube fn_8000BC5C 95.0 -> 98.3;
+  u_801D4738 fn_801D5B38 93.0 -> 96.4, fn_801D6104 90.0 -> 97.3; u_802DDEDC fn_802DDEDC 86.1 -> 96.6;
+  u_80227DD8 fn_80228D0C 80.6 -> 89.5; u_801EA880 fn_801ED8CC 67.2 -> 84.5.
+- Fewer diffs but lower fuzzy % (kept): u_8011818C FindItemTarget (134 -> 30, retail frame and size),
+  u_801D4738 fn_801D7068 (73 -> 67).
+- Tried, reverted (register/schedule only or worse): u_800A6F18 ActorAimOffset3D, fn_800AD314; u_8028009C the
+  five option pages (clamp early return); FearActor fn_8004C710, fn_800614E0, fn_8004BDB4; Cube fn_8000C030,
+  fn_80005A64, fn_800067F8, fn_80006D2C, fn_8000C93C; u_80140A30 HuntBotMsg; u_802154B0 fn_8021DCF4;
+  u_8027D3EC WhiteOutShutdown; u_800C5028 fn_800C5A44, fn_800C6560, fn_800C6664; u_801EA880 fn_801EA880;
+  u_8023FA5C fn_8024311C (retail looks like one recursive function inlined 8 deep; `inline` drops it from the
+  object); u_80227DD8 fn_80228F64; u_8025ECF8 fn_80265ACC; u_8009DE94 fn_800A1860; ModInfo fn_80039638;
+  Msx fn_80171F40.
+- Lead: Cube fn_8000C030 goes 111 -> 3 diffs if MemNop takes (void* buffer, int-size alloc, free), as retail
+  passes them (MemNop__Fv would be renamed); not applied, not at 0 diffs.
+- Observation: Turf fn_800137DC copies a 640-byte block with lfd/stfd in retail, lwz/stw in ours.
+
 ### 2026-12-28 opus-1 p133 (Sonnet)
 
 - Matched: ModInfo fn_8003B538; u_80153C10 fn_801554E0; u_800FDDE4 HudMsgQuery (fn_80153B9C takes the handle).
