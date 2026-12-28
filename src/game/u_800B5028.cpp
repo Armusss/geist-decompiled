@@ -2010,8 +2010,9 @@ extern "C" int fn_800B8B64(u32 kind, u32 dataId, int needUnused,
 // 0x800B8D00: the handle array's destructor (BufferArray<void*>, vtable 0x8039B708; the store is released
 // before ~Buffer). Emitted here because this file is the first to need the array's vtable.
 
-// Same random-handle pick as fn_800B8B64, without the predicate filter.
-extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
+// Inline: retail starts the loop with "li r31,0; mr r30,r31" and materialises the -1 after the array's
+// destructor (li r27,-1; mr r3,r27): both the zero copy and the return value of an inlined body.
+static inline int GroupPickRandom(u32 kind, u32 dataId, int needUnused)
 {
     BufferArray<void*> buf;
 
@@ -2034,6 +2035,12 @@ extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
         return (int)buf[(u32)rand() % count];
     }
     return -1;
+}
+
+// Same random-handle pick as fn_800B8B64, without the predicate filter.
+extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
+{
+    return GroupPickRandom(kind, dataId, needUnused);
 }
 
 // Farthest group (from actor `from`) that passes the optional kind, data id, unused and filter tests, or -1.
