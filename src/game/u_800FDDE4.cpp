@@ -502,7 +502,8 @@ static inline u32 HudHashText(const char* text, int len) {
     int i;
 
     for (i = 0; i < len; i++) {
-        hash = hash * 31 + (u8)text[i];
+        hash *= 31;
+        hash += (u8)text[i];
     }
     return hash % 0xFFFFFFFFu;
 }
