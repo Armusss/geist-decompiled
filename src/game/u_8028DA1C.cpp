@@ -983,7 +983,7 @@ int HostDriveAnimEvent(int key, Actor* a) {
         return 0;
     }
     self = a;
-    b = a->beh;
+    b = ((Actor*)self)->beh;
     switch (key) {
     case 0x1B83833F:
         lbl_803C2AA8[b->state].leave(a, b->next);
