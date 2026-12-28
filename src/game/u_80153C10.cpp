@@ -749,6 +749,8 @@ int GhostPossessTick(GhostSlot* self) {
     if (QueryValue(0x4B000000, 0x001512C7) != 0) {
         int actorType = 3;
         int actorIdx = 0;
+        int ghostType = 3;
+        int ghostIdx = 0;
         switch ((int)(self->unk04->id >> 24)) {
         case 2:
             actorType = 0;
@@ -766,8 +768,6 @@ int GhostPossessTick(GhostSlot* self) {
         case 1:
             break;
         }
-        int ghostType = 3;
-        int ghostIdx = 0;
         switch ((int)(self->unk00->id >> 24)) {
         case 2:
             ghostType = 0;
