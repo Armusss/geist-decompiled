@@ -188,6 +188,23 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2026-12-28 sonnet-1 p136 (Sonnet; near misses; no unit flipped)
+- Matched: u_80176044 fn_8017744C; u_802C01E8 fn_802C0564, PossessedStatusInitState (now __FPv, void* owner +
+  PossessedWantedState inline); u_8028DA1C HostDriveInit2.
+- Real bugs fixed: u_80080F88 AnimTrackStop (flag mask ~0x10, missing time break); u_80202AB8 unkAC |= 0x800000;
+  u_80100EB0 SplineSetup three hashes; u_8023824C FollowSelectTarget, u_8020D47C PossessShotFire, u_8017D794
+  fn_8017D794 one constant each; u_80112308 GfxSetSrcsAndColor COLOR1/ALPHA1.
+- Improved (diffs): AnimTrackSyncVisibility 138->7, AnimTrackStop 244->5, fn_8012D2A8 131->6 (MineToucherKind),
+  SplineEntryLink 105->11, GfxSetSrcsAndColor 63->8, HostDriveMsg 193->15, HostDriveSnap 118->47,
+  HostDriveSetAnim 116->81, HostDriveAnimate 805->797, fn_8001EAF8 115->40, HostActorBehaviourUpdate 412->70,
+  fn_801677B4 163->157, RivetSelect 250->243, SplineSetup 144->141; GhostHintInit 82.9->99.46%,
+  AnimTrackUpdateScene 76.9->89.5%, fn_800B7098 47.4->53.1% (switch on id).
+- Tried, reverted: ActorAttachOwnerObjects, RoomMsgState, ActorNearBox early return (worse), fn_800BE218,
+  fn_800C2514, fn_800C411C, BitsetToIndices, SplineSlotAlloc, BoneAddRotX, RivetUpdate (retail subtracts
+  0x144E4B52 and 0x14D8F371 separately; our forms fold), GfxSetSrcsAndColor argument load order.
+- Read only: HostActorAimTimerCheck (needs asm normalize), SensorSeeActor, ItemColorApply, fn_802C24E4,
+  fn_800EBBB8, fn_801401B8, fn_80140030, SplineMsg, fn_8003F15C (frame 0x10 short, two Vec3s unexplained).
+
 ### 2026-12-28 opus-1 p137 (Sonnet; near misses; no unit flipped)
 - Matched: FearActor fn_8004B378 (chain `lbl_804D2738 = player = 0`), u_8023B96C RulesDraw (RulesDrawScore inline).
 - Improved (report fuzzy %): u_8009DE94 fn_800A6198 94.6 -> 99.4 (MtxSetEuler out of line, scoped auto_inline);
