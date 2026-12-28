@@ -532,7 +532,7 @@ struct MineMsgData {
     Actor* unk20;    // 0x20
 };
 
-// True when `who` is a player or a character (the kinds that may touch a mine).
+// What kind of actor `who` is (players, 2, and characters, 0x13, may touch a mine).
 inline int MineToucherKind(Actor* who) {
     Msg400 q;
 

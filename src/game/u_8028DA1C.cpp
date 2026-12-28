@@ -1332,10 +1332,10 @@ void HostDriveAnimate(Actor* a) {
                     b->lean += d * ((diff - b->lean < 0.0f) ? -1.0f : 1.0f);
                 }
                 if (b->lean >= 0.0f) {
-        side = 1;
-    } else {
-        side = 2;
-    }
+                    side = 1;
+                } else {
+                    side = 2;
+                }
                 if (side != b->leanSide) {
                     int anim;
 
