@@ -261,8 +261,8 @@ extern unsigned int lbl_80441670[];
 // descriptive guesses.
 unsigned int* FxResolveScrollEntry(unsigned int* key)
 {
-    ScrollSource* source;
     ScrollHandler handler;
+    int mode;
     int type;
     void* ctx;
 
@@ -270,9 +270,10 @@ unsigned int* FxResolveScrollEntry(unsigned int* key)
         return key;
     }
 
-    type = lbl_804415D8.mode;
-    if (type == -1) {
+    mode = lbl_804415D8.mode;
+    if (mode == -1) {
         int index = *key & 0xfff;
+        ScrollSource* source;
         if (index >= 0 && index < lbl_804D4704 && (source = lbl_804D4700[index]) != 0 &&
             (source->flags & 2) != 0 && lbl_80398468[source->type].handler != 0) {
             type = source->type;
@@ -280,11 +281,11 @@ unsigned int* FxResolveScrollEntry(unsigned int* key)
         } else {
             return key;
         }
-    } else {
-        if (lbl_80398468[type].handler == 0) {
-            return key;
-        }
+    } else if (lbl_80398468[mode].handler != 0) {
+        type = mode;
         ctx = &lbl_804415D8;
+    } else {
+        return key;
     }
 
     handler = lbl_80398468[type].handler;
