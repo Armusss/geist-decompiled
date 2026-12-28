@@ -432,7 +432,8 @@ extern "C" int fn_80038230(u32 handle, int id) {
 // Sets or clears a node's bit of a draw slot; nodes with flags 0x1400 are always cleared. Inlined twice into
 // fn_80038474.
 static inline void ModelSlotSetNode(ModelSlot* s, int node, int value) {
-    if (lbl_804D4300->array30[lbl_804D4300->nodes[s->model].field3E + node].flags & 0x1400) {
+    ModelBone* bones = &lbl_804D4300->array30[lbl_804D4300->nodes[s->model].field3E];
+    if (bones[node].flags & 0x1400) {
         value = 0;
     }
     if (value) {
