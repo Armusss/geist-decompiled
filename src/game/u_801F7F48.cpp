@@ -1217,7 +1217,6 @@ inline GXColor CrouchTint(GXColor c, float s) {
     return t;
 }
 
-// 0x801FAEE8: the single-ring effect (kind 1), one colour per actor handle.
 // The ring of effect kind 1. Retail loads the colour's r, g, b into registers before the loop, in order, as in
 // CrouchDrawStrip below, which takes the colour by const reference.
 inline void CrouchDrawRing(const GXColor& col, float phase, float s) {
@@ -1240,6 +1239,7 @@ inline void CrouchDrawRing(const GXColor& col, float phase, float s) {
     }
 }
 
+// 0x801FAEE8: the single-ring effect (kind 1), one colour per actor handle.
 void CrouchDrawA(Actor* a) {
     float t = fn_801FC08C(a, lbl_804D3350);
     if (-999999.0f != t) {
