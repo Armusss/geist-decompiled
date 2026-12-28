@@ -200,6 +200,20 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - Tried, not solved: SplineSlotAlloc 5, fn_8008910C 6, AnimTrackBindResource 3, fn_80032014 7, fn_800EBBB8 2,
     Crc32Compute 2, BehParamsUpdate 2, fn_8025E7F4 15, ClearEntryFlags 10, ScriptOpConvert 34, fn_800BC01C 42,
     ObjMenuAdvance 55, fn_800B8D68 24, fn_801E4850 62: register allocation or instruction order.
+- 2026-12-28 opus-1 p125 (no unit flipped; +5 matched functions, none worse):
+  - u_800D32E8: EmitterSetEnabled, EmitterAttach (name hash in two statements), PadManagerInit,
+    PadFirstPressedChannel (per-channel inline, 24 hold counters), PadButtonForAction (switch case order read from
+    the jump tables, `return X` per case) match. fn_800D8BE4 40 -> 95.5% (same case-order method; ZeroOr written
+    `v != 0 ? v : 0`, also for the int flags). Left: retail hoists the gEmitterCurveTables base (table probably
+    defined in this unit), ShapeGain f3/f4 swap. EmitterSubScaleParams 7 (first loop register order).
+    EVIDENCE, not applied: EmitterSubLookup passes a 4th argument to EmitterMsgHandler (FUliPi -> FUliPii,
+    49 -> 10 diffs).
+  - Corona fn_80234BE0 18 -> 10 diffs. u_801D4738 fn_801D6928 92.8% (force loop is an inline taking `step` by
+    value; register ranking left).
+  - Tried, unchanged: Msx fn_8016F818/801719BC, u_800C5028 slot functions, PadButtonState, EmitterResolveHandle,
+    TurfZoneStart, u_800B1834 fn_800B1AB8/21EC, FxEmitterSetAsset, u_800776FC FxMsg, u_8027D3EC, fn_801E00C0,
+    u_80142E88, MirrorObjRegister, fn_8000F990, ActorAimOffset3D, ExtrasHudDraw, FearActor small ones,
+    AnimBankUnref, RideInit/RideUpdate (switch pivot), ExtraTrailUpdate, BarrierActorMsg.
 - 2026-12-25 opus-1 p105 (close-the-gaps round; +9 matched functions, none worse, no unit flipped):
   - Matched: u_80093BF0 fn_80097CDC; u_80100EB0 SplineSceneUnload; u_80125DE4 PickupKeyUpdate; Corona fn_80234900/
     fn_80234EE0; u_802B4600 CrabRender/CrabSetAnim; u_802C30A4 BossInit; u_802D4D18 RideUpdatePartVisuals.
