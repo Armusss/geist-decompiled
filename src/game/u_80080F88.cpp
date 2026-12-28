@@ -825,17 +825,18 @@ void AnimTrackStop(char* level, int handle, int arg, int flags) {
         FontRelease(lbl_804D29C0);
         if (gWideScreen == 0) {
             FontLoad(0, "LBox Off", 5, 0, 0, 0);
+            lbl_804D4664 = 0;
         } else {
             FontLoad(0, "LBox Off W", 5, 0, 0, 0);
+            lbl_804D4664 = 0;
         }
-        lbl_804D4664 = 0;
     }
     if (lbl_804D4628 == 0) {
         return;
     }
     fn_8001BAA8(1);
     lbl_804D4624 &= ~2;
-    lbl_804D4624 &= ~8;
+    lbl_804D4624 &= ~0x10;
     flags &= 1;
     if (flags) {
         ActorPlayAnim(0x4E000000, 0xDC649061, 0x4E000000);
@@ -853,9 +854,9 @@ void AnimTrackStop(char* level, int handle, int arg, int flags) {
                 lbl_804D4624 &= ~1;
             }
             for (i = 0; i < lbl_804D4638->count; i++) {
-                u32 asset = AssetFind((u32)-1, (u32)lbl_804D4628[i].id);
+                int asset = AssetFind((u32)-1, (u32)lbl_804D4628[i].id);
 
-                if (asset != (u32)-1) {
+                if (asset != -1) {
                     SendMsg(asset, 0x3001, &data);
                 }
             }
@@ -864,12 +865,16 @@ void AnimTrackStop(char* level, int handle, int arg, int flags) {
                 while ((int)(lbl_804D4650 - lbl_804D464C) <
                        lbl_804D4648->count) {
                     AnimTrackEvent ev;
-                    u32 asset;
 
-                    ev.time = lbl_804D4650->time + lbl_804D4654;
+                    int time = lbl_804D4650->time + lbl_804D4654;
+
+                    if (time > lbl_804D461C) {
+                        break;
+                    }
+                    ev.time = time;
                     ev.limit = lbl_804D461C;
                     ev.anim = lbl_804D4650->anim;
-                    asset = AssetFind((u32)-1, lbl_804D4650->asset);
+                    int asset = AssetFind((u32)-1, lbl_804D4650->asset);
                     if (ActorPlayAnim(asset, lbl_804D4650->anim,
                                       0x2C000000) == 0) {
                         SendMsg(asset, 0x3002, &ev);
