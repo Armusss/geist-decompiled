@@ -496,6 +496,17 @@ int HostDriveMsg(int msg, int* data) {
     return 0;
 }
 
+// The answer to message 0x402: a placement (rotation rows and integer position).
+struct HostPlaceReply {
+    char unk00[4];
+    short unk04;            // 0x04
+    char unk06[0x10 - 0x06];
+    char rot[0x24];         // 0x10
+    IVec3 pos;              // 0x34
+};
+
+void VecSwapXY2(IVec3* out, IVec3* in); // 0x8016D18C
+
 // 0x8028E0F8: place the actor from a teleport message and refresh its model.
 int HostDriveInit2(int* data) {
     Actor* a = (Actor*)data[0];
@@ -506,18 +517,16 @@ int HostDriveInit2(int* data) {
         fn_8021284C(a->id);
     }
     if ((data[1] & 4) != 0) {
-        char reply[0x60];
-        Vec3 euler;
+        HostPlaceReply reply;
+        IVec3 angles;
 
-        reply[0x0C] = 0;
-        if (SendMsg(data[2], 0x402, reply) == 0) {
+        reply.unk04 = 0;
+        if (SendMsg(data[2], 0x402, &reply) == 0) {
             return 0;
         }
-        fn_8009F190(&euler, reply + 0x14);
-        FixedToRad(&euler, (IVec3*)(data + 7));
-        data[4] = (int)euler.x;
-        data[5] = (int)euler.y;
-        data[6] = (int)euler.z;
+        fn_8009F190((Vec3*)&angles, reply.rot);
+        VecSwapXY2((IVec3*)(data + 7), &angles);
+        *(IVec3*)(data + 4) = reply.pos;
     }
     if ((data[1] & 1) != 0) {
         a->fx = (float)data[4];
@@ -531,22 +540,24 @@ int HostDriveInit2(int* data) {
         Vec3 v;
 
         VecSwapXY((IVec3*)&v, (IVec3*)(data + 7));
-        FixedToRad((Vec3*)a->st, (IVec3*)&v);
+        FixedToRad((Vec3*)&a->lean, (IVec3*)&v);
         fn_8009F028(a, &v);
     }
     fn_800913EC(a->anim, 0, 1.0f);
     ActorGetMatrix(&mtx, a);
-    fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
-    a->node->x = 0.0f;
-    a->node->y = 0.0f;
-    a->node->z = 0.0f;
+    int frames = ModelAnimate(a->model, (char*)a->node, 1);
+    fn_8008F630(a->anim, a->node, frames, a->unkD0);
+    Node* node = a->node;
+    node->x = 0.0f;
+    node->y = 0.0f;
+    node->z = 0.0f;
     ModelSetMatrix(a->model, &mtx, a->node);
     {
         int active = ActorIsActive(a);
 
         ActorRelinkOwners(a);
         if (active == 0) {
-            int m[2];
+            int m[4];
 
             m[1] = 0;
             SendMsg(a->id, 0xC00, m);
