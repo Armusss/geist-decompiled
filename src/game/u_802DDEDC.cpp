@@ -289,8 +289,8 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
                 }
             }
         }
-        fresh = 1;
         sShownId = msgId;
+        fresh = 1;
     }
     msg = CardMsgFind(msgId);
     if (msg != NULL) {
