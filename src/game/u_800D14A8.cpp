@@ -1277,14 +1277,14 @@ void ZoneLinkedUpdate(Actor* owner) {
         target->handle(0x400, &reply);
         kind = reply.id >> 24;
         switch (kind) {
-        case 1:
-            bone = ModelFindBone(target->unk90, lbl_804D2BC0);
+        case 0x13:
+            bone = ModelFindBone(target->unkCC, lbl_804D2BC0);
             break;
         case 2:
             bone = ModelFindBone(target->unk54, lbl_804D2BC0);
             break;
-        case 0x13:
-            bone = ModelFindBone(target->unkCC, lbl_804D2BC0);
+        case 1:
+            bone = ModelFindBone(target->unk90, lbl_804D2BC0);
             break;
         default:
             bone = 1;
