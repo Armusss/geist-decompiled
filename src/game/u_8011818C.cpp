@@ -1752,7 +1752,6 @@ int FindItemTarget(void* arg, int mode)
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
     int found[9];
-    int* next;
     Msg400 reply;
     PosReply posReply;
     Msg400 targetReply;
@@ -1793,7 +1792,6 @@ int FindItemTarget(void* arg, int mode)
             }
         }
     }
-    next = found;
     for (i = 0; i < fn_800FD3EC(); i++) {
         handle = fn_800FD6EC(i);
         if (IsValidAttackTarget((Owner*)arg, handle) == 0) {
@@ -1801,8 +1799,7 @@ int FindItemTarget(void* arg, int mode)
         }
         switch (mode) {
         case 0:
-            *next++ = handle;
-            count++;
+            found[count++] = handle;
             break;
         case 1:
             SendMsg(handle, 0x6705, &stateReply);

@@ -741,40 +741,40 @@ PhysObj* fn_801D59A4(int owner, int mat, Geom* g, Mass* m, int cat, Vec3* offset
     return o;
 }
 
+// Sphere object; no out-of-line copy. Evidence: fn_801D5B38 holds one Mass per shape on its stack, in expansion order.
+static inline PhysObj* SphereObject(float radius, int owner, int mat, int material, int cat, Vec3* offset,
+                                    int noBody) {
+    Mass m;
+    fn_8027649C(&m);
+    radius = 0.0023818598f * radius;
+    Geom* g = dCreateSphere(sSpace, radius);
+    if (noBody != 0) {
+        *(u32*)((char*)g + 4) |= 0x10;
+    }
+    GeomListAdd(g);
+    if (material == (int)0xBF4C00C0) {
+        fn_80276090(1.0f, 1.0f, 1.0f, 1.0f, &m);
+    } else {
+        fn_802762AC(gMaterials[MaterialIndex(material)].density, radius, &m);
+    }
+    return fn_801D59A4(owner, mat, g, &m, cat, offset, noBody);
+}
+
 // 0x801D5B38: object of any shape (capsule, sphere, box).
 PhysObj* fn_801D5B38(float x, float y, float z, int owner, int mat, int shape, int material, int cat,
                      Vec3* offset, int noBody) {
     switch (shape) {
-    case (int)0xEF17C6D3: {
-        if (y < x) {
-            y = x;
-        }
-        return fn_801D5694(0.5f * y, z, owner, mat, material, cat, 2, offset, noBody);
-    }
-    case (int)0x922B5BCD: {
-        if (y < x) {
-            y = x;
-        }
-        if (z < y) {
-            z = y;
-        }
-        Mass m;
-        fn_8027649C(&m);
-        float r = 0.0023818598f * (0.5f * z);
-        Geom* g = dCreateSphere(sSpace, r);
-        if (noBody != 0) {
-            *(u32*)((char*)g + 4) |= 0x10;
-        }
-        GeomListAdd(g);
-        if (material == (int)0xBF4C00C0) {
-            fn_80276090(1.0f, 1.0f, 1.0f, 1.0f, &m);
-        } else {
-            fn_802762AC(gMaterials[MaterialIndex(material)].density, r, &m);
-        }
-        return fn_801D59A4(owner, mat, g, &m, cat, offset, noBody);
-    }
     case 0x101AB:
         return fn_801D5810(x, y, z, owner, mat, material, cat, offset, noBody);
+    case (int)0x922B5BCD: {
+        float d = (x > y) ? x : y;
+        d = (d > z) ? d : z;
+        return SphereObject(0.5f * d, owner, mat, material, cat, offset, noBody);
+    }
+    case (int)0xEF17C6D3: {
+        float d = (x > y) ? x : y;
+        return fn_801D5694(0.5f * d, z, owner, mat, material, cat, 2, offset, noBody);
+    }
     }
     return fn_801D5810(x, y, z, owner, mat, material, cat, offset, noBody);
 }
