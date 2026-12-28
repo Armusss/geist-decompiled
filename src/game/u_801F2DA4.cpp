@@ -206,10 +206,10 @@ extern int MemFlagIsSet(void* flags, int bit);
 extern void VFree(void* p);
 extern void* VAlloc(int size);
 extern int AssetFind(u32 a, u32 b);
+extern int AnimBankGetSetCount(int a, int b, int hash);
 
 extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
-int AnimBankGetSetCount(int a, int b, int hash);
 int fn_8008E7D0(void);
 void fn_8008F4F0(int h, int n, float f);
 void fn_80090974(int h, int n, int v, float f, int m, int (*cb)(int, void*), Actor* a);
