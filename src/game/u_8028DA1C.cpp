@@ -267,7 +267,6 @@ int OwnerExpireAnimActors(void* actor);
 void OwnerUpdateSlots(Actor* o);
 
 // Data owned by other files.
-extern StateRec lbl_803C2AA8[6];
 extern char lbl_803C2A78[];
 extern int lbl_804D37E8;
 extern int lbl_804D37EC;
@@ -285,6 +284,31 @@ void HostDriveInit(int unused, void* a);
 float HostDriveSweep(Actor* a);
 float HostDriveSnap(Actor* a, float* out);
 void HostDriveAnimate(Actor* a);
+
+// The states (retail 0x803C2AA8). Their empty names are the "" at 0x8034B5C7.
+int HostDriveEnter0(Actor* a);
+int HostDriveEnter1(Actor* a);
+int HostDriveEnter2(Actor* a);
+int HostDriveEnter3(Actor* a);
+int HostDriveEnter4(Actor* a);
+int HostDriveEnter5(Actor* a);
+int HostDriveLeave(Actor* a, int next);
+int HostDriveWalkA(Actor* a);
+int HostDriveWalkB(Actor* a);
+int HostDriveIdle(Actor* a);
+int HostDriveStay(Actor* a);
+int HostDriveAnimEvent(int key, Actor* a);
+int HostDriveAnimEventB(int key, Actor* a);
+
+StateRec lbl_803C2AA8[6] = {
+    { 0x3333CFE5, HostDriveEnter0, HostDriveLeave, HostDriveWalkB, (StateLeaveFn)HostDriveAnimEvent, "" },
+    { 0x002433D1, HostDriveEnter1, HostDriveLeave, HostDriveWalkB, (StateLeaveFn)HostDriveAnimEvent, "" },
+    { 0x73B1E248, HostDriveEnter2, HostDriveLeave, HostDriveWalkA, (StateLeaveFn)HostDriveAnimEventB, "" },
+    { 0x73B1E248, HostDriveEnter3, HostDriveLeave, HostDriveWalkA, (StateLeaveFn)HostDriveAnimEventB, "" },
+    { 0x3333CFE5, HostDriveEnter4, HostDriveLeave, HostDriveIdle, (StateLeaveFn)HostDriveAnimEvent, "" },
+    { 0x3333CFE5, HostDriveEnter5, HostDriveLeave, HostDriveStay, (StateLeaveFn)HostDriveAnimEvent, "" },
+};
+
 
 // Description of an actor to create, for fn_800C7E80.
 struct HostSpawn {
