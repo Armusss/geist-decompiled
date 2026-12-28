@@ -1704,9 +1704,9 @@ int FxDrawStripProjected(void* owner, void* data, void* state)
         GXPosition3f32(strip->vectors[n2].x, strip->vectors[n2].y, strip->vectors[n2].z);
         GXColor4u8(lbl_804D2A3C, lbl_804D2A40, lbl_804D2A44, alpha);
         int offset = s->unk1C * s->unk14;
-        GXTexCoord2s16((s16)(int)((float)s->unk10 * (2.0f * strip->positions[posIdx].x) +
-                                  0.01f * (float)offset),
-                       (s16)(int)(2.0f * strip->positions[posIdx].z + (float)offset));
+        int u = (int)((float)s->unk10 * (2.0f * strip->positions[posIdx].x) + 0.01f * (float)offset);
+        int v = (int)(2.0f * strip->positions[posIdx].z + (float)offset);
+        GXTexCoord2s16(u, v);
     }
 
     GfxSetVtxDesc(7);
