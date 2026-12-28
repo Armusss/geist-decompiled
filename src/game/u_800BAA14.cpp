@@ -1634,9 +1634,12 @@ float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state
         if (t > 1.0f) {
             return -1.0f;
         }
-        ey -= dy * t;
-        ex -= dx * t;
-        ez -= dz * t;
+        dy *= t;
+        dx *= t;
+        dz *= t;
+        ey -= dy;
+        ex -= dx;
+        ez -= dz;
         return ey * ey + ex * ex + ez * ez;
     }
 }
