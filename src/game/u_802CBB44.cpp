@@ -463,6 +463,14 @@ int MessageHandler802CBB44(int msg, void* data)
 }
 
 // Per-frame update: state machine tick, animation, and the collision probe.
+// Inline vector setter: retail converts all three values into registers before storing any of them.
+static inline void Vec3iPut(Vec3i* v, int x, int y, int z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
 int ActorThink802CBE94(void* owner)
 {
     if (owner == 0)
@@ -508,20 +516,24 @@ int ActorThink802CBE94(void* owner)
         Msg411 msg;
 
         fn_80163378(self->field894, &pos);
-        rel.x = (int)pos.x - self->field024;
-        rel.y = (int)pos.y - self->field028;
-        rel.z = (int)pos.z - self->field02C;
+        Vec3iPut(&rel, (int)pos.x, (int)pos.y, (int)pos.z);
+        rel.x -= self->field024;
+        rel.y -= self->field028;
+        rel.z -= self->field02C;
         fn_8009F44C(&rel, self, &rel);
         fn_8016E13C(self->field090, &rel, 1);
 
+        int hit = 0;
         fn_80163378(self->field894, &query.pos);
         msg.id = self->field0D8;
         SendMsg(self->field038, 0x411, &msg);
         query.off.x = (float)msg.x;
         query.off.y = (float)msg.y;
         query.off.z = (float)msg.z;
-        if (fn_800201E4(self, &query, 0x1200a000, ActorCollisionHitCallback, self) == 0 &&
-            fn_800388A4(self->field0CC, lbl_804D3BDC) != 0) {
+        if (fn_800201E4(self, &query, 0x1200a000, ActorCollisionHitCallback, self) != 0) {
+            hit = 1;
+        }
+        if (hit == 0 && fn_800388A4(self->field0CC, lbl_804D3BDC) != 0) {
             msg.id = self->field0DC;
             SendMsg(self->field038, 0x411, &msg);
             query.off.x = (float)msg.x;
