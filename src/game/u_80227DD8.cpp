@@ -655,13 +655,18 @@ extern "C" Actor* fn_80228D0C(int count, PlaceF* place) {
         VFree(lbl_804D5418[oldest]);
         lbl_804D5418[oldest] = NULL;
     }
-    actor = (Actor*)VAlloc(sizeof(Actor) + count * sizeof(Vec3) + count * sizeof(GXColor) + count * sizeof(Vec2f));
-    if (actor == NULL) {
+    int posSize = count * sizeof(Vec3);
+    int colorSize = count * sizeof(GXColor);
+    void* mem = VAlloc(sizeof(Actor) + posSize + colorSize + count * sizeof(Vec2f));
+    if (mem == NULL) {
         return NULL;
     }
-    actor->pos = (Vec3*)(actor + 1);
-    actor->color = (GXColor*)(actor->pos + count);
-    actor->uv = (Vec2f*)(actor->color + count);
+    actor = (Actor*)mem;
+    u8* pos = (u8*)(actor + 1);
+    actor->pos = (Vec3*)pos;
+    u8* color = pos + posSize;
+    actor->color = (GXColor*)color;
+    actor->uv = (Vec2f*)(color + colorSize);
     actor->count = count;
     actor->age = 0.0f;
     actor->fadeIn = 0.0f;
