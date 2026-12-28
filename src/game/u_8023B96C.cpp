@@ -336,9 +336,11 @@ int RulesVarAccess(int isGet, int* msg) {
     return handled;
 }
 
-// 0x8023C134: empty hook.
+// 0x8023C134: empty hook. RulesStart calls it in retail, so it is not inlined.
+#pragma auto_inline off
 void RulesNop() {
 }
+#pragma auto_inline on
 
 // 0x8023C138: react to a changed rule variable.
 void RulesVarChanged(int key) {

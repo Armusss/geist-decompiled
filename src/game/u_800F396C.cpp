@@ -1045,13 +1045,13 @@ extern "C" void fn_800F68AC(void) {
         fn_80010330(lbl_804D4B38, 0);
     }
     GXSetLineWidth(0x20, GX_TO_ONE);
-    head = (float)lbl_804D4B34 * (1.0f / 128.0f);
+    head = (float)lbl_804D4B34 / 128.0f;
     GXBegin(GX_LINESTRIP, GX_VTXFMT2, lbl_804D4B34 + 1);
     for (i = 0; i <= lbl_804D4B34; i++) {
         float x;
         float y;
         float s;
-        pos = 1.0f - (float)i * (1.0f / 128.0f);
+        pos = 1.0f - (float)i / 128.0f;
         x = gWideScreen ? 440.0f * pos + 110.0f : 570.0f * pos + 50.0f;
         y = (float)(lbl_80457C4C[i] + 210);
         s = fn_800A1394(90.0f * (1.0f - (head - (1.0f - pos))));
@@ -1062,7 +1062,7 @@ extern "C" void fn_800F68AC(void) {
         float x;
         float y;
         float s;
-        pos = 1.0f - (float)i * (1.0f / 128.0f);
+        pos = 1.0f - (float)i / 128.0f;
         x = gWideScreen ? 440.0f * pos + 110.0f : 570.0f * pos + 50.0f;
         y = (float)(lbl_80457C4C[i] + 210);
         s = fn_800A1394(90.0f * (1.0f - pos - head));
@@ -1070,7 +1070,7 @@ extern "C" void fn_800F68AC(void) {
     }
     GXSetPointSize(0x40, GX_TO_ONE);
     GXBegin(GX_POINTS, GX_VTXFMT2, 1);
-    pos = 1.0f - (float)lbl_804D4B34 * (1.0f / 128.0f);
+    pos = 1.0f - (float)lbl_804D4B34 / 128.0f;
     RIPPLE_VERTEX(gWideScreen ? 440.0f * pos + 110.0f : 570.0f * pos + 50.0f,
                   (float)(lbl_80457C4C[lbl_804D4B34] + 210), 0.0f);
     GXEnableTexOffsets(GX_TEXCOORD0, 0, 0);

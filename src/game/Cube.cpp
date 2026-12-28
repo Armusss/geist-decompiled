@@ -1783,6 +1783,14 @@ extern "C" float fn_80009398(float value, int id) {
 }
 
 // GfxSetting: gets (value -2) or sets one of the renderer's settings.
+// Keeps the field of view, scaled by the aspect, under 159 degrees (retail: `bge` over a branch).
+static inline float LimitFov(float fov) {
+    if (fov * gAspectScale < 159.0f) {
+        return fov;
+    }
+    return 159.0f / gAspectScale;
+}
+
 extern "C" int fn_800094D8(int id, int value) {
     switch (id) {
     case 6:
@@ -1822,9 +1830,7 @@ extern "C" int fn_800094D8(int id, int value) {
         {
             float fov = 1.0f > (float)value ? 1.0f : (float)value;
             fov *= lbl_804D2558;
-            if (fov * gAspectScale >= 159.0f) {
-                fov = 159.0f / gAspectScale;
-            }
+            fov = LimitFov(fov);
             lbl_804D2540 = fov;
             lbl_804D2544 = 3.1415927f * fov / 180.0f;
         }

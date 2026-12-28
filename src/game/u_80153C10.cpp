@@ -149,7 +149,8 @@ static inline int HostValue(unsigned long id) {
 
 // Possesses now: the slot's own hook, then the common tick. (The same two
 // calls, with the slot copied to a second register, appear twice in retail.)
-static inline void GhostRunPossess(GhostSlot* slot) {
+static inline void GhostRunPossess(void* owner) {
+    GhostSlot* slot = (GhostSlot*)owner;
     if (slot->unk90 != 0) {
         slot->unk90(slot);
     }

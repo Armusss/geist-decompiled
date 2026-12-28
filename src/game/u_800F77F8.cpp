@@ -122,7 +122,7 @@ struct EffectKind {
     void (*destroy)(void* data);                        // 0x18
     int (*update)(float dt, void* data, int a, int b, int c);   // 0x1C
     int (*message)(void* data, int a, int b, int c);    // 0x20
-    u8 pad24[4];
+    void (*tick)(float dt, void* data);                 // 0x24
     void (*onAdd)(void* data);                          // 0x28
 };
 
@@ -375,10 +375,10 @@ int Fn800F7F5C(int emitter, int row, int a, int b, void* c, float dt) {
         return 0;
     }
     k = KindOfRow(row);
-    if (k == NULL || k->update == NULL) {
-        return 1;
+    if (k != NULL && k->update != NULL) {
+        return k->update(dt, &n->row, a, b, (int)c);
     }
-    return k->update(dt, &n->row, a, b, (int)c);
+    return 1;
 }
 
 // Returns the group-handle value stored for emitter `handle`, or -1.
@@ -446,6 +446,15 @@ int fn_800F825C(u32 handle, u32 row, int n) {
     return removed;
 }
 
+// Takes an instance from the pool and marks it live (retail tests the pointer twice).
+static inline EffectInst* InstAlloc() {
+    EffectInst* inst = (EffectInst*)fn_80086AC0(&lbl_804D4B8C);
+    if (inst != NULL) {
+        inst->active = 1;
+    }
+    return inst;
+}
+
 // Adds `n` copies of effect `row` to `emitter`; returns how many were added.
 int Fn800F840C(int handle, int row, int n) {
     Emitter* e;
@@ -465,22 +474,21 @@ int Fn800F840C(int handle, int row, int n) {
         before = inst->count;
         limit = VarFindFloat(0x47F42363, ((EffectRow*)lbl_804D4B94->data)[row].id, 0x61837036);
         inst->count += n;
-        if ((int)limit < inst->count) {
+        if (inst->count > (int)limit) {
             inst->count = (int)limit;
         }
         return inst->count - before;
     }
     int off;
-    inst = (EffectInst*)fn_80086AC0(&lbl_804D4B8C);
+    inst = InstAlloc();
     if (inst == NULL) {
         return 0;
     }
-    inst->active = 1;
     off = row * 0x10;
     k = KindOfRow(row);
     if (k != NULL && k->create != NULL) {
         inst->data = k->create(handle, row);
-        if (inst->data == -1) {
+        if ((u32)inst->data == 0xFFFFFFFF) {
             inst->active = 0;
             fn_80086B20(&lbl_804D4B8C, inst);
             return 0;
@@ -492,7 +500,7 @@ int Fn800F840C(int handle, int row, int n) {
     inst->emitter = handle;
     inst->count = n;
     limit = VarFindFloat(0x47F42363, *(u32*)(lbl_804D4B94->data + off), 0x61837036);
-    if ((int)limit < inst->count) {
+    if (inst->count > (int)limit) {
         limit = VarFindFloat(0x47F42363, *(u32*)(lbl_804D4B94->data + off), 0x61837036);
         inst->count = (int)limit;
     }
@@ -629,23 +637,23 @@ struct ActorBits {
 // scale unless the owner is exempt).
 void EmittersUpdate(float dt) {
     int i;
-    EffectInst* n = lbl_80458F70;
-    for (i = 0; i < 0x200; i++, n++) {
+    for (i = 0; i < 0x200; i++) {
+        EffectInst* n = &lbl_80458F70[i];
         if (n->active != 0) {
             EffectKind* k = KindOfRow(n->row);
-            if (k != NULL && *(int*)((char*)k + 0x24) != 0) {
+            if (k != NULL && k->tick != NULL) {
+                float step = dt;
                 Emitter* e = EmitterOf(n->emitter);
                 int handle = (e == NULL) ? -1 : *(int*)((char*)e + 0xC);
                 struct {
                     ActorBits* actor;
                     int pad[9];
                 } info;
-                float step = dt;
                 if (SendMsg(handle, 0x400, &info) != 0 && info.actor != NULL &&
                     (info.actor->flags & 0x20000) == 0) {
-                    step = dt * fn_802A2080();
+                    step *= fn_802A2080();
                 }
-                (*(void (**)(float, void*))((char*)k + 0x24))(step, &n->row);
+                k->tick(step, &n->row);
             }
         }
     }
@@ -712,25 +720,16 @@ int EffectTablesLoad(void) {
 // Sets up the emitter and instance pools and the effect vectors.
 int EffectEmitterInit(void) {
     int i;
-    char* p;
     memset(lbl_80457F70, 0, 0x1000);
     memset(lbl_80458F70, 0, 0x3800);
     lbl_804D4B88 = 0;
-    p = (char*)lbl_80457F70;
-    i = 0;
     lbl_804D4B8C = 0;
-    do {
-        fn_80086B60(&lbl_804D4B88, p);
-        i++;
-        p += 0x10;
-    } while (i < 0x100);
-    i = 0;
-    p = (char*)lbl_80458F70;
-    do {
-        fn_80086B60(&lbl_804D4B8C, p);
-        i++;
-        p += 0x1C;
-    } while (i < 0x200);
+    for (i = 0; i < 0x100; i++) {
+        fn_80086B60(&lbl_804D4B88, &lbl_80457F70[i]);
+    }
+    for (i = 0; i < 0x200; i++) {
+        fn_80086B60(&lbl_804D4B8C, &lbl_80458F70[i]);
+    }
     {
         Vector* v = (Vector*)VAlloc(0x14);
         if (v != NULL) {

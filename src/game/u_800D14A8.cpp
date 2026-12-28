@@ -72,6 +72,27 @@ struct ZoneList {
 
 struct ActorType;
 
+// The linked-zone state inside an actor (retail addresses these fields from actor+0x1D64).
+struct ZoneLink {
+    Actor* unk1D64;    // 0x1D64 (linked object A)
+    Actor* unk1D68;    // 0x1D68 (linked object B)
+    char pad1D6C[0x18];
+    float unk1D84;     // 0x1D84
+    u32 unk1D88;       // 0x1D88
+    u32 unk1D8C;       // 0x1D8C
+    int unk1D90;       // 0x1D90 (last hit distance)
+    int unk1D94;       // 0x1D94 (current query result)
+    int unk1D98;       // 0x1D98 (target rejected)
+    int unk1D9C;       // 0x1D9C (tracked actor id)
+    int unk1DA0;       // 0x1DA0
+    int unk1DA4;       // 0x1DA4
+    u32 unk1DA8;       // 0x1DA8
+    Actor* unk1DAC;    // 0x1DAC
+    int unk1DB0;       // 0x1DB0
+    int unk1DB4;       // 0x1DB4 (candidate actor id)
+    int unk1DB8;       // 0x1DB8
+};
+
 struct Actor {
     char pad0[0x24];
     int x;             // 0x24 (integer world position)
@@ -112,23 +133,7 @@ struct Actor {
     char pad7B8[0xAD0]; // 0x7B8
     void* unk1288;     // 0x1288
     char pad128C[0xAD8]; // 0x128C
-    Actor* unk1D64;    // 0x1D64 (linked object A)
-    Actor* unk1D68;    // 0x1D68 (linked object B)
-    char pad1D6C[0x18];
-    float unk1D84;     // 0x1D84
-    u32 unk1D88;       // 0x1D88
-    u32 unk1D8C;       // 0x1D8C
-    int unk1D90;       // 0x1D90 (last hit distance)
-    int unk1D94;       // 0x1D94 (current query result)
-    int unk1D98;       // 0x1D98 (target rejected)
-    int unk1D9C;       // 0x1D9C (tracked actor id)
-    int unk1DA0;       // 0x1DA0
-    u32 unk1DA4;       // 0x1DA4
-    u32 unk1DA8;       // 0x1DA8
-    Actor* unk1DAC;    // 0x1DAC
-    int unk1DB0;       // 0x1DB0
-    int unk1DB4;       // 0x1DB4 (candidate actor id)
-    int unk1DB8;       // 0x1DB8
+    ZoneLink link;     // 0x1D64
     char pad1DBC[0x4]; // 0x1DBC
     u32 unk1DC0;       // 0x1DC0
     u32 unk1DC4;       // 0x1DC4
@@ -668,14 +673,14 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner); // 0x800D
 // Returns the actor the zone follows: the second linked object wins, otherwise
 // the first is used when its class is one the zone understands (0x13 and 0x02).
 Actor* ZoneGetLinked(Actor* actor) {
-    if (actor->unk1D68 != 0) {
-        return actor->unk1D68;
+    if (actor->link.unk1D68 != 0) {
+        return actor->link.unk1D68;
     }
-    if (actor->unk1D64 != 0) {
-        int kind = (u32)actor->unk1D64->unk38 >> 24;
+    if (actor->link.unk1D64 != 0) {
+        int kind = (u32)actor->link.unk1D64->unk38 >> 24;
 
         if (kind == 0x13 || kind == 2) {
-            return actor->unk1D64;
+            return actor->link.unk1D64;
         }
     }
     return 0;
@@ -773,7 +778,7 @@ void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
     msg.fpos[1] = (float)msg.pos[1];
     msg.fpos[2] = (float)msg.pos[2];
     if (PlayerInHost(actor) == 1 && PlayerGetHeldSlotIndex(actor) != 0) {
-        lbl_804D4948 = &actor->unk1D64;
+        lbl_804D4948 = &actor->link.unk1D64;
         fn_8001F928(actor, (int*)&msg, 0x16002800, (void (*)())ZoneLineFilter,
                     (void**)&msg.owner);
     }
@@ -795,23 +800,23 @@ void ZoneDashUpdate(ZoneDash* dash, Actor* actor) {
     msg.fpos[0] = (float)msg.pos[0];
     msg.fpos[1] = (float)msg.pos[1];
     msg.fpos[2] = (float)msg.pos[2];
-    lbl_804D4948 = &actor->unk1D68;
-    keep = actor->unk1D84;
-    actor->unk1D84 = 3.4028235e+38f;
+    lbl_804D4948 = &actor->link.unk1D68;
+    keep = actor->link.unk1D84;
+    actor->link.unk1D84 = 3.4028235e+38f;
     fn_8001F928(actor, (int*)&msg, 0x16002800, (void (*)())ZoneLineFilter,
                 (void**)&msg.owner);
 
     ZoneWalkNodes(&dash->zone, (ZoneNodeCallback)ZoneDashNode, (int)actor);
 
-    if (actor->unk1D64 != 0 && actor->unk1D64 == ZoneGetLinked(actor)) {
-        actor->unk1D84 = keep;
+    if (actor->link.unk1D64 != 0 && actor->link.unk1D64 == ZoneGetLinked(actor)) {
+        actor->link.unk1D84 = keep;
     }
     linked = ZoneGetLinked(actor);
     if (linked != 0) {
         info.target = linked;
         if (((ZoneRefHandler*)linked)->handle(0x400, &info) != 0) {
-            actor->unk1D88 = info.unk0C;
-            actor->unk1D8C = info.unk18;
+            actor->link.unk1D88 = info.unk0C;
+            actor->link.unk1D8C = info.unk18;
         }
     }
     ZoneLinkedUpdate(actor);
@@ -881,8 +886,8 @@ void ZoneLoadAsset(void) {
 // Wires the actor's zone to its own 0x80-node pool and clears the two slots
 // that hold the last hit distance / actor.
 void ZoneActorSetup(Actor* actor) {
-    actor->unk1DA8 = 0;
-    actor->unk1DB8 = -1;
+    actor->link.unk1DA8 = 0;
+    actor->link.unk1DB8 = -1;
     ZoneInit(&actor->zoneList, actor, (IVec3*)&actor->x, actor->zoneBuf, 0x80, 8000.0f);
 }
 
@@ -915,7 +920,7 @@ struct ZoneBoneQuery {
     int unk00;        // 0x00
     short bone;       // 0x04
     char pad06[0x2E];
-    int pos[3];       // 0x34
+    IVec3 pos;        // 0x34
 };
 
 // 0x40A "is this actor visible" query.
@@ -965,11 +970,11 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
     actor->handle(0x400, &reply);
     kind = reply.id >> 24;
     switch (kind) {
-    case 1:
-        if (actor->info != 0 && actor->info->unkC0 == -1) {
+    case 0x13:
+        if (actor->unk128 == 0x276198) {
             return 1;
         }
-        bone = ModelFindBone(actor->unk90, lbl_804D2BC0);
+        bone = ModelFindBone(actor->unkCC, lbl_804D2BC0);
         break;
     case 2:
         if (PlayerInHost(actor) == 0) {
@@ -977,14 +982,14 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
         }
         bone = ModelFindBone(actor->unk54, lbl_804D2BC0);
         break;
-    case 10:
-        bone = -1;
-        break;
-    case 0x13:
-        if (actor->unk128 == 0x276198) {
+    case 1:
+        if (actor->info != 0 && actor->info->unkC0 == -1) {
             return 1;
         }
-        bone = ModelFindBone(actor->unkCC, lbl_804D2BC0);
+        bone = ModelFindBone(actor->unk90, lbl_804D2BC0);
+        break;
+    case 10:
+        bone = -1;
         break;
     default:
         return 1;
@@ -1002,9 +1007,7 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
     } else {
         boneQuery.bone = (short)bone;
         SendMsg(actor->unk38, 0x402, &boneQuery);
-        actorPos.x = boneQuery.pos[0];
-        actorPos.y = boneQuery.pos[1];
-        actorPos.z = boneQuery.pos[2];
+        actorPos = boneQuery.pos;
     }
     if (bone == -1) {
         delta.x = actor->x - zonePos.x;
@@ -1013,15 +1016,15 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
     } else {
         boneQuery.bone = (short)bone;
         SendMsg(actor->unk38, 0x402, &boneQuery);
-        delta.x = boneQuery.pos[0] - zonePos.x;
-        delta.y = boneQuery.pos[1] - zonePos.y;
-        delta.z = boneQuery.pos[2] - zonePos.z;
+        delta.x = boneQuery.pos.x - zonePos.x;
+        delta.y = boneQuery.pos.y - zonePos.y;
+        delta.z = boneQuery.pos.z - zonePos.z;
     }
     fn_800E0CB8(&delta, &delta);
     ActorAim((int*)&aim, (Actor*)&mtx, 1);
     dist = (aim.x * delta.x + aim.y * delta.y + aim.z * delta.z) / 4096;
 
-    if (owner->unk1D68 == 0 && owner->unk1DD0 == 0) {
+    if (owner->link.unk1D68 == 0 && owner->unk1DD0 == 0) {
         int isPlayer = PlayerInHost(owner);
 
         visQuery.actor = actor;
@@ -1032,11 +1035,11 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
         } else {
             visQuery.hash = 0x7C44EC3D;
         }
-        if (visQuery.hash == 0x7C44EC3D && (owner->unk7B4 & 0x80000) != 0 &&
-            (owner->unk7B4 & 0x2000000) == 0) {
-            visible = 0;
-        } else {
+        if (visQuery.hash != 0x7C44EC3D || (owner->unk7B4 & 0x80000) == 0 ||
+            (owner->unk7B4 & 0x2000000) != 0) {
             visible = actor->handle(0x40A, &visQuery);
+        } else {
+            visible = 0;
         }
         if (visible != 0) {
             if (visQuery.result == 0) {
@@ -1048,7 +1051,7 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
         if (visible == 0 && kind != 2 && kind != 0x13) {
             return 1;
         }
-        if (visible != 0 && playerDist < dist && owner->unk1D90 < dist &&
+        if (visible != 0 && playerDist < dist && owner->link.unk1D90 < dist &&
             actor != owner->unk2794 && actor != owner->unk26E4) {
             result = fn_8001F928(owner, (int*)&zonePos, 0x12000000,
                                  (void (*)())ZoneActorFilter, (void**)reply.actor);
@@ -1062,14 +1065,14 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
                 } else if (kind == 2) {
                     owner->unk1DC4 = 1;
                 }
-                owner->unk1DA4 = 1;
-                owner->unk1D90 = dist;
-                owner->unk1D68 = actor;
-                owner->unk1D88 = reply.unk0C;
+                owner->link.unk1DA4 = 1;
+                owner->link.unk1D90 = dist;
+                owner->link.unk1D68 = actor;
+                owner->link.unk1D88 = reply.unk0C;
                 dy = (float)actor->y - place->pos.y;
                 dx = (float)actor->x - place->pos.x;
                 dz = (float)actor->z - place->pos.z;
-                owner->unk1D84 = dy * dy + dx * dx + dz * dz;
+                owner->link.unk1D84 = dy * dy + dx * dx + dz * dz;
             }
         }
     }
@@ -1088,15 +1091,15 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
     if ((kind == 0x13 || kind == 2) && visQuery.result != 0) {
         int limit = (int)(lbl_804D7034 - lbl_804D7034 * (lbl_804D2BC8 / lbl_804D7038));
 
-        if (dist > limit && dist > owner->unk1DB0 &&
+        if (dist > limit && dist > owner->link.unk1DB0 &&
             actor != owner->unk2794 && actor != owner->unk26E4) {
             if (queried == 0) {
                 result = fn_8001F928(owner, (int*)&zonePos, 0x12000000,
                                      (void (*)())ZoneActorFilter, (void**)reply.actor);
             }
             if (result == 0) {
-                owner->unk1DB0 = dist;
-                owner->unk1DAC = actor;
+                owner->link.unk1DB0 = dist;
+                owner->link.unk1DAC = actor;
             }
         }
     }
@@ -1189,24 +1192,24 @@ struct ZoneNameMsg {
     const char* name;    // 0x04
 };
 
-// Per-frame update of the actor the zone is linked to (owner->unk1D68): checks
+// Per-frame update of the actor the zone is linked to (owner->link.unk1D68): checks
 // visibility, the current hit distance and the name-based exclusions, then
 // remembers the accepted target.
 void ZoneLinkedUpdate(Actor* owner) {
     ZoneOwnerIds* ids;
     ZoneVisQuery vis;
     Actor* target;
+    ZoneLink* link;
     int isPlayer;
     int id;
     int name;
-    float limit;
     float focus;
     float scale;
     float dist;
     float ratio;
-    float distSq;
 
-    target = owner->unk1D68;
+    target = owner->link.unk1D68;
+    link = &owner->link;
     if (target == 0) {
         return;
     }
@@ -1219,28 +1222,27 @@ void ZoneLinkedUpdate(Actor* owner) {
     } else {
         vis.hash = 0x7C44EC3D;
     }
-    owner->unk1DB4 = -1;
-    owner->unk1DA0 = 0;
-    if (vis.hash == 0x7C44EC3D && (owner->unk7B4 & 0x80000) != 0 &&
-        (owner->unk7B4 & 0x2000000) == 0) {
-        owner->unk1D94 = 0;
+    link->unk1DB4 = -1;
+    link->unk1DA0 = 0;
+    if (vis.hash != 0x7C44EC3D || (owner->unk7B4 & 0x80000) == 0 ||
+        (owner->unk7B4 & 0x2000000) != 0) {
+        link->unk1D94 = target->handle(0x40A, &vis);
     } else {
-        owner->unk1D94 = target->handle(0x40A, &vis);
+        link->unk1D94 = 0;
     }
-    if (owner->unk1D94 == 0) {
+    if (link->unk1D94 == 0) {
         return;
     }
     if (vis.result != 0) {
-        owner->unk1D9C = (int)vis.result;
+        link->unk1D9C = (int)vis.result;
     }
-    if (owner->unk1DB4 == -1 && owner->unk1DA0 == 0 && vis.result == 0) {
-        owner->unk1D94 = 0;
+    if (link->unk1DB4 == -1 && link->unk1DA0 == 0 && vis.result == 0) {
+        link->unk1D94 = 0;
         return;
     }
-    if (owner->unk1DA4 == 1) {
-        limit = (float)owner->unk1D90;
-        if (limit < fn_800E797C(owner, owner->unk1D9C)) {
-            owner->unk1D94 = 0;
+    if (link->unk1DA4 == 1) {
+        if (fn_800E797C(owner, link->unk1D9C) > (float)link->unk1D90) {
+            link->unk1D94 = 0;
             return;
         }
     }
@@ -1249,10 +1251,10 @@ void ZoneLinkedUpdate(Actor* owner) {
     if (scale < focus) {
         scale = focus;
     }
-    dist = fn_800E7D38(owner, owner->unk1D9C);
+    dist = fn_800E7D38(owner, link->unk1D9C);
     ratio = dist / scale;
-    distSq = ratio * ratio;
-    if (owner->unk1DA4 == 1) {
+    ratio *= ratio;
+    if (link->unk1DA4 == 1) {
         ZonePlaceMtx mtx;
         ZoneSeg seg;
         ZoneKindReply reply;
@@ -1264,7 +1266,7 @@ void ZoneLinkedUpdate(Actor* owner) {
 
         place = fn_800C6448();
         PlacementToMatrix((Mtx34*)&mtx, place);
-        query.target = (ZoneDistTarget*)&owner->unk1D64;
+        query.target = (ZoneDistTarget*)&link->unk1D64;
         query.x = (float)mtx.pos[0];
         query.y = (float)mtx.pos[1];
         query.z = (float)mtx.pos[2];
@@ -1273,14 +1275,14 @@ void ZoneLinkedUpdate(Actor* owner) {
         target->handle(0x400, &reply);
         kind = reply.id >> 24;
         switch (kind) {
-        case 1:
-            bone = ModelFindBone(target->unk90, lbl_804D2BC0);
+        case 0x13:
+            bone = ModelFindBone(target->unkCC, lbl_804D2BC0);
             break;
         case 2:
             bone = ModelFindBone(target->unk54, lbl_804D2BC0);
             break;
-        case 0x13:
-            bone = ModelFindBone(target->unkCC, lbl_804D2BC0);
+        case 1:
+            bone = ModelFindBone(target->unk90, lbl_804D2BC0);
             break;
         default:
             bone = 1;
@@ -1299,24 +1301,24 @@ void ZoneLinkedUpdate(Actor* owner) {
             seg.from.x = mtx.pos[0];
             seg.from.y = mtx.pos[1];
             seg.from.z = mtx.pos[2];
-            seg.to.x = boneQuery.pos[0];
-            seg.to.y = boneQuery.pos[1];
-            seg.to.z = boneQuery.pos[2];
+            seg.to.x = boneQuery.pos.x;
+            seg.to.y = boneQuery.pos.y;
+            seg.to.z = boneQuery.pos.z;
         }
         fn_8001F928(owner, (int*)&seg, 0x12000000, (void (*)())ZoneDistFilter,
                     (void**)&query);
     }
-    if (owner->unk1D84 > distSq) {
-        owner->unk1D94 = 0;
-        owner->unk1D98 = 1;
+    if (link->unk1D84 > ratio) {
+        link->unk1D94 = 0;
+        link->unk1D98 = 1;
         return;
     }
     ids = (ZoneOwnerIds*)owner->unk1288;
-    id = owner->unk1D9C;
+    id = link->unk1D9C;
     if (id == ids->unk4C || id == ids->unk04 || id == ids->unk7C ||
         id == ids->unk94) {
         if (owner->unk2798 != -1 || 0.0f != owner->unk2648) {
-            owner->unk1D94 = 0;
+            link->unk1D94 = 0;
             return;
         }
     }
@@ -1327,17 +1329,17 @@ void ZoneLinkedUpdate(Actor* owner) {
             ZoneQueryName(owner->unk38, 0x2DA8293C, &name);
             if (fn_800F7C64((const char*)name, 0x1F5A5ED3) == 0 &&
                 fn_800FC3B8(0x11) == 0) {
-                owner->unk1D94 = 0;
+                link->unk1D94 = 0;
                 return;
             }
             SendMsg(target->unk38, 0x6705, &msg);
             if (fn_800F7C64(msg.name, 0xDC95C315) != 0) {
-                owner->unk1D94 = 0;
+                link->unk1D94 = 0;
                 return;
             }
         }
     }
-    owner->unk1DB8 = owner->unk1DB4;
+    link->unk1DB8 = link->unk1DB4;
 }
 
 int ModelBoneName(int model, int bone);            // 0x80018834
