@@ -1481,10 +1481,10 @@ int ZoneLineFilter(ZoneLineEntry* entry, ZoneLineQuery* query) {
     actor = entry->actor;
     if (actor != 0) {
     x = (float)entry->x;
-    dx = x - query->x;
     y = (float)entry->y;
-    dy = y - query->y;
     z = (float)entry->z;
+    dx = x - query->x;
+    dy = y - query->y;
     dz = z - query->z;
     dist = dx * dx + dy * dy + dz * dz;
     actorReply.actor = actor;
