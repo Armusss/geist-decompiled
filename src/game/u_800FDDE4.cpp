@@ -463,8 +463,8 @@ static inline void HudExpireEntry(int slot, int num) {
     if (slot >= 0 && slot < 4) {
         HudSlot* s = &lbl_8045D9F0[slot];
 
-        if (s->entries[num - 1].state == 1) {
-            s->entries[num - 1].state = 0;
+        if (lbl_8045D9F0[slot].entries[num - 1].state == 1) {
+            lbl_8045D9F0[slot].entries[num - 1].state = 0;
         }
         for (j = num; j < 4; j++) {
             memcpy(&s->entries[j - 1], &s->entries[j], sizeof(HudSlotEntry));
@@ -508,6 +508,35 @@ static inline u32 HudHashText(const char* text, int len) {
     return hash % 0xFFFFFFFFu;
 }
 
+// The entry a message goes to: -1 when its hash is already shown, else one whose timer ran out,
+// else the last one after shifting the others down. Evidence: retail leaves this block through
+// `li r6,-1` / `li r6,3` branches to one join, in all three message adders.
+static inline int HudPickEntry(int slot, int hash) {
+    int idx = -1;
+    int i;
+    HudSlot* s = &lbl_8045D9F0[slot];
+
+    for (i = 0; i < 4; i++) {
+        HudSlotEntry* e = &s->entries[i];
+
+        if (hash == e->hash) {
+            return -1;
+        }
+        if (idx < 0 && e->timer <= 0.0f) {
+            idx = i;
+        }
+    }
+    // Retail tests only the loop counter here, not idx.
+    if (i == 4) {
+        HudExpireEntry(slot, 1);
+        return 3;
+    }
+    if (lbl_8045D9F0[slot].entries[idx].state == 1) {
+        lbl_8045D9F0[slot].entries[idx].state = 0;
+    }
+    return idx;
+}
+
 // Adds a message with an explicit character count to one HUD slot: hashes the text,
 // reuses an entry whose timer expired, ignores a message whose hash is already shown,
 // and shifts the entries down when none has expired (the new message then takes the
@@ -515,7 +544,6 @@ static inline u32 HudHashText(const char* text, int len) {
 void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b, float scale) {
     int hash;
     int idx;
-    int i;
     int n = (int)len;
 
     if (text == 0 || slot < 0 || slot >= 4) {
@@ -523,32 +551,12 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
     }
     hash = HudHashText(text, n);
 
-    idx = -1;
+    idx = HudPickEntry(slot, hash);
+    if (idx < 0) {
+        return;
+    }
     {
         HudSlot* s = &lbl_8045D9F0[slot];
-
-        for (i = 0; i < 4; i++) {
-            HudSlotEntry* e = &s->entries[i];
-
-            if (hash == e->hash) {
-                idx = -1;
-                break;
-            }
-            if (idx < 0 && e->timer <= 0.0f) {
-                idx = i;
-            }
-        }
-        if (i == 4) {
-            if (idx < 0) {
-                HudExpireEntry(slot, 1);
-                idx = 3;
-            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
-                lbl_8045D9F0[slot].entries[idx].state = 0;
-            }
-        }
-        if (idx < 0) {
-            return;
-        }
         memcpy(s->entries[idx].text, text, 0xAE);
         lbl_8045D9F0[slot].entries[idx].textHandle = (int)len;   // 0xCC: explicit character count
         lbl_8045D9F0[slot].entries[idx].timer = 3000.0f;
@@ -567,39 +575,18 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
 void HudMessage(int slot, const char* text, float r, float g, float b) {
     int hash;
     int idx;
-    int i;
 
     if (text == 0 || slot < 0 || slot >= 4) {
         return;
     }
     hash = HudHashText(text, strlen(text));
 
-    idx = -1;
+    idx = HudPickEntry(slot, hash);
+    if (idx < 0) {
+        return;
+    }
     {
         HudSlot* s = &lbl_8045D9F0[slot];
-
-        for (i = 0; i < 4; i++) {
-            HudSlotEntry* e = &s->entries[i];
-
-            if (hash == e->hash) {
-                idx = -1;
-                break;
-            }
-            if (idx < 0 && e->timer <= 0.0f) {
-                idx = i;
-            }
-        }
-        if (i == 4) {
-            if (idx < 0) {
-                HudExpireEntry(slot, 1);
-                idx = 3;
-            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
-                lbl_8045D9F0[slot].entries[idx].state = 0;
-            }
-        }
-        if (idx < 0) {
-            return;
-        }
         {
             HudSlotEntry* e = &s->entries[idx];
 
@@ -622,39 +609,18 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
 void HudMessagePush(int slot, const char* text, float r, float g, float b, float scale) {
     int hash;
     int idx;
-    int i;
 
     if (text == 0 || slot < 0 || slot >= 4) {
         return;
     }
     hash = HudHashText(text, strlen(text));
 
-    idx = -1;
+    idx = HudPickEntry(slot, hash);
+    if (idx < 0) {
+        return;
+    }
     {
         HudSlot* s = &lbl_8045D9F0[slot];
-
-        for (i = 0; i < 4; i++) {
-            HudSlotEntry* e = &s->entries[i];
-
-            if (hash == e->hash) {
-                idx = -1;
-                break;
-            }
-            if (idx < 0 && e->timer <= 0.0f) {
-                idx = i;
-            }
-        }
-        if (i == 4) {
-            if (idx < 0) {
-                HudExpireEntry(slot, 1);
-                idx = 3;
-            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
-                lbl_8045D9F0[slot].entries[idx].state = 0;
-            }
-        }
-        if (idx < 0) {
-            return;
-        }
         {
             HudSlotEntry* e = &s->entries[idx];
 
