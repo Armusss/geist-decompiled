@@ -664,6 +664,7 @@ int StoneMenStateMessage(int msg, void* owner)
     Vec3 vec;
     Vec3 rel;
     Player* player;
+    float near;
     float f31;
     float f30;
     float f29;
@@ -740,7 +741,7 @@ int StoneMenStateMessage(int msg, void* owner)
                         0.0f, 0.0f, 0, lbl_804DAFC8, lbl_804DAFCC, -1.0f);
         }
         player = GetPlayer();
-        float near = lbl_804D3B94;
+        near = lbl_804D3B94;
         rel.x = player->x - vec.x;
         rel.y = player->y - vec.y;
         rel.z = player->z - vec.z;

@@ -2933,6 +2933,23 @@ struct EmitterChannel {
     u8 pad84[8];
 };
 
+// Per-channel pad runtime state (0x8C bytes per channel).
+struct PadRuntimeChannel {
+    int active;                 // 0x00
+    int count[24];              // 0x04  hold counters: 0-6 face, 8-13 shoulder, 14-21 stick repeat, 22-23 triggers
+    float stickX;               // 0x64
+    float stickY;               // 0x68
+    float subStickX;            // 0x6C
+    float subStickY;            // 0x70
+    u8 pad74[8];                // 0x74
+    float triggerR;             // 0x7C
+    float triggerL;             // 0x80
+    u8 trigA[2];                // 0x84
+    u8 pad86[2];                // 0x86
+    u8 trigB[2];                // 0x88
+    u8 pad8A[2];                // 0x8A
+};
+
 // One 0x60-byte curve table handed to fn_800DD714.
 struct EmitterCurveTable {
     float value[24];
@@ -3697,7 +3714,8 @@ int PadButtonForAction(int player, int mode, int action)
 int PadButtonState(int player, int button)
 {
     if (button < 0x18) {
-        return *(int*)((u8*)lbl_80452560 + player * 0x8C + 4 + button * 4);
+        PadRuntimeChannel* pads = (PadRuntimeChannel*)lbl_80452560;
+        return pads[player].count[button];
     }
     return 0;
 }
@@ -3729,22 +3747,6 @@ int PadFindPressedPlayer(int mode, int action)
     return -1;
 }
 
-// Per-channel pad runtime state (0x8C bytes per channel).
-struct PadRuntimeChannel {
-    int active;                 // 0x00
-    int count[24];              // 0x04  hold counters: 0-6 face, 8-13 shoulder, 14-21 stick repeat, 22-23 triggers
-    float stickX;               // 0x64
-    float stickY;               // 0x68
-    float subStickX;            // 0x6C
-    float subStickY;            // 0x70
-    u8 pad74[8];                // 0x74
-    float triggerR;             // 0x7C
-    float triggerL;             // 0x80
-    u8 trigA[2];                // 0x84
-    u8 pad86[2];                // 0x86
-    u8 trigB[2];                // 0x88
-    u8 pad8A[2];                // 0x8A
-};
 
 // Whether any of a live channel's 24 buttons was pressed this frame.
 static inline int PadChannelPressed(int channel)

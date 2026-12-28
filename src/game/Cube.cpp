@@ -1312,7 +1312,8 @@ extern "C" void fn_80007400(int count, UnitRect* rects) {
     }
 }
 // Draws count black line segments (two points each) over the screen.
-extern "C" void fn_8000761C(int count, float (*points)[2]) {
+extern "C" void fn_8000761C(int count, void* data) {
+    float (*points)[2] = (float (*)[2])data;
     GfxSetVtxDesc(2);
     GfxSetMaterial(0);
     fn_80008D10();
@@ -1782,7 +1783,6 @@ extern "C" float fn_80009398(float value, int id) {
     return 0.0f;
 }
 
-// GfxSetting: gets (value -2) or sets one of the renderer's settings.
 // Keeps the field of view, scaled by the aspect, under 159 degrees (retail: `bge` over a branch).
 static inline float LimitFov(float fov) {
     if (fov * gAspectScale < 159.0f) {
@@ -1791,6 +1791,7 @@ static inline float LimitFov(float fov) {
     return 159.0f / gAspectScale;
 }
 
+// GfxSetting: gets (value -2) or sets one of the renderer's settings.
 extern "C" int fn_800094D8(int id, int value) {
     switch (id) {
     case 6:

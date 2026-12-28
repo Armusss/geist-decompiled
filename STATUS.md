@@ -2111,3 +2111,21 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
   fn_80021284, SysCheckMemory, ObjMenuAdvance, SplineSetup, fn_802D02EC (14, clamp forms worse),
   BitsetAllocIndices, ClearEntryFlags, fn_8012DC68, RicoUpdateState4, PossessableMsg (a helper re-reading the actor
   gave 331 -> 159 but only +0.04 fuzzy on weak evidence: not kept).
+
+### 2026-12-28 opus-1 p135 (Sonnet 5.6 worker; Phase 2, close the gaps; no unit flipped)
+- Match: u_800D32E8 PadButtonState (PadRuntimeChannel pointer, pads[player].count[button]), Cube fn_8000761C (`void*`
+  data with a typed float(*)[2] copy), u_800D14A8 ZoneLineFilter (convert x, y, z first, then the three deltas).
+- u_800D14A8 ZoneDashUpdate 318 -> 233 diffs, fuzzy 86.4 -> 97.6: the line is two int points (ZoneLineSeg) plus a
+  separate ZoneLineQuery; ZoneRefInfo is 0x20; the int matrix is [4][3]; ZoneWalkNodes is called out of line
+  (scoped auto_inline off); ZoneSendEvent inline for the 0xC14 message. Left: actor/saved in r31/r30 swapped.
+- u_801D0C18 fn_801D1D3C 37 -> 25, fn_801D12D8 42 -> 24 (LightTurnOn inline). objdiff fuzzy of fn_801D1D3C
+  98.7 -> 95.2 although the strict count fell.
+- Small gains: ExtrasHudDraw 9 -> 3, TurfFileHandler 29 -> 23, StoneMenStateMessage 44 -> 41, MtxSetAxisAngle
+  23 -> 21. ExtrasModelShow: retail passes alpha without clrlwi (int parameter?), not renamed (neither reaches 0).
+- FearActor fn_800503A8: `scale = value; scale = Max(scale, level);` gives 132 -> 18 and retail size but fuzzy
+  99.58 -> 99.09, reverted.
+- No change or worse (reverted): AnimBankGetSetCount, fn_800A1BC8, AnimBankActivate, SkinnedActorUpdateModel,
+  fn_80060B7C, fn_80060CF0, fn_8004F5C0, fn_80060E94, fn_800B21EC, fn_80037EC0, TextureFileLoad,
+  ItemStorePickRandomHandle, ItemStorePickClosestHandle, HostRideMsg, HostRideBMsg, fn_800E8760,
+  HostFollowTargetDirection, MirrorObjRegister, GfxFrameBegin, ActorAimOffset3D, HudNotifyBar,
+  FxEmitterStateUpdate, RepelPush, fn_80229838, ItemSetupNearest, fn_80159D48, fn_801E3F5C.

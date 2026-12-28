@@ -649,8 +649,8 @@ int TurfFileHandler(void* data, int size, void* unused) {
         lbl_804D416C[i].handles = (int*)(lbl_804D4178 + (int)lbl_804D416C[i].handles * 4);
     }
     for (int j = 0; j < lbl_804D4180; j++) {
-        int* r = (int*)((u8*)lbl_804D4170 + j * 0x20 + 0x18);
-        *r = lbl_804D4174 + *r * 2;
+        ((TurfRegion*)lbl_804D4170)[j].indices =
+            (s16*)(lbl_804D4174 + (int)((TurfRegion*)lbl_804D4170)[j].indices * 2);
     }
     if (lbl_804D4168[5] == 0) {
         for (int k = 0; k < lbl_804D417C; k++) {
