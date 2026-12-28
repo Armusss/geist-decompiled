@@ -920,7 +920,7 @@ struct ZoneBoneQuery {
     int unk00;        // 0x00
     short bone;       // 0x04
     char pad06[0x2E];
-    int pos[3];       // 0x34
+    IVec3 pos;        // 0x34
 };
 
 // 0x40A "is this actor visible" query.
@@ -970,11 +970,11 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
     actor->handle(0x400, &reply);
     kind = reply.id >> 24;
     switch (kind) {
-    case 1:
-        if (actor->info != 0 && actor->info->unkC0 == -1) {
+    case 0x13:
+        if (actor->unk128 == 0x276198) {
             return 1;
         }
-        bone = ModelFindBone(actor->unk90, lbl_804D2BC0);
+        bone = ModelFindBone(actor->unkCC, lbl_804D2BC0);
         break;
     case 2:
         if (PlayerInHost(actor) == 0) {
@@ -982,14 +982,14 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
         }
         bone = ModelFindBone(actor->unk54, lbl_804D2BC0);
         break;
-    case 10:
-        bone = -1;
-        break;
-    case 0x13:
-        if (actor->unk128 == 0x276198) {
+    case 1:
+        if (actor->info != 0 && actor->info->unkC0 == -1) {
             return 1;
         }
-        bone = ModelFindBone(actor->unkCC, lbl_804D2BC0);
+        bone = ModelFindBone(actor->unk90, lbl_804D2BC0);
+        break;
+    case 10:
+        bone = -1;
         break;
     default:
         return 1;
@@ -1007,9 +1007,7 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
     } else {
         boneQuery.bone = (short)bone;
         SendMsg(actor->unk38, 0x402, &boneQuery);
-        actorPos.x = boneQuery.pos[0];
-        actorPos.y = boneQuery.pos[1];
-        actorPos.z = boneQuery.pos[2];
+        actorPos = boneQuery.pos;
     }
     if (bone == -1) {
         delta.x = actor->x - zonePos.x;
@@ -1018,9 +1016,9 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
     } else {
         boneQuery.bone = (short)bone;
         SendMsg(actor->unk38, 0x402, &boneQuery);
-        delta.x = boneQuery.pos[0] - zonePos.x;
-        delta.y = boneQuery.pos[1] - zonePos.y;
-        delta.z = boneQuery.pos[2] - zonePos.z;
+        delta.x = boneQuery.pos.x - zonePos.x;
+        delta.y = boneQuery.pos.y - zonePos.y;
+        delta.z = boneQuery.pos.z - zonePos.z;
     }
     fn_800E0CB8(&delta, &delta);
     ActorAim((int*)&aim, (Actor*)&mtx, 1);
@@ -1037,11 +1035,11 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
         } else {
             visQuery.hash = 0x7C44EC3D;
         }
-        if (visQuery.hash == 0x7C44EC3D && (owner->unk7B4 & 0x80000) != 0 &&
-            (owner->unk7B4 & 0x2000000) == 0) {
-            visible = 0;
-        } else {
+        if (visQuery.hash != 0x7C44EC3D || (owner->unk7B4 & 0x80000) == 0 ||
+            (owner->unk7B4 & 0x2000000) != 0) {
             visible = actor->handle(0x40A, &visQuery);
+        } else {
+            visible = 0;
         }
         if (visible != 0) {
             if (visQuery.result == 0) {
@@ -1303,9 +1301,9 @@ void ZoneLinkedUpdate(Actor* owner) {
             seg.from.x = mtx.pos[0];
             seg.from.y = mtx.pos[1];
             seg.from.z = mtx.pos[2];
-            seg.to.x = boneQuery.pos[0];
-            seg.to.y = boneQuery.pos[1];
-            seg.to.z = boneQuery.pos[2];
+            seg.to.x = boneQuery.pos.x;
+            seg.to.y = boneQuery.pos.y;
+            seg.to.z = boneQuery.pos.z;
         }
         fn_8001F928(owner, (int*)&seg, 0x12000000, (void (*)())ZoneDistFilter,
                     (void**)&query);
