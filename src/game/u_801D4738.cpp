@@ -1238,7 +1238,7 @@ static inline void ContactNote(PhysObj* o, dxBody* body, Geom* other, const Cont
                 o->normal.z = con->normal[2];
             }
             float speed = ContactClamp(LenSq(v), 1.0f, 40.0f);
-            o->strength = ContactClamp(0.1010101f * speed - 0.01010101f, 0.0f, 1.0f);
+            o->strength = ContactClamp(0.10101011f * speed - 0.01010101f, 0.0f, 1.0f);
         } else {
             o->hits <<= 1;
             o->hits |= 1;

@@ -401,7 +401,7 @@ extern "C" void fn_801D1054(Actor* actor, float dt) {
         }
     } else {
         f->outTime += dt;
-        if (f->outTime > 6000.0f) {
+        if (f->outTime > 5000.0f) {
             for (i = 0; i < 4; i++) {
                 EmitterDestroy(f->emitters[i]);
             }

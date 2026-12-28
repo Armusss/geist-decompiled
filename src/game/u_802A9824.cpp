@@ -326,6 +326,7 @@ int fn_800BF2D0(Vec3* v);
 extern int lbl_804D38B0;         // gAllyReact0
 extern int lbl_804D38B4;         // gAllyReact1
 extern float lbl_804D38D4;         // gAllyTime
+extern float lbl_804D38D8;         // distance within which AllyPickFilter rejects an actor
 extern float lbl_804D38DC;         // gAllyNear
 extern float lbl_804D38B8;
 extern float lbl_804D38BC;
@@ -1821,7 +1822,7 @@ bool AllyPickFilter(int id, Actor* self) {
     if (SendMsg(id, 0x400, &info) == 0 || info.actor == NULL) {
         return 0;
     }
-    return !(OwnerValue((Owner*)self, info.actor) < 4000.0f);
+    return !(OwnerValue((Owner*)self, info.actor) < lbl_804D38D8);
 }
 
 int AllyNearCallback(void* aArg, Actor* b) {

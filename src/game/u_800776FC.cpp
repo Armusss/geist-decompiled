@@ -2502,9 +2502,9 @@ int ParticleStep(float dt, Particle* p, u32 mask) {
         rot.x = p->spin.x * dt + p->rot.x;
         rot.y = p->spin.y * dt + p->rot.y;
         rot.z = p->spin.z * dt + p->rot.z;
-        rot.x = (float)fmod(2048.0f + rot.x, 5.5) - 2048.0f;
-        rot.y = (float)fmod(2048.0f + rot.y, 5.5) - 2048.0f;
-        rot.z = (float)fmod(2048.0f + rot.z, 5.5) - 2048.0f;
+        rot.x = (float)fmod(2048.0f + rot.x, 4096.0) - 2048.0f;
+        rot.y = (float)fmod(2048.0f + rot.y, 4096.0) - 2048.0f;
+        rot.z = (float)fmod(2048.0f + rot.z, 4096.0) - 2048.0f;
     } else {
         rot.x = p->rot.x;
         rot.y = p->rot.y;

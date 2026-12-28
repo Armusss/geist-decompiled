@@ -8209,7 +8209,7 @@ static inline int AddTrail(Actor* p, const int* node, int segments, u8 r, u8 g, 
 {
     TrailDesc d;
     d.owner = p->mId;
-    d.width = 48.0f;
+    d.width = 49.0f;
     d.unk14 = -4.0f;
     d.unk20 = 0.01f;
     d.unk24 = -5.0f;
