@@ -222,6 +222,32 @@ int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
     return 0;
 }
 
+// HUD slot of a handle; a type 0x13 handle that is not listed is looked up again through the handle
+// fn_80153B9C returns, as long as that is a player nobody possesses. -1 when not found.
+// Evidence for the helper: the search loop leaves with a branch of its own (a return), and the retry
+// re-enters it with the new handle in the argument register.
+static inline int HudSlotOfHandle(int handle) {
+    for (;;) {
+        for (int i = 0; i < lbl_8039E748.count; i++) {
+            if (lbl_8039E748.handles[i] == handle) {
+                return i;
+            }
+        }
+        if ((int)((u32)handle >> 24) != 0x13) {
+            break;
+        }
+        int next = fn_80153B9C();
+        if ((int)((u32)next >> 24) != 2) {
+            break;
+        }
+        if (*(int*)(PlayerGetPossessor(next) + 0x2740) != 0) {
+            break;
+        }
+        handle = next;
+    }
+    return -1;
+}
+
 // Answers a HUD query command by writing the requested value into the message.
 int HudMsgQuery(void* state, void* msg) {
     HudState* s = (HudState*)state;
@@ -254,25 +280,9 @@ int HudMsgQuery(void* state, void* msg) {
     case 0x6B6D9FD6:
         m->value = lbl_8039E748.arr108[(u32)m->value >> 16];
         return 1;
-    case 0x0E4043D9: {
-        int v = m->value;
-        int i;
-
-        do {
-            i = 0;
-            for (int n = 0; n < lbl_8039E748.count; n++, i++) {
-                if (lbl_8039E748.handles[n] == v) {
-                    goto found;
-                }
-            }
-        } while ((int)((u32)v >> 24) == 0x13 &&
-                 ((v = fn_80153B9C()), (int)((u32)v >> 24) == 2) &&
-                 (*(int*)(PlayerGetPossessor((int)v) + 0x2740) == 0));
-        i = -1;
-    found:
-        m->value = lbl_8039E748.arr108[i];
+    case 0x0E4043D9:
+        m->value = lbl_8039E748.arr108[HudSlotOfHandle(m->value)];
         return 1;
-    }
     case 0x67FFEA96:
         m->value = lbl_8039E748.field128;
         return 1;
