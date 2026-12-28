@@ -428,17 +428,18 @@ int EmitterSetEnabled(u32 handle, int on)
 // Attach an emitter asset (looked up by the hashed name) to an actor via
 // message 0x415. The message block carries the owner id and the asset.
 inline u32 StrHashKey(const char* s) {
-    const char* p;
+    int i;
     u32 h;
 
     if (s == 0) {
         return 0;
     }
     h = 0;
-    for (p = s; *p != 0; p++) {
-        h = h * 31 + (unsigned char)toupper(*p);
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
     }
-    h = h % 0xFFFFFFFF;
+    h %= 0xFFFFFFFF;
     return h;
 }
 
