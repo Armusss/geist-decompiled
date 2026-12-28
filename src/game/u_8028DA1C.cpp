@@ -965,9 +965,15 @@ float HostDriveSnap(Actor* a, float* out) {
         axis[2] = a->z - t->z;
         along = (dir[0] * (float)axis[0] + dir[1] * (float)axis[1] + dir[2] * (float)axis[2]) /
                 (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
-        out[0] = (dir[0] * along + (float)t->x) - a->fx;
-        out[1] = (dir[1] * along + (float)t->y) - a->fy;
-        out[2] = (dir[2] * along + (float)t->z) - a->fz;
+        dir[0] *= along;
+        dir[1] *= along;
+        dir[2] *= along;
+        float px = dir[0] + (float)t->x;
+        float py = dir[1] + (float)t->y;
+        float pz = dir[2] + (float)t->z;
+        out[0] = px - a->fx;
+        out[1] = py - a->fy;
+        out[2] = pz - a->fz;
         len = fn_800E1020(out);
         if (len > 1.1920928955078125e-07f) {
             fn_800E1098(out, out, 0.0010000000474974513f * (a->f2AC * a->dt));
