@@ -1176,6 +1176,11 @@ game/u_801F1798.cpp:
 
 game/u_801F2DA4.cpp:
 	.text       start:0x801F2DA4 end:0x801F676C
+	.rodata     start:0x80349140 end:0x803491A0
+	.data       start:0x803B9B30 end:0x803B9C38
+	.sdata      start:0x804D3338 end:0x804D3340
+	.sbss       start:0x804D52B0 end:0x804D52B8
+	.sdata2     start:0x804D8FD8 end:0x804D9018
 
 game/u_801F676C.cpp:
 	.text       start:0x801F676C end:0x801F7F48

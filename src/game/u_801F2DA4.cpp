@@ -247,8 +247,8 @@ struct Bone;
 extern void BoneWorldMatrix(Mtx34* out, const Bone* bone, const float* pos);
 extern void ActorPlayAnim(int h, u32 hash, int h2);
 extern int SendMsgOut(int to, int msg, void* data);
-extern int lbl_804D3338;      // sFearUnk
-extern int lbl_804D333C;     // sFearBone
+int lbl_804D3338 = -1;  // sFearUnk
+int lbl_804D333C = -1;  // sFearBone
 
 int FearUpdate(void* owner);
 int FearSmHandlerA(int msg, void* p);
@@ -273,6 +273,11 @@ int FearEnterState3(Actor* a);
 int FearEnterState2(Actor* a);
 int FearEnterState1(Actor* a);
 int FearEnterState0(Actor* a);
+
+// A random number from 0 to 1 (retail pools 32767 before the constants of its users, as an inline does).
+inline float RandUnit() {
+    return (float)rand() / 32767.0f;
+}
 
 // The states (0x803b9b30).
 static StateDef gFearStates[11] = {
@@ -534,7 +539,7 @@ static inline void FearCreate(void* arg) {
             b->next = 2;
             b->anim = -1;
             b->flags = 0;
-            b->timer = 3000.0f * ((float)rand() / 32767.0f) + 2000.0f;
+            b->timer = 3000.0f * RandUnit() + 2000.0f;
             b->timer2 = 0.0f;
             b->pendingMsg = -1;
             b->pendingData = 0;
@@ -930,7 +935,7 @@ int FearEnterState3(Actor* a) {
     b->state = 3;
     b->next = 2;
     a->unk26C = 0;
-    b->timer = 3000.0f * ((float)rand() / 32767.0f) + 2000.0f;
+    b->timer = 3000.0f * RandUnit() + 2000.0f;
     b->flags |= 4;
     FearPlayAnim(a, 0, 9);
     return 1;
