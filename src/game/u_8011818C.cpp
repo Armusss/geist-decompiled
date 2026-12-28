@@ -714,6 +714,15 @@ static inline int ItemCanSeeTarget(EventOwner* owner, Msg400* reply)
     return fn_8001F928(owner, &pos, 0x5000A200, filter, target);
 }
 
+// Returns 1 when the owner's item may change state right now: the player's
+// stat roll and the item's condition allow it.
+static inline int ItemCanUse(EventOwner* owner)
+{
+    int percent = (int)StatGet(0x7BFB940D, 0, HandleToPlayer(OwnerId((Owner*)owner)));
+
+    return ItemUseRoll(owner, percent);
+}
+
 // Handles an item-action event for the actor that owns the item. Returns 1
 // when the event is consumed, 0 when the caller keeps it.
 int HandleItemActionEvent(void* arg)
@@ -774,16 +783,11 @@ int HandleItemActionEvent(void* arg)
         return 1;
     case 0x5A19E256:
     case 0x3529A482:
-    case 0x64F367A2: {
-        int percent =
-            (int)StatGet(0x7BFB940D, 0, HandleToPlayer(OwnerId((Owner*)owner)));
-
-        if (ItemUseRoll(owner, percent) &&
-            owner->f904 > 0.75f * owner->state->f64) {
+    case 0x64F367A2:
+        if (ItemCanUse(owner) && owner->f904 > 0.75f * owner->state->f64) {
             return 1;
         }
         break;
-    }
     }
 
     if (OwnerValue((Owner*)owner, reply.actor) <= 500.0f) {
@@ -2079,20 +2083,6 @@ static inline int ItemStateFromKind(EventOwner* owner)
     return 4;
 }
 
-// Returns 1 when the owner's item may change state right now: the player's
-// stat roll and the item's condition allow it.
-static inline int ItemCanUse(void* arg)
-{
-    EventOwner* owner = (EventOwner*)arg;
-    int percent;
-    int handle;
-
-    fn_800A3A40(owner);
-    handle = fn_800FD720();
-    percent = (int)fn_80120C14(0x7BFB940D, 0, handle);
-    return ItemUseRoll(owner, percent);
-}
-
 // Picks the item state id the owner's item should be in right now: the item's
 // condition and kind decide it while the item-select screen is closed, the
 // carried item and the player's stat otherwise.
@@ -2113,7 +2103,7 @@ int ItemSelectState(void* arg)
     }
     if (QueryName(0x4B000000, 0x9C3599CE) == 0 ||
         (owner->itemState != 0 && ItemHasKnownState(owner))) {
-        if (!ItemCanUse(arg)) {
+        if (!ItemCanUse(owner)) {
             return 0xC;
         }
         if (kind < 4 && (fn_800B1ED4(owner, kind) & 0x80) != 0) {
@@ -2130,7 +2120,7 @@ int ItemSelectState(void* arg)
         }
         return fn_8011D610(owner, handle);
     }
-    if (ItemCanUse(arg)) {
+    if (ItemCanUse(owner)) {
         if (kind < 4 && (fn_800B1ED4(owner, kind) & 0x80) != 0) {
             return 7;
         }
