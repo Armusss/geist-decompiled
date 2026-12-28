@@ -847,21 +847,21 @@ void PlayerAirMove(Player* p, float dt) {
     p->unk208 += speed;
 
     if (p->unk208 != 0.0f) {
+        PlaceF tmp;
+        Mtx34 mtx;
         Mtx34 rotA;
         Mtx34 rotB;
-        Mtx34 mtx;
-        Vec3 axis;
-        Vec3 axis2;
+        Vec3 res[2];
         Vec3 world;
+        Vec3 delta;
         Vec3 vel;
         Vec3 cur;
-        Vec3 delta;
+        Vec3 axis;
+        Vec3 axis2;
+        IVec3 aim;
         Vec3 fwd0;
         Vec3 fwd1;
         Vec3 fwd2;
-        Vec3 res[2];
-        IVec3 aim;
-        PlaceF tmp;
         float ang;
         float s;
         float c;
@@ -884,7 +884,8 @@ void PlayerAirMove(Player* p, float dt) {
         axis.z = s;
         fn_800A02C0(&rotA, &axis, 2);
 
-        p->unk210 = 0.0043945313f * (1.7578125f * p->unk390 - p->unk210) + p->unk210;
+        float turn = 1.7578125f * p->unk390;
+        p->unk210 = 0.0043945313f * (turn - p->unk210) + p->unk210;
 
         s = fn_800A1394(p->unk210);
         c = fn_800A1418(p->unk210);
