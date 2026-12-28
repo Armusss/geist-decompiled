@@ -3896,8 +3896,8 @@ void ScreenPrintf(const char* fmt, ...);
 // connection-change callback.
 void PadManagerInit(void)
 {
-    lbl_80452500[0] = 0.2734375f;
     lbl_804D4988 = 0;
+    lbl_80452500[0] = 0.2734375f;
     lbl_804D498C = 0;
     lbl_804D4994 = 1;
     lbl_804D4998 = 0;
