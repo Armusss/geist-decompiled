@@ -113,6 +113,11 @@ struct Vec3 {
     /*0x08*/ float z;
 };
 
+// A bone rotation (game/types.h Quat).
+struct Quat {
+    float x, y, z, w;
+};
+
 struct Vec3i {
     /*0x00*/ int x;
     /*0x04*/ int y;
@@ -278,7 +283,7 @@ extern "C" void fn_8029B070(void* actor, int msg);
 extern "C" void fn_8029B218(void* actor, int msg);
 extern "C" int fn_800A1BC8(int a, int b, int id, int variant, int c);
 extern "C" int fn_8008F054(void);
-extern "C" void fn_8008EE1C(int handle, int frame, int a, Vec3* pos, void* work);
+extern "C" void fn_8008EE1C(int handle, int frame, int a, Vec3* pos, Quat* rot);
 extern "C" void fn_8009F63C(void* out, void* actor);
 extern "C" int fn_800BB218(void* a, int b, Vec3* localPos, Vec3* worldPos,
                            void* c, int* out1, int* out2, int* out3,
@@ -463,6 +468,14 @@ int MessageHandler802CBB44(int msg, void* data)
 }
 
 // Per-frame update: state machine tick, animation, and the collision probe.
+// Inline vector setter: retail converts all three values into registers before storing any of them.
+static inline void Vec3iPut(Vec3i* v, int x, int y, int z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
 int ActorThink802CBE94(void* owner)
 {
     if (owner == 0)
@@ -508,20 +521,24 @@ int ActorThink802CBE94(void* owner)
         Msg411 msg;
 
         fn_80163378(self->field894, &pos);
-        rel.x = (int)pos.x - self->field024;
-        rel.y = (int)pos.y - self->field028;
-        rel.z = (int)pos.z - self->field02C;
+        Vec3iPut(&rel, (int)pos.x, (int)pos.y, (int)pos.z);
+        rel.x -= self->field024;
+        rel.y -= self->field028;
+        rel.z -= self->field02C;
         fn_8009F44C(&rel, self, &rel);
         fn_8016E13C(self->field090, &rel, 1);
 
+        int hit = 0;
         fn_80163378(self->field894, &query.pos);
         msg.id = self->field0D8;
         SendMsg(self->field038, 0x411, &msg);
         query.off.x = (float)msg.x;
         query.off.y = (float)msg.y;
         query.off.z = (float)msg.z;
-        if (fn_800201E4(self, &query, 0x1200a000, ActorCollisionHitCallback, self) == 0 &&
-            fn_800388A4(self->field0CC, lbl_804D3BDC) != 0) {
+        if (fn_800201E4(self, &query, 0x1200a000, ActorCollisionHitCallback, self) != 0) {
+            hit = 1;
+        }
+        if (hit == 0 && fn_800388A4(self->field0CC, lbl_804D3BDC) != 0) {
             msg.id = self->field0DC;
             SendMsg(self->field038, 0x411, &msg);
             query.off.x = (float)msg.x;
@@ -1058,57 +1075,60 @@ int StoneMenEnterStateThree(void* owner)
 // optional target accepted our 0x400 query).
 int StoneMenProbeWalkState(void* owner)
 {
-    Actor* self;
     StateControl* ctrl;
-    Vec3 animPos;
-    u8 work[0xFE0];
+    Actor* self;
+    Vec3 animPos[0xFE];
+    Quat animRot[0xFE];
     float mtx[12];
-    Vec3i rel;
-    Vec3i sample;
-    Vec3 localPos;
     Vec3 worldPos;
+    Vec3 localPos;
+    Vec3i sample;
+    Vec3i rel;
     int out1;
     int out2;
     int out3;
     int handle;
     int frames;
 
-    if (owner == 0)
+    self = (Actor*)owner;
+    if (self == 0)
         return 0;
 
-    self = (Actor*)owner;
     ctrl = self->control;
     handle = fn_800A1BC8(self->field0C4->field14, self->field0C4->field1C,
                          lbl_803C51F8[2].field00,
                          (ctrl->field0C + 1) % 2, 0);
     frames = fn_8008F054();
-    fn_8008EE1C(handle, frames - 1, self->field0CC, &animPos, work);
-    rel.x = (int)animPos.x;
-    rel.y = (int)animPos.y;
-    rel.z = (int)animPos.z;
-    fn_8008EE1C(handle, 0, self->field0CC, &animPos, work);
-    rel.x -= (int)animPos.x;
-    rel.y -= (int)animPos.y;
-    rel.z -= (int)animPos.z;
+    fn_8008EE1C(handle, frames - 1, self->field0CC, animPos, animRot);
+    Vec3iPut(&rel, (int)animPos[0].x, (int)animPos[0].y, (int)animPos[0].z);
+    fn_8008EE1C(handle, 0, self->field0CC, animPos, animRot);
+    rel.x -= (int)animPos[0].x;
+    rel.y -= (int)animPos[0].y;
+    rel.z -= (int)animPos[0].z;
 
     fn_8009F63C(mtx, self);
     sample.x = self->field024;
     sample.y = self->field028;
     sample.z = self->field02C;
-    localPos.x = (float)(u32)self->field024;
-    localPos.y = (float)(u32)self->field028;
-    localPos.z = (float)(u32)self->field02C;
+    localPos.x = (float)self->field024;
+    localPos.y = (float)self->field028;
+    localPos.z = (float)self->field02C;
     fn_8009F44C(&sample, mtx, &rel);
-    worldPos.x = (float)(u32)sample.x * 1.1f + self->field084;
-    worldPos.y = (float)(u32)sample.y * 1.1f + self->field088;
-    worldPos.z = (float)(u32)sample.z * 1.1f + self->field08C;
+    worldPos.x = (float)sample.x;
+    worldPos.y = (float)sample.y;
+    worldPos.z = (float)sample.z;
+    worldPos.x *= 1.1f;
+    worldPos.y *= 1.1f;
+    worldPos.z *= 1.1f;
+    worldPos.x += self->field084;
+    worldPos.y += self->field088;
+    worldPos.z += self->field08C;
 
     if (fn_800BB218(self, self->field2C4, &localPos, &worldPos, self,
                     &out1, &out2, &out3, self->field900) != 0) {
         // Enter state 3 (the shared entry helper re-tests its argument).
-        if (owner == 0)
+        if (self == 0)
             return 0;
-        self = (Actor*)owner;
         ctrl = self->control;
         ctrl->state = 3;
         ctrl->pending = 0;
@@ -1126,13 +1146,15 @@ int StoneMenProbeWalkState(void* owner)
 
         if (SendMsg(self->field608, 0x400, reply) != 0 && reply[3] != 0) {
             if (ctrl->field14 == 0) {
-                if (--ctrl->field18 == 0) {
+                ctrl->field18--;
+                if (ctrl->field18 == 0) {
                     ctrl->field18 = lbl_804D3B74 +
                                     Rand() % (lbl_804D3B78 - lbl_804D3B74);
                     ctrl->field14 = 1;
                 }
             } else {
-                if (--ctrl->field18 == 0) {
+                ctrl->field18--;
+                if (ctrl->field18 == 0) {
                     ctrl->field18 = lbl_804D3B7C +
                                     Rand() % (lbl_804D3B80 - lbl_804D3B7C);
                     ctrl->field14 = 0;
@@ -1140,13 +1162,15 @@ int StoneMenProbeWalkState(void* owner)
             }
         } else {
             if (ctrl->field14 == 0) {
-                if (--ctrl->field18 == 0) {
+                ctrl->field18--;
+                if (ctrl->field18 == 0) {
                     ctrl->field18 = lbl_804D3B84 +
                                     Rand() % (lbl_804D3B88 - lbl_804D3B84);
                     ctrl->field14 = 1;
                 }
             } else {
-                if (--ctrl->field18 == 0) {
+                ctrl->field18--;
+                if (ctrl->field18 == 0) {
                     ctrl->field18 = lbl_804D3B8C +
                                     Rand() % (lbl_804D3B90 - lbl_804D3B8C);
                     ctrl->field14 = 0;
@@ -1168,37 +1192,35 @@ int StoneMenProbeWalkState(void* owner)
 // played at the actor position and state 1 is entered.
 int StoneMenBeginWalkState(void* owner)
 {
-    Actor* self;
     StateControl* ctrl;
-    Vec3 animPos;
-    u8 work[0xFE0];
+    Actor* self;
+    Vec3 animPos[0xFE];
+    Quat animRot[0xFE];
     float mtx[12];
-    Vec3i rel;
-    Vec3i sample;
-    Vec3 localPos;
     Vec3 worldPos;
+    Vec3 localPos;
+    Vec3i sample;
+    Vec3i rel;
     int out1;
     int out2;
     int out3;
     int handle;
     int frames;
 
-    if (owner == 0)
+    self = (Actor*)owner;
+    if (self == 0)
         return 0;
 
-    self = (Actor*)owner;
     ctrl = self->control;
     handle = fn_800A1BC8(self->field0C4->field14, self->field0C4->field1C,
                          lbl_803C51F8[1].field00, 0, 0);
     frames = fn_8008F054();
-    fn_8008EE1C(handle, frames - 1, self->field0CC, &animPos, work);
-    rel.x = (int)animPos.x;
-    rel.y = (int)animPos.y;
-    rel.z = (int)animPos.z;
-    fn_8008EE1C(handle, 0, self->field0CC, &animPos, work);
-    rel.x -= (int)animPos.x;
-    rel.y -= (int)animPos.y;
-    rel.z -= (int)animPos.z;
+    fn_8008EE1C(handle, frames - 1, self->field0CC, animPos, animRot);
+    Vec3iPut(&rel, (int)animPos[0].x, (int)animPos[0].y, (int)animPos[0].z);
+    fn_8008EE1C(handle, 0, self->field0CC, animPos, animRot);
+    rel.x -= (int)animPos[0].x;
+    rel.y -= (int)animPos[0].y;
+    rel.z -= (int)animPos[0].z;
 
     fn_8009F63C(mtx, self);
     sample.x = self->field024;
@@ -1254,7 +1276,7 @@ int StoneMenClearState(void* owner)
 extern "C" void* fn_800AFD20(void* actor);
 extern "C" void* fn_8003A1F0(void* a, int b, int c);
 extern "C" void fn_8003F15C(void* a, void* b, int c, void* pos, int e, float t);
-extern "C" unsigned int fn_800BA84C(int a);
+extern "C" int fn_800BA84C(int a);
 char* ModelAnimate(int handle, char* name, int a);
 void Draw3DBeginLine(int a, void* b, float c);
 void DrawLine(float* a, float* b, unsigned char c1, unsigned char c2,
@@ -1265,14 +1287,24 @@ void DrawDisableTexOffsets();
 // Per-tick handler: plays the hurt animation when the timer runs down, drives
 // the character model, and (in the debug view) draws a line from the tracked
 // ground point to the position the actor reports back for message 0x411.
+// Early-return clamp: retail branches around each bound (bge/b, ble/b).
+static inline float ClampRange(float x, float lo, float hi)
+{
+    if (x < lo)
+        return lo;
+    if (x > hi)
+        return hi;
+    return x;
+}
+
 int StoneMenTick(void* data)
 {
     int* d = (int*)data;
     Actor* self = (Actor*)d[0];
-    void* anim;
     void* model;
+    void* anim;
 
-    if (20000.0f < self->field13C)
+    if (self->field13C > 20000.0f)
         ActorPlayAnim(self->field038, 0xdbe2cae6, self->field038);
     self->field13C = 0.0f;
 
@@ -1281,17 +1313,10 @@ int StoneMenTick(void* data)
                         (int)ModelAnimate(self->field0CC, 0, 0));
 
     if (self->field8F8 == 6) {
-        unsigned int r = fn_800BA84C(9);
+        int r = fn_800BA84C(9);
         float f = (float)r;
-        float t;
+        float t = ClampRange((f - self->field8FC) / f, 0.0f, 1.0f);
 
-        f = (f - self->field8FC) / f;
-        t = 0.0f;
-        if (f >= 0.0f) {
-            t = 1.0f;
-            if (f <= 1.0f)
-                t = f;
-        }
         if (t > 0.0f)
             fn_8003F15C(anim, model, self->field0D0, &d[4], 0, t);
     } else {
@@ -1299,8 +1324,8 @@ int StoneMenTick(void* data)
     }
 
     if (fn_801633BC(&self->field894) == 1) {
-        Vec3 linePos;
         Vec3 tracked;
+        Vec3 linePos;
         Msg411 msg;
 
         fn_80163378(&self->field894, &tracked);

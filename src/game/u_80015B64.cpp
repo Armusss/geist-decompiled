@@ -78,6 +78,14 @@ s32 ViewFrustumBoxTest(IVec3* bounds, void* mtx, IVec3* point) {
     return (u8)((u32)__cntlzw(diff >> 31) >> 5);
 }
 
+// Signed distance of a point from a plane {nx, ny, nz, d}.
+static inline float PlaneDistance(const float* plane, const Vec3* v) {
+    float d = plane[0] * v->x + plane[1] * v->y + plane[2] * v->z;
+
+    d += plane[3];
+    return d;
+}
+
 // For each of count points, classifies it against planes [first, planes[0]) of the volume and
 // stores one bit per plane. Returns the OR of every bit written.
 u32 ViewFrustumClassifyPoints(const int* planes, const Vec3* pts, u32* out, int count, int first) {
@@ -86,8 +94,7 @@ u32 ViewFrustumClassifyPoints(const int* planes, const Vec3* pts, u32* out, int 
     while (count > 0) {
         *out = 0;
         for (int i = first; i < planes[0]; i++) {
-            const float* p = (const float*)planes + i * 4;
-            float d = p[4] * pts->x + p[5] * pts->y + p[6] * pts->z + p[7];
+            float d = PlaneDistance((const float*)planes + i * 4 + 4, pts);
             int side;
 
             if (d > 1.0e-4f) {
@@ -157,7 +164,8 @@ u32 ViewFrustumTestOctahedron(const int* planes, const int* src) {
             fv[0] = (f32)v[j + 0];
             fv[1] = (f32)v[j + 1];
             fv[2] = (f32)v[j + 2];
-            d = p[0] * fv[0] + p[1] * fv[1] + p[2] * fv[2] + p[3];
+            d = p[0] * fv[0] + p[1] * fv[1] + p[2] * fv[2];
+            d += p[3];
             bits = *(int*)&d;
             bit = (u32)((1 - (bits >> 31)) & 1) << n;
             any |= bit;

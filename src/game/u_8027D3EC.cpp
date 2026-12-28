@@ -1025,132 +1025,136 @@ struct SaveStream {
 
 extern const char* lbl_804D378C;
 extern u8 __upper_map[];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 // Checksum of the save-block name, folding each character through the upper-case
 // map. An empty name hashes to zero.
-static inline u32 WhiteOutNameHash(const char* name) {
-    u32 h = 0;
-    if (name != 0) {
-        const char* p = name;
-        while (*p != 0) {
-            u8 c = (u8)*p;
-            u32 v;
-            if ((signed char)c == -1) {
-                v = 0xffffffff;
-            } else {
-                v = __upper_map[c];
-            }
-            h = h * 31 + (v & 0xff);
-            p++;
-        }
-        h = h % 0xffffffff;
+static inline u32 WhiteOutNameHash(const char* s) {
+    int i;
+    if (s == 0) {
+        return 0;
     }
+    u32 h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (u8)toupper(s[i]);
+    }
+    h = h % 0xffffffff;
     return h;
 }
 
 // Reads the white-out mask layers back from a save stream: verifies the stream
+// Reads the checksum word of a save block and compares it with the block name's.
+static inline int WhiteOutCheckName(SaveStream* s, const char* name) {
+    if (s->pos < 4) {
+        return 0;
+    }
+    u32* p = (u32*)s->cur;
+    s->pos += 4;
+    s->remaining -= 4;
+    s->cur += 4;
+    if (*p == WhiteOutNameHash(name)) {
+        return 1;
+    }
+    return 0;
+}
+
 // checksum and the 0x103 block header, then copies each layer into its buffer.
 u32 WhiteOutMaskLoad(void* data) {
     SaveStream* s = (SaveStream*)data;
-    s32 pos = s->pos;
-    u32 hash;
-    u32* p;
     u32* hdr;
     u32 s0;
     u32 n;
-    int ok;
 
-    if (pos < 0x2c) {
+    if (s->pos < 0x2c) {
         return 1;
     }
-    if (pos < 4) {
-        ok = 0;
-    } else {
-        p = (u32*)s->cur;
-        s->pos = pos + 4;
-        s->remaining -= 4;
-        s->cur = (u8*)(p + 1);
-        hash = WhiteOutNameHash(lbl_804D378C);
-        ok = (*p == hash);
-    }
-    if (!ok) {
+    if (!WhiteOutCheckName(s, lbl_804D378C)) {
         return 1;
     }
     hdr = (u32*)s->cur;
     s->pos += 0x28;
     s->remaining -= 0x28;
-    s->cur = (u8*)(hdr + 10);
-    if (hdr[0] != 0x103) {
+    s->cur += 0x28;
+    if ((s32)hdr[0] != 0x103) {
         return 1;
     }
     s0 = hdr[1];
-    if (s0 >> 2 == (u32)((s32)(gWhiteOutMask1Bits + 0x1f) / 32) &&
-        hdr[2] >> 2 == (u32)((s32)(gWhiteOutMask2Bits + 0x1f) / 32) &&
-        hdr[3] >> 2 == (u32)((s32)(gWhiteOutMask3Bits + 0x1f) / 32) &&
-        hdr[4] >> 2 == (u32)((s32)(gWhiteOutMask4Bits + 0x1f) / 32) &&
-        hdr[5] >> 2 == (u32)((s32)(gWhiteOutMask5Bits + 0x1f) / 32) &&
-        hdr[6] >> 2 == (u32)((s32)(gWhiteOutMask6Bits + 0x1f) / 32) &&
-        hdr[7] >> 2 == (u32)((s32)(gWhiteOutMask7Bits + 0x1f) / 32) &&
-        hdr[8] >> 2 == (u32)((s32)(gWhiteOutMask8Bits + 0x1f) / 32) &&
-        hdr[9] >> 2 == (u32)((s32)(gWhiteOutMask9Bits + 0x1f) / 32)) {
-        memcpy((void*)gWhiteOutMask1, s->cur, s0);
-        s->pos -= s0;
-        s->cur += s0;
-        n = hdr[2];
-        memcpy((void*)gWhiteOutMask2, s->cur, n);
-        s->pos -= n;
-        s->cur += n;
-        n = hdr[3];
-        memcpy((void*)gWhiteOutMask3, s->cur, n);
-        s->pos -= n;
-        s->cur += n;
-        n = hdr[4];
-        memcpy((void*)gWhiteOutMask4, s->cur, n);
-        s->pos -= n;
-        s->cur += n;
-        n = hdr[5];
-        memcpy((void*)gWhiteOutMask5, s->cur, n);
-        s->pos -= n;
-        s->cur += n;
-        n = hdr[6];
-        memcpy((void*)gWhiteOutMask6, s->cur, n);
-        s->pos -= n;
-        s->cur += n;
-        n = hdr[7];
-        memcpy((void*)gWhiteOutMask7, s->cur, n);
-        s->pos -= n;
-        s->cur += n;
-        n = hdr[8];
-        memcpy((void*)gWhiteOutMask8, s->cur, n);
-        s->pos -= n;
-        s->cur += n;
-        n = hdr[9];
-        memcpy((void*)gWhiteOutMask9, s->cur, n);
-        s->pos -= n;
-        s->cur += n;
+    if (s0 >> 2 != (u32)((s32)(gWhiteOutMask1Bits + 0x1f) / 32) ||
+        hdr[2] >> 2 != (u32)((s32)(gWhiteOutMask2Bits + 0x1f) / 32) ||
+        hdr[3] >> 2 != (u32)((s32)(gWhiteOutMask3Bits + 0x1f) / 32) ||
+        hdr[4] >> 2 != (u32)((s32)(gWhiteOutMask4Bits + 0x1f) / 32) ||
+        hdr[5] >> 2 != (u32)((s32)(gWhiteOutMask5Bits + 0x1f) / 32) ||
+        hdr[6] >> 2 != (u32)((s32)(gWhiteOutMask6Bits + 0x1f) / 32) ||
+        hdr[7] >> 2 != (u32)((s32)(gWhiteOutMask7Bits + 0x1f) / 32) ||
+        hdr[8] >> 2 != (u32)((s32)(gWhiteOutMask8Bits + 0x1f) / 32) ||
+        hdr[9] >> 2 != (u32)((s32)(gWhiteOutMask9Bits + 0x1f) / 32)) {
+        return 1;
     }
+    memcpy((void*)gWhiteOutMask1, s->cur, s0);
+    s->pos -= s0;
+    s->cur += s0;
+    n = hdr[2];
+    memcpy((void*)gWhiteOutMask2, s->cur, n);
+    s->pos -= n;
+    s->cur += n;
+    n = hdr[3];
+    memcpy((void*)gWhiteOutMask3, s->cur, n);
+    s->pos -= n;
+    s->cur += n;
+    n = hdr[4];
+    memcpy((void*)gWhiteOutMask4, s->cur, n);
+    s->pos -= n;
+    s->cur += n;
+    n = hdr[5];
+    memcpy((void*)gWhiteOutMask5, s->cur, n);
+    s->pos -= n;
+    s->cur += n;
+    n = hdr[6];
+    memcpy((void*)gWhiteOutMask6, s->cur, n);
+    s->pos -= n;
+    s->cur += n;
+    n = hdr[7];
+    memcpy((void*)gWhiteOutMask7, s->cur, n);
+    s->pos -= n;
+    s->cur += n;
+    n = hdr[8];
+    memcpy((void*)gWhiteOutMask8, s->cur, n);
+    s->pos -= n;
+    s->cur += n;
+    n = hdr[9];
+    // The last layer is read past, not restored.
+    u8 skipped[0x400];
+    memcpy(skipped, s->cur, n);
+    s->pos -= n;
+    s->cur += n;
     return 1;
 }
 
 // Writes the white-out mask layers (checksum, 0x103 block header with the layer
 // sizes, then each layer) into a save stream. Refuses to write when the stream
 // does not have room for the whole block.
+// Bytes in the save stream for a mask of `bits` bits (retail repeats this for all nine layers).
+static inline s32 WhiteOutMaskBytes(s32 bits) {
+    return ((bits + 0x1f) / 32) * 4;
+}
+
 u32 WhiteOutMaskSave(void* data) {
     SaveStream* s = (SaveStream*)data;
     u32 hash;
     u32* hdr;
     u32 n;
 
-    if (s->remaining <
-        ((s32)(gWhiteOutMask1Bits + 0x1f) / 32) * 4 + 0x2c +
-        ((s32)(gWhiteOutMask2Bits + 0x1f) / 32) * 4 +
-        ((s32)(gWhiteOutMask3Bits + 0x1f) / 32) * 4 +
-        ((s32)(gWhiteOutMask4Bits + 0x1f) / 32) * 4 +
-        ((s32)(gWhiteOutMask5Bits + 0x1f) / 32) * 4 +
-        ((s32)(gWhiteOutMask6Bits + 0x1f) / 32) * 4 +
-        ((s32)(gWhiteOutMask7Bits + 0x1f) / 32) * 4 +
-        ((s32)(gWhiteOutMask8Bits + 0x1f) / 32) * 4 +
-        ((s32)(gWhiteOutMask9Bits + 0x1f) / 32) * 4) {
+    s32 size = WhiteOutMaskBytes(gWhiteOutMask1Bits) + 0x2c;
+    size += WhiteOutMaskBytes(gWhiteOutMask2Bits);
+    size += WhiteOutMaskBytes(gWhiteOutMask3Bits);
+    size += WhiteOutMaskBytes(gWhiteOutMask4Bits);
+    size += WhiteOutMaskBytes(gWhiteOutMask5Bits);
+    size += WhiteOutMaskBytes(gWhiteOutMask6Bits);
+    size += WhiteOutMaskBytes(gWhiteOutMask7Bits);
+    size += WhiteOutMaskBytes(gWhiteOutMask8Bits);
+    size += WhiteOutMaskBytes(gWhiteOutMask9Bits);
+    if (s->remaining < size) {
         s->status = 0;
         return 0;
     }
@@ -1164,15 +1168,15 @@ u32 WhiteOutMaskSave(void* data) {
     s->remaining -= 0x28;
     s->cur += 0x28;
     hdr[0] = 0x103;
-    hdr[1] = ((s32)(gWhiteOutMask1Bits + 0x1f) / 32) * 4;
-    hdr[2] = ((s32)(gWhiteOutMask2Bits + 0x1f) / 32) * 4;
-    hdr[3] = ((s32)(gWhiteOutMask3Bits + 0x1f) / 32) * 4;
-    hdr[4] = ((s32)(gWhiteOutMask4Bits + 0x1f) / 32) * 4;
-    hdr[5] = ((s32)(gWhiteOutMask5Bits + 0x1f) / 32) * 4;
-    hdr[6] = ((s32)(gWhiteOutMask6Bits + 0x1f) / 32) * 4;
-    hdr[7] = ((s32)(gWhiteOutMask7Bits + 0x1f) / 32) * 4;
-    hdr[8] = ((s32)(gWhiteOutMask8Bits + 0x1f) / 32) * 4;
-    hdr[9] = ((s32)(gWhiteOutMask9Bits + 0x1f) / 32) * 4;
+    hdr[1] = WhiteOutMaskBytes(gWhiteOutMask1Bits);
+    hdr[2] = WhiteOutMaskBytes(gWhiteOutMask2Bits);
+    hdr[3] = WhiteOutMaskBytes(gWhiteOutMask3Bits);
+    hdr[4] = WhiteOutMaskBytes(gWhiteOutMask4Bits);
+    hdr[5] = WhiteOutMaskBytes(gWhiteOutMask5Bits);
+    hdr[6] = WhiteOutMaskBytes(gWhiteOutMask6Bits);
+    hdr[7] = WhiteOutMaskBytes(gWhiteOutMask7Bits);
+    hdr[8] = WhiteOutMaskBytes(gWhiteOutMask8Bits);
+    hdr[9] = WhiteOutMaskBytes(gWhiteOutMask9Bits);
     n = hdr[1];
     memcpy(s->cur, (void*)gWhiteOutMask1, n);
     s->pos += n;
