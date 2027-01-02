@@ -14,7 +14,7 @@ extern "C" void* memcpy(void* dst, const void* src, u32 len);
 extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" u32 fn_800C7E80(void* desc);
 extern "C" u32 fn_801DE990(void* params);
-extern "C" void fn_800265D4(u32 handle, s32 flag, void** out);
+extern "C" int SendMsg(int to, int msg, void* data);
 u32 AssetFind(u32 a, u32 b);
 
 struct Actor;
@@ -155,11 +155,11 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     ent->a48 = fn_801DE990(&fx);
     fx.f20 = 0.12f;
     ent->a4c = fn_801DE990(&fx);
-    fn_800265D4(ent->a48, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a48, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
-    fn_800265D4(ent->a4c, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a4c, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
@@ -182,7 +182,7 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     fx.f10 = 10.0f;
     fx.mode = 0xffffffff;
     ent->a3c = fn_801DE990(&fx);
-    fn_800265D4(ent->a3c, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a3c, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
@@ -192,7 +192,7 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     fx.f18 = 10.0f;
     fx.f20 = 0.2f;
     ent->a40 = fn_801DE990(&fx);
-    fn_800265D4(ent->a40, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a40, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
@@ -202,7 +202,7 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     fx.f18 = 10.0f;
     fx.f20 = 0.1f;
     ent->a44 = fn_801DE990(&fx);
-    fn_800265D4(ent->a44, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a44, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }

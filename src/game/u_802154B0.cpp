@@ -2554,7 +2554,7 @@ void MenuReturnToMain(MenuPage* page) {
     }
 }
 
-int sprintf(char* s, const char* fmt, ...);
+extern "C" int sprintf(char* s, const char* fmt, ...);
 
 // Draws a choice line: the title and the current value's text, then as a label.
 extern "C" void fn_8021FDC4(MenuKeyList* list, int alpha) {

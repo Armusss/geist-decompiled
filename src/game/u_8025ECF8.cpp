@@ -233,6 +233,8 @@ void Fn8008E33C(int anim, int slot, float f);                   // 0x8008E33C
 void Fn800910FC(int anim, int slot, float f);                   // 0x800910FC
 void SplineHermiteEval(float t, Vec3* p0, Vec3* t0, Vec3* p1, Vec3* t1, Vec3* out);  // 0x80100EB0
 
+struct Box;
+int ModelBoneHitBox(Box* a, Mtx34* mA, Box* b, Mtx34* mB);
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 int rand(void);
@@ -252,7 +254,6 @@ void fn_80090974(int anim, int a, int h, float f, int b, void* fn, void* arg);
 int fn_800A1BC8(int a, int b, u32 type, int c, int d);
 void fn_800CDD10(void);
 void fn_8016D864(void* out, void* in);
-int fn_80018674(void* a, void* b, void* c, void* d);
 void fn_800E0CB8(int* in, int* out);
 void* memset(void* p, int c, unsigned long n);
 float fn_8008E5CC(int anim, int slot);
@@ -3240,7 +3241,7 @@ int ShellCrabHitCb(u32 unused, Actor* other, void* owner) {
     fn_8016D864(boxB, other->ptr40);
     ActorGetMatrix(&mA, self);
     ActorGetMatrix(&mB, other);
-    if (fn_80018674(boxA, &mA, boxB, &mB) != 0) {
+    if (ModelBoneHitBox((Box*)boxA, &mA, (Box*)boxB, &mB) != 0) {
         HitInfo hit;
 
         memset(&hit, 0, 0x5C);
