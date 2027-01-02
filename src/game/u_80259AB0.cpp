@@ -681,7 +681,7 @@ struct RicoHitMsg {
     int handled;            // 0x58
 };
 
-int fn_800BA84C(int stat);
+extern "C" int fn_800BA84C(int stat);
 int ModelBoneName(int model, int bone);
 extern "C" void fn_80090390(int anim, int value);
 void ActorPlayAnim(int id, u32 hash, int arg);   // 0x800C5654
