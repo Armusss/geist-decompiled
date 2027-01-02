@@ -3921,9 +3921,9 @@ void PadManagerInit(void)
 // Retail repeats this block four times (x,y and y,x for each stick), hence an inline.
 static inline float PadStickAxis(signed char x, signed char y, float range)
 {
-    float sign = ((float)x < 0.0f) ? -1.0f : 1.0f;
     float ax = __fabsf(x);
     float ay = __fabsf(y);
+    float sign = ((float)x < 0.0f) ? -1.0f : 1.0f;
     float amount = (ax + ay) / range;
     float angle = fn_800A1128(ay, ax);
 
