@@ -68,7 +68,7 @@ void fn_800C6664(int handle);
 void fn_80009E10(void);
 void fn_80008F64(void);
 }
-void HudTimerTick(void);
+void HudTimerTick(float dt);
 void ModelFreeIds(short* ids, int count);
 
 // Model interface (definitions live in the model unit).
@@ -183,7 +183,7 @@ void GhostHintUpdate(float dt)
         break;
     case 2:
         lbl_804D5128 -= dt;
-        HudTimerTick();
+        HudTimerTick(dt);
         if (lbl_804D5128 <= 0.0f) {
             lbl_804D5128 = 0.0f;
             lbl_804D5124 = 3;
@@ -191,7 +191,7 @@ void GhostHintUpdate(float dt)
         break;
     case 3:
         lbl_804D3060 += 55.0f * dt;
-        HudTimerTick();
+        HudTimerTick(dt);
         if (lbl_804D3060 >= 15000.0f) {
             lbl_804D3060 = 15000.0f;
             lbl_804D5124 = 0;
@@ -395,7 +395,7 @@ extern "C" unsigned int fn_800F8AF4(int entry);
 extern "C" int fn_800F7994(int entry, unsigned long key);
 int VarEventInt(int entry, unsigned long key);
 float VarEventFloat(int entry, unsigned long key);
-int fn_8007EB34(unsigned long a, unsigned long b);
+int AssetFind(unsigned long a, unsigned long b);
 
 // Loads the hint page list from the hint-name message and creates the hint
 // render object; falls back to a single default page when none is authored.
@@ -462,8 +462,8 @@ extern "C" void GhostHintInit(int index)
             ModelLoadIds(&id, 1);
         }
     } else {
-        lbl_80495A20[lbl_804D50F4] = fn_8007EB34(0xbaa22e62, 0x3e7efa10);
-        lbl_80495A60[lbl_804D50F4] = fn_8007EB34(0xbaa22e62, 0x9ad9d6f5);
+        lbl_80495A20[lbl_804D50F4] = AssetFind(0xbaa22e62, 0x3e7efa10);
+        lbl_80495A60[lbl_804D50F4] = AssetFind(0xbaa22e62, 0x9ad9d6f5);
         lbl_804959E0[lbl_804D50F4] = -1;
         lbl_804D50F4 = 1;
     }
