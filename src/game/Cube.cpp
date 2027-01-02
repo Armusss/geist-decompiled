@@ -1198,8 +1198,8 @@ extern "C" void fn_800067F8(void) {
     }
 }
 extern int lbl_804D411C;   // trail phase
-float fn_800A1418(float x);   // cosine of a scaled angle
-float fn_800A1394(float x);   // sine of a scaled angle
+extern "C" float fn_800A1418(float x);   // cosine of a scaled angle
+extern "C" float fn_800A1394(float x);   // sine of a scaled angle
 void Draw2DBegin();
 void Draw2DEnd();
 void Draw3DBeginLineSimple(float width, int mode);
@@ -1889,13 +1889,14 @@ static inline void VecNormalizeC(Vec* dst, const Vec* src) {
 }
 
 void FxSetScrollPoints(float* from, float* to);
-void ViewFrustumUpdate(float* out, const Vec* eye, const Vec* side, const Vec* fwd, float angle, float fov,
+struct Vec3;  // same layout as Vec
+void ViewFrustumUpdate(float* out, const Vec3* eye, const Vec3* side, const Vec3* fwd, float angle, float fov,
                        float nearDist, float farDist);
 struct ShadowLightInfo;
 void ShadowSetLight(ShadowLightInfo* info);
 void TurfSetDef(int huntArg, int* def);
 void ModelSaveBlockB(int* src);
-void DeferSetEye(Vec* eye);
+void DeferSetEye(Vec3* eye);
 extern float lbl_804D2544;
 
 // Builds the view and projection matrices for a camera, reloads fog and matrices, and passes the camera on to the
@@ -1945,12 +1946,12 @@ extern "C" void fn_800098B8(CameraView* view) {
     dir = v.forward;
     VecNormalizeC(&up, &up);
     VecNormalizeC(&dir, &dir);
-    ViewFrustumUpdate(c->frustum, &eye, &up, &dir, lbl_804D2540 + 20.0f, gAspectScale, 8.0f,
+    ViewFrustumUpdate(c->frustum, (const Vec3*)&eye, (const Vec3*)&up, (const Vec3*)&dir, lbl_804D2540 + 20.0f, gAspectScale, 8.0f,
                       48000.0f + lbl_804D2534 - 1.0f);
     ShadowSetLight((ShadowLightInfo*)c->frustum);
     TurfSetDef((int)c->frustum, (int*)&v.right);
     ModelSaveBlockB((int*)&v.right);
-    DeferSetEye(&eye);
+    DeferSetEye((Vec3*)&eye);
 }
 void ScreenPrintf(const char* fmt, ...);
 void GunNoOp8017BD74();
@@ -2387,7 +2388,7 @@ extern "C" void fn_8000B604(GXRenderModeObj* mode) {
     MemFree(tmpFifo, "Cube.cpp", 0x6F2);
 }
 extern int lbl_804D4028;    // collect GP performance metrics
-void fn_801D8994(int mode);
+extern "C" void fn_801D8994(int mode);
 
 // Prepares GX for the next frame after a copy: metrics, view rectangle, caches and fog.
 extern float lbl_804D2554;
