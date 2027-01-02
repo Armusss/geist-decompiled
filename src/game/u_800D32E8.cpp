@@ -1215,7 +1215,7 @@ void EmitterSpawnSample(float t, Emitter* em, EmitterBank* bank, EmitterSub* sub
                         EmitterSlotData* spare, Mtx34* basis)
 {
     EmitterSpawnData data;
-    Mtx34 matrix;
+    PlaceF matrix;
     Vec3 dir;
     Vec3 off;
 
@@ -1274,14 +1274,14 @@ void EmitterSpawnSample(float t, Emitter* em, EmitterBank* bank, EmitterSub* sub
     }
 
     if (sub->field88 & 0x40) {
-        ActorGetMatrix(&matrix, (Actor*)em);
+        ActorGetMatrix((Mtx34*)&matrix, (Actor*)em);
         fn_800A0168(&matrix, &matrix);
-        fn_800A0030(&data.pos, &matrix, &data.pos);
-        data.pos.x += matrix.m[3][0];
-        data.pos.y += matrix.m[3][1];
-        data.pos.z += matrix.m[3][2];
-        fn_800A0030(&data.dir, &matrix, &data.dir);
-        fn_800A0030(&data.field18, &matrix, &data.field18);
+        fn_800A0030(&data.pos, (Mtx34*)&matrix, &data.pos);
+        data.pos.x += matrix.pos.x;
+        data.pos.y += matrix.pos.y;
+        data.pos.z += matrix.pos.z;
+        fn_800A0030(&data.dir, (Mtx34*)&matrix, &data.dir);
+        fn_800A0030(&data.field18, (Mtx34*)&matrix, &data.field18);
     }
 
     if (particle != 0) {
