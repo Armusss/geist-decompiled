@@ -298,7 +298,7 @@ extern "C" void EmitterParticleSpawnCommit(Emitter* em, Mtx34* mtx,
 extern "C" int EmitterParticleStep(Emitter* em, EmitterParticleState* particle,
                                    EmitterSlotData* spare, float t);
 extern "C" void EmitterSpawnAccumForce(EmitterSpawnData* data, EmitterParticle* descs,
-                            Mtx34* basis, int count);
+                            PlaceF* basis, int count);
 void EmitterSlotRefresh(Emitter* em, EmitterParticleState* particle,
                         EmitterSlotData* spare);
 void EmitterSpawnAccumDir(EmitterSpawnData* data, EmitterParticle* descs,
@@ -1078,7 +1078,7 @@ void EmitterParticleUpdate(Emitter* em, float t)
         for (i = 0; i < bank->field10; i++) {
             if (particles[i].clock > 1.1920929e-07f) {
                 EmitterSlotRefresh(em, &particles[i], &spare[i]);
-                EmitterSpawnAccumForce(&particles[i].data, sub->listA0, basis, sub->count9C);
+                EmitterSpawnAccumForce(&particles[i].data, sub->listA0, (PlaceF*)basis, sub->count9C);
                 spawned++;
             }
         }
@@ -1128,7 +1128,7 @@ void EmitterParticleUpdate(Emitter* em, float t)
                     EmitterSpawnSample(interval, em, bank, sub, &sub->groups[g],
                                        &particles[p], &spare[p], basis);
                     EmitterSlotRefresh(em, &particles[p], &spare[p]);
-                    EmitterSpawnAccumForce(&particles[p].data, sub->listA0, basis,
+                    EmitterSpawnAccumForce(&particles[p].data, sub->listA0, (PlaceF*)basis,
                                 sub->count9C);
                     EmitterParticleSpawnCommit(em, &mtx, &particles[p],
                                                &spare[p],
@@ -1311,7 +1311,7 @@ void EmitterSpawnSample(float t, Emitter* em, EmitterBank* bank, EmitterSub* sub
 // transform translation or supplied by the descriptor) scaled by its decay and
 // by an exponential distance falloff.  The sum lands in data->field18.
 extern "C" void EmitterSpawnAccumForce(EmitterSpawnData* data, EmitterParticle* descs,
-                            Mtx34* basis, int count)
+                            PlaceF* basis, int count)
 {
     float sx = 0.0f;
     float sy = sx;
@@ -1333,9 +1333,9 @@ extern "C" void EmitterSpawnAccumForce(EmitterSpawnData* data, EmitterParticle* 
 
         switch (descs->field1C) {
         case 1:
-            dir.x = (basis->m[3][0] - data->pos.x) * 0.125f;
-            dir.y = (basis->m[3][1] - data->pos.y) * 0.125f;
-            dir.z = (basis->m[3][2] - data->pos.z) * 0.125f;
+            dir.x = (basis->pos.x - data->pos.x) * 0.125f;
+            dir.y = (basis->pos.y - data->pos.y) * 0.125f;
+            dir.z = (basis->pos.z - data->pos.z) * 0.125f;
             if (fabsf(dir.x) > 1.1920929e-07f ||
                 fabsf(dir.y) > 1.1920929e-07f ||
                 fabsf(dir.z) > 1.1920929e-07f) {
@@ -1359,14 +1359,14 @@ extern "C" void EmitterSpawnAccumForce(EmitterSpawnData* data, EmitterParticle* 
             dir.z *= decay;
             break;
         case 0:
-            fn_800A025C(&dir, basis, 2);
+            fn_800A025C(&dir, (Mtx34*)basis, 2);
             if (dist > 1.1920929e-07f) {
                 decay *= exp(-dist *
-                             (dir.y * (data->pos.y - basis->m[3][1]) *
+                             (dir.y * (data->pos.y - basis->pos.y) *
                                   0.125f +
-                              dir.x * (data->pos.x - basis->m[3][0]) *
+                              dir.x * (data->pos.x - basis->pos.x) *
                                   0.125f +
-                              dir.z * (data->pos.z - basis->m[3][2]) *
+                              dir.z * (data->pos.z - basis->pos.z) *
                                   0.125f));
             }
             dir.x *= decay;
