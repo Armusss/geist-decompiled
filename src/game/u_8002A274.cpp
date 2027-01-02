@@ -552,6 +552,12 @@ inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, f
 
 // 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
 // the swept box and stores every contact (up to max); returns their number.
+// Is the stream slot's collision data resident?  Retail's address arithmetic (slwi; addi r0,r3,12; lwzx) and
+// the test repeated on one compare come from an inline.
+static inline bool StreamSlotHasData(const StreamSlot* s) {
+    return s->buffer != 0;
+}
+
 extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, float radius, CollHit* out, int max) {
     Vec3 tri[3];
     CollBox box;
@@ -569,7 +575,7 @@ extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, float 
 
     if (start == 0 || delta == 0 || out == 0)
         return 0;
-    bool loaded = lbl_804D42E4[index].buffer != 0;
+    bool loaded = StreamSlotHasData(&lbl_804D42E4[index]);
     if (!loaded)
         return 0;
     // Retail branches on the same test twice (0x8002ADC4 and 0x8002ADD0); the second one can never be taken. How the
@@ -1019,7 +1025,7 @@ extern "C" int fn_8002CD5C(int index, Vec3* start, Vec3* axisX, Vec3* axisY, Vec
 
     if (start == 0 || axisX == 0 || axisY == 0 || axisZ == 0 || delta == 0 || out == 0)
         return 0;
-    if (lbl_804D42E4[index].buffer == 0)
+    if (!StreamSlotHasData(&lbl_804D42E4[index]))
         return 0;
     fn_8002D11C(&box, start, delta, axisX, axisY, axisZ);
     n = fn_80034E30(index, &box.min.x, mask);
