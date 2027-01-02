@@ -915,7 +915,7 @@ struct ShellParticle {
 };
 
 // Particle emitter description (0xEC bytes) passed to EmitterCreate.
-struct ShellEmitter {
+struct EmitterDesc {
     Vec3 pos;                   // 0x00
     float rot[4];               // 0x0C
     int i1C;                    // 0x1C
@@ -952,9 +952,9 @@ struct ShellEmitter {
 
 extern ShellParticle lbl_804A2A14;
 extern ShellParticle lbl_804A2A40;
-u32 EmitterCreate(ShellEmitter* e);                             // 0x800D3D88
+u32 EmitterCreate(EmitterDesc* e);                             // 0x800D3D88
 void EmitterSetEnabled(u32 e, int on);                          // 0x800D3430
-extern "C" void BoneSetMatrix(float* out, Mtx34* m);            // 0x800A0AC4
+void BoneSetMatrix(void* out, Mtx34* m);                 // 0x800A0AC4
 extern "C" void fn_800A02C0(Mtx34* m, Vec3* v, int col);
 
 // Spawns the two roll-dust emitters at the actor's feet and records their handles.
@@ -964,8 +964,8 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     Vec3 right;
     Vec3 up;
     Vec3 p;
-    ShellEmitter e;
-    ShellEmitter e2;
+    EmitterDesc e;
+    EmitterDesc e2;
     double h = fn_800CC2D0(a, 0, 0, 0);
     EmitterTimer* rec;
     u32 handle;

@@ -208,13 +208,13 @@ void fn_800769A0(void* o, float dt);
 void fn_8003F15C(int model, void* mtx, int a, int b, int c, float scale);
 }
 void PlayerSetHeldSlotMode(void* owner, int mode);
-void fn_800699A8(void* p);
-float fn_800699B8(HostObj* a);
+extern "C" void fn_800699A8(void* p);
+extern "C" float fn_800699B8(HostObj* a);
 void PlayerSelectCollisionUpdate(void* o, float dt);   // 0x80072058
 void PlayerSetValue4(void* sub, int v);                 // 0x8006D17C
 void PlayerResetGunTimer(void* p);                      // 0x8006D76C
 int DashUpdate(Actor* a);                               // 0x80243DC8
-void ActorGetMatrix(void* m, const Actor* a);                 // 0x8009ED70
+void ActorGetMatrix(Mtx34* m, const Actor* a);                 // 0x8009ED70
 int ConditionUpdateBit(void* cond, int bit, int set);   // 0x800A7B08
 extern float lbl_804DA8C4;
 extern float lbl_804DA8E8;
@@ -2504,7 +2504,7 @@ extern "C" int fn_802A2A7C(int id, int* data) {
             a->hdr = *(NodeHdr*)data[1];
 
             PlaceF mtx;
-            ActorGetMatrix(&mtx, (Actor*)a);
+            ActorGetMatrix((Mtx34*)&mtx, (Actor*)a);
 
             a->v80 = mtx.pos;
             fn_800A025C(&a->vB0, &mtx, 1);
@@ -2554,7 +2554,7 @@ extern "C" void fn_80122108(float a, float b, float c, float d, float e, float f
 extern float lbl_804D3870;
 extern float lbl_804D3874;
 int StructCopy18(u32* src, u32* dst);
-int fn_800201E4(void* actor, Vec3* seg, u32 mask, int (*callback)(u32*, u32*), void* context);
+extern "C" int fn_800201E4(void* actor, Vec3* seg, u32 mask, int (*callback)(u32*, u32*), void* context);
 void ViewBezierPoint(double t, int* path, Vec3* out);
 extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
 extern "C" float fn_800E1020(Vec3* v);
@@ -3154,7 +3154,7 @@ extern "C" bool fn_802A3F80(const void* behp, void* hostp) {
 
 extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
 extern "C" void fn_8016D440(Vec3* out, Vec3* in);
-void fn_80184A70(Vec3* dir, Vec3* normal, Vec3* out);
+extern "C" void fn_80184A70(Vec3* dir, Vec3* normal, Vec3* out);
 
 static inline int VecDiffers(const Vec3* a, const Vec3* b) {
     return (__fabsf(a->x - b->x) > 1.1920929e-7f) + (__fabsf(a->y - b->y) > 1.1920929e-7f) +
@@ -3249,7 +3249,7 @@ int JitterObjRandomize(int unused, JitterObj* o) {
 void HostFxA(int unused, HostObjFx* o) {
     if (o->model != -1) {
         char m[0x30];
-        ActorGetMatrix(m, (Actor*)o);
+        ActorGetMatrix((Mtx34*)m, (Actor*)o);
         fn_8003F15C(o->model, m, 1, 0, 0, lbl_804DA8C4);
     }
 }
@@ -3258,7 +3258,7 @@ void HostFxA(int unused, HostObjFx* o) {
 void HostFxB(int unused, HostObjFx* o) {
     if (o->model != -1) {
         char m[0x30];
-        ActorGetMatrix(m, (Actor*)o);
+        ActorGetMatrix((Mtx34*)m, (Actor*)o);
         fn_8003F15C(o->model, m, 1, 0, 0, lbl_804DA8E8);
     }
 }

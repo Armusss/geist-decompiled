@@ -405,6 +405,9 @@ extern "C" void  fn_80298550(void* owner);
 extern "C" void  fn_8029509C(void* owner);
 extern "C" void  fn_80295094(void* owner);
 extern "C" int   rand(void);
+int Rand();
+struct Vec3;
+void FollowGetTargetPos(void* state, Vec3* out);
 
 int FxFind(const char* name);
 void ConditionUpdateBit(void* state, int bit, int value);
@@ -575,7 +578,6 @@ extern "C" int  fn_800BB218(void* owner, int filter, float* origin, float* direc
                             float* outScale, int* outA, int* outB, float speed);
 extern "C" void fn_800BC5A8(void* owner, float* position);
 extern "C" void fn_800E1098(float* direction, float* out, float length);
-extern "C" void FollowGetTargetPos(void* state, float* out);
 void FollowSetTargetObj(void* state, void* target);
 extern "C" int  fn_8016325C(void* object);
 
@@ -611,7 +613,7 @@ int HostLungeUpdate(void* owner)
                 int outA;
                 int outB;
 
-                FollowGetTargetPos(host->field270, target);
+                FollowGetTargetPos(host->field270, (Vec3*)target);
                 direction[0] = target[0] - host->x84;
                 direction[1] = target[1] - host->y88;
                 direction[2] = target[2] - host->z8c;
@@ -864,7 +866,7 @@ int HostTimerCountdownUpdate(void* owner)
     fn_800CCFE8(host, &behaviour->field08, 500);
     behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
     if (behaviour->field14 <= 0.0f) {
-        if (rand() % 1000 < 500) {
+        if (Rand() % 1000 < 500) {
             if (lbl_803C2B38[host->behaviour->state].check(host) != 0) {
                 lbl_803C2B38[5].action(host);
             }
@@ -901,7 +903,7 @@ extern "C" void  fn_8009F63C(void* out, const void* in);
 extern "C" void  fn_8009EC5C(void* owner, void* value);
 float ModelBoneMotionZ(int id);
 extern "C" int   fn_800BF2D0(const void* position);
-extern "C" int   fn_800A8A74(void* owner, void* position);
+int FollowLineCheckPos(void* owner, float* position);
 extern "C" void  fn_8016D440(void* dest, const void* src);
 extern "C" void  fn_8016D68C(void* dest, const void* src);
 extern "C" void  fn_8001F928(void* owner, void* box, u32 flags,
@@ -931,9 +933,9 @@ int HostCarrierDropUpdate(void* owner)
     Vec3i position;
     fn_8009F44C(&position, target, &target->i24);
 
-    int drop = rand() % 2000 + 1500;
+    int drop = Rand() % 2000 + 1500;
     drop += (int)host->f900;
-    if (rand() % 1000 < 100) {
+    if (Rand() % 1000 < 100) {
         drop *= -1;
     }
     position.y += drop;
@@ -960,7 +962,7 @@ int HostCarrierDropUpdate(void* owner)
     point.y = (float)position.y;
     point.z = (float)position.z;
 
-    if (fn_800BF2D0(&point) != -1 && fn_800A8A74(host, &point) != 0) {
+    if (fn_800BF2D0(&point) != -1 && FollowLineCheckPos(host, (float*)&point) != 0) {
         Vec3i delta;
         delta.x = target->i24 - position.x;
         delta.y = target->i28 - position.y;
@@ -1151,7 +1153,6 @@ bool HostFollowLineLeave(void* owner)
 // Shared helpers used by the follow-line states (still fn_/lbl_ placeholders).
 extern "C" void fn_800BC56C(void* owner, void* target);
 extern "C" int  fn_80162940(void* object, int index);
-extern "C" int  fn_8000DDD0(void);
 
 extern const float lbl_804DA62C;
 extern const float lbl_804DA630;
@@ -1290,7 +1291,7 @@ int HostFollowLineCheckUpdate(void* owner)
     }
 
     if (behaviour->field20 > 0.0f && (behaviour->flags & 4) == 0 &&
-        fn_8000DDD0() % 1000 < 300) {
+        Rand() % 1000 < 300) {
         if (lbl_803C2B38[host->behaviour->state].check(host) != 0) {
             lbl_803C2B38[5].action(host);
         }
