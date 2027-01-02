@@ -3231,10 +3231,7 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
     int i;
     int j;
     NavPlacement place;
-    if (kind != 0x12) {
-        return;
-    }
-    if (data == 0) {
+    if (kind != 0x12 || data == 0) {
         return;
     }
     gRoutes = (RouteTable*)(NavDataHas(size, sizeof(RouteTable)) ? data : 0);
@@ -3310,18 +3307,15 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
 
 // NavItemsLoad: take the item records out of the level data.
 extern "C" void fn_800C451C(int kind, void* buf, int size) {
-    u8* data = (u8*)buf;
     int i;
+    u8* data = (u8*)buf;
     lbl_804D486C = 0;
     lbl_804D4870 = 0;
     lbl_804D4874 = 0;
     lbl_804D4878 = 0;
     lbl_804D487C = 0;
     lbl_804D4880 = 0;
-    if (kind != 0x11) {
-        return;
-    }
-    if (buf == 0) {
+    if (kind != 0x11 || buf == 0) {
         return;
     }
     gItems = (RouteTable*)(size > 0 ? data : 0);
