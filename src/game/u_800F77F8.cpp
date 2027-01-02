@@ -619,7 +619,6 @@ float fn_802A2080(void);
 int SendMsg(int to, int msg, void* data);
 void fn_80086B60(void* pool, void* n);
 void* VAlloc(int size);
-void fn_8028BA9C(void* v);
 void fn_800EB834(void);
 void* memset(void* p, int c, u32 n);
 }
@@ -717,6 +716,16 @@ int EffectTablesLoad(void) {
     return 1;
 }
 
+class EffectRowListBase : public Buffer {
+public:
+    virtual ~EffectRowListBase();
+};
+
+class EffectKindListBase : public Buffer {
+public:
+    virtual ~EffectKindListBase();
+};
+
 // Sets up the emitter and instance pools and the effect vectors.
 int EffectEmitterInit(void) {
     int i;
@@ -730,18 +739,8 @@ int EffectEmitterInit(void) {
     for (i = 0; i < 0x200; i++) {
         fn_80086B60(&lbl_804D4B8C, &lbl_80458F70[i]);
     }
-    {
-        Vector* v = (Vector*)VAlloc(0x14);
-        if (v != NULL) {
-            fn_8028BA9C(v);
-        }
-        lbl_804D4B90 = v;
-        v = (Vector*)VAlloc(0x14);
-        if (v != NULL) {
-            fn_8028BA9C(v);
-        }
-        lbl_804D4B94 = v;
-    }
+    lbl_804D4B90 = (Vector*)new EffectKindListBase;
+    lbl_804D4B94 = (Vector*)new EffectRowListBase;
     fn_800EB834();
     EffectKindsCall(8);
     return 1;
@@ -749,11 +748,6 @@ int EffectEmitterInit(void) {
 
 // The effect kind / row lists: Buffer-derived arrays (4-byte pointers, 16-byte rows); their destructors, element
 // constructor/destructor wrappers and range loops are emitted last.
-class EffectRowListBase : public Buffer {
-public:
-    virtual ~EffectRowListBase();
-};
-
 EffectRowListBase::~EffectRowListBase() {
     Free();
 }
@@ -785,11 +779,6 @@ void EffectRowArrayNop(void* begin, void* end) {
     for (u8* p = (u8*)begin; p < (u8*)end; p += 16) {
     }
 }
-
-class EffectKindListBase : public Buffer {
-public:
-    virtual ~EffectKindListBase();
-};
 
 EffectKindListBase::~EffectKindListBase() {
     Free();
