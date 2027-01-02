@@ -2790,6 +2790,40 @@ extern "C" void fn_800D8664(u32 fileId, int* data, int size)
     }
 }
 
+// Claim a free bank / emitter slot and clear it; 0 when all are in use. Retail shows them inlined: the zero
+// result is set after the loop falls through, not before it.
+static inline EmitterBank* EmitterBankAlloc()
+{
+    int i;
+
+    if (lbl_804D4954 != 0) {
+        for (i = 0; i < lbl_804D4958; i++) {
+            if (lbl_804D4954[i].field0C == 0) {
+                memset(&lbl_804D4954[i], 0, 0x20);
+                lbl_804D4954[i].field0C = 1;
+                return &lbl_804D4954[i];
+            }
+        }
+    }
+    return 0;
+}
+
+static inline Emitter* EmitterAlloc()
+{
+    int i;
+
+    if (lbl_804D4960 != 0) {
+        for (i = 0; i < lbl_804D4964; i++) {
+            if (lbl_804D4960[i].field98 == 0) {
+                memset(&lbl_804D4960[i], 0, 0xC0);
+                lbl_804D4960[i].field98 = 1;
+                return &lbl_804D4960[i];
+            }
+        }
+    }
+    return 0;
+}
+
 // Builds a live emitter from one emitter sub-descriptor: claims a bank slot
 // and an instance slot from the two global pools, seeds the runtime state from
 // the descriptor, places and registers the actor and looks up its assets.
@@ -2800,37 +2834,15 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     Emitter* em;
     float fade;
     Mtx34 placement;
-    Mtx34 matrix;
+    PlaceF matrix;
     int half;
     int first;
-    int second;
-    int i;
 
-    bank = 0;
-    if (lbl_804D4954 != 0) {
-        for (i = 0; i < lbl_804D4958; i++) {
-            if (lbl_804D4954[i].field0C == 0) {
-                memset(&lbl_804D4954[i], 0, 0x20);
-                lbl_804D4954[i].field0C = 1;
-                bank = &lbl_804D4954[i];
-                break;
-            }
-        }
-    }
+    bank = EmitterBankAlloc();
     if (bank == 0) {
         return 0;
     }
-    em = 0;
-    if (lbl_804D4960 != 0) {
-        for (i = 0; i < lbl_804D4964; i++) {
-            if (lbl_804D4960[i].field98 == 0) {
-                memset(&lbl_804D4960[i], 0, 0xC0);
-                lbl_804D4960[i].field98 = 1;
-                em = &lbl_804D4960[i];
-                break;
-            }
-        }
-    }
+    em = EmitterAlloc();
     if (em == 0) {
         int index = bank - lbl_804D4954;
 
@@ -2844,24 +2856,16 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     em->bank = bank;
     em->fieldB0 = sub->field78;
     em->fieldB4 = 1.0f;
-    if (sub->field98 == 0) {
-        fade = sub->field94;
-    } else {
-        fade = 0.0f;
-        if (sub->field90 > 1.1920929e-07f) {
-            fade = (float)sub->field7C / sub->field90;
-        }
-    }
-    fade *= em->fieldB4;
+    fade = EmitterSubPeriod(sub, em->fieldB4);
     bank->field14 =
         (fade > 1.1920929e-07f) ? 1000.0f / fade : lbl_804D7064;
     em->fieldA8 = 0.0f;
 
-    BoneGetMatrix(&matrix, sub->rot);
-    matrix.m[3][0] = sub->pos.x;
-    matrix.m[3][1] = sub->pos.y;
-    matrix.m[3][2] = sub->pos.z;
-    PlacementToMatrix(&placement, (PlaceF*)&matrix);
+    BoneGetMatrix((Mtx34*)&matrix, sub->rot);
+    matrix.pos.x = sub->pos.x;
+    matrix.pos.y = sub->pos.y;
+    matrix.pos.z = sub->pos.z;
+    PlacementToMatrix(&placement, &matrix);
     fn_800A0168(em->matrix, &matrix);
 
     half = (int)(em->bank->sub->field90 *
@@ -2881,8 +2885,7 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     ActorFn80022D98((Actor*)em, 1);
     em->flags |= 1;
     first = AssetFind(0xFFFFFFFF, em->bank->sub->fieldE0);
-    second = AssetFind(0xF1754BF2, em->bank->sub->fieldE4);
-    fn_80212814(em->field38, first, second, 1, 0, 0);
+    fn_80212814(em->field38, first, AssetFind(0xF1754BF2, em->bank->sub->fieldE4), 1, 0, 0);
     if (SelectionSetTest(bank->sub->fieldE8) == 0) {
         int index = em->field38 & 0xFFFFFF;
 
