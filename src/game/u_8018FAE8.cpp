@@ -52,6 +52,11 @@ struct ModelLights {
     Vec3 specDir;               // 0x014
     ModelLight light[8];        // 0x020
 };
+// The light set behind a 0x10-byte message head (as in u_80161FF4); only the lights are used here.
+struct ModelDrawMsg {
+    int unk00[4];               // 0x00
+    ModelLights lights;         // 0x10
+};
 
 extern "C" {
 void fn_8009F7A8(void* obj, void* vec);
@@ -325,13 +330,13 @@ extern "C" void fn_80190018(int modelId, unsigned int frame)
         node = 0;
     }
     if (node != 0) {
-        ModelLights lights;
+        ModelDrawMsg msg;
 
-        HudLightsInit(&lights, &offset);
+        HudLightsInit(&msg.lights, &offset);
 
         fn_800C6834(lbl_804D5100);
         fn_800C5E9C(0);
-        fn_8003F15C(modelId, node, lbl_804D50FC, &lights, 0,
+        fn_8003F15C(modelId, node, lbl_804D50FC, &msg.lights, 0,
                     (float)(int)frame / 255.0f);
         DeferFlush3();
         fn_80009E10();
