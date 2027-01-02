@@ -179,6 +179,16 @@ void* FollowGetTargetObj(void* follow);        // 0x800A7A18
 void FollowSetTargetObj(void* follow, void* obj);    // 0x800A78A0
 void ConditionSetBit(void* mem, int bit, int value); // 0x800A7A54
 
+// Message 0x41E 0xAD8576FA: the state's name. Inline: retail lays the strings out in reverse order.
+static inline void PossessedStateName(QueryMsg* m, BehaviorState* st)
+{
+    String nm(lbl_803C4CE0[st->index].sep);
+    String sep("\n");
+    const String& text = nm + sep;
+
+    fn_8028C188((Buffer*)&m->result.name, text.mData, text.mLength);
+}
+
 // Message 0x40A. Inline: retail reads the owner through a second copy in this case only.
 static inline int PossessedQueryAnim(Owner* owner, QueryAnswer* q)
 {
@@ -221,14 +231,9 @@ extern "C" int fn_802C01E8(int msg, void* data)
         BehaviorState* st = owner->state;
 
         switch (q->id) {
-        case (int)0xAD8576FA: {
-            String nm(lbl_803C4CE0[st->index].sep);
-            String sep("\n");
-            const String& text = nm + sep;
-
-            fn_8028C188((Buffer*)&((QueryMsg*)data)->result.name, text.mData, text.mLength);
+        case (int)0xAD8576FA:
+            PossessedStateName((QueryMsg*)data, st);
             return 0;
-        }
         case 0x63CE7FBD:
             q->valid = fn_800B9360(0x71FE0BC0, 0, st->unk0C, 0);
             return 1;
