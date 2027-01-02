@@ -1888,15 +1888,47 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
     EmitterSub* sub;
 
     switch (msg) {
-    case 0x415:
+    case 0x411:
+    case 0x412:
         em = (Emitter*)data[0];
-        if (data[1] == -1) {
-            return fn_8021284C(em->field38);
+        if (em != 0 && em->field98 != 0) {
+            *(Placement*)(data + 4) = *(Placement*)em;
+            return 1;
         }
-        if (data[3] == 0) {
-            return fn_80212814(em->field38, data[1], data[2], 1, 0, 0);
+        return 0;
+
+    case 0x413:
+        em = (Emitter*)data[0];
+        if (em != 0 && em->field98 != 0) {
+            *(Placement*)em = *(Placement*)data[1];
+            return 1;
         }
-        return fn_802127A0(em->field38, data[1], data[2], data + 4, 1, 0, 0);
+        return 0;
+
+    case 0:
+        em = (Emitter*)data[0];
+        if (em != 0 && em->field98 != 0) {
+            em->flags |= 4;
+            switch (em->state) {
+            case 0:
+            case 1: {
+                    EmitterBank* bank = em->bank;
+                    int parent = 1;
+                    Vec3 pos;
+
+                    pos.x = (float)em->posX;
+                    pos.y = (float)em->posY;
+                    pos.z = (float)em->posZ;
+                    if (bank != 0 && bank->field0C != 0 && bank->sub != 0 &&
+                        bank->sub->field28 != 0) {
+                        parent = fn_8000FECC(bank->sub->groups[0].id);
+                    }
+                    DeferAdd(parent, &pos, fn_800D72CC, em);
+                break;
+            }
+            }
+        }
+        return 1;
 
     case 0x414:
         em = (Emitter*)data[0];
@@ -1907,92 +1939,15 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
                 if ((em->field4C & 0x20000) == 0) {
                     t = t * fn_802A2080(t);
                 }
-                if (em->state < 2 && em->state >= 0) {
-                    fn_800D4754(em, t);
+                switch (em->state) {
+                case 0:
+                case 1: {
+                        fn_800D4754(em, t);
+                    break;
+                }
                 }
             }
             em->field4C |= 0x400;
-        }
-        return 1;
-
-    case 0x413:
-        em = (Emitter*)data[0];
-        if (em == 0 || em->field98 == 0) {
-            return 0;
-        }
-        memcpy(em, (const void*)data[1], 0x30);
-        return 1;
-
-    case 0x411:
-    case 0x412:
-        em = (Emitter*)data[0];
-        if (em == 0 || em->field98 == 0) {
-            return 0;
-        }
-        memcpy(data + 4, em, 0x40);
-        return 1;
-
-    case 0x400:
-        if (arg != 0xFFFFFFFF) {
-            u32 index = arg & 0xFFFFFF;
-
-            if ((int)index >= 0 && (int)index < lbl_804D4964) {
-                data[1] = (int)arg;
-                data[3] = lbl_804D4960[index].field98;
-                ((float*)data)[4] = 1.0f;
-                ((float*)data)[5] = 1.0f;
-                data[6] = 0;
-                data[7] = 0;
-            }
-        }
-        return 1;
-
-    case 0:
-        em = (Emitter*)data[0];
-        if (em != 0 && em->field98 != 0) {
-            em->flags |= 4;
-            if (em->state < 2 && em->state >= 0) {
-                EmitterBank* bank = em->bank;
-                int parent = 1;
-                Vec3 pos;
-
-                pos.x = (float)em->posX;
-                pos.y = (float)em->posY;
-                pos.z = (float)em->posZ;
-                if (bank != 0 && bank->field0C != 0 && bank->sub != 0 &&
-                    bank->sub->field28 != 0) {
-                    parent = fn_8000FECC(bank->sub->groups[0].id);
-                }
-                DeferAdd(parent, &pos, fn_800D72CC, em);
-            }
-        }
-        return 1;
-
-    case 5:
-        return 1;
-
-    case 6:
-        em = (Emitter*)data[0];
-        if (em->state < 2 && em->state >= 0) {
-            short ids[8];
-            int n = 0;
-            int i;
-
-            for (i = 0; i < em->bank->sub->field28; i++) {
-                int id = em->bank->sub->groups[i].id;
-
-                if (id >= 0) {
-                    ids[n] = (short)id;
-                    n++;
-                }
-            }
-            if (data[1] == 0) {
-                em->flags &= ~0x10u;
-                fn_8000F550(ids, n);
-            } else {
-                em->flags |= 0x10;
-                TextureLoad(ids, n);
-            }
         }
         return 1;
 
@@ -2005,11 +1960,11 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
 
     case 0x41e:
         em = (Emitter*)data[0];
-        if (data[1] == 0x7C18FE9E) {
+        switch (data[1]) {
+        case 0x7C18FE9E:
             data[3] = AssetFind(0xFFFFFFFF, em->bank->sub->fieldDC);
             return 1;
-        }
-        if (data[1] == 0xCD52CF56) {
+        case 0xCD52CF56:
             data[3] = em->field4C & 0x20000;
             return 1;
         }
@@ -2017,7 +1972,8 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
 
     case 0x41d:
         em = (Emitter*)data[0];
-        if (data[1] == 0xCD52CF56) {
+        switch (data[1]) {
+        case 0xCD52CF56:
             if (data[3] != 0) {
                 em->field4C |= 0x20000;
             } else {
@@ -2044,12 +2000,14 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
                 float f;
 
                 em->flags |= 1;
-                if (sub->field98 == 0) {
-                    f = sub->field94;
-                } else if (sub->field90 > 1.1920929e-07f) {
-                    f = (float)sub->field7C / sub->field90;
+                if (sub->field98 != 0) {
+                    if (sub->field90 > 1.1920929e-07f) {
+                        f = (float)sub->field7C / sub->field90;
+                    } else {
+                        f = 0.0f;
+                    }
                 } else {
-                    f = 0.0f;
+                    f = sub->field94;
                 }
                 f *= em->fieldB4;
                 em->bank->field14 =
@@ -2068,6 +2026,63 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
             return 1;
         }
         return 0;
+
+    case 0x415:
+        em = (Emitter*)data[0];
+        if (data[1] == -1) {
+            return fn_8021284C(em->field38);
+        }
+        if (data[3] != 0) {
+            return fn_802127A0(em->field38, data[1], data[2], data + 4, 1, 0, 0);
+        }
+        return fn_80212814(em->field38, data[1], data[2], 1, 0, 0);
+
+    case 0x400:
+        if (arg != 0xFFFFFFFF) {
+            u32 index = arg & 0xFFFFFF;
+
+            if ((int)index >= 0 && (int)index < lbl_804D4964) {
+                data[1] = (int)arg;
+                data[3] = lbl_804D4960[index].field98;
+                ((float*)data)[4] = 1.0f;
+                ((float*)data)[5] = 1.0f;
+                data[6] = 0;
+                data[7] = 0;
+            }
+        }
+        return 1;
+
+    case 5:
+        return 1;
+
+    case 6:
+        em = (Emitter*)data[0];
+        switch (em->state) {
+        case 0:
+        case 1: {
+                short ids[8];
+                int n = 0;
+                int i;
+
+                for (i = 0; i < em->bank->sub->field28; i++) {
+                    int id = em->bank->sub->groups[i].id;
+
+                    if (id >= 0) {
+                        ids[n] = (short)id;
+                        n++;
+                    }
+                }
+                if (data[1] == 0) {
+                    em->flags &= ~0x10u;
+                    fn_8000F550(ids, n);
+                } else {
+                    em->flags |= 0x10;
+                    TextureLoad(ids, n);
+                }
+            break;
+        }
+        }
+        return 1;
 
     case 0xc15:
         em = (Emitter*)data[0];
