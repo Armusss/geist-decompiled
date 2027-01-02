@@ -1090,20 +1090,20 @@ void HudNotifyDraw(int mode) {
         int pos[4];
         u32 handle = lbl_8045E740.handle;
         float a;
-        float b;
         float c;
+        float b;
         int found = 0;
         u32 length;
         const char* text;
 
         fn_8016359C(mode);
         a = 0.0f;
-        if (handle >> 24 == 0x13) {
+        if (lbl_8045E740.handle >> 24 == 0x13) {
             int actor = ActorGet(0);
-            int sub;
+            char* sub;
 
-            SendMsg(handle, 0x400, buf);
-            sub = *(int*)(buf[0] + 0x5EC);
+            SendMsg(lbl_8045E740.handle, 0x400, buf);
+            sub = *(char**)(buf[0] + 0x5EC);
             if (sub != 0 && *(int*)(sub + 0xBC) == *(int*)(actor + 0x38)) {
                 a = *(float*)(sub + 8);
                 b = *(float*)(sub + 0x0C);
