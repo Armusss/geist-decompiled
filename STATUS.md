@@ -188,6 +188,18 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2027-01-02 opus-1 p138 (Sonnet; near misses and large low functions; no unit flipped)
+- u_800D32E8: EmitterBuildFromSub 169->14 (EmitterBankAlloc/EmitterAlloc inlines), fn_800D8664 107->11 (EmitterBlock),
+  SampleEmitterCurve 72->91% (table is xKeys[4], yKeys[4], grid[4][4]), EmitterDescBlend 37->38%, EmitterSpawnSample
+  33->35%. Bug: `.m[3][k]` on float[3][4] read offset 48, the position is at 0x24 (PlaceF); fixed except fn_800D72CC
+  (~2157, ~2193, ~2710; the fix lowered its fuzzy 19.88->19.74). Same or worse: EmitterCreate, EmitterResolveHandle,
+  EmitterSubLookup, PadUpdateAll (looked only).
+- u_8027D3EC: PossessedEffectUpdate 218->10 (actor->ac bit is 0x00800000, was 0x80000000), WhiteOutInit 474->17.
+- u_80153C10: GhostPossessEnd 96->16, GhostPossessTick 137->84.
+- ModInfo: ModelSlotSetNode callers, the (u16)model map lookups and fn_800390F4 (85.3->99.7) improved.
+- u_8020B77C FxEmitterDrawText 107->25 diffs at retail size; fuzzy 95.4->94.7 kept on purpose.
+- u_8018424C fn_80184BCC, u_800C5028 fn_800C5B6C/fn_800C6834: declaration/statement order, no change.
+
 ### 2026-12-28 sonnet-1 p136 (Sonnet; near misses; no unit flipped)
 - Matched: u_80176044 fn_8017744C; u_802C01E8 fn_802C0564, PossessedStatusInitState (now __FPv, void* owner +
   PossessedWantedState inline); u_8028DA1C HostDriveInit2.
