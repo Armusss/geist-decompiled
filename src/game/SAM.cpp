@@ -18,8 +18,8 @@ void fn_8016E270(void);
 void fn_8016E4C8(void);
 void fn_8016E314(void* left, void* right, int (*fill)(u8*, u8*, int), int rate);
 void fn_8003BA00(int id);
-int QueuePopEach(u32 stream, int count, int (*cb)(void*, int, void*), void* user);
 }
+int QueuePopEach(u32 stream, int count, int (*cb)(void*, int, void*), void* user);
 
 void QueueClear(u32 queue);                                   // u_80080714
 void QueueFree(u32 queue);                                    // u_80080714
