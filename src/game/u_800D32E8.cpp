@@ -1886,6 +1886,7 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
 {
     Emitter* em;
     EmitterSub* sub;
+    EmitterBank* bank;
 
     switch (msg) {
     case 0x411:
@@ -1985,60 +1986,65 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
 
     case 0xc00:
         em = (Emitter*)data[0];
-        if (em != 0 && em->field98 != 0 && em->state < 2 && em->state >= 0) {
-            if (em == 0) {
-                return 0;
-            }
-            if (em->bank == 0) {
-                return 0;
-            }
-            sub = em->bank->sub;
-            if (sub == 0) {
-                return 0;
-            }
-            if (data[1] != 0) {
-                float f;
+        if (em != 0 && em->field98 != 0) {
+            switch (em->state) {
+            case 0:
+            case 1:
+                if (em == 0) {
+                    return 0;
+                }
+                bank = em->bank;
+                if (bank == 0) {
+                    return 0;
+                }
+                sub = bank->sub;
+                if (sub == 0) {
+                    return 0;
+                }
+                if (data[1] != 0) {
+                    float f;
 
-                em->flags |= 1;
-                if (sub->field98 != 0) {
-                    if (sub->field90 > 1.1920929e-07f) {
-                        f = (float)sub->field7C / sub->field90;
+                    em->flags |= 1;
+                    if (sub->field98 != 0) {
+                        if (sub->field90 > 1.1920929e-07f) {
+                            f = (float)sub->field7C / sub->field90;
+                        } else {
+                            f = 0.0f;
+                        }
                     } else {
-                        f = 0.0f;
+                        f = sub->field94;
+                    }
+                    f *= em->fieldB4;
+                    bank->field14 =
+                        (f > 1.1920929e-07f) ? 1000.0f / f : lbl_804D7064;
+                    em->fieldBC = 0.0f;
+                    {
+                        Mtx34 mtx;
+
+                        ActorGetMatrix(&mtx, (Actor*)em);
+                        fn_800A0168(em->matrix, &mtx);
                     }
                 } else {
-                    f = sub->field94;
+                    em->flags &= ~1u;
+                    em->fieldA8 = 0.0f;
                 }
-                f *= em->fieldB4;
-                em->bank->field14 =
-                    (f > 1.1920929e-07f) ? 1000.0f / f : lbl_804D7064;
-                em->fieldBC = 0.0f;
-                {
-                    Mtx34 mtx;
-
-                    ActorGetMatrix(&mtx, (Actor*)em);
-                    fn_800A0168(em->matrix, &mtx);
-                }
-            } else {
-                em->flags &= ~1u;
-                em->fieldA8 = 0.0f;
+                return 1;
             }
-            return 1;
         }
         return 0;
 
     case 0x415:
         em = (Emitter*)data[0];
-        if (data[1] == -1) {
-            return fn_8021284C(em->field38);
+        if (data[1] != -1) {
+            if (data[3] != 0) {
+                return fn_802127A0(em->field38, data[1], data[2], data + 4, 1, 0, 0);
+            }
+            return fn_80212814(em->field38, data[1], data[2], 1, 0, 0);
         }
-        if (data[3] != 0) {
-            return fn_802127A0(em->field38, data[1], data[2], data + 4, 1, 0, 0);
-        }
-        return fn_80212814(em->field38, data[1], data[2], 1, 0, 0);
+        return fn_8021284C(em->field38);
 
     case 0x400:
-        if (arg != 0xFFFFFFFF) {
+        if ((int)arg != -1) {
             u32 index = arg & 0xFFFFFF;
 
             if ((int)index >= 0 && (int)index < lbl_804D4964) {
@@ -2072,12 +2078,12 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
                         n++;
                     }
                 }
-                if (data[1] == 0) {
-                    em->flags &= ~0x10u;
-                    fn_8000F550(ids, n);
-                } else {
+                if (data[1] != 0) {
                     em->flags |= 0x10;
                     TextureLoad(ids, n);
+                } else {
+                    em->flags &= ~0x10u;
+                    fn_8000F550(ids, n);
                 }
             break;
         }
