@@ -220,6 +220,8 @@ Mtx34 gFearMtx;
 // ---------------------------------------------------------------------------------------------
 // External functions.
 
+void Draw3DBeginLine(int texture, void* xf, float width);
+void DrawLine(float* a, float* b, u8 r0, u8 g0, u8 b0, u8 a0, u8 r1, u8 g1, u8 b1, u8 a1);
 extern "C" {
 int rand(void);
 int SendMsg(int to, int msg, void* data);
@@ -252,8 +254,7 @@ float fn_800A1418(float);
 float fn_800A1394(float);
 void fn_800A0094(Vec3* out, Vec3* in);
 void fn_800A0100(Mtx34* mtx);
-void Draw3DBeginLine(int texture, void* xf, float width);
-void DrawLine(float* a, float* b, u8 r0, u8 g0, u8 b0, u8 a0, u8 r1, u8 g1, u8 b1, u8 a1);
+
 int fn_8001A1B4(int* pos);
 char* fn_8001A194(int id);
 int fn_8001A14C(void* obj, int id);

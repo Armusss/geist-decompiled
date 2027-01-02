@@ -48,11 +48,10 @@ extern "C" void* fn_800FD424(int team);                                  // 0x80
 extern "C" u32 fn_800FD6EC(int i);                                       // 0x800FD6EC
 void fn_800FD424_alt(void);                                   // unused placeholder
 void HudSlotFlagSet(int a);                                      // 0x800FF4E4
-void fn_80101F00(int a);                                      // 0x80101F00
+void ItemColorSendMode1(int a);                                // 0x80101F00
 extern "C" void fn_8010FE38(void* actor, int a);              // 0x8010FE38
 extern "C" void fn_8010FE64(void* actor, int hash);           // 0x8010FE64
 extern "C" void fn_80116E30(void* actor);                     // 0x80116E30
-float fn_80120C14(u32 hash, int a, int b);                    // 0x80120C14
 int fn_80120C80(u32 hash, int a, int b);                      // 0x80120C80
 void StatRegister(int hash, int type, int who, float value, void (*fn)(void*), void* arg); // 0x80120D28
 void StatReset();                                             // 0x80120D60
@@ -491,7 +490,7 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
         seen = 0;
         hosts = 0;
         for (i = 0; i < screen->count; i++) {
-            if ((int)fn_80120C14(0xE2D6A9C0, 1, PlayerTeam(i)) > 0) {
+            if ((int)StatGet(0xE2D6A9C0, 1, PlayerTeam(i)) > 0) {
                 if (screen->unkE8[i] != 0) {
                     seen |= 1;
                 } else {
@@ -534,7 +533,7 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
         }
         if (redraw == 1) {
             for (i = 0; i < screen->count; i++) {
-                fn_80101F00(i);
+                ItemColorSendMode1(i);
                 u32 h = screen->handles[i];
                 QueryMsg q;
                 q.hash = 0x640D1F4D;

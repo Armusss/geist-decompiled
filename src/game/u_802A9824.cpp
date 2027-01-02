@@ -310,11 +310,11 @@ bool AllyPickFilter(int id, Actor* self);
 int AllyNearCallback(void* a, Actor* b);
 int AllyStartMove(Actor* a, Actor* target);
 int AllyPickState(void* a);
+float ActorAimAngleToPos(void* a, Vec3* v);
 extern "C" {
 int sprintf(char* s, const char* fmt, ...);
 int rand(void);
 void fn_800BB8B8(Actor* a, Vec3* out);
-float ActorAimAngleToPos(Actor* a, Vec3* v);
 void fn_800C51AC(const char* msg);
 void fn_800E1020(Vec3* v);
 void fn_800E1098(float f, Vec3* out, Vec3* in);
@@ -1080,7 +1080,7 @@ int OwnerId(Owner* o);
 int PlayerInHost(Actor* a);
 Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
 int ModelAnimate(int model, char* name, int frame);
-void fn_8028C188(Buffer* b, char* data, int len);
+extern "C" void fn_8028C188(Buffer* b, char* data, int len);
 void* GetPlayer(void);
 extern int gAllyStates_placeholder;
 extern float lbl_804D38E0;       // gAllyScaleA

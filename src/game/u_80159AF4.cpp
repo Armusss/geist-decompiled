@@ -66,9 +66,9 @@ void TextureLoad(short*, int);
 void* VAlloc(int);
 void VFree(void*);
 void* fn_8000AA20Probe();
-void fn_8013A3D4();
-void fn_8013A834(f32, f32, void*, u8, u8, u8, u8);
-void fn_8013AC68(int, int);
+void Draw3DEnd();
+void DrawWorldQuadFlipped(f32 size, f32 angle, f32* pos, u8 r, u8 g, u8 b, u8 a);
+void Draw3DBegin(int texture, void* mtx);
 void fn_8013ADF4(f64, f64, f64, f64, f64, int, int, int, int, int, int, int, int, int);
 void fn_8013B5D4();
 void fn_8013B608(void*, void*, u8, u8, u8, u8, u8, u8, u8, u8);
@@ -463,14 +463,14 @@ void fn_80159C0C() {
             base = (int)Fn800F8A98(0xfea88c51);
             passA = fn_800F7994(base, 0x9fe04b6c);
             base = fn_800F7994(base, 0x28fb247e);
-            fn_8013AC68(passA, 0);
-            fn_8013A834(*(f32*)(obj + 0x54), 0.0f, (void*)(obj + 0x60),
+            Draw3DBegin(passA, 0);
+            DrawWorldQuadFlipped(*(f32*)(obj + 0x54), 0.0f, (f32*)(obj + 0x60),
                         *(u8*)(obj + 0x34), *(u8*)(obj + 0x35), *(u8*)(obj + 0x36), 0x80);
-            fn_8013A3D4();
-            fn_8013AC68(base, 0);
-            fn_8013A834(*(f32*)(obj + 0x54), 0.0f, (void*)(obj + 0x60), 0xff, 0xff, 0xff,
+            Draw3DEnd();
+            Draw3DBegin(base, 0);
+            DrawWorldQuadFlipped(*(f32*)(obj + 0x54), 0.0f, (f32*)(obj + 0x60), 0xff, 0xff, 0xff,
                         (u8)(s32)(64.0f * fn_800A1394(*(f32*)(obj + 0x5c)) + 128.0f));
-            fn_8013A3D4();
+            Draw3DEnd();
         }
     }
 }

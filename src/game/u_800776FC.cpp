@@ -853,8 +853,8 @@ extern FxInst* lbl_804D4574;
 extern int lbl_804D4578;
 extern FxList* lbl_804D457C;
 
+int ActorIsActive(Actor* a);                    // 0x80022D80
 extern "C" {
-int fn_80022D80(void* actor);
 void fn_80022D98(void* actor, int v);
 void fn_8009F028(void* m, void* euler);
 }
@@ -883,7 +883,7 @@ inline void FxInstUpdate(FxInst* inst, float dt) {
         return;
     if ((inst->base.flags4C & 0x400) != 0) {
         inst->base.flags4C &= ~0x400;
-    } else if (fn_80022D80(inst) != 0) {
+    } else if (ActorIsActive(&inst->base) != 0) {
         struct { Actor* a; int unused; float dt; int unkC; } msg;
         msg.dt = dt;
         msg.unused = 0;
@@ -1078,7 +1078,6 @@ char* lbl_804D29A8 = "[TRIGBX]";
 void ActorGetMatrix(Mtx34* m, const Actor* a);
 void* GetPlayer();
 int PlayerInHost(Actor* a);
-int ActorIsActive(Actor* a);
 void ActorRelinkOwners(Actor* a);
 void VecSwapXY2(IVec3* out, IVec3* in);
 int ActorPlayAnim(int actor, u32 anim, int arg);

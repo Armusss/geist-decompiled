@@ -1489,7 +1489,7 @@ void GhostSystemReset(void)
 // ---- flash-position helpers used by the possession flash (0x80156B1C) ----
 
 struct Player;
-struct Place;
+struct PlaceF;
 
 void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
@@ -1497,7 +1497,7 @@ void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void EulerNormalize(Vec3* out, Vec3* in);
 void RadToFixed(IVec3* out, const Vec3* in);
 void VecSwapXY2(IVec3* out, IVec3* in);
-void PlayerBeginBlend(Player* player, Place* place, float value);
+void PlayerBeginBlend(Player* player, PlaceF* place, float value);
 int BitsetFirstClear(unsigned long* bits, int start, int count);
 extern "C" int rand(void);
 extern "C" float sqrtf(float);
@@ -1595,7 +1595,7 @@ int GhostFlashNotify(GhostSlot* self, int mode) {
             blend.m[2][1] = *(float*)((char*)a + 0x1E4);
             blend.m[2][2] = *(float*)((char*)a + 0x1E8);
             blend.m[2][3] = *(float*)((char*)a + 0x1EC);
-            PlayerBeginBlend((Player*)a, (Place*)&blend, lbl_804D2F24);
+            PlayerBeginBlend((Player*)a, (PlaceF*)&blend, lbl_804D2F24);
         }
 
         RadToFixed(&angles, &euler);
@@ -1866,7 +1866,7 @@ extern "C" void* fn_800C6414(int value);
 extern "C" void fn_8016ED08(Mtx34* mtx);
 extern "C" void AudioUpdate(float dt);
 extern "C" void fn_8016F950(float dt);
-void PlacementToMatrix(Mtx34* mtx, const Place* place);
+void PlacementToMatrix(Mtx34* mtx, const PlaceF* place);
 void fn_8007F0D4(float dt);
 
 // 0x80157610: per-frame ghost-system update, installed as the callback of
@@ -1897,7 +1897,7 @@ int GhostFrameUpdate(float dt, void* p) {
     fn_80005A64(dt);
     GhostSlotsUpdate(dt);
     Mtx34 mtx;
-    PlacementToMatrix(&mtx, (Place*)fn_800C6414(0));
+    PlacementToMatrix(&mtx, (PlaceF*)fn_800C6414(0));
     fn_8016ED08(&mtx);
     AudioUpdate(dt);
     fn_8016F950(dt);

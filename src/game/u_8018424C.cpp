@@ -202,7 +202,7 @@ inline int IDot(IVec3* a, IVec3* b) {
 }
 
 // Reflects the normalized direction off a surface with the given normal when it points into it.
-void fn_80184A70(Vec3* dir, Vec3* normal, Vec3* out) {
+extern "C" void fn_80184A70(Vec3* dir, Vec3* normal, Vec3* out) {
     Vec3 n;
     Vec3 v;
     Vec3 t;

@@ -2200,8 +2200,9 @@ int BehTarget(Beh* beh);
 TargetInfo* OwnerGetInfo(u32 id);
 struct Owner;
 float OwnerValue(Owner* owner, void* target);
-int OwnerId(Actor* a);
-void BehUpdate(Actor* a, Beh* beh);
+struct Owner;
+int OwnerId(Owner* a);
+void BehUpdate(Owner* a, Beh* beh);
 void BehDone(Beh* beh);
 void BehReset(Beh* beh);
 int HasCondition(void* flags, int bit);
@@ -2220,8 +2221,6 @@ int fn_8003AA9C(int model, int a, int b);
 int fn_8003A3F0(int model, char* pose, int anim);
 void fn_800A025C(Vec3* out, Mtx34* m, int col);
 void fn_800A0168(AimPacket* p, Mtx34* m);
-int Fn800F7DEC(int a, int b, u32 hash, int c, void* d);
-void Fn800F7F5C(int a, int b, u32 hash, int c, void* d, float f);
 }
 extern u32 lbl_803C6318[4];        // gAimBoneNames
 struct AimState {
@@ -2354,6 +2353,8 @@ static inline void BehSelectRange(Actor* a, Beh* beh, int hasInfo) {
         }
     }
 }
+int Fn800F7DEC(int a, int b, int hash, int c, void* d);
+void Fn800F7F5C(int a, int b, int hash, int c, void* d, float f);
 
 void AimBehUpdate(void* owner, void* behArg) {
     if (behArg == NULL) {
@@ -2362,11 +2363,11 @@ void AimBehUpdate(void* owner, void* behArg) {
     Actor* a = (Actor*)owner;
     Beh* beh = (Beh*)behArg;
     BehData* d = beh->data;
-    BehUpdate(a, beh);
+    BehUpdate((Owner*)a, beh);
     BehSelectRange(a, beh, 0);
     d->timer -= a->dt;
     if (d->timer <= 0.0f) {
-        if (Fn800F7DEC(a->idA, a->idB, 0xF829DB93, OwnerId(a), 0) == 0x4A3E183) {
+        if (Fn800F7DEC(a->idA, a->idB, 0xF829DB93, OwnerId((Owner*)a), 0) == 0x4A3E183) {
             int i;
             for (i = 0; i < 4; i++) {
                 int bone = d->bone[i];
@@ -2375,7 +2376,7 @@ void AimBehUpdate(void* owner, void* behArg) {
                     pk.bone = bone;
                     d->bone[i] = -1;
                     if (AimPacketBuild(0.0f, a, &pk)) {
-                        Fn800F7F5C(a->idA, a->idB, 0xF829DB93, OwnerId(a), &pk, 0.0f);
+                        Fn800F7F5C(a->idA, a->idB, 0xF829DB93, OwnerId((Owner*)a), &pk, 0.0f);
                     }
                 }
                 SetVar(a->handle, 0x42E653B, -1);
@@ -2391,7 +2392,7 @@ void AimBehScan(void* owner, void* behArg) {
     }
     Actor* a = (Actor*)owner;
     Beh* beh = (Beh*)behArg;
-    BehUpdate(a, beh);
+    BehUpdate((Owner*)a, beh);
     BehSelectRange(a, beh, 0);
 }
 

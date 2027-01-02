@@ -14,7 +14,7 @@ extern "C" void* memcpy(void* dst, const void* src, u32 len);
 extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" u32 fn_800C7E80(void* desc);
 extern "C" u32 fn_801DE990(void* params);
-extern "C" void fn_800265D4(u32 handle, s32 flag, void** out);
+extern "C" int SendMsg(int to, int msg, void* data);
 u32 AssetFind(u32 a, u32 b);
 
 struct Actor;
@@ -155,11 +155,11 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     ent->a48 = fn_801DE990(&fx);
     fx.f20 = 0.12f;
     ent->a4c = fn_801DE990(&fx);
-    fn_800265D4(ent->a48, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a48, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
-    fn_800265D4(ent->a4c, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a4c, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
@@ -182,7 +182,7 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     fx.f10 = 10.0f;
     fx.mode = 0xffffffff;
     ent->a3c = fn_801DE990(&fx);
-    fn_800265D4(ent->a3c, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a3c, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
@@ -192,7 +192,7 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     fx.f18 = 10.0f;
     fx.f20 = 0.2f;
     ent->a40 = fn_801DE990(&fx);
-    fn_800265D4(ent->a40, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a40, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
@@ -202,7 +202,7 @@ u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, in
     fx.f18 = 10.0f;
     fx.f20 = 0.1f;
     ent->a44 = fn_801DE990(&fx);
-    fn_800265D4(ent->a44, 0x400, (void**)&outs[0]);
+    SendMsg(ent->a44, 0x400, (void**)&outs[0]);
     if (outs[0] != 0) {
         outs[0]->flags &= 0xfffdffff;
     }
@@ -958,15 +958,21 @@ extern "C" void fn_8027E8F8(void) {
 
 // Message payload for the mask-compositing opcode (0x7104): a destination
 // buffer whose 8x8 mask blocks get the pending mask layer OR-ed in.
+struct WhiteOutRecord {
+    u8 unk00[0x1C];          // 0x00
+    u32 mask[2];             // 0x1C
+    short found[3];          // 0x24: indexed by SaveCommand(5, 0)
+    short total[3];          // 0x2A
+};
 struct MaskCompositeMsg {
     u32 unk00;               // 0x00
-    u8* base;                // 0x04
+    WhiteOutRecord* record;  // 0x04
 };
 
 u32 WhiteOutMaskLoad(void* data);
 u32 WhiteOutMaskSave(void* data);
-extern "C" int fn_800DE2F8(int a, int b);
-extern "C" short fn_800259C8(u32 a, u32 b, int c);
+int SaveCommand(int cmd, int arg);          // 0x800DE2F8
+int BitsetCount(u32* bits, int a, int b);   // 0x800259C8
 
 // Message handler for the "White Out" mask effect. Opcode 0x7104 composites
 // the pending mask layer into the message's buffer and records the region
@@ -979,35 +985,27 @@ u32 WhiteOutMaskMsg(u32 self, int msg, void* data) {
         return WhiteOutMaskLoad(data);
     case 0x7104: {
         MaskCompositeMsg* m = (MaskCompositeMsg*)data;
+        WhiteOutRecord* record = m->record;
         int count = (s32)(gWhiteOutMask9Bits + 0x1f) / 32;
         int idx;
-        short s0;
-        short s1;
-        short s2;
-        short s3;
-        short s4;
+        int mask1;
+        int found;
 
         if (gWhiteOutMask9 == 0) {
             return 1;
         }
-        if (count > 0) {
-            u32* dst = (u32*)(m->base + 0x1c);
-            u32* src = (u32*)gWhiteOutMask9;
-            int i;
-            for (i = 0; i < count; i++) {
-                dst[i] |= src[i];
-            }
+        int i;
+        for (i = 0; i < count; i++) {
+            record->mask[i] |= ((u32*)gWhiteOutMask9)[i];
         }
-        idx = fn_800DE2F8(5, 0);
-        *(short*)(m->base + idx * 2 + 0x24) =
-            (short)gWhiteOutMask1Aux + (short)gWhiteOutMask4Aux + (short)gWhiteOutMask8Aux +
-            (short)gWhiteOutMask9Aux + (short)gWhiteOutMask6Aux;
-        s0 = fn_800259C8(gWhiteOutMask4, gWhiteOutMask4Bits, 1);
-        s1 = fn_800259C8(gWhiteOutMask1, gWhiteOutMask1Bits, 1);
-        s2 = fn_800259C8(gWhiteOutMask8, gWhiteOutMask8Bits, 1);
-        s3 = fn_800259C8(gWhiteOutMask9, gWhiteOutMask9Bits, 1);
-        s4 = fn_800259C8(gWhiteOutMask6, gWhiteOutMask6Bits, 1);
-        *(short*)(m->base + idx * 2 + 0x2a) = s1 + s0 + s2 + s3 + s4;
+        idx = SaveCommand(5, 0);
+        record->found[idx] =
+            gWhiteOutMask1Aux + gWhiteOutMask4Aux + gWhiteOutMask8Aux + gWhiteOutMask9Aux + gWhiteOutMask6Aux;
+        found = BitsetCount((u32*)gWhiteOutMask4, gWhiteOutMask4Bits, 1);
+        mask1 = BitsetCount((u32*)gWhiteOutMask1, gWhiteOutMask1Bits, 1);
+        found += BitsetCount((u32*)gWhiteOutMask8, gWhiteOutMask8Bits, 1);
+        found += BitsetCount((u32*)gWhiteOutMask9, gWhiteOutMask9Bits, 1);
+        record->total[idx] = mask1 + (BitsetCount((u32*)gWhiteOutMask6, gWhiteOutMask6Bits, 1) + found);
         return 1;
     }
     }

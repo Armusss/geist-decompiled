@@ -300,8 +300,6 @@ void fn_80054094(int player, int value);
 void fn_80054104(int player, int value);
 void fn_801587B8(int mode);
 float fn_800A1394(float angle);  // sine
-int Rand();
-int FxFind(const char* name);
 void fn_80059E94();
 float fn_800A1418(float angle);  // cosine
 float fn_802A1DA4();             // time
@@ -310,6 +308,8 @@ void fn_8021E9FC(MenuPage* page, int a, int alpha);
 void fn_8021E668(MenuPage* page, int step);
 void fn_8021F120(MenuPage* page, float dt);
 }
+int Rand();
+int FxFind(const char* name);
 
 void OptionStep3(int step);
 int OptionGet3();
@@ -334,7 +334,7 @@ extern "C" {
 int fn_80053F84(int level);
 void fn_80049938(int on);
 void fn_80007244(float scale);
-void fn_80008790(void (*fn)(), int a, void* list);
+void fn_80008790(void (*fn)(), int a);
 void fn_8000F874(int tex);  // texture acquire
 void fn_8000F60C(int tex);  // texture release
 }
@@ -4668,7 +4668,7 @@ extern "C" void fn_8014FA70(void* self)
 {
     int i;
 
-    fn_80008790(ClearSelection, 0, &lbl_8046D668);
+    fn_80008790(ClearSelection, 0);
     lbl_804D4DB4 = self;
     lbl_804D2EBC = -1;
     lbl_804D4DC4 = 0;

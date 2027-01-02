@@ -35,7 +35,7 @@ void ActorGetMatrix(Mtx34*, const Actor*);
 void ActorPlayAnim(int, u32, int);
 void* AssetFind(u32, u32);
 void BoneGetMatrix(Mtx34*, void*);
-void DeferAdd(int, Vec3*, void* (*)(void*), void*);
+void DeferAdd(int, Vec3*, void (*)(void*), void*);
 void DeferFlush3();
 void DeferFlush4();
 void DeferFlush5();
@@ -589,7 +589,7 @@ void fn_801590A4() {
 
     p = ((void**)lbl_804D4EA0->mUnk0C);
     while (p != (void**)((u8*)((void**)lbl_804D4EA0->mUnk0C) + lbl_804D4EA0->mLength)) {
-        DeferAdd(2, (Vec3*)(*(int*)p + 4), (void* (*)(void*))fn_80159464, *p);
+        DeferAdd(2, (Vec3*)(*(int*)p + 4), (void (*)(void*))fn_80159464, *p);
         p = p + 1;
     }
     fn_80233928();

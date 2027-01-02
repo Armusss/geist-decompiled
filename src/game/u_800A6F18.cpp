@@ -3555,7 +3555,6 @@ struct OwnerHitMsg {
 };
 
 SBox* ModelBoneBoxes(int model);
-int fn_8003A1F0(int model, char* name, int anim);
 extern "C" int fn_800331F8(Vec3* start, Vec3* end, Box* bonePos, void* mtx, Vec3* pos, Vec3* nrm, float* t);
 int ModelBoneHitNearest(int start, int end, int model, int place, int* bone, Vec3* pos, Vec3* nrm,
                         unsigned int* unk);
@@ -3582,7 +3581,7 @@ extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
     int place;
     unsigned char* bones = (unsigned char*)ModelAnimate(owner->model, 0, 0);
 
-    place = fn_8003A1F0(owner->model, (char*)owner->nodeF0, (int)bones);
+    place = (int)fn_8003A1F0(owner->model, (int)owner->nodeF0, (int)bones);
     Box bonePos;
     Vec3 start;
     Vec3 end;
@@ -3629,7 +3628,6 @@ extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
 }
 
 extern "C" void fn_800AF198(Actor* owner);
-void fn_8016D864(void* out, int src);
 extern "C" int fn_800AFD48(Actor* actor, int* out, int arg);
 extern "C" int fn_800BA84C(int type);
 extern "C" void fn_800BB8B8(void* obj, Vec3* out);
@@ -3643,7 +3641,7 @@ void DebugDrawSphere(float x, float y, float z, float radius, int r, int g, int 
 // Debug drawing for one character, each part switched on by its own debug flag.
 extern "C" int fn_800AEEDC(Actor* actor, int* data) {
     int model = fn_800AFD48(actor, 0, 0);
-    unsigned char* place = (unsigned char*)fn_8003A1F0(model, (char*)actor->nodeF0, ModelAnimate(model, 0, 0));
+    unsigned char* place = (unsigned char*)fn_8003A1F0(model, (int)actor->nodeF0, ModelAnimate(model, 0, 0));
     int bone = fn_800BA84C(0);
 
     if (fn_800BA7FC(0x1a) != 0) {
@@ -3660,7 +3658,7 @@ extern "C" int fn_800AEEDC(Actor* actor, int* data) {
         Vec3 box[2];
         Mtx34 mtx;
 
-        fn_8016D864(box, (int)actor->box40);
+        fn_8016D864(box, actor->box40);
         ActorGetMatrix(&mtx, actor);
         DebugDrawBoneBox(box, &mtx, 0xff, 0, 0);
     }
@@ -3668,7 +3666,7 @@ extern "C" int fn_800AEEDC(Actor* actor, int* data) {
         Vec3 box[2];
         Mtx34 mtx;
 
-        fn_8016D864(box, actor->box3C);
+        fn_8016D864(box, (const void*)actor->box3C);
         ActorGetMatrix(&mtx, actor);
         DebugDrawBoneBox(box, &mtx, 0, 0xff, 0);
     }
@@ -3716,7 +3714,6 @@ static inline int QueryGetFloat(float* out, int target, unsigned long hash) {
 
 void ActorAim(int* out, const Actor* actor, int mode);
 int ModelFindBone(int model, int bone);
-int fn_8003A3F0(int model, char* name, int anim);
 void VecToAngles(IVec3* out, const IVec3* in);
 void RotateVec(IVec3* out, IVec3* angles);
 void OwnerSlotGetPosition(int owner, int slot, float* out);
@@ -3725,7 +3722,7 @@ extern "C" int fn_800B26B8(Actor* actor);
 
 // Debug drawing of a character's view cone and slot positions.
 extern "C" void fn_800AF198(Actor* actor) {
-    char* place = (char*)fn_8003A3F0(actor->model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
+    char* place = (char*)fn_8003A3F0(actor->model, (int)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
     int eyeBone;
     int ok;
     float height;
@@ -3868,7 +3865,7 @@ extern "C" int fn_800AF5D0(Actor* actor, ActorDrawMsg* msg) {
     actor->unk13C = 0.0f;
 
     int model = fn_800AFD48(actor, 0, 0);
-    Mtx34* place = (Mtx34*)fn_8003A1F0(model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
+    Mtx34* place = (Mtx34*)fn_8003A1F0(model, (int)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
 
     if (!(actor->flags4C & 1)) {
         if (fn_80162940(&actor->beh, 0x100000) != 0) {
@@ -3997,14 +3994,14 @@ static inline float SqrtF(float x)
     return x;
 }
 
-PlaceF* fn_800C6448(void);
-float fn_800C63D8(void);
+extern "C" PlaceF* fn_800C6448(void);
+extern "C" float fn_800C63D8(void);
 struct ViewSet {
     int count;   // players on screen
 };
 ViewSet* LevelSlotCurrent(void);
 extern "C" int fn_800390D8(int model, int id);
-int fn_80049940(void);
+extern "C" int fn_80049940(void);
 void ScreenPrintf(const char* format, ...);
 float Vec3DistSq(float* a, float* b);
 

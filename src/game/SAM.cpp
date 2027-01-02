@@ -18,8 +18,8 @@ void fn_8016E270(void);
 void fn_8016E4C8(void);
 void fn_8016E314(void* left, void* right, int (*fill)(u8*, u8*, int), int rate);
 void fn_8003BA00(int id);
-void fn_80080A34(u32 stream, int count, int (*cb)(u8*, int), int arg);
 }
+int QueuePopEach(u32 stream, int count, int (*cb)(void*, int, void*), void* user);
 
 void QueueClear(u32 queue);                                   // u_80080714
 void QueueFree(u32 queue);                                    // u_80080714
@@ -137,9 +137,9 @@ void SAMUpdate(float dt) {
                     fn_8003BA00(sTrack);
                 }
             }
-            fn_80080A34(sStream, 4, SAMReadCallback, 0);
+            QueuePopEach(sStream, 4, (int (*)(void*, int, void*))SAMReadCallback, 0);
         } else if (sState == 3) {
-            fn_80080A34(sStream, 4, SAMReadCallback, 0);
+            QueuePopEach(sStream, 4, (int (*)(void*, int, void*))SAMReadCallback, 0);
         } else if (sState == 4) {
             sTrack = -1;
             fn_8016E270();

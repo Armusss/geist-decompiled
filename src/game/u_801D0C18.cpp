@@ -92,12 +92,14 @@ struct FireSpawn {
     int unk2C[3]; // 0x2C
 };
 
-struct TexEntry {
+struct SplineNameEntry {
     const char* path;
     unsigned long bank;
     int unk8;
     int unkC;
 };
+
+void EmitterDescBlend(u32 handle, Actor* actor, EmitterDesc* from, EmitterDesc* to, float t);  // 0x800D37FC
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
@@ -108,10 +110,6 @@ int fn_8001ED98(IVec3* center, int radius, int (*cb)(Actor*, FireGroup**), void*
 int fn_8016F120(int sound, IVec3* pos);
 void fn_8016EEF4(int sound);
 void fn_8016EDD8(int sound, IVec3* pos);
-int fn_80121BB4(Actor* a, int handle, Vec3* pos, int type, float f1, float f2, float f3, float f4);
-void fn_80101F3C(TexEntry* tex, int count);
-void fn_800D3430(int emitter, int on);
-void fn_800D37FC(int emitter, Actor* a, EmitterDesc* desc, void* fade, float t);
 void fn_80027690(int light);
 int fn_80027A58(int a, Vec3* pos, Vec4* color, int radius, int b);
 void fn_800277B0(int light, Vec3* pos, int a, int* radius);
@@ -119,18 +117,19 @@ int fn_80212730(int id);
 int fn_80212814(int handle, int a, int b, int c, int d, int e);
 int fn_802127A0(int handle, int a, int b, void* c, int d, int e, int f);
 int fn_8021284C(int handle);
-int fn_80049888(int id);
 int fn_800201E4(int a, Vec3* seg, int b, int c, int d);
 void fn_8000F550(short* tex, int count);
 }
+void EmitterSetEnabled(u32 emitter, int on);   // 0x800D3430
+int PlayerGetPossessor(int id);   // 0x80049888
 int FxFind(const char* name);
 void HazardSetActive(int light, int on);
 void HazardMove(int light, Vec3* pos);
 void HazardDestroy(int light);
 void* AssetFind(unsigned long table, unsigned long key);
 int HazardSplineZoneCreate(Actor* actor, int handle, float* pos, int type, float a, float b, float c, float d);
-void SplineClearNameHashes(TexEntry* entries, int count);
-int SplineAssetResolve(TexEntry* entries, int count, int index);
+void SplineClearNameHashes(SplineNameEntry* entries, int count);
+int SplineAssetResolve(SplineNameEntry* entries, int count, int index);
 int ActorInitBase(Actor* actor);
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);
 void ActorUpdate(Actor* actor, float dt);
@@ -165,7 +164,7 @@ ActorType lbl_803AD370 = {
     {(void*)fn_801D0FC8, (void*)fn_801D0FC4, 0, 0, 0},
 };
 
-TexEntry lbl_803AD3A0[8] = {
+SplineNameEntry lbl_803AD3A0[8] = {
     {"p:\\fear\\data\\particles\\firetwo\\OrangeGlow.tga", 0xF2E2BEB8, 0, 0},
     {"p:\\fear\\data\\particles\\firetwo\\fire01.tga", 0xF2E2BEB8, 0, 0},
     {"p:\\fear\\data\\particles\\firetwo\\fire02.tga", 0xF2E2BEB8, 0, 0},
@@ -315,11 +314,11 @@ extern "C" int fn_801D0E10(Actor* actor) {
     f->group = 0;
     fn_801D1D3C(f);
     f->sound = fn_8016F120(FxFind("imp_flame"), &actor->place.pos);
-    f->light = fn_80121BB4(actor, actor->handle, &pos, 0x20EE36, 0.0f, 800.0f, 1500.0f, 10.0f);
+    f->light = HazardSplineZoneCreate(actor, actor->handle, (float*)&pos, 0x20EE36, 0.0f, 800.0f, 1500.0f, 10.0f);
     if (f->light >= 0) {
         HazardSetActive(f->light, 0);
     }
-    fn_80101F3C(lbl_803AD3A0, 8);
+    SplineClearNameHashes(lbl_803AD3A0, 8);
     if (fn_801D2114(actor, f) == 0) {
         ActorRender(actor);
         return 0;
@@ -377,7 +376,7 @@ extern "C" void fn_801D1054(Actor* actor, float dt) {
             max = 1.0f - f->life / 4800.0f;
             f->fade = f->fade < max ? f->fade : max;
             for (i = 0; i < 4; i++) {
-                fn_800D37FC(f->emitters[i], actor, &lbl_803AD420[i], lbl_803AD7D0[i], f->fade);
+                EmitterDescBlend(f->emitters[i], actor, &lbl_803AD420[i], (EmitterDesc*)lbl_803AD7D0[i], f->fade);
             }
         }
         {
@@ -388,7 +387,7 @@ extern "C" void fn_801D1054(Actor* actor, float dt) {
     } else if (f->outTime < 0.0f) {
         f->outTime = 0.0f;
         for (int j = 0; j < 4; j++) {
-            fn_800D3430(f->emitters[j], 0);
+            EmitterSetEnabled(f->emitters[j], 0);
         }
         if (f->sound != -1) {
             fn_8016EEF4(f->sound);
@@ -446,7 +445,7 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
             }
         } else {
             for (i = 0; i < 4; i++) {
-                fn_800D3430(f->emitters[i], d[1]);
+                EmitterSetEnabled(f->emitters[i], d[1]);
             }
             if (f->sound != -1) {
                 fn_8016EEF4(f->sound);
@@ -475,7 +474,7 @@ extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
         switch (d[5]) {
         case 0x11A6B:
             if ((int)((unsigned long)d[2] >> 24) == 2) {
-                Actor* from = (Actor*)fn_80049888(d[2]);
+                Actor* from = (Actor*)PlayerGetPossessor(d[2]);
                 Vec3 seg[2];
                 IVecToVec(&seg[0], &actor->place.pos);
                 IVecToVec(&seg[1], &from->place.pos);

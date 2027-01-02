@@ -525,11 +525,11 @@ void fn_80093478(int anim, int a);
 void fn_8016EEF4(int a);
 int fn_800F9614(int camera);
 void fn_8010FB1C(float dt);
-int HookFalse0(void);
 int fn_8004A370(Actor* p, float dt);
 #ifdef __cplusplus
 }
 #endif
+int HookFalse0(void);
 int fn_8007EF48(int a, int b, const char* name, int c, int d, int e, int f, int g, int h, int i);
 int AnimBankGetSetCount(int a, int b, int c);
 void AnimUnref(int anim);
@@ -806,8 +806,8 @@ extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f);
 extern "C" int fn_800758E4(Actor* p, void* a, int b, float dt);
 void CameraActivate(u32 handle, int body);
 void VFree(void* p);
-void fn_800390F4(int model);
-void fn_80090D6C(int anim);
+extern "C" void fn_800390F4(int model);
+extern "C" void fn_80090D6C(int anim);
 extern "C" int fn_802A1D04(void);
 void ItemColorApply(int handle, int color, int variant);
 extern "C" void fn_80090DF8(int handle, int b);
@@ -832,7 +832,7 @@ int PlayerSetSlotCallbacks(void* owner, int kind, const void* id);
 void PlayerApplyHeldSlotState(void* p);
 extern "C" void fn_80090390(int a, int b);
 extern "C" void fn_80064EE4(SoundSlots* s);
-void fn_80027690(int handle);
+extern "C" void fn_80027690(int handle);
 extern "C" void fn_80007244(float f);
 extern "C" void fn_8010FE64(Actor* p, int hash);
 void HudElemInit(Hud* hud, HudElem* elem);
@@ -1194,7 +1194,7 @@ void PlayerCallCallback81c(void* owner);
 void PlayerSetHeldSlotIndex(void* owner, int slot);
 int ModelNodeSetupByNameIndex(int model, int name, int a, int b);
 extern "C" void fn_8016D6A8(Vec3* angle);
-void fn_80158B4C(int body);
+extern "C" void fn_80158B4C(int body);
 int Fn800F8A98(u32 hash);
 void HudBlockSet(void* unused, int* block, int value);
 extern int lbl_804D4478;
@@ -1762,7 +1762,7 @@ extern "C" void fn_8004853C(Actor** pp)
     }
 }
 
-int AINeoAgentFindByEvent(u32 event);
+int AINeoAgentFindByEvent(unsigned int event);
 extern "C" Actor* fn_800A3990(int agent);
 extern "C" int fn_800F81EC(int emitter);
 extern "C" int fn_800F8130(int emitter, int i);
@@ -1945,7 +1945,7 @@ extern "C" int fn_80063DA0(PlayerUseArgs* args, PlayerUseArgs* out);
 extern "C" int fn_800FC3B8(int id);
 int ModelFindBone(int model, int bone);
 void HudMsgDispatch(void* a, int msg, void* data, int b);
-void fn_800A02C0(Mtx34* m, Vec3* v, int col);
+extern "C" void fn_800A02C0(Mtx34* m, Vec3* v, int col);
 void Mtx34StoreTranslation(Mtx34* m, const Vec3* pos);
 void ActorAim(int* out, const Actor* a, int b);
 
@@ -2146,7 +2146,7 @@ static inline void SavePadOptions(PadOptions* opt, Actor* p)
 }
 
 void VFree(void* p);
-void MemFree(void* p, const char* file, int line);
+extern "C" void MemFree(void* p, const char* file, int line);
 void ReleaseHandle8006DB7C(void* a);
 void FxEmitterNoOp(Actor* actor);
 void BeesDestroy(Actor* a);
@@ -3584,7 +3584,7 @@ void PlayerExitHeldSlotState0C(void* owner);
 void PlayerSetValue28(void* owner, int value);
 void BoneSetMatrix(void* bone, Mtx34* m);
 extern "C" void fn_800A025C(Vec3* out, void* m, int row);
-void fn_800A02C0(Mtx34* m, Vec3* v, int col);
+extern "C" void fn_800A02C0(Mtx34* m, Vec3* v, int col);
 extern "C" int fn_8008ED30(int anim, int a, char* pose, int model);
 
 // 0x8004D9CC: starts the move into a host, if it has an animation for the given action
@@ -4274,7 +4274,7 @@ extern "C" int fn_800388A4(int model);
 extern "C" int fn_800376F0(int model, int node);
 extern "C" int fn_80027A58(int a, Vec3* anchor, Vec4* color, int delay, int b);
 extern "C" void fn_800277B0(int handle, Vec3* anchor, Vec4* color, int* delay);
-void fn_80027690(int handle);
+extern "C" void fn_80027690(int handle);
 void ModelNodeSetup(int a, int b, int c, int d);
 extern "C" int rand(void);
 extern int lbl_804D43F4;
@@ -4583,7 +4583,7 @@ struct ExtraHolder;
 int ActorPlayAnim(int actor, u32 anim, int arg);
 void PlayerSetTurnPreset(Player* p, int mode);
 void ExtraTrailAttach(ExtraHolder* h);
-extern "C" void fn_8006D038(Actor* p);
+void fn_8006D038(void* p);
 int ExtraCopy(ExtraHolder* dst, ExtraHolder* src);
 void HostAction(Actor* a);
 int ExtraGetId(ExtraHolder* h);
@@ -4800,14 +4800,14 @@ extern "C" int fn_80051188(PlayerQuery* q, int* out)
     return 1;
 }
 
-void fn_80173DD0(int id);
+extern "C" void fn_80173DD0(int id);
 int ActorFn80022FD8(Actor* actor);
 void ActorUnlinkOwnerObjects(Actor* a);
 void PlayerClearBlend(Player* p);
 extern "C" int fn_80051744(int a, int b, Actor* p);
 extern "C" void fn_80051788(Actor* p);
 void ActorFn800231A8(Actor* actor);
-void fn_80027690(int handle);
+extern "C" void fn_80027690(int handle);
 extern "C" void fn_8005B3EC(Actor* p, int asset, int a);
 extern "C" void fn_801E4608(Actor* p);
 extern "C" void fn_80163FB0(Actor* p);
@@ -4950,8 +4950,8 @@ struct Player;
 void StatSet(int stat, int index, int who, float value);
 extern "C" void fn_80111404(Actor* p);
 void GhostRecordReset(GhostSlot* slot);
-void fn_800390F4(int model);
-void fn_80090D6C(int anim);
+extern "C" void fn_800390F4(int model);
+extern "C" void fn_80090D6C(int anim);
 extern "C" void fn_800F86A0(int emitter);
 void PlayerResetOffset(Player* p);
 extern "C" void fn_80064ED0(struct SoundSlots* s);
@@ -9602,7 +9602,7 @@ struct PlayerRayArgs {
     IVec3 mNormal;     // 0x3C (4096 = 1)
 };
 
-int ModelBoneHitNearest(int org, int dir, int model, int bones, int* bone, Vec3* pos, Vec3* nrm, u32* u);
+int ModelBoneHitNearest(int org, int dir, int model, int bones, int* bone, Vec3* pos, Vec3* nrm, unsigned int* u);
 // 0x18-byte per-bone record of the ray test (only the position is filled here).
 struct BoneShape {
     Vec3 mPos;
@@ -9621,7 +9621,7 @@ extern "C" int fn_8006106C(PlayerRayArgs* args)
     Vec3 nrm;
     Vec3 hitPos;
     Vec3 hitNrm;
-    u32 u;
+    unsigned int u;
     float t;
     if (p->mFlags & 0x80) {
         return 0;
@@ -9713,7 +9713,7 @@ extern "C" void fn_8003F15C(u32 model, PlaceF* bones, int count, ModelLights* li
 extern "C" float fn_800A1394(float deg);  // sine of an angle in degrees
 extern "C" float fn_800A1418(float deg);  // cosine of an angle in degrees
 extern "C" float fn_800F95E4(int camera);
-void fn_800C60C4(int time, int arg);
+extern "C" void fn_800C60C4(int time, int arg);
 
 static inline void VecSet(Vec3* v, float x, float y, float z)
 {
@@ -10683,7 +10683,7 @@ extern "C" void fn_80064608(LodObject* obj, int level)
     fn_800390D8(obj->mModel, obj->mLevels[lod].mId);
 }
 
-int fn_80153B9C(int id);
+extern "C" int fn_80153B9C(int id);
 
 // 0x800647AC: moves the cursor (0x1CE8) towards its goal, slower over a target, and colours it: red over an enemy that
 // can be hit, blue over a friend or something usable, else green

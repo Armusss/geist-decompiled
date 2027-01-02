@@ -44,9 +44,9 @@ extern "C" void fn_800B4EFC(void);
 extern "C" void fn_800B98F8(void);
 extern "C" void fn_800B9A8C(void);
 extern "C" int  fn_800B84E4(void* a, void* b, float* outDist);
-extern "C" int  fn_800A37CC(void* object);
+int NeoAgentIsCurrentSlot(int slot);               // 0x800A37CC
 void OwnerUpdateSlot1(Owner* owner);
-extern "C" int  fn_800A3758(Owner* owner);
+int NeoAgentIsCurrent(int value);                  // 0x800A3758
 int OwnerFindSoundTarget(Owner* owner, int* actorId, float* pos, float* outPos,
                          int* outPriority, u32* outFlags, u32 requiredFlags,
                          u32 excludedFlags);
@@ -898,7 +898,7 @@ extern "C" int fn_800B2DC8(void* object)
     if (object == 0) {
         return 0;
     }
-    if (fn_800A37CC(object) != 0) {
+    if (NeoAgentIsCurrentSlot((int)object) != 0) {
         fn_800B2E34(object, 0, 0);
         fn_800B3164(object, 0, 0);
         OwnerUpdateSlot1((Owner*)object);
@@ -1012,7 +1012,7 @@ extern "C" void fn_800B3164(void* ownerArg, int a, int b)
         active = 0;
     }
 
-    if (fn_800A3758(owner) != 0) {
+    if (NeoAgentIsCurrent((int)owner) != 0) {
         Vec3 foundPos;
         u32 flags;
         int actorId;

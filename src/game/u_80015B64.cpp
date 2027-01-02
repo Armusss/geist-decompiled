@@ -519,6 +519,8 @@ void ModelAnimate(int model, char* buf, int flag);
 void ModelNodeSetup(int model, int node, int a, int b);
 int FileAddHandler(int id, int (*fn)(void*, int, void*), void* arg);
 
+struct Box;
+void ShortBoxToBox(Box* dst, const SBox* src);
 extern "C" {
 void fn_80008E34(int mode);
 void fn_80008DFC(int mode);
@@ -553,7 +555,6 @@ struct Box {
     Vec3 min;
     Vec3 max;
 };
-void ShortBoxToBox(Box* dst, const SBox* src);
 }
 
 inline unsigned int ModelBoneLookup(int model, int bone) {

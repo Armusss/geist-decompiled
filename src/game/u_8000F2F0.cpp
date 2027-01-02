@@ -107,7 +107,7 @@ int FileAddHandler(int type, int (*fn)(void*, int), void* arg);
 extern GXTexObj lbl_803DA920;
 extern int lbl_804D2610;
 void GfxGetViewportRect(short* out);
-void* fn_80115A34(int a, int b, short* rect);
+extern "C" void* fn_80115A34(int a, int b, short* rect);
 
 
 void TextureSlotDone(int result, void* arg, void* slotp);
