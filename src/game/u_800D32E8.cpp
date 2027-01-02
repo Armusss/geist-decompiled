@@ -218,7 +218,7 @@ extern "C" int fn_8000FECC(int handle);
 extern "C" void fn_800A0168(void* dst, const void* src);
 extern "C" void fn_800D72CC(void* em);
 extern "C" int lbl_804D2BD0;
-extern "C" float fn_802A2080(float t);
+extern "C" float fn_802A2080(void);
 extern "C" void fn_800D4754(Emitter* em, float t);
 extern "C" void fn_800D4A58(Emitter* em, float t);
 
@@ -731,7 +731,7 @@ void EmitterUpdate(float t)
 
                 if (lbl_804D2BD0 != 0) {
                     if ((flags & 0x20000) == 0) {
-                        dt = t * fn_802A2080(t);
+                        dt = t * fn_802A2080();
                     }
                     switch (em->state) {
                     case 0:
@@ -879,65 +879,23 @@ void EmitterSystemShutdown(void)
 // Step one emitter's animation clocks: grow or release the particle banks when
 // the emitter enters or leaves the active state, advance the lifetime counters
 // and emit the particles that have come due.
-void fn_800D4754(Emitter* em, float t)
+// Whether an emitter keeps its particle buffers: retail materialises the answer as a
+// byte (li 0 / li 1 / clrlwi.) after testing the emitter for null again.
+static inline u8 EmitterWantsParticles(Emitter* em)
 {
-    EmitterBank* bank = em->bank;
-    EmitterSub* sub;
-    int grew = 0;
-
-    if (bank->field0C == 0) {
-        return;
-    }
+    u8 wanted = 0;
     if (em != 0 &&
         ((em->field4C & 0x40) != 0 || (em->field4C & 1) != 0 ||
-         (em->field38 >> 24) == 0xC)) {
-        if ((em->flags & 0x10) != 0) {
-            if ((em->flags & 1) != 0) {
-                if (bank->field10 == 0) {
-                    sub = bank->sub;
-                    bank->field10 = sub->field7C;
-                    bank->field04 = VAlloc(sub->field7C * 0x2C);
-                    if (bank->field04 == 0) {
-                        bank->field10 = 0;
-                    } else {
-                        bank->field08 = VAlloc(sub->field7C * 0x14);
-                        if (bank->field08 == 0) {
-                            VFree(bank->field04);
-                            bank->field04 = 0;
-                            bank->field10 = 0;
-                        }
-                    }
-                    if (bank->field10 > 0) {
-                        grew = 1;
-                    }
-                }
-            } else if (bank->field10 > 0) {
-                em->fieldA8 = em->fieldA8 + t;
-                if (1000.0f * bank->sub->field90 < em->fieldA8 &&
-                    em->state < 2 && em->state >= 0 && bank->field10 > 0) {
-                    bank->field10 = 0;
-                    if (bank->field04 != 0) {
-                        VFree(bank->field04);
-                        bank->field04 = 0;
-                    }
-                    if (bank->field08 != 0) {
-                        VFree(bank->field08);
-                        bank->field08 = 0;
-                    }
-                }
-            }
-        } else if (bank->field10 > 0 && em->state < 2 && em->state >= 0) {
-            bank->field10 = 0;
-            if (bank->field04 != 0) {
-                VFree(bank->field04);
-                bank->field04 = 0;
-            }
-            if (bank->field08 != 0) {
-                VFree(bank->field08);
-                bank->field08 = 0;
-            }
-        }
-    } else if (bank->field10 > 0 && em->state < 2 && em->state >= 0) {
+         (int)((u32)em->field38 >> 24) == 0xC)) {
+        wanted = 1;
+    }
+    return wanted;
+}
+
+// Frees a bank's particle buffers; retail repeats the block, count test included.
+static inline void BankFreeParticles(EmitterBank* bank)
+{
+    if (bank->field10 > 0) {
         bank->field10 = 0;
         if (bank->field04 != 0) {
             VFree(bank->field04);
@@ -948,37 +906,86 @@ void fn_800D4754(Emitter* em, float t)
             bank->field08 = 0;
         }
     }
+}
+
+// Allocates a bank's particle buffers; retail tests the count again inside the block.
+static inline void BankAllocParticles(EmitterBank* bank, EmitterSub* sub)
+{
+    if (bank->field10 != 0) {
+        return;
+    }
+    bank->field10 = sub->field7C;
+    bank->field04 = VAlloc(sub->field7C * 0x2C);
+    if (bank->field04 == 0) {
+        bank->field10 = 0;
+    } else {
+        bank->field08 = VAlloc(sub->field7C * 0x14);
+        if (bank->field08 == 0) {
+            VFree(bank->field04);
+            bank->field04 = 0;
+            bank->field10 = 0;
+        }
+    }
+}
+
+void fn_800D4754(Emitter* em, float t)
+{
+    EmitterBank* bank = em->bank;
+    int grew = 0;
+
+    if (bank->field0C == 0) {
+        return;
+    }
+    if (!EmitterWantsParticles(em) || (em->flags & 0x10) == 0) {
+        if (bank->field10 > 0) {
+            switch (em->state) {
+            case 0:
+            case 1:
+                BankFreeParticles(bank);
+                break;
+            }
+        }
+    } else if ((em->flags & 1) != 0) {
+        if (bank->field10 == 0) {
+            BankAllocParticles(bank, bank->sub);
+            if (bank->field10 > 0) {
+                grew = 1;
+            }
+        }
+    } else if (bank->field10 > 0) {
+        em->fieldA8 = em->fieldA8 + t;
+        if (em->fieldA8 > 1000.0f * bank->sub->field90) {
+            switch (em->state) {
+            case 0:
+            case 1:
+                BankFreeParticles(em->bank);
+                break;
+            }
+        }
+    }
 
     em->flags &= ~4u;
     if (bank->field10 == 0) {
         em->fieldBC = em->fieldBC + t;
     } else {
         em->fieldB8 = t;
-        if (1.1920929e-07f <= em->fieldBC ||
-            0.0f < bank->sub->field8C) {
-            if (bank->sub->field8C <= em->fieldBC + t) {
-                if (grew) {
-                    float next = em->fieldBC + t;
-
-                    em->fieldBC = next;
-                    t = 1000.0f * bank->sub->field90;
-                } else {
-                    em->fieldBC = em->fieldBC + t;
-                }
-            } else {
-                em->fieldBC = em->fieldBC + t;
-                t = 0.0f;
-            }
-        } else {
-            float absValue = bank->sub->field8C;
+        float step;
+        if (em->fieldBC < 1.1920929e-07f && bank->sub->field8C <= 0.0f) {
+            float delay = bank->sub->field8C;
 
             em->fieldBC = t;
-            if (absValue < 0.0f) {
-                absValue = -absValue;
-            }
-            t = t + absValue;
+            step = t + __fabsf(delay);
+        } else if (em->fieldBC + t < bank->sub->field8C) {
+            em->fieldBC = em->fieldBC + t;
+            step = 0.0f;
+        } else if (grew) {
+            em->fieldBC = em->fieldBC + t;
+            step = 1000.0f * bank->sub->field90;
+        } else {
+            em->fieldBC = em->fieldBC + t;
+            step = t;
         }
-        fn_800D4A58(em, t);
+        fn_800D4A58(em, step);
     }
 }
 
@@ -1535,9 +1542,9 @@ void EmitterSlotRefresh(Emitter* em, EmitterParticleState* particle,
 
     if ((em->flags & 8) != 0) {
         spare->byte0C = sub->colorA[0];
-        spare->byte0D = sub->colorA[1];
-        spare->byte0E = sub->colorA[2];
-        spare->byte0F = sub->colorA[3];
+        spare->byte0D = em->bank->sub->colorA[1];
+        spare->byte0E = em->bank->sub->colorA[2];
+        spare->byte0F = em->bank->sub->colorA[3];
     }
 
     value = 1.0f;
@@ -1886,17 +1893,50 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
 {
     Emitter* em;
     EmitterSub* sub;
+    EmitterBank* bank;
 
     switch (msg) {
-    case 0x415:
+    case 0x411:
+    case 0x412:
         em = (Emitter*)data[0];
-        if (data[1] == -1) {
-            return fn_8021284C(em->field38);
+        if (em != 0 && em->field98 != 0) {
+            *(Placement*)(data + 4) = *(Placement*)em;
+            return 1;
         }
-        if (data[3] == 0) {
-            return fn_80212814(em->field38, data[1], data[2], 1, 0, 0);
+        return 0;
+
+    case 0x413:
+        em = (Emitter*)data[0];
+        if (em != 0 && em->field98 != 0) {
+            *(Placement*)em = *(Placement*)data[1];
+            return 1;
         }
-        return fn_802127A0(em->field38, data[1], data[2], data + 4, 1, 0, 0);
+        return 0;
+
+    case 0:
+        em = (Emitter*)data[0];
+        if (em != 0 && em->field98 != 0) {
+            em->flags |= 4;
+            switch (em->state) {
+            case 0:
+            case 1: {
+                    EmitterBank* bank = em->bank;
+                    int parent = 1;
+                    Vec3 pos;
+
+                    pos.x = (float)em->posX;
+                    pos.y = (float)em->posY;
+                    pos.z = (float)em->posZ;
+                    if (bank != 0 && bank->field0C != 0 && bank->sub != 0 &&
+                        bank->sub->field28 != 0) {
+                        parent = fn_8000FECC(bank->sub->groups[0].id);
+                    }
+                    DeferAdd(parent, &pos, fn_800D72CC, em);
+                break;
+            }
+            }
+        }
+        return 1;
 
     case 0x414:
         em = (Emitter*)data[0];
@@ -1905,35 +1945,113 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
 
             if (lbl_804D2BD0 != 0) {
                 if ((em->field4C & 0x20000) == 0) {
-                    t = t * fn_802A2080(t);
+                    t = t * fn_802A2080();
                 }
-                if (em->state < 2 && em->state >= 0) {
-                    fn_800D4754(em, t);
+                switch (em->state) {
+                case 0:
+                case 1: {
+                        fn_800D4754(em, t);
+                    break;
+                }
                 }
             }
             em->field4C |= 0x400;
         }
         return 1;
 
-    case 0x413:
+    case 0x41a:
         em = (Emitter*)data[0];
-        if (em == 0 || em->field98 == 0) {
-            return 0;
+        if (em != 0 && em->field98 != 0) {
+            data[1] = AssetFind(0xFFFFFFFF, em->bank->sub->fieldDC);
         }
-        memcpy(em, (const void*)data[1], 0x30);
         return 1;
 
-    case 0x411:
-    case 0x412:
+    case 0x41e:
         em = (Emitter*)data[0];
-        if (em == 0 || em->field98 == 0) {
-            return 0;
+        switch (data[1]) {
+        case 0x7C18FE9E:
+            data[3] = AssetFind(0xFFFFFFFF, em->bank->sub->fieldDC);
+            return 1;
+        case 0xCD52CF56:
+            data[3] = em->field4C & 0x20000;
+            return 1;
         }
-        memcpy(data + 4, em, 0x40);
-        return 1;
+        return 0;
+
+    case 0x41d:
+        em = (Emitter*)data[0];
+        switch (data[1]) {
+        case 0xCD52CF56:
+            if (data[3] != 0) {
+                em->field4C |= 0x20000;
+            } else {
+                em->field4C &= ~0x20000;
+            }
+            return 1;
+        }
+        return 0;
+
+    case 0xc00:
+        em = (Emitter*)data[0];
+        if (em != 0 && em->field98 != 0) {
+            switch (em->state) {
+            case 0:
+            case 1:
+                if (em == 0) {
+                    return 0;
+                }
+                bank = em->bank;
+                if (bank == 0) {
+                    return 0;
+                }
+                sub = bank->sub;
+                if (sub == 0) {
+                    return 0;
+                }
+                if (data[1] != 0) {
+                    float f;
+
+                    em->flags |= 1;
+                    if (sub->field98 != 0) {
+                        if (sub->field90 > 1.1920929e-07f) {
+                            f = (float)sub->field7C / sub->field90;
+                        } else {
+                            f = 0.0f;
+                        }
+                    } else {
+                        f = sub->field94;
+                    }
+                    f *= em->fieldB4;
+                    bank->field14 =
+                        (f > 1.1920929e-07f) ? 1000.0f / f : lbl_804D7064;
+                    em->fieldBC = 0.0f;
+                    {
+                        Mtx34 mtx;
+
+                        ActorGetMatrix(&mtx, (Actor*)em);
+                        fn_800A0168(em->matrix, &mtx);
+                    }
+                } else {
+                    em->flags &= ~1u;
+                    em->fieldA8 = 0.0f;
+                }
+                return 1;
+            }
+        }
+        return 0;
+
+    case 0x415:
+        em = (Emitter*)data[0];
+        if (data[1] != -1) {
+            if (data[3] != 0) {
+                return fn_802127A0(em->field38, data[1], data[2], data + 4, 1, 0, 0);
+            }
+            return fn_80212814(em->field38, data[1], data[2], 1, 0, 0);
+        }
+        return fn_8021284C(em->field38);
 
     case 0x400:
-        if (arg != 0xFFFFFFFF) {
+        if ((int)arg != -1) {
             u32 index = arg & 0xFFFFFF;
 
             if ((int)index >= 0 && (int)index < lbl_804D4964) {
@@ -1947,127 +2065,37 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
         }
         return 1;
 
-    case 0:
-        em = (Emitter*)data[0];
-        if (em != 0 && em->field98 != 0) {
-            em->flags |= 4;
-            if (em->state < 2 && em->state >= 0) {
-                EmitterBank* bank = em->bank;
-                int parent = 1;
-                Vec3 pos;
-
-                pos.x = (float)em->posX;
-                pos.y = (float)em->posY;
-                pos.z = (float)em->posZ;
-                if (bank != 0 && bank->field0C != 0 && bank->sub != 0 &&
-                    bank->sub->field28 != 0) {
-                    parent = fn_8000FECC(bank->sub->groups[0].id);
-                }
-                DeferAdd(parent, &pos, fn_800D72CC, em);
-            }
-        }
-        return 1;
-
     case 5:
         return 1;
 
     case 6:
         em = (Emitter*)data[0];
-        if (em->state < 2 && em->state >= 0) {
-            short ids[8];
-            int n = 0;
-            int i;
+        switch (em->state) {
+        case 0:
+        case 1: {
+                short ids[8];
+                int n = 0;
+                int i;
 
-            for (i = 0; i < em->bank->sub->field28; i++) {
-                int id = em->bank->sub->groups[i].id;
+                for (i = 0; i < em->bank->sub->field28; i++) {
+                    int id = em->bank->sub->groups[i].id;
 
-                if (id >= 0) {
-                    ids[n] = (short)id;
-                    n++;
+                    if (id >= 0) {
+                        ids[n] = (short)id;
+                        n++;
+                    }
                 }
-            }
-            if (data[1] == 0) {
-                em->flags &= ~0x10u;
-                fn_8000F550(ids, n);
-            } else {
-                em->flags |= 0x10;
-                TextureLoad(ids, n);
-            }
-        }
-        return 1;
-
-    case 0x41a:
-        em = (Emitter*)data[0];
-        if (em != 0 && em->field98 != 0) {
-            data[1] = AssetFind(0xFFFFFFFF, em->bank->sub->fieldDC);
-        }
-        return 1;
-
-    case 0x41e:
-        em = (Emitter*)data[0];
-        if (data[1] == 0x7C18FE9E) {
-            data[3] = AssetFind(0xFFFFFFFF, em->bank->sub->fieldDC);
-            return 1;
-        }
-        if (data[1] == 0xCD52CF56) {
-            data[3] = em->field4C & 0x20000;
-            return 1;
-        }
-        return 0;
-
-    case 0x41d:
-        em = (Emitter*)data[0];
-        if (data[1] == 0xCD52CF56) {
-            if (data[3] != 0) {
-                em->field4C |= 0x20000;
-            } else {
-                em->field4C &= ~0x20000;
-            }
-            return 1;
-        }
-        return 0;
-
-    case 0xc00:
-        em = (Emitter*)data[0];
-        if (em != 0 && em->field98 != 0 && em->state < 2 && em->state >= 0) {
-            if (em == 0) {
-                return 0;
-            }
-            if (em->bank == 0) {
-                return 0;
-            }
-            sub = em->bank->sub;
-            if (sub == 0) {
-                return 0;
-            }
-            if (data[1] != 0) {
-                float f;
-
-                em->flags |= 1;
-                if (sub->field98 == 0) {
-                    f = sub->field94;
-                } else if (sub->field90 > 1.1920929e-07f) {
-                    f = (float)sub->field7C / sub->field90;
+                if (data[1] != 0) {
+                    em->flags |= 0x10;
+                    TextureLoad(ids, n);
                 } else {
-                    f = 0.0f;
+                    em->flags &= ~0x10u;
+                    fn_8000F550(ids, n);
                 }
-                f *= em->fieldB4;
-                em->bank->field14 =
-                    (f > 1.1920929e-07f) ? 1000.0f / f : lbl_804D7064;
-                em->fieldBC = 0.0f;
-                {
-                    Mtx34 mtx;
-
-                    ActorGetMatrix(&mtx, (Actor*)em);
-                    fn_800A0168(em->matrix, &mtx);
-                }
-            } else {
-                em->flags &= ~1u;
-                em->fieldA8 = 0.0f;
-            }
-            return 1;
+            break;
         }
-        return 0;
+        }
+        return 1;
 
     case 0xc15:
         em = (Emitter*)data[0];
@@ -2781,8 +2809,8 @@ extern "C" void fn_800D8664(u32 fileId, int* data, int size)
         fn_800070C0(sub->colorA);
         fn_800070C0(sub->colorB);
         sub->listA0 = cursorA;
-        sub->listA8 = cursorB;
         cursorA += sub->count9C;
+        sub->listA8 = cursorB;
         cursorB += sub->countA4;
     }
 }
@@ -2841,11 +2869,7 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     }
     em = EmitterAlloc();
     if (em == 0) {
-        int index = bank - lbl_804D4954;
-
-        if (index >= 0 && index < lbl_804D4958) {
-            lbl_804D4954[index].field0C = 0;
-        }
+        BankRelease(bank);
         return 0;
     }
 
@@ -3925,9 +3949,9 @@ void PadManagerInit(void)
 // Retail repeats this block four times (x,y and y,x for each stick), hence an inline.
 static inline float PadStickAxis(signed char x, signed char y, float range)
 {
-    float sign = ((float)x < 0.0f) ? -1.0f : 1.0f;
     float ax = __fabsf(x);
     float ay = __fabsf(y);
+    float sign = ((float)x < 0.0f) ? -1.0f : 1.0f;
     float amount = (ax + ay) / range;
     float angle = fn_800A1128(ay, ax);
 

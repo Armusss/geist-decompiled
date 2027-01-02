@@ -881,7 +881,7 @@ extern float lbl_804D7038;
 extern float lbl_804D703C;
 extern float lbl_804D7040;
 extern float lbl_804D7044;
-extern float lbl_804D7048;    // minimum focus range
+extern const float lbl_804D7048;    // minimum focus range
 
 int ModelFindBone(int model, int bone);           // 0x80018AD4
 void ActorAim(int* out, const Actor* actor, int flag);  // 0x8009F700
@@ -1028,15 +1028,15 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
         actorPos = boneQuery.pos;
     }
     if (bone == -1) {
-        delta.x = actor->x - zonePos.x;
-        delta.y = actor->y - zonePos.y;
-        delta.z = actor->z - zonePos.z;
+        delta.x = actor->x - mtx.pos[0];
+        delta.y = actor->y - mtx.pos[1];
+        delta.z = actor->z - mtx.pos[2];
     } else {
         boneQuery.bone = (short)bone;
         SendMsg(actor->unk38, 0x402, &boneQuery);
-        delta.x = boneQuery.pos.x - zonePos.x;
-        delta.y = boneQuery.pos.y - zonePos.y;
-        delta.z = boneQuery.pos.z - zonePos.z;
+        delta.x = boneQuery.pos.x - mtx.pos[0];
+        delta.y = boneQuery.pos.y - mtx.pos[1];
+        delta.z = boneQuery.pos.z - mtx.pos[2];
     }
     fn_800E0CB8(&delta, &delta);
     ActorAim((int*)&aim, (Actor*)&mtx, 1);
@@ -1222,8 +1222,6 @@ void ZoneLinkedUpdate(Actor* owner) {
     int id;
     int name;
     float focus;
-    float scale;
-    float dist;
     float ratio;
 
     target = owner->link.unk1D68;
@@ -1265,12 +1263,11 @@ void ZoneLinkedUpdate(Actor* owner) {
         }
     }
     focus = fn_800A1418(owner->unk1F0);
-    scale = lbl_804D7048;
-    if (scale < focus) {
-        scale = focus;
+    ratio = lbl_804D7048;
+    if (focus > ratio) {
+        ratio = focus;
     }
-    dist = fn_800E7D38(owner, link->unk1D9C);
-    ratio = dist / scale;
+    ratio = fn_800E7D38(owner, link->unk1D9C) / ratio;
     ratio *= ratio;
     if (link->unk1DA4 == 1) {
         ZonePlaceMtx mtx;
