@@ -587,6 +587,10 @@ static inline void ClockNormalize3(float* dst, const float* src)
     }
 }
 
+// Retail's "branch; b; fmr" in the box loop: two-value inlines.
+static inline float ClockMin(float a, float b) { return a < b ? a : b; }
+static inline float ClockMax(float a, float b) { return a > b ? a : b; }
+
 // Project the actor's bounding box into the page's local frame, then derive
 // the page scale from the two extreme directions across the box.
 void ClockComputeViewTransform(void* state_, void* source_, void* placement_)
@@ -653,23 +657,16 @@ void ClockComputeViewTransform(void* state_, void* source_, void* placement_)
         fn_800A0094(&corners[i], &corners[i]);
     }
 
-    xmin = corners[0].x;
-    xmax = corners[0].x;
+    xmin = xmax = corners[0].x;
     ymax = corners[0].y;
-    zmin = corners[0].z;
-    zmax = corners[0].z;
+    zmin = zmax = corners[0].z;
     for (i = 1; i < 8; i++)
     {
-        if (ymax <= corners[i].y)
-            ymax = corners[i].y;
-        if (xmin >= corners[i].x)
-            xmin = corners[i].x;
-        if (xmax <= corners[i].x)
-            xmax = corners[i].x;
-        if (zmin >= corners[i].z)
-            zmin = corners[i].z;
-        if (zmax <= corners[i].z)
-            zmax = corners[i].z;
+        ymax = ClockMax(ymax, corners[i].y);
+        xmin = ClockMin(xmin, corners[i].x);
+        xmax = ClockMax(xmax, corners[i].x);
+        zmin = ClockMin(zmin, corners[i].z);
+        zmax = ClockMax(zmax, corners[i].z);
     }
 
     xmin -= 16.0f;
@@ -686,16 +683,16 @@ void ClockComputeViewTransform(void* state_, void* source_, void* placement_)
     dirA[1] = ymax;
     dirA[2] = lbl_8034B484[2];
 
-    dirB[0] = lbl_8034B490[0];
-    dirB[1] = ymax;
-    dirB[2] = (zmax > -zmin) ? zmax : -zmin;
-
     ClockNormalize3(dirA, dirA);
     if (1.0f - dirA[1] >= 1.1920929e-07f)
         angleA = (float)acos(ref[1] * dirA[1] + ref[0] * dirA[0] +
                              ref[2] * dirA[2]) * 57.29578f;
     else
         angleA = 0.2f;
+
+    dirB[0] = lbl_8034B490[0];
+    dirB[1] = ymax;
+    dirB[2] = (zmax > -zmin) ? zmax : -zmin;
 
     ClockNormalize3(dirB, dirB);
     if (1.0f - dirB[1] >= 1.1920929e-07f)
