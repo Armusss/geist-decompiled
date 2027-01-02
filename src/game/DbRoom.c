@@ -1177,14 +1177,14 @@ typedef struct ActorRoomMsg {
 } ActorRoomMsg;
 
 int StreamSlotIdle(int index);
-int BitsetToIndices(int* out, int outMax, u32* bits, int n);
+int BitsetToIndices(long* out, int outMax, u32* bits, int n);
 void BitClear(u32* bits, int n);
 
 // Sends 0x7207 to the actors of each room whose portal streams have all gone idle, once all of an actor's rooms
 // are loaded, and marks the room as no longer resident.
 extern "C" void fn_8001BC84(void) {
     int idx[0x400];
-    int count = BitsetToIndices(idx, 0x400, sRoomsResident, 0x400);
+    int count = BitsetToIndices((long*)idx, 0x400, sRoomsResident, 0x400);
     int i;
 
     for (i = 0; i < count; i++) {
@@ -1236,7 +1236,7 @@ extern "C" void fn_8001BC84(void) {
 
 extern "C" float fn_800E1020(Vec3* v);                          // length
 void BitsetCopy(void* dst, void* src, int n);
-int BitsetToIndices(int* out, int outMax, u32* bits, int n);
+int BitsetToIndices(long* out, int outMax, u32* bits, int n);
 
 static inline void BitSetAt(u32* bits, int i) { bits[i / 32] |= 1 << (i & 31); }
 
@@ -1249,7 +1249,7 @@ extern "C" void fn_8001BE34(u32* outAround, u32* bits, int n, Vec3* pos) {
     if (outAround != 0) {
         BitsetCopy(outAround, bits, n);
     }
-    if (BitsetToIndices(idx, 0x400, bits, n) > 0) {
+    if (BitsetToIndices((long*)idx, 0x400, bits, n) > 0) {
         int i;
         float best;
         RoomBlock* block;
@@ -1402,7 +1402,7 @@ extern "C" void fn_8001C6F4(u32* bits, u32* covered, int n) {
     int count;
     int i;
 
-    count = BitsetToIndices(rooms, 0x400, bits, n);
+    count = BitsetToIndices((long*)rooms, 0x400, bits, n);
     for (i = 0; i < count; i++) {
         int index = rooms[i];
         Room* room;
@@ -1459,7 +1459,7 @@ extern "C" void fn_8001C8D0(u32* bits, u32* loaded, int n) {
     int count;
     int i;
 
-    count = BitsetToIndices(rooms, 0x400, bits, n);
+    count = BitsetToIndices((long*)rooms, 0x400, bits, n);
     for (i = 0; i < count; i++) {
         int index = rooms[i];
         Room* room;
@@ -1759,7 +1759,7 @@ void RoomsSelectCurrent(void) {
     int idx[0x400];
 
     fn_8001C23C(bits, 0x400, (Vec3*)((char*)fn_800C6448() + 0x24));
-    if (BitsetToIndices(idx, 0x400, bits, 0x400) != 0) {
+    if (BitsetToIndices((long*)idx, 0x400, bits, 0x400) != 0) {
         lbl_804D4230 = &lbl_804D41D4[idx[0]];
         lbl_804D4234 = (int)(lbl_804D4230->fogNear / 8.0f);
         lbl_804D4238 = (int)(lbl_804D4230->fogFar / 8.0f);

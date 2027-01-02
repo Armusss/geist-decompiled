@@ -1633,7 +1633,7 @@ void FxSetScrollType(unsigned int type);
 unsigned int* FxResolveScrollEntry(unsigned int* key);
 unsigned int FxApplyEntryFlags(unsigned int key, int value);
 int IsEntryFlagSet(unsigned int param);
-extern int fn_8000FECC(int tex);
+extern "C" int fn_8000FECC(int tex);
 
 extern "C" {
 void fn_80112D84(void* record, int mode, void* out, float scale);
