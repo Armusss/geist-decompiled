@@ -18,9 +18,9 @@ static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
 };
 
-int SendMsg(int to, int msg, void* data);
+extern "C" int SendMsg(int to, int msg, void* data);
 void* FxFind(const char* name);
-int FxStart(void* fx, int a, int b);
+extern "C" int FxStart(void* fx, int a, int b);
 
 struct HitSource {
     Placement place;                           // 0x00

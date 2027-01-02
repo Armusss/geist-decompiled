@@ -162,7 +162,7 @@ extern "C" float fn_800A1394(float angle);
 void GunSlotUpdate(void* record, float dt);
 void GunRefreshAimBasis(void* record);
 extern "C" float sqrtf(float x);
-extern "C" float fabsf(float x);
+#define fabsf(x) __fabsf(x)  // as <math.h> defines it; retail never calls fabsf
 extern "C" void fn_800E1098(float* out, const float* in, float scale);
 extern "C" void fn_800A02C0(void* record, float* row, int index);
 
@@ -301,16 +301,16 @@ extern "C" void fn_801764F0(void) {
 // hands the record to the path update.
 void GunSlotUpdate(void* p, float dt) {
     GunActiveRecord* rec = (GunActiveRecord*)p;
-    unsigned char pathBuffer[0x58];
+    unsigned char pathBuffer[0x48];
 
-    if (rec->value != 0) {
+    if ((int)rec->value != 0) {
         return;
     }
 
     float diff = rec->aimPitch - rec->pitch;
+    float range = rec->fieldE4 - rec->fieldCC;
     float mag = fabsf(diff);
     float scale = (diff < 0.0f) ? -1.0f : 1.0f;
-    float range = rec->fieldE4 - rec->fieldCC;
     if (mag <= 180.0f) {
         scale = scale * (1000.0f * (mag / range));
     } else {
@@ -326,9 +326,9 @@ void GunSlotUpdate(void* p, float dt) {
         rec->rateElev = 1000.0f * (s * (m / (10.0f * dt)));
     } else {
         float d = rec->aimElev - rec->dist;
+        float r = rec->fieldE4 - rec->fieldCC;
         float m = fabsf(d);
         float s = (d < 0.0f) ? -1.0f : 1.0f;
-        float r = rec->fieldE4 - rec->fieldCC;
         rec->rateElev = 3.0f * (1000.0f * (s * (m / r)));
     }
 
@@ -355,10 +355,10 @@ void GunSlotUpdate(void* p, float dt) {
     }
 
     if (fabsf(rec->aimYaw - newYaw) <= fabsf(deltaYaw)) {
+        newYaw = rec->aimYaw;
         rec->rateYaw = 0.0f;
         rec->value = 1;
         fn_8001BAA8(1);
-        newYaw = rec->aimYaw;
     }
     if (rec->fieldCC > 4000.0f) {
         rec->rateYaw = 0.0f;
@@ -3478,6 +3478,8 @@ struct GunTrailGeometry8017B488 {
 };
 
 extern GunTrailGeometry8017B488 lbl_80491760;
+// The angle offsets have their own symbol; fn_8017B7A4 addresses them apart from the points.
+extern int lbl_804917F0[12];
 
 void LinkInfoInit(void* info);
 void TrailBufferInit(TrailBuffer* buffer, float* points, unsigned long max,
@@ -3596,6 +3598,9 @@ extern "C" void fn_8017B488(float dt) {
     int angle;
     int frames;
     int i;
+    int* offsets = lbl_80491760.angleOffsets;
+    float* scaleY = lbl_80491760.scaleY;
+    float* scaleXZ = lbl_80491760.scaleXZ;
 
     slot = (GunTrailBlock8017B060**)lbl_804D5048->data;
     if (lbl_804D5050 == 0) {
@@ -3604,13 +3609,13 @@ extern "C" void fn_8017B488(float dt) {
     }
     lbl_804D504C += (int)(2.0f * dt);
     for (i = 0; i < 12; i++) {
-        counter = lbl_804D504C + lbl_80491760.angleOffsets[i];
+        counter = lbl_804D504C + offsets[i];
         angle = counter % 360 - 180;
-        lbl_80491760.scaleY[i] = -4.0f * (float)angle / 360.0f;
-        lbl_80491760.scaleY[i] *= lbl_80491760.scaleY[i] < 0.0f ? 4.0f : 0.25f;
+        scaleY[i] = -4.0f * (float)angle / 360.0f;
+        scaleY[i] *= scaleY[i] < 0.0f ? 4.0f : 0.25f;
         sinValue = fn_800A1394(0.25f * (float)counter);
         cosValue = fn_800A1394(0.5f * (float)counter);
-        lbl_80491760.scaleXZ[i] = cosValue * sinValue;
+        scaleXZ[i] = cosValue * sinValue;
     }
     frames = (int)dt;
     while (slot != (GunTrailBlock8017B060**)((unsigned char*)lbl_804D5048->data +
@@ -3706,7 +3711,7 @@ extern "C" void fn_8017B7A4(void) {
         lbl_80491760.points[i * 3 + 0] = fn_800A1418((float)angle);
         lbl_80491760.points[i * 3 + 1] = 1.0f;
         lbl_80491760.points[i * 3 + 2] = fn_800A1394((float)angle);
-        lbl_80491760.angleOffsets[i] = (i % 3) * 120 + angle;
+        lbl_804917F0[i] = (i % 3) * 120 + angle;
         angle += 30;
     }
 }

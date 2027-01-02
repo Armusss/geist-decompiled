@@ -192,6 +192,22 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 - EmitterDescBlend__FfUlP5ActorP11EmitterDescP11EmitterDesc -> __FUlP5ActorP11EmitterDescP11EmitterDescf: its only
   caller fn_801D1054 is exact with the float last and 97.5% with it first.
 - Call targets: `blcheck.py` (lead tools) compares the callees of every function with retail; the score ignores them.
+### 2027-01-02 sonnet-1 p141 (Sonnet; call targets, near misses and low functions; no unit flipped)
+- Matching now: PossessedApplyRangeProperty (signed health re-read, retail compare order), PlayerStepMove (StepSet
+  inline for the six axis vectors, frame order, signed flag), SplineQuatRotateRange.
+- Better: SplineQuatRotateRamp 99.9 (r27/r28), fn_80028A98 97.9 (SetInverse inline, record/render pairs,
+  ColorCopy), GunSlotUpdate 97.5 (local `extern "C" float fabsf` made a call; now __fabsf; same declaration
+  still in u_802B7120, u_8020B77C, u_80211A84, u_80202AB8, u_801AADA8, u_800D32E8, u_80153C10), fn_8017B7A4 98.7,
+  fn_80190018 98.1, fn_802C01E8 97.9, GfxSetMaterial 94.9, fn_8017B488 94.6, fn_80083534 92.0 (arguments that are
+  passed on read through an int* inline; 8F09 scalars still take 16 stack bytes), fn_800FC764 86.4
+  (SendSpawnLink inline; message/guard part open), fn_80176044 69.9.
+- Fuzzy % lower, kept because retail proves the shape: HostDriveAnimate (HostStorePlacement, size closer),
+  FxDrawStripScreenTex (mtxIndex local, size now exact, 167 -> 88 diffs).
+- Tried without gain: fn_800BAB34, fn_80164138, fn_8017AB18, fn_800857A8, FxDrawStripConstColor, fn_802CFEA4,
+  DistPointLineSq (den first is worse), fn_801FF9A4 (read only).
+- Need the FastSqrt/VecNormalize asm helpers (units not finished): fn_801B3DE8, fn_8017DF34, fn_800C30FC,
+  fn_80026B50, fn_80112D84, fn_80168BB8, fn_802CFEA4, AuxAimAngle.
+- The other functions edited and callee names changed in this round: see the commits of this branch.
 
 ### 2027-01-02 opus-1 p138 (Sonnet; near misses and large low functions; no unit flipped)
 - u_800D32E8: EmitterBuildFromSub 169->14 (EmitterBankAlloc/EmitterAlloc inlines), fn_800D8664 107->11 (EmitterBlock),

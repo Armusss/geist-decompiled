@@ -26,6 +26,8 @@ struct QueryMsg {
     unsigned long hash;                        // 0x04
     int unk8;                                  // 0x08
     QueryResult result;                        // 0x0C
+    // Retail's __dt__8QueryMsgFv frees itself through VFree, like the String classes (game/string.h).
+    static void operator delete(void* p) { VFree(p); }
 };
 
 // Plain 0x20-byte reply block: a pointer result followed by words the senders do not read.

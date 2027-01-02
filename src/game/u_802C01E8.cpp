@@ -179,6 +179,40 @@ void* FollowGetTargetObj(void* follow);        // 0x800A7A18
 void FollowSetTargetObj(void* follow, void* obj);    // 0x800A78A0
 void ConditionSetBit(void* mem, int bit, int value); // 0x800A7A54
 
+// Message 0x41E 0xAD8576FA: the state's name. Inline: retail lays the strings out in reverse order.
+static inline void PossessedStateName(QueryMsg* m, BehaviorState* st)
+{
+    String nm(lbl_803C4CE0[st->index].sep);
+    String sep("\n");
+    const String& text = nm + sep;
+
+    fn_8028C188((Buffer*)&m->result.name, text.mData, text.mLength);
+}
+
+// Message 0x40A. Inline: retail reads the owner through a second copy in this case only.
+static inline int PossessedQueryAnim(Owner* owner, QueryAnswer* q)
+{
+    QueryAnswer a;
+
+    a.owner = owner;
+    a.id = OwnerId(owner);
+    owner->msg(0x400, &a, owner);
+    u32 hash = q->hash;
+    StrHash(hash, "QUERY");
+    if (ActorPlayAnim(OwnerId(owner), hash, q->id) != 0) {
+        q->valid = 0;
+        return 1;
+    }
+    if (MemFlagIsSet(owner->conditions, 0xB) != 0)
+        return 1;
+    if (owner->f904 > 0.0f && HasCondition(owner->conditions, 0xA) == 0 &&
+        (a.flags & 2) != 0 && q->hash == 0x3CA34BD6) {
+        q->valid = 0x1379C466;
+        return 1;
+    }
+    return 0;
+}
+
 extern "C" int fn_802C01E8(int msg, void* data)
 {
     QueryAnswer* q = (QueryAnswer*)data;
@@ -197,14 +231,9 @@ extern "C" int fn_802C01E8(int msg, void* data)
         BehaviorState* st = owner->state;
 
         switch (q->id) {
-        case (int)0xAD8576FA: {
-            String nm(lbl_803C4CE0[st->index].sep);
-            String sep("\n");
-            const String& text = nm + sep;
-
-            fn_8028C188((Buffer*)&((QueryMsg*)data)->result.name, text.mData, text.mLength);
+        case (int)0xAD8576FA:
+            PossessedStateName((QueryMsg*)data, st);
             return 0;
-        }
         case 0x63CE7FBD:
             q->valid = fn_800B9360(0x71FE0BC0, 0, st->unk0C, 0);
             return 1;
@@ -216,27 +245,8 @@ extern "C" int fn_802C01E8(int msg, void* data)
         return PossessedApplyStateProperty(data);
     case 0x407:
         return PossessedApplyRangeProperty(data);
-    case 0x40A: {
-        QueryAnswer a;
-
-        a.owner = owner;
-        a.id = OwnerId(owner);
-        owner->msg(0x400, &a, owner);
-        u32 hash = q->hash;
-        StrHash(hash, "QUERY");
-        if (ActorPlayAnim(OwnerId(owner), hash, q->id) != 0) {
-            q->valid = 0;
-            return 1;
-        }
-        if (MemFlagIsSet(owner->conditions, 0xB) != 0)
-            return 1;
-        if (owner->f904 > 0.0f && HasCondition(owner->conditions, 0xA) == 0 &&
-            (a.flags & 2) != 0 && q->hash == 0x3CA34BD6) {
-            q->valid = 0x1379C466;
-            return 1;
-        }
-        return 0;
-    }
+    case 0x40A:
+        return PossessedQueryAnim(owner, q);
     case 0x409:
         return ActorPlayAnim(OwnerId(owner), (u32)q->valid, q->hash) != 0;
     case 0x1800:
@@ -834,37 +844,37 @@ int PossessedApplyRangeProperty(void* data)
     PropertyAnimMsg* q = (PropertyAnimMsg*)data;
     Owner* owner = q->owner;
     BehaviorState* state = owner->state;
-    u32 tick;
+    int tick;
     float limit;
 
-    if ((q->type >> 24) != 2) {
+    if ((int)(q->type >> 24) != 2) {
         q->unk58 = 1;
         return 1;
     }
-    tick = *(u32*)(owner->unkC4 + 0x30);
     if (q->name == 0x403548D0)
-        q->value = (float)tick * 0.0125f;
+        q->value = (float)*(int*)(owner->unkC4 + 0x30) * 0.0125f;
     if (q->name == 0xB9FC42F5) {
-        q->value = (float)tick * lbl_804D39E0;
+        q->value = (float)*(int*)(owner->unkC4 + 0x30) * lbl_804D39E0;
         ActorPlayAnim(owner->id, 0xEC365A5E, q->type);
     }
     if (q->name == 0x75715902)
         q->value *= 0.1f;
 
-    limit = (float)tick * 0.75f;
-    if (owner->f904 > limit && limit >= owner->f904 - q->value) {
+    tick = *(int*)(owner->unkC4 + 0x30);
+    limit = 0.75f * (float)tick;
+    if (owner->f904 > limit && owner->f904 - q->value <= limit) {
         ActorPlayAnim(owner->id, 0x24AE8385, q->type);
         state->unk4C = 0;
         state->unk48 = 1;
     } else {
-        limit = (float)tick * 0.5f;
-        if (owner->f904 > limit && limit >= owner->f904 - q->value) {
+        limit = 0.5f * (float)tick;
+        if (owner->f904 > limit && owner->f904 - q->value <= limit) {
             ActorPlayAnim(owner->id, 0xECC78791, q->type);
             state->unk4C = 1;
             state->unk48 = 2;
         } else {
-            limit = (float)tick * 0.25f;
-            if (limit < owner->f904 && owner->f904 - q->value <= limit) {
+            limit = 0.25f * (float)tick;
+            if (owner->f904 > limit && owner->f904 - q->value <= limit) {
                 ActorPlayAnim(owner->id, 0x96BCC25A, q->type);
                 state->unk4C = 1;
                 state->unk48 = 2;

@@ -22,8 +22,8 @@ void BoneSetMatrix(void* bone, Mtx34* mtx);
 void EulerNormalize(Vec3* out, Vec3* in);
 
 // Shared constants and tables owned by other units.
-extern float lbl_8039EA48;
-extern float lbl_8039EA54;
+extern Vec3 lbl_8039EA48;
+extern Vec3 lbl_8039EA54;
 extern int lbl_8039EA60[5];
 extern int lbl_804D2DA0;
 
@@ -110,7 +110,7 @@ extern "C" int sprintf(char* out, const char* format, ...);
 
 // Quaternion helpers from the SDK and neighbours.
 extern "C" void PSQUATMultiply(const Quat* p, const Quat* q, Quat* out);
-extern "C" void fn_800A039C(float angle, Quat* out, const float* axis);
+extern "C" void fn_800A039C(float angle, Quat* out, const Vec3* axis);
 extern "C" int fn_800C6448();
 void Draw3DBegin(int texture, void* link);
 void DrawWorldQuad(float size, float angle, float* pos, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
@@ -211,10 +211,10 @@ void BoneAddRotX(void* bones, int index, float angle) {
 // the local rotations, so only the selected slice is rewritten. `type` selects the blend preset:
 // a handful of hashes are rejected outright and type 0x1091c shifts the range by two keys.
 void SplineQuatRotateRange(float t, float* quats, int start, int end, u32 type) {
-    Quat conj;
     Quat axis;
-    Quat cum[32];
+    Quat conj;
     Quat neg[32];
+    Quat cum[32];
     float a;
     float step;
     int i;
@@ -224,20 +224,14 @@ void SplineQuatRotateRange(float t, float* quats, int start, int end, u32 type) 
         type == 0xE0AB9B4Fu || type == 0x8C3E2D96u) {
         return;
     }
-    if (start < 0 || start == 0xff) {
+    if (start < 0 || start == 0xff || end < 0 || end == 0xff) {
         return;
     }
-    if (end < 0 || end == 0xff || end >= 0x20) {
+    if (end >= 0x20) {
         return;
     }
 
-    a = -35.0f;
-    if (t >= a) {
-        a = 35.0f;
-        if (t <= a) {
-            a = t;
-        }
-    }
+    a = t < -35.0f ? -35.0f : (t > 35.0f ? 35.0f : t);
     step = a / (float)(end - start + 1);
     if (type == 0x1091c) {
         start += 2;
@@ -260,6 +254,7 @@ void SplineQuatRotateRange(float t, float* quats, int start, int end, u32 type) 
         PSQUATMultiply(&axis, &cum[i], &cum[i]);
     }
 
+    neg[0] = cum[0];
     for (i = 1; i <= end; i++) {
         conj.x = -cum[i - 1].x;
         conj.y = -cum[i - 1].y;
@@ -280,10 +275,10 @@ void SplineQuatRotateRange(float t, float* quats, int start, int end, u32 type) 
 // step * (i + 1) instead of a flat step. Uses the other axis preset (lbl_8039EA48) and its own
 // clamp range.
 void SplineQuatRotateRamp(float* quats, float t, int start, int end, u32 type) {
-    Quat conj;
     Quat axis;
-    Quat cum[32];
+    Quat conj;
     Quat neg[32];
+    Quat cum[32];
     float a;
     float step;
     int i;
@@ -293,20 +288,14 @@ void SplineQuatRotateRamp(float* quats, float t, int start, int end, u32 type) {
         type == 0xE0AB9B4Fu || type == 0x8C3E2D96u) {
         return;
     }
-    if (start < 0 || start == 0xff) {
+    if (start < 0 || start == 0xff || end < 0 || end == 0xff) {
         return;
     }
-    if (end < 0 || end == 0xff || end >= 0x20) {
+    if (end >= 0x20) {
         return;
     }
 
-    a = -30.0f;
-    if (t >= a) {
-        a = 30.0f;
-        if (t <= a) {
-            a = t;
-        }
-    }
+    a = t < -30.0f ? -30.0f : (t > 30.0f ? 30.0f : t);
     step = a / (float)(end - start + 1);
     if (type == 0x1091c) {
         start += 2;
@@ -329,6 +318,7 @@ void SplineQuatRotateRamp(float* quats, float t, int start, int end, u32 type) {
         PSQUATMultiply(&axis, &cum[i], &cum[i]);
     }
 
+    neg[0] = cum[0];
     for (i = 1; i <= end; i++) {
         conj.x = -cum[i - 1].x;
         conj.y = -cum[i - 1].y;

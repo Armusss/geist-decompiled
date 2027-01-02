@@ -989,6 +989,15 @@ void LightsBroadcast() {
     }
 }
 
+// 1 / value, or 1 when the value is not positive.  Retail passes both addresses (fn_80028A98).
+static inline void SetInverse(float* out, float* value) {
+    if (*value > 0.0f) {
+        *out = 1.0f / *value;
+    } else {
+        *out = 1.0f;
+    }
+}
+
 // 0x80028A98: derive everything of one light from its record
 extern "C" void fn_80028A98(int index) {
     Actor* a = &lbl_804D4280[index];
@@ -1038,46 +1047,43 @@ extern "C" void fn_80028A98(int index) {
         LightRender* r = &lbl_804D4284[index];
         r->luma = GfxLuma(lbl_804D4280[index].color);
     }
-    if (lbl_804D4280[index].field74 > 0.0f) {
-        lbl_804D4284[index].invRadius = 1.0f / lbl_804D4280[index].field74;
-    } else {
-        lbl_804D4284[index].invRadius = 1.0f;
-    }
-    lbl_804D4280[index].field78 = Clamp(lbl_804D4280[index].field78, 0.0f, 90.0f);
-    if (lbl_804D4280[index].field78 > 0.0f) {
-        lbl_804D4284[index].invCone = 1.0f / lbl_804D4280[index].field78;
-    } else {
-        lbl_804D4284[index].invCone = 1.0f;
-    }
+    SetInverse(&lbl_804D4284[index].invRadius, &lbl_804D4280[index].field74);
     {
         Actor* b = &lbl_804D4280[index];
         LightRender* r = &lbl_804D4284[index];
+        b->field78 = Clamp(b->field78, 0.0f, 90.0f);
+        if (b->field78 > 0.0f) {
+            r->invCone = 1.0f / b->field78;
+        } else {
+            r->invCone = 1.0f;
+        }
+    }
+    {
+        LightRender* r = &lbl_804D4284[index];
+        Actor* b = &lbl_804D4280[index];
         float luma = GfxLuma(b->color);
         r->scaled[0] = b->dir[0] * luma;
         r->scaled[1] = b->dir[1] * luma;
         r->scaled[2] = b->dir[2] * luma;
-        lbl_804D4284[index].color[0] = lbl_804D4280[index].color[0];
-        lbl_804D4284[index].color[1] = lbl_804D4280[index].color[1];
-        lbl_804D4284[index].color[2] = lbl_804D4280[index].color[2];
-        lbl_804D4284[index].color[3] = lbl_804D4280[index].color[3];
+        ColorCopy(lbl_804D4284[index].color, lbl_804D4280[index].color);
     }
     {
         Actor* b = &lbl_804D4280[index];
-        LightParams* p = &lbl_804D4284[index].params;
-        p->type = b->owner;
-        p->radius = b->field74;
-        p->cone = b->field78;
-        p->flag = (b->flags >> 7) & 1;
-        p->color[0] = b->color[0];
-        p->color[1] = b->color[1];
-        p->color[2] = b->color[2];
-        p->color[3] = b->color[3];
-        p->pos[0] = b->sphere[0];
-        p->pos[1] = b->sphere[1];
-        p->pos[2] = b->sphere[2];
-        p->dir[0] = b->dir[0];
-        p->dir[1] = b->dir[1];
-        p->dir[2] = b->dir[2];
+        LightRender* r = &lbl_804D4284[index];
+        r->params.type = b->owner;
+        r->params.radius = b->field74;
+        r->params.cone = b->field78;
+        r->params.flag = (b->flags >> 7) & 1;
+        r->params.color[0] = b->color[0];
+        r->params.color[1] = b->color[1];
+        r->params.color[2] = b->color[2];
+        r->params.color[3] = b->color[3];
+        r->params.pos[0] = b->sphere[0];
+        r->params.pos[1] = b->sphere[1];
+        r->params.pos[2] = b->sphere[2];
+        r->params.dir[0] = b->dir[0];
+        r->params.dir[1] = b->dir[1];
+        r->params.dir[2] = b->dir[2];
     }
     if (!SelectionSetTest(a->selection)) {
         ActorRefreshHostState(a, 0);

@@ -63,7 +63,7 @@ extern int gWideScreen;
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void fn_8000706C(int a, int b);
 void WeatherSetF90(float value);
-extern "C" void fn_800F60E4(int a, int b, u32 hash);
+void WeatherSetByTypeId(int id, int a, int type);
 int FontRelease(int handle);
 int FontLoad(int a, const char* name, int b, int c, int callback, int d);
 int fn_8007EF48(int a, int b, const char* name, int c, int d,
@@ -169,12 +169,12 @@ int ScreenEffectMessage(void* p)
         return 1;
     case 0x4D577A0F:
         for (i = 0; i < 3; i++)
-            fn_800F60E4(0, i, 0x61BC8CB7);
+            WeatherSetByTypeId(0, i, 0x61BC8CB7);
         ScreenEffectReleaseAnim();
         return 1;
     case 0x286D828F:
         for (i = 0; i < 3; i++)
-            fn_800F60E4(0, i, 0x24A738);
+            WeatherSetByTypeId(0, i, 0x24A738);
         ScreenEffectReleaseAnim();
         return 1;
     case 0x508F8274: // LBox Off

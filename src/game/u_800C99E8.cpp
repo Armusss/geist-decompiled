@@ -39,7 +39,7 @@ void fn_800E1098(float* out, float* in, float length);
 float fn_800E1020(float* v);
 void fn_8016D4EC(float* out, float* in);
 }
-void ZoneWalkNodes(ZoneList* list, u32 (*cb)(u32, u32, float, int), int data);
+void ZoneWalkNodes(ZoneList* list, int (*cb)(u32, u32, float, int), int data);
 extern "C" {
 int SendMsg(int target, int msg, void* data);
 void fn_8001EAF8(void* pos, int radius, int (*fn)(), void* data, int a);
@@ -362,7 +362,7 @@ extern "C" void fn_800C9D3C(MoveOwner* o) {
 }
 // Plays talk line 6 when a ghost-type actor (id class 0x13) in state 1 is within 8000 units of the owner's
 // zone nodes, else line 5.
-extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data);
+extern "C" int fn_800C9F48(u32 unused, u32 node, float distSq, int data);
 extern "C" int fn_800C9ED0(MoveOwner* o) {
     int found = 0;
     ZoneWalkNodes((ZoneList*)o->zones, fn_800C9F48, (int)&found);
@@ -373,7 +373,7 @@ extern "C" int fn_800C9ED0(MoveOwner* o) {
     }
     return 1;
 }
-extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data) {
+extern "C" int fn_800C9F48(u32 unused, u32 node, float distSq, int data) {
     Msg400 q;
     if ((int)(((MoveTarget*)node)->id >> 24) == 0x13 && distSq < 6.4e7f &&
         SendMsg(((MoveTarget*)node)->id, 0x400, &q) != 0 && q.state == 1) {
@@ -612,7 +612,7 @@ struct LineCtx {
     MoveOwner* self;  // 0x08
     int result;       // 0x0C
 };
-extern "C" u32 fn_800CABE8(u32 unused, u32 node, float distSq, int data);
+extern "C" int fn_800CABE8(u32 unused, u32 node, float distSq, int data);
 extern "C" int fn_800CAB48(MoveOwner* o, int* p) {
     LineCtx ctx;
     ctx.result = 1;
@@ -631,7 +631,7 @@ struct FollowPoint {
 
 // Zone-node callback of fn_800CAB48: clears ctx->result when the node's own line (from its (x84, y88) to
 // its follow target) crosses the caller's line between the two points.
-extern "C" u32 fn_800CABE8(u32 unused, u32 node, float distSq, int data) {
+extern "C" int fn_800CABE8(u32 unused, u32 node, float distSq, int data) {
     MoveOwner* o = (MoveOwner*)node;
     LineCtx* ctx = (LineCtx*)data;
     FollowPoint* t = (FollowPoint*)FollowGetTargetObj(o->cond270);

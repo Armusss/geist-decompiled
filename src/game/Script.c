@@ -364,6 +364,13 @@ static inline void ScriptGetArg(ScriptVM* vm, int off, void* out) {
         *(int*)out = *(int*)p;
 }
 
+// The same for an argument that is passed on: retail keeps these in registers (fn_80083534).
+static inline void ScriptGetValue(ScriptVM* vm, int off, int* out) {
+    u8* p = (u8*)vm->r[1] + off;
+    if (!((u32)p & 3))
+        *out = *(int*)p;
+}
+
 // Find a function of the loaded script by its entry address.
 static inline ScriptFunc* ScriptFindEntry(int entry) {
     int i;
@@ -393,9 +400,9 @@ int fn_80083534(int ins, ScriptVM* vm) {
                 int to;
                 int msg;
                 int data;
-                ScriptGetArg(vm, 0, &to);
-                ScriptGetArg(vm, 4, &msg);
-                ScriptGetArg(vm, 8, &data);
+                ScriptGetValue(vm, 0, &to);
+                ScriptGetValue(vm, 4, &msg);
+                ScriptGetValue(vm, 8, &data);
                 vm->r[3] = SendMsg(to, msg, (void*)data);
                 break;
             }
@@ -412,9 +419,9 @@ int fn_80083534(int ins, ScriptVM* vm) {
                 int owner;
                 int table;
                 int count;
-                ScriptGetArg(vm, 0, &owner);
-                ScriptGetArg(vm, 4, &table);
-                ScriptGetArg(vm, 8, &count);
+                ScriptGetValue(vm, 0, &owner);
+                ScriptGetValue(vm, 4, &table);
+                ScriptGetValue(vm, 8, &count);
                 ActorAnimTableSet(owner, (struct AnimTableEntry*)table, (unsigned long*)count);
                 vm->r[3] = 0;
                 break;
@@ -471,25 +478,25 @@ int fn_80083534(int ins, ScriptVM* vm) {
             }
             case 0x8F0D: {
                 int id;
-                ScriptGetArg(vm, 0, &id);
+                ScriptGetValue(vm, 0, &id);
                 ActorAnimRef2(id, 1);
                 break;
             }
             case 0x8F0E: {
                 int id;
-                ScriptGetArg(vm, 0, &id);
+                ScriptGetValue(vm, 0, &id);
                 ActorAnimRef2(id, 0);
                 break;
             }
             case 0x8F11: {
                 int id;
-                ScriptGetArg(vm, 0, &id);
+                ScriptGetValue(vm, 0, &id);
                 ActorAnimRef(id, 1);
                 break;
             }
             case 0x8F12: {
                 int id;
-                ScriptGetArg(vm, 0, &id);
+                ScriptGetValue(vm, 0, &id);
                 ActorAnimRef(id, 0);
                 break;
             }

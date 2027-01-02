@@ -341,6 +341,17 @@ void HudRefreshSlots(HudState* hud);                          // 0x800FE518
 void VecSwapXY2(IVec3* a, IVec3* b);                              // 0x8016D18C
 int HuntBotPickable(u32 who);                                       // 0x80142864
 int MinigameIsArenaMap(void);
+// Retail repeats this block, with its own check of `who` against -1 (fn_800FC764).
+static inline int SendSpawnLink(u32 who, int arg) {
+    if ((int)who == -1) {
+        return 0;
+    }
+    int m[4];
+    m[2] = 0x4B000000;
+    m[3] = 0x6C345908;
+    m[1] = arg;
+    return SendMsg(who, 0xC14, m);
+}
 
 // Finds a target or spawn point for actor `who` and links the two (variable 0x7C18FE9E on
 // both, spawn command 0xC07).  Returns 1 when one was found.
@@ -359,39 +370,22 @@ int fn_800FC764(u32 who, int arg) {
             SendMsg(who, 0x40D, msg);
             return 1;
         }
-        if ((int)who != -1) {
-            int m[4];
-            m[1] = arg;
-            m[2] = 0x4B000000;
-            m[3] = 0x6C345908;
-            if (SendMsg(who, 0xC14, m) == 0) {
-                return 0;
-            }
-        } else {
+        if (SendSpawnLink(who, arg) == 0) {
             return 0;
         }
     } else {
-        if ((int)who != -1) {
-            int m[4];
-            m[1] = arg;
-            m[2] = 0x4B000000;
-            m[3] = 0x6C345908;
-            if (SendMsg(who, 0xC14, m) == 0) {
-                return 0;
-            }
-        } else {
+        if (SendSpawnLink(who, arg) == 0) {
             return 0;
         }
     }
     if ((int)(who >> 24) == 2 || (int)(who >> 24) == 0x13) {
-        int mode = fn_802A1D04();
-        if (mode == 1 || mode == 2) {
+        if (fn_802A1D04() == 1 || fn_802A1D04() == 2) {
             int slot = PlayerSlotOf(who);
             int team;
-            if (slot < 0 || lbl_8039E748.count <= slot) {
-                team = -1;
-            } else {
+            if (slot >= 0 && slot < lbl_8039E748.count) {
                 team = lbl_8039E748.team[slot];
+            } else {
+                team = -1;
             }
             if (team < 8 && team >= 0) {
                 found = fn_800B8B64(0, 0, 1, (void*)MinigameIsArenaMap, 0);
@@ -399,10 +393,10 @@ int fn_800FC764(u32 who, int arg) {
         } else if (fn_802A1D04() == 3) {
             int info[8];
             SendMsg(who, 0x400, info);
-            if ((info[6] & 2) == 0) {
-                found = fn_800B8D68(0, 0x612B26A, 1);
-            } else {
+            if (info[6] & 2) {
                 found = fn_800B8D68(0, 0xBAA51EE3, 1);
+            } else {
+                found = fn_800B8D68(0, 0x612B26A, 1);
             }
         }
     }

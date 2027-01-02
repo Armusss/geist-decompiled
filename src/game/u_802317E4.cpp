@@ -53,13 +53,13 @@ struct Shard {
     Vec3 vel;               // 0xE0
 };
 
+void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
 extern "C" {
 void* VAlloc(int size);
 void VFree(void* p);
 extern unsigned char __upper_map[256];
 float fn_802A2080(void);
 void fn_80026660(int msg, void* fn, int arg);
-int fn_800F1138(int a, void* pos, void* fn, void* arg);
 void fn_8021284C(int id);
 void fn_8000F874(int tex);
 void fn_8013A30C(int tex, Mtx34* mtx);
@@ -851,7 +851,7 @@ void fn_80233928(void) {
                     ShardRender(p->shards, 0xEC, p->count, &m, 0xFF, 0xFF, 0xFF, 0xFF, p->flags);
                 }
             } else {
-                fn_800F1138(1, (char*)p + 0x50, (void*)ShardDrawFn, p);
+                DeferAdd(1, (Vec3*)((char*)p + 0x50), (void (*)(void*))ShardDrawFn, p);
             }
         }
     }

@@ -306,10 +306,6 @@ void fn_8000AFB0(int arg);
 void fn_80020280(void);
 void fn_80020694(void);
 void fn_80026660(int tag, void* handler, int arg);
-void fn_800266A0(void);
-void fn_800267EC(void);
-void fn_80028140(void);
-void fn_800289F8(void);
 void fn_80049F70(void);
 void fn_8004BD64(void);
 void fn_8007CA44(void);
@@ -734,7 +730,14 @@ int fn_800880F8(int from, int msg, int* data, int arg);
 #ifdef __cplusplus
 }
 #endif
-void fn_80085490(void);
+extern "C" void fn_80085490(void);
+// u_800265C8
+int ModInfoHandlersClear();
+int ModInfoHandlersInit();
+int LightsInit();
+int LightsRefresh();
+void LightsShutdown();
+void LightsBroadcast();
 void PadRecordStart(int pad);
 void ActorPlayAnim(int a, u32 b, int c);
 static int sPadRecord;
@@ -758,8 +761,6 @@ int fn_8000AEF4(void);
 void SoundSetsAlloc(void);
 void fn_800071AC(void);
 void fn_80020F58(void);
-void fn_80028060(void);
-void fn_80028A38(void);
 void fn_8004B2A8(void);
 void fn_8004B378(void);
 void fn_800848F4(void);
@@ -777,7 +778,7 @@ void fn_801D8168(void);
 void fn_801D81F4(void);
 void fn_801D9028(void);
 void fn_801E08CC(void);
-void fn_80202038(void);
+void ObjLoadTextures(void);
 #ifdef __cplusplus
 }
 #endif
@@ -820,7 +821,7 @@ int AppSystemsInit(void)
         StrTableRelease();
         EffectTablesLoad();
         EmitterSystemInit();
-        fn_80202038();
+        ObjLoadTextures();
         fn_800C8944();
         fn_800BA994();
         FlickerSpawnAll();
@@ -829,7 +830,7 @@ int AppSystemsInit(void)
         HazardSplineNoop();
         fn_801D81F4();
         fn_8004B378();
-        fn_80028060();
+        LightsRefresh();
         SoundSetsAlloc();
         fn_801D9028();
         AnimTrackTimerStart();
@@ -841,7 +842,7 @@ int AppSystemsInit(void)
         fn_8004B2A8();
         fn_800C81DC();
         fn_800BA970();
-        fn_80028A38();
+        LightsBroadcast();
         FxListBroadcast();
         EmitterNotifyRelease();
         fn_801D8168();
@@ -1079,7 +1080,7 @@ void AppSystemsShutdown(void)
     FxListFree();
     HazardSplineClearAll();
     fn_801D8134();
-    fn_800289F8();
+    LightsShutdown();
     LinkObjSysShutdown();
     SAMStop();
     AnimTrackReset();
@@ -1101,7 +1102,7 @@ void AppSystemsShutdown(void)
     StoreNop();
     StrTableFree();
     fn_8016F818();
-    fn_800266A0();
+    ModInfoHandlersClear();
     fn_8007CA44();
     fn_80201F5C();
     VarReset();
@@ -1114,7 +1115,7 @@ int AppSystemsStart(void)
 {
     fn_8007CB14();
     StoreTrue();
-    fn_800267EC();
+    ModInfoHandlersInit();
     FxResetScrollSources();
     fn_8000AFB0(0);
     fn_80228AE4();
@@ -1155,7 +1156,7 @@ int AppSystemsStart(void)
     FxListInit();
     HazardZoneBufferInit();
     fn_801D8368();
-    fn_80028140();
+    LightsInit();
     QueueShutdown();
     InitLoadManager();
     SltInit();

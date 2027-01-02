@@ -52,6 +52,11 @@ struct ModelLights {
     Vec3 specDir;               // 0x014
     ModelLight light[8];        // 0x020
 };
+// The light set behind a 0x10-byte message head (as in u_80161FF4); only the lights are used here.
+struct ModelDrawMsg {
+    int unk00[4];               // 0x00
+    ModelLights lights;         // 0x10
+};
 
 extern "C" {
 void fn_8009F7A8(void* obj, void* vec);
@@ -269,6 +274,35 @@ int GhostHintDrawText(int unnamed, unsigned long frame)
     return 1;
 }
 
+// The same fixed light setup as HudLightsInit in u_80161FF4 (a copy: that one is private to its unit).
+static inline void HudLightsInit(ModelLights* lights, const Vec3* dir) {
+    lights->applyAmbient = 1;
+    lights->ambient[0] = 0x20;
+    lights->ambient[1] = 0x20;
+    lights->ambient[2] = 0x20;
+    lights->ambient[3] = 0xFF;
+    lights->applySpecular = 1;
+    lights->specular[0] = 0xFF;
+    lights->specular[1] = 0xFF;
+    lights->specular[2] = 0xFF;
+    lights->specular[3] = 0xFF;
+    lights->count = 1;
+    lights->light[0].type = 0;
+    lights->light[0].applyAlpha = 0;
+    lights->light[0].color[0] = 1.0f;
+    lights->light[0].color[1] = 1.0f;
+    lights->light[0].color[2] = 1.0f;
+    lights->light[0].color[3] = 1.0f;
+    lights->light[0].unk38 = -0x20;
+    lights->specDir.x = lights->light[0].dir.x = dir->x;
+    lights->specDir.y = lights->light[0].dir.y = dir->y;
+    lights->specDir.z = lights->light[0].dir.z = dir->z;
+    lights->light[0].origin.x = 0.0f;
+    lights->light[0].origin.y = 0.0f;
+    lights->light[0].origin.z = 0.0f;
+    lights->light[0].range = 16384.0f;
+}
+
 // fn_80190018 (GhostHintModelDraw): draws the hint model of the current page,
 // animating it at the given frame time. Other units call it by this name.
 extern "C" void fn_80190018(int modelId, unsigned int frame)
@@ -296,40 +330,13 @@ extern "C" void fn_80190018(int modelId, unsigned int frame)
         node = 0;
     }
     if (node != 0) {
-        ModelLights lights;
+        ModelDrawMsg msg;
 
-        lights.applyAmbient = 1;
-        lights.ambient[0] = 0x20;
-        lights.ambient[1] = 0x20;
-        lights.ambient[2] = 0x20;
-        lights.ambient[3] = 0xff;
-        lights.count = 1;
-        lights.applySpecular = 1;
-        lights.specular[0] = 0xff;
-        lights.specular[1] = 0xff;
-        lights.specular[2] = 0xff;
-        lights.specular[3] = 0xff;
-        lights.specDir.x = offset.x;
-        lights.specDir.y = offset.y;
-        lights.specDir.z = offset.z;
-        lights.light[0].type = 0;
-        lights.light[0].range = 16384.0f;
-        lights.light[0].applyAlpha = 0;
-        lights.light[0].color[0] = 1.0f;
-        lights.light[0].color[1] = 1.0f;
-        lights.light[0].color[2] = 1.0f;
-        lights.light[0].color[3] = 1.0f;
-        lights.light[0].origin.x = 0.0f;
-        lights.light[0].origin.y = 0.0f;
-        lights.light[0].origin.z = 0.0f;
-        lights.light[0].dir.x = offset.x;
-        lights.light[0].dir.y = offset.y;
-        lights.light[0].dir.z = offset.z;
-        lights.light[0].unk38 = -0x20;
+        HudLightsInit(&msg.lights, &offset);
 
         fn_800C6834(lbl_804D5100);
         fn_800C5E9C(0);
-        fn_8003F15C(modelId, node, lbl_804D50FC, &lights, 0,
+        fn_8003F15C(modelId, node, lbl_804D50FC, &msg.lights, 0,
                     (float)(int)frame / 255.0f);
         DeferFlush3();
         fn_80009E10();

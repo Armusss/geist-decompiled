@@ -1769,6 +1769,7 @@ int FxDrawStripScreenTex(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
+        u8 mtxIdx = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         u32 posIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].posIndex);
         u32 n0 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex0);
         u32 n1 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex1) + 1;
@@ -1783,7 +1784,7 @@ int FxDrawStripScreenTex(void* owner, void* data, void* state)
                              (int)(2.0f * (sv - biasV) *
                                    (su * (f32)lbl_804D2A2C)));
 
-        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
+        GXWGFifo.u8 = mtxIdx;
         GXPosition3f32(strip->positions[posIdx].x, strip->positions[posIdx].y, strip->positions[posIdx].z);
         GXPosition3f32(strip->vectors[n0].x, strip->vectors[n0].y, strip->vectors[n0].z);
         GXPosition3f32(strip->vectors[n1].x, strip->vectors[n1].y, strip->vectors[n1].z);

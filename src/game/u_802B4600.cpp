@@ -183,6 +183,22 @@ struct HitInfo {
 
 void ActorUpdateBoneBounds(void* p);
 
+struct Box;
+struct ZoneList;
+void AnimApply(int anim, char* node, int a, int b);
+void BoneGetMatrix(Mtx34* out, void* bone);
+int HazardSplineZoneCreate(Actor* o, int id, float* pos, int key, float a, float b, float c, float d);
+float ActorAngleToPos(void* actor, Vec3* pos);
+void ActorAimOffset2D(void* actor, float* pos, float* yaw, float* pitch);
+int ModelBoneHitBox(Box* a, Mtx34* ma, Box* b, Mtx34* mb);
+void ZoneFlagSet(ZoneList* zones, int a, int b);
+int ZoneWalkNodes(ZoneList* list, int (*cb)(u32, u32, float, int), int data);
+void EulerNormalize(Vec3* in, Vec3* out);
+void Vec3Set(Vec3* out, float x, float y, float z);
+void MtxSetEuler(Mtx34* m, const Vec3* e);
+void MtxGetEuler(Vec3* out, const Mtx34* m);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
+void ModelSetMatrix(int model, Mtx34* m, char* bone);
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 void fn_800CDD10(void);
@@ -196,7 +212,6 @@ void fn_8009F44C(int* v, Actor* a, int* out);
 void fn_8016E13C(void* st, int* v, int a);
 void fn_801D55CC(u32 handle);
 void fn_80210D80(void* arr, int stride, int n, int tex, int a, void* tabA, void* tabB);
-void fn_800A0EF0(Mtx34* out, Node* n);
 void fn_800A025C(float* out, Mtx34* m, int axis);
 void fn_8008F4F0(int anim, int a, float f);
 void fn_80037EC0(int model, int a, int b, int c, int d, int e, int f);
@@ -207,17 +222,13 @@ void fn_8016D4EC(float* a, float* b);
 void fn_8016EDD8(int handle, int* pos);
 void fn_800A0094(float* in, float* out);
 void fn_80211638(float a, float b, float c, float d, Particle* p, float* pos, float* vel, int e, int f);
-int fn_80121BB4(Actor* o, int id, float* pos, u32 key, float a, float b, float c, float d);
 void fn_800C5E00(int a, int b, int c, int d, int e);
 void fn_800E1C04(int a, int b, int c, int d, int e, int f, int g);
 int fn_800BAB34(Actor* a, float* out);
-float fn_800AA9FC(Actor* a, float* pos);
-void fn_800AACF4(Actor* a, float* pos, float* x, float* y);
 float fn_800CC2D0(Actor* a, int b, int c, int d);
 int fn_8016F120(int fx, int* pos);
 void FxStart(int fx, int a, int b);
 void fn_8016D864(void* out, void* in);
-int fn_80018674(void* a, void* b, void* c, void* d);
 void fn_800E0CB8(int* in, int* out);
 void fn_80090390(int anim, int a);
 void fn_8008F4E8(int anim, int a);
@@ -227,22 +238,13 @@ void fn_8008F230(int anim, int a, int b, float f);
 void fn_80090974(int anim, int a, int b, float f, int c, void* fn, void* arg);
 int fn_800A1BC8(int a, int b, u32 key, int c, int d);
 int fn_8008E7D0(int a);
-void fn_800D17D0(void* zones, int a, int b);
-void fn_800D1534(void* zones, void* fn, Actor* a);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
 void fn_800913EC(int anim, float* out, float dt);
-void fn_8008F630(int anim, Node* n, int a, int b);
 void fn_800A0168(Mtx34* in, Mtx34* out);
 void fn_800A0030(float* v, Mtx34* m, float* out);
-void fn_8016D55C(float* a, float* b);
-void fn_8016D67C(float x, float y, float z, float* out);
 void fn_8016D440(float* out, void* st);
 void fn_8016D614(float* a, float* b, float* c);
-void fn_8009FAC0(Mtx34* m, float* e);
-void fn_8009EF04(Actor* a, Mtx34* m);
-void fn_8003A66C(int model, Mtx34* m, Node* n);
-void fn_8009FB94(float* out, Mtx34* m);
 void fn_80022E8C(Actor* a);
 int fn_8016325C(void* anim);
 }
@@ -520,7 +522,7 @@ void CrabInit(int owner, Actor* a) {
             }
             ConditionSetBit(a->st, 0x2D, 1);
             ConditionSetBit(a->st, 0x1B, 1);
-            fn_800D17D0(a->zones, 1, 0);
+            ZoneFlagSet((ZoneList*)a->zones, 1, 0);
             lbl_804D3910 = FxFind("crab_roll2");
             lbl_804D3914 = FxFind("SCI_BOSSHIT");
             lbl_804D3918 = AssetFind(0xF2E2BEB8, 0x2E20AEE7);
@@ -641,11 +643,11 @@ int CrabUpdateStrafe(Actor* a) {
     int flip = 0;
     int i;
 
-    fn_800A0EF0(&mtx, a->node);
+    BoneGetMatrix(&mtx, a->node);
     fn_800A025C(axisA, &mtx, 1);
     CrabAnimate(a);
     CrabStrafeBlend(a);
-    fn_800A0EF0(&mtx, a->node);
+    BoneGetMatrix(&mtx, a->node);
     fn_800A025C(axisB, &mtx, 1);
     if (b->rage < 1.0f) {
         if ((b->flags & 1) == 0) {
@@ -707,7 +709,7 @@ int CrabUpdateStrafe(Actor* a) {
         b->hitDelay -= a->dt;
     }
     if (b->hitDelay <= 0.0f) {
-        fn_800D1534(a->zones, (void*)CrabHitCb, a);
+        ZoneWalkNodes((ZoneList*)a->zones, (int (*)(u32, u32, float, int))CrabHitCb, (int)a);
     }
     if (b->state == 2 && HasCondition(a->st, 0x24) == 0 && HasCondition(a->st, 0x25) == 0) {
         b->next = 3;
@@ -783,7 +785,7 @@ int CrabUpdateStrafe(Actor* a) {
                 vel[1] *= 0.0010000000474974513f;
                 vel[2] *= 0.0010000000474974513f;
                 fn_80211638(0.0f, 6000.0f, seed, 0.0f, &b->debris[b->debrisIdx], pos, vel, 0, 0);
-                b->hazard[b->debrisIdx] = fn_80121BB4(a, a->id, pos, 0x20EE36, 1500.0f, 1500.0f, 150.0f, 150.0f);
+                b->hazard[b->debrisIdx] = HazardSplineZoneCreate(a, a->id, pos, 0x20EE36, 1500.0f, 1500.0f, 150.0f, 150.0f);
                 b->debrisTimer = 150.0f;
             }
         }
@@ -824,7 +826,7 @@ int CrabUpdateStrafe(Actor* a) {
             Actor* pl;
 
             if (fn_800BAB34(a, player) != 0) {
-                side = fn_800AA9FC(a, player);
+                side = ActorAngleToPos(a, (Vec3*)player);
                 player[0] -= a->fx;
                 player[1] -= a->fy;
                 player[2] -= a->fz;
@@ -842,7 +844,7 @@ int CrabUpdateStrafe(Actor* a) {
                 pp[0] = (float)pl->x;
                 pp[1] = (float)pl->y;
                 pp[2] = (float)pl->z;
-                fn_800AACF4(a, pp, &off, dummy);
+                ActorAimOffset2D(a, pp, &off, dummy);
                 if (__fabsf(off) < 60.0f) {
                     float sa = (off < 0.0f) ? -1.0f : 1.0f;
                     float sb = (side < 0.0f) ? -1.0f : 1.0f;
@@ -1044,17 +1046,17 @@ void CrabAnimate(Actor* a) {
     {
         int pose = ModelAnimate(a->model, (char*)a->node, 1);
 
-        fn_8008F630(a->anim, a->node, pose, a->unkD0);
+        AnimApply(a->anim, (char*)a->node, pose, a->unkD0);
     }
     if (HasCondition(a->st, 0xC) != 0) {
         if (fn_8008EA9C(a->anim, 0) != 0 && HasCondition(a->st, 0xC) != 0) {
-            fn_800A0EF0(&rot, a->node);
-            fn_8009FB94(&a->lean, &rot);
-            fn_8009EF04(a, &rot);
+            BoneGetMatrix(&rot, a->node);
+            MtxGetEuler((Vec3*)&a->lean, &rot);
+            PlacementToMatrix((Mtx34*)a, (const PlaceF*)&rot);
             CrabSetFloatPos(a, a->node);
             CrabSetPos(a, a->node);
         }
-        fn_8003A66C(a->model, 0, a->node);
+        ModelSetMatrix(a->model, 0, (char*)a->node);
     } else if (HasCondition(a->st, 0xD) != 0) {
         float h = fn_800CC2D0(a, 0, 0, 0);
 
@@ -1070,13 +1072,13 @@ void CrabAnimate(Actor* a) {
             fn_800A0030(root, &mtx, root);
         }
         CrabSetVelocity(a, root);
-        fn_8009FAC0(&rot, &a->lean);
+        MtxSetEuler(&rot, (Vec3*)&a->lean);
         rot.m[2][1] = (float)a->x;
         rot.m[2][2] = (float)a->y;
         rot.m[2][3] = (float)a->z;
-        fn_8009EF04(a, &rot);
+        PlacementToMatrix((Mtx34*)a, (const PlaceF*)&rot);
         CrabClearNode(a->node);
-        fn_8003A66C(a->model, &rot, a->node);
+        ModelSetMatrix(a->model, &rot, (char*)a->node);
     } else {
         float h = fn_800CC2D0(a, 0, 0, 0);
         float rate;
@@ -1106,12 +1108,12 @@ void CrabAnimate(Actor* a) {
             float euler[3];
             float lean[3];
 
-            fn_8016D55C(&a->lean, &a->lean);
-            fn_8016D67C(a->spin, 0.0f, 0.0f, euler);
-            fn_8016D55C(euler, euler);
+            EulerNormalize((Vec3*)&a->lean, (Vec3*)&a->lean);
+            Vec3Set((Vec3*)euler, a->spin, 0.0f, 0.0f);
+            EulerNormalize((Vec3*)euler, (Vec3*)euler);
             fn_8016D440(lean, a->st);
             fn_8016D614(lean, lean, &a->lean);
-            fn_8016D55C(lean, lean);
+            EulerNormalize((Vec3*)lean, (Vec3*)lean);
             if (b->lean != lean[2]) {
                 float step;
                 float d = lean[2] - b->lean;
@@ -1127,13 +1129,13 @@ void CrabAnimate(Actor* a) {
                 step *= (d < 0.0f) ? -1.0f : 1.0f;
                 b->lean += step;
             }
-            fn_8009FAC0(&rot, euler);
+            MtxSetEuler(&rot, (Vec3*)euler);
         }
         rot.m[2][1] = (float)a->x;
         rot.m[2][2] = (float)a->y;
         rot.m[2][3] = (float)a->z;
-        fn_8009EF04(a, &rot);
-        fn_8003A66C(a->model, &rot, a->node);
+        PlacementToMatrix((Mtx34*)a, (const PlaceF*)&rot);
+        ModelSetMatrix(a->model, &rot, (char*)a->node);
     }
 }
 
@@ -1209,7 +1211,7 @@ int CrabHitCb(u32 unused, Actor* other, Actor* self) {
             fn_8016D864(boxB, other->ptr40);
             ActorGetMatrix(&mA, self);
             ActorGetMatrix(&mB, other);
-            if (fn_80018674(boxA, &mA, boxB, &mB) != 0) {
+            if (ModelBoneHitBox((Box*)boxA, &mA, (Box*)boxB, &mB) != 0) {
                 HitInfo hit;
 
                 memset(&hit, 0, 0x5C);

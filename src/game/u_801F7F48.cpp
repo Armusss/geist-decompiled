@@ -1107,6 +1107,7 @@ extern int lbl_804D52C0;     // sCrouchAngC
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
 void GfxSetCullMode(GXCullMode mode);
+void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
 extern "C" {
 float fn_801FC08C(Actor* a, int tex);
 float fn_800A1394(float deg);
@@ -1117,7 +1118,6 @@ void fn_8004320C(PlaceF* src, Mtx34* dst);
 void fn_80009324(Mtx34* view, int mode);
 int fn_80010448(int tex, int mode);
 void fn_80010330(int tex, int mode);
-void fn_800F1138(int a, float* v, void (*cb)(Actor*), Actor* arg);
 void fn_8000F874(void);
 }
 void CrouchDrawA(Actor* a);
@@ -1133,16 +1133,16 @@ void CrouchSpawnFx(Actor* a, int kind) {
     v[2] = (float)a->pos.z;
     switch (kind) {
     case 1:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawA, a);
+        DeferAdd(lbl_804D3354, (Vec3*)v, (void (*)(void*))CrouchDrawA, a);
         break;
     case 2:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawB, a);
+        DeferAdd(lbl_804D3354, (Vec3*)v, (void (*)(void*))CrouchDrawB, a);
         break;
     case 3:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawC, a);
+        DeferAdd(lbl_804D3354, (Vec3*)v, (void (*)(void*))CrouchDrawC, a);
         break;
     default:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawD, a);
+        DeferAdd(lbl_804D3354, (Vec3*)v, (void (*)(void*))CrouchDrawD, a);
         break;
     }
 }

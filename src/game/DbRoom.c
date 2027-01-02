@@ -1377,9 +1377,9 @@ extern int lbl_804D4244;
 extern "C" {
 void fn_8001C6F4(u32* bits, u32* covered, int n);
 void fn_8001D89C(void);
-void fn_80012F78(void);
+void TurfReleaseFinished();
 void fn_8003CF98(void);
-void fn_8002FB90(void);
+void StreamSlotsRelease();
 void fn_80093180(void);
 }
 void BitClear(u32* bits, int n);
@@ -1785,10 +1785,10 @@ void RoomsLoadedReset(void) {
 
     BitClear(bits, 0x400);
     fn_8001C6F4(sRoomsLoaded, bits, 0x400);
-    fn_80012F78();
+    TurfReleaseFinished();
     fn_8003CF98();
     TextureFlushReleases();
-    fn_8002FB90();
+    StreamSlotsRelease();
     fn_80093180();
     BitsetClear(sRoomsLoaded, 0x400);
 }

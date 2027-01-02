@@ -378,7 +378,7 @@ static float sUnk44BC;   // 0x804D44BC
 static float sUnk44C0;   // 0x804D44C0
 static float sCfg07Copy; // 0x804D44C4
 static float sCfg09Copy; // 0x804D44C8
-static u32 sLiftActive;  // 0x804D44CC
+static int sLiftActive;   // 0x804D44CC
 static float sUnk44D0;   // 0x804D44D0
 static float sAngleX;    // 0x804D44E4
 static float sAngleZ;    // 0x804D44E8
@@ -488,16 +488,21 @@ void PlayerExtraMove(Player* p, float dt) {
 
 // Stepping-stone / climbing move: while in state 0x1CA8 == 1, move relative to the pad and
 // tilt the host placement, else turn the effect off.
+// Retail evaluates the three values right to left before storing them (PlayerStepMove).
+static inline void StepSet(Vec3* v, float x, float y, float z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
 void PlayerStepMove(Player* p, float dt) {
-    Vec3 neg;
-    Vec3 world;
-    Vec3 axis2;
-    Vec3 axis;
-    PlaceF out;
-    Mtx34 m34;
-    Mtx34 tmp;
-    Mtx34 rotZ;
     Mtx34 rotX;
+    Mtx34 rotZ;
+    Mtx34 tmp;
+    Mtx34 m34;
+    PlaceF out;
+    Vec3 axis;
+    Vec3 axis2;
 
     if (p->state1CA8 == 1) {
         Vec3 off = {0.0f, 0.0f, 0.0f};
@@ -513,38 +518,28 @@ void PlayerStepMove(Player* p, float dt) {
             sCfg17 -= dt;
         }
         sAngleX = 0.1f * (dt * fn_800D8BE4(0, 0, 3, 0)) + sAngleX;
-        axis.z = 0.0f;
-        axis.y = 0.0f;
-        axis.x = 1.0f;
+        StepSet(&axis, 1.0f, 0.0f, 0.0f);
         fn_800A02C0(&rotX, &axis, 0);
-        axis.z = fn_800A1394(sAngleX);
-        axis.y = fn_800A1418(sAngleX);
-        axis.x = 0.0f;
+        StepSet(&axis, 0.0f, fn_800A1418(sAngleX), fn_800A1394(sAngleX));
         fn_800A02C0(&rotX, &axis, 1);
-        axis.z = fn_800A1418(sAngleX);
-        axis.y = -fn_800A1394(sAngleX);
-        axis.x = 0.0f;
+        StepSet(&axis, 0.0f, -fn_800A1394(sAngleX), fn_800A1418(sAngleX));
         fn_800A02C0(&rotX, &axis, 2);
 
         sAngleZ = 0.1f * (dt * fn_800D8BE4(0, 0, 0, 0)) + sAngleZ;
-        axis2.z = 0.0f;
-        axis2.y = fn_800A1394(sAngleZ);
-        axis2.x = fn_800A1418(sAngleZ);
+        StepSet(&axis2, fn_800A1418(sAngleZ), fn_800A1394(sAngleZ), 0.0f);
         fn_800A02C0(&rotZ, &axis2, 0);
-        axis2.z = 0.0f;
-        axis2.y = fn_800A1418(sAngleZ);
-        axis2.x = -fn_800A1394(sAngleZ);
+        StepSet(&axis2, -fn_800A1394(sAngleZ), fn_800A1418(sAngleZ), 0.0f);
         fn_800A02C0(&rotZ, &axis2, 1);
-        axis2.x = 0.0f;
-        axis2.y = 0.0f;
-        axis2.z = 1.0f;
+        StepSet(&axis2, 0.0f, 0.0f, 1.0f);
         fn_800A02C0(&rotZ, &axis2, 2);
 
         fn_8009FC6C(&rotZ, &rotZ, &rotX);
         fn_800A0030(&off, &rotZ, &off);
+        Vec3 world;
         fn_8009F63C(&tmp, p);
         ActorGetMatrix(&m34, (Actor*)&tmp);
         fn_800A0030(&world, &m34, &off);
+        Vec3 neg;
         neg.x = -world.x;
         neg.y = -world.y;
         neg.z = -world.z;

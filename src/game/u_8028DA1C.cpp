@@ -189,7 +189,6 @@ void fn_8021284C(int id);
 void fn_8009F190(Vec3* out, void* in);
 void fn_8009F028(Actor* a, Vec3* v);
 void fn_800913EC(int anim, float* out, float dt);
-void fn_8008F630(int anim, Node* n, int a, int b);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
 extern "C" void fn_8016DFBC(void* out, const void* in);   // box merge
@@ -218,13 +217,10 @@ int fn_800A1BC8(int a, int b, u32 key, int c, int d);
 void fn_8008F230(int anim, int a, int b, float f);
 void fn_80090974(int anim, int a, int b, float f, int c, void* fn, void* arg);
 void fn_8008F4F0(int anim, int a, float f);
-void fn_800A0EF0(Mtx34* out, Node* n);
 int fn_8008E7D0(int a);
 void fn_800B3164(Actor* a, int b, int c);
 void fn_800CECCC(Actor* a);
 void fn_800B42E0(float* pos, int id, int a, int b, float f);
-void fn_800B1834(Actor* a);
-void fn_800B2BFC(Actor* a);
 }
 void RangeResetFields(void* p);
 
@@ -238,7 +234,7 @@ u32 AssetFind(u32 table, u32 key);
 void ActorGetMatrix(Mtx34* out, const Actor* a);
 int ModelAnimate(int model, char* name, int a);
 void AnimApply(int anim, char* node, int a, int b);
-void ModelSetMatrix(int model, Mtx34* m, Node* n);
+void ModelSetMatrix(int model, Mtx34* m, char* bone);
 int ActorIsActive(Actor* a);
 void ActorRelinkOwners(Actor* a);
 int ModelBoneName(int model, int a);
@@ -256,15 +252,17 @@ int ZoneFindNearestHit(void* zone, Vec3* from, Vec3* to, float* dist, int* hit, 
 void VecSwapXY(IVec3* a, IVec3* b);
 void FixedToRad(Vec3* out, const IVec3* in);
 void MtxGetEuler(Vec3* out, const Mtx34* m);
-void EulerNormalize(float* a, float* b);
-void Vec3Set(float* out, float x, float y, float z);
-void MtxSetEuler(Mtx34* m, const float* e);
-void PlacementToMatrix(Mtx34* m, const Actor* a);
+void EulerNormalize(Vec3* in, Vec3* out);
+void Vec3Set(Vec3* out, float x, float y, float z);
+void MtxSetEuler(Mtx34* m, const Vec3* e);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
+void BoneGetMatrix(Mtx34* out, void* bone);
+class Owner;
+void OwnerUpdateSlots(Owner* owner);
 void BoneAddRotX(void* n, int bone, float f);
-void SplineQuatRotateRamp(Node* n, float f, int a, int b, u32 key);
+void SplineQuatRotateRamp(float* bone, float f, int a, int b, u32 key);
 void TextureLoad(short* id, int n);
 int OwnerExpireAnimActors(void* actor);
-void OwnerUpdateSlots(Actor* o);
 
 // Data owned by other files.
 extern char lbl_803C2A78[];
@@ -275,6 +273,18 @@ extern int lbl_804D37F4;
 extern int lbl_804D37F8;
 extern int lbl_804D37FC;
 extern "C" unsigned char __upper_map[];
+
+// Retail repeats this block: the actor's position goes into the matrix's position (PlaceF layout), which
+// then becomes the actor's placement.
+static inline void HostStorePlacement(Actor* a, Mtx34* rot)
+{
+    PlaceF* place = (PlaceF*)rot;
+
+    place->pos.x = (float)a->x;
+    place->pos.y = (float)a->y;
+    place->pos.z = (float)a->z;
+    PlacementToMatrix((Mtx34*)a, place);
+}
 
 int HostDriveMsg(int msg, int* data);
 int HostDriveInit2(int* data);
@@ -572,12 +582,12 @@ int HostDriveInit2(int* data) {
     fn_800913EC(a->anim, 0, 1.0f);
     ActorGetMatrix(&mtx, a);
     int frames = ModelAnimate(a->model, (char*)a->node, 1);
-    fn_8008F630(a->anim, a->node, frames, a->unkD0);
+    AnimApply(a->anim, (char*)a->node, frames, a->unkD0);
     Node* node = a->node;
     node->x = 0.0f;
     node->y = 0.0f;
     node->z = 0.0f;
-    ModelSetMatrix(a->model, &mtx, a->node);
+    ModelSetMatrix(a->model, &mtx, (char*)a->node);
     {
         int active = ActorIsActive(a);
 
@@ -1256,19 +1266,18 @@ void HostDriveAnimate(Actor* a) {
     Mtx34 mtx;
     Mtx34 rot;
     float euler[3];
-    float local[3];
 
     if (a->node != 0) {
         fn_800913EC(a->anim, root, a->dt);
         if (a->s922 == a->s920 - 1) {
-            fn_8008F630(a->anim, a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
+            AnimApply(a->anim, (char*)a->node, ModelAnimate(a->model, (char*)a->node, 1), a->unkD0);
         }
         if (HasCondition(a->st, 10) == 0 && HasCondition(a->st, 9) == 0) {
             int k1 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
             int k2 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
 
             BoneAddRotX(a->node, k2, a->f258);
-            SplineQuatRotateRamp(a->node, a->lean, k1, k2, a->type->id);
+            SplineQuatRotateRamp((float*)a->node, a->lean, k1, k2, a->type->id);
         }
         if (HasCondition(a->st, 0xD) == 0 && HasCondition(a->st, 0xC) == 0) {
             float h = fn_800CC308(a, 200, 0, &b->unk10, &b->unk14);
@@ -1305,7 +1314,7 @@ void HostDriveAnimate(Actor* a) {
 
                 fn_8016D4EC(&a->vx, &a->lean);
                 fn_800E1098(&a->vx, &a->vx, speed);
-                EulerNormalize(&a->lean, &a->lean);
+                EulerNormalize((Vec3*)&a->lean, (Vec3*)&a->lean);
             }
             if (b->state == 1) {
                 float tilt[3];
@@ -1314,7 +1323,7 @@ void HostDriveAnimate(Actor* a) {
 
                 fn_8016D440(tilt, a->st);
                 fn_8016D614(tilt, tilt, &a->lean);
-                EulerNormalize(tilt, tilt);
+                EulerNormalize((Vec3*)tilt, (Vec3*)tilt);
                 diff = tilt[1];
                 if (b->lean != diff) {
                     float rate;
@@ -1346,19 +1355,16 @@ void HostDriveAnimate(Actor* a) {
                 }
                 fn_8008F4F0(a->anim, 1, ClampF(__fabsf(b->lean) / 30.0f, 0.0f, 1.0f));
             }
-            Vec3Set(euler, a->spin, 0.0f, 0.0f);
-            EulerNormalize(euler, euler);
-            MtxSetEuler(&rot, euler);
-            local[0] = (float)a->x;
-            local[1] = (float)a->y;
-            local[2] = (float)a->z;
-            PlacementToMatrix(&mtx, a);
+            Vec3Set((Vec3*)euler, a->spin, 0.0f, 0.0f);
+            EulerNormalize((Vec3*)euler, (Vec3*)euler);
+            MtxSetEuler(&rot, (Vec3*)euler);
+            HostStorePlacement(a, &rot);
             ActorGetMatrix(&mtx, a);
             fn_800A0168(&mtx, &mtx);
             root[1] = 0.0f;
             root[2] = 0.0f;
             fn_800A0030(root, &mtx, root);
-            ModelSetMatrix(a->model, &rot, a->node);
+            ModelSetMatrix(a->model, &rot, (char*)a->node);
         } else if (HasCondition(a->st, 0xC) == 0) {
             float drive[3];
             Mtx34 m2;
@@ -1408,14 +1414,11 @@ void HostDriveAnimate(Actor* a) {
             a->node->x = 0.0f;
             a->node->y = 0.0f;
             a->node->z = 0.0f;
-            Vec3Set(drive, a->spin, 0.0f, 0.0f);
-            EulerNormalize(drive, drive);
-            MtxSetEuler(&rot, drive);
-            local[0] = (float)a->x;
-            local[1] = (float)a->y;
-            local[2] = (float)a->z;
-            PlacementToMatrix(&rot, a);
-            ModelSetMatrix(a->model, &rot, a->node);
+            Vec3Set((Vec3*)drive, a->spin, 0.0f, 0.0f);
+            EulerNormalize((Vec3*)drive, (Vec3*)drive);
+            MtxSetEuler(&rot, (Vec3*)drive);
+            HostStorePlacement(a, &rot);
+            ModelSetMatrix(a->model, &rot, (char*)a->node);
         } else {
             if (a->s922 == a->s920 - 1) {
                 fn_800CC308(a, 200, 1, &b->unk10, &b->unk14);
@@ -1424,13 +1427,14 @@ void HostDriveAnimate(Actor* a) {
                 if (HasCondition(a->st, 0xC) == 0) {
                     float e[3];
 
-                    Vec3Set(e, a->spin, 0.0f, 0.0f);
-                    EulerNormalize(e, e);
-                    MtxSetEuler(&rot, e);
-                    PlacementToMatrix(&rot, a);
+                    Vec3Set((Vec3*)e, a->spin, 0.0f, 0.0f);
+                    EulerNormalize((Vec3*)e, (Vec3*)e);
+                    MtxSetEuler(&rot, (Vec3*)e);
+                    HostStorePlacement(a, &rot);
                 } else {
-                    fn_800A0EF0(&rot, a->node);
-                    PlacementToMatrix(&rot, a);
+                    BoneGetMatrix(&rot, a->node);
+                    MtxGetEuler((Vec3*)&a->lean, &rot);
+                    PlacementToMatrix((Mtx34*)a, (const PlaceF*)&rot);
                     a->fx = a->node->x;
                     a->fy = a->node->y;
                     a->fz = a->node->z;
@@ -1439,7 +1443,7 @@ void HostDriveAnimate(Actor* a) {
                     a->z = (int)a->node->z;
                 }
             }
-            ModelSetMatrix(a->model, 0, a->node);
+            ModelSetMatrix(a->model, 0, (char*)a->node);
         }
     }
 }
@@ -1496,9 +1500,9 @@ extern "C" int fn_80290B80(Actor* a) {
     if (MemFlagIsSet(a->st, 5) == 0) {
         fn_800B3164(a, 0, 1);
         fn_800CECCC(a);
-        fn_800B2BFC(a);
+        OwnerExpireAnimActors(a);
     } else {
-        fn_800B1834(a);
+        OwnerUpdateSlots((Owner*)a);
     }
     if (a->i908 != 0 && HasCondition(a->st, 0xB) == 0 && HasCondition(a->st, 9) == 0 &&
         HasCondition(a->st, 10) == 0) {
