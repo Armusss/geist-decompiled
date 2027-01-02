@@ -218,7 +218,7 @@ extern "C" int fn_8000FECC(int handle);
 extern "C" void fn_800A0168(void* dst, const void* src);
 extern "C" void fn_800D72CC(void* em);
 extern "C" int lbl_804D2BD0;
-extern "C" float fn_802A2080(float t);
+extern "C" float fn_802A2080(void);
 extern "C" void fn_800D4754(Emitter* em, float t);
 extern "C" void fn_800D4A58(Emitter* em, float t);
 
@@ -731,7 +731,7 @@ void EmitterUpdate(float t)
 
                 if (lbl_804D2BD0 != 0) {
                     if ((flags & 0x20000) == 0) {
-                        dt = t * fn_802A2080(t);
+                        dt = t * fn_802A2080();
                     }
                     switch (em->state) {
                     case 0:
@@ -1938,7 +1938,7 @@ int EmitterMsgHandler(u32 arg, int msg, int* data, int flag)
 
             if (lbl_804D2BD0 != 0) {
                 if ((em->field4C & 0x20000) == 0) {
-                    t = t * fn_802A2080(t);
+                    t = t * fn_802A2080();
                 }
                 switch (em->state) {
                 case 0:
