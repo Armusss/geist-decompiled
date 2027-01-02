@@ -278,10 +278,12 @@ extern "C" unsigned char __upper_map[];
 // then becomes the actor's placement.
 static inline void HostStorePlacement(Actor* a, Mtx34* rot)
 {
-    rot->m[2][1] = (float)a->x;
-    rot->m[2][2] = (float)a->y;
-    rot->m[2][3] = (float)a->z;
-    PlacementToMatrix((Mtx34*)a, (const PlaceF*)rot);
+    PlaceF* place = (PlaceF*)rot;
+
+    place->pos.x = (float)a->x;
+    place->pos.y = (float)a->y;
+    place->pos.z = (float)a->z;
+    PlacementToMatrix((Mtx34*)a, place);
 }
 
 int HostDriveMsg(int msg, int* data);
