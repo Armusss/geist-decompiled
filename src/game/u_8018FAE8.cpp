@@ -294,13 +294,16 @@ static inline void HudLightsInit(ModelLights* lights, const Vec3* dir) {
     lights->light[0].color[2] = 1.0f;
     lights->light[0].color[3] = 1.0f;
     lights->light[0].unk38 = -0x20;
-    lights->specDir.x = lights->light[0].dir.x = dir->x;
-    lights->specDir.y = lights->light[0].dir.y = dir->y;
-    lights->specDir.z = lights->light[0].dir.z = dir->z;
+    lights->light[0].dir.x = dir->x;
+    lights->light[0].dir.y = dir->y;
+    lights->light[0].dir.z = dir->z;
     lights->light[0].origin.x = 0.0f;
     lights->light[0].origin.y = 0.0f;
     lights->light[0].origin.z = 0.0f;
     lights->light[0].range = 16384.0f;
+    lights->specDir.x = dir->x;
+    lights->specDir.y = dir->y;
+    lights->specDir.z = dir->z;
 }
 
 // fn_80190018 (GhostHintModelDraw): draws the hint model of the current page,
@@ -310,13 +313,13 @@ extern "C" void fn_80190018(int modelId, unsigned int frame)
     Vec3 offset = lbl_80347104;
     int boneCount;
     void* node;
+    char* anim;
 
     boneCount = ModelBoneCount(modelId);
     lbl_804D50FC = boneCount;
     if (boneCount > -1) {
         ModelBone* bones = (ModelBone*)__alloca(boneCount * sizeof(ModelBone));
         Mtx34 mtx;
-        char* anim;
 
         MtxSetEuler(&mtx, &lbl_80495B40);
         mtx.m[2][1] = 0.0f;

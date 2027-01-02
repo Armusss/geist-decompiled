@@ -1937,6 +1937,21 @@ int HandleToPlayer(int handle);
 int PlayerTeam(int player);
 extern "C" void* fn_800FD3FC(int team);
 
+// Retail's "ble; b; fmr" on the fade-out time: a two-value inline.
+static inline float GhostMax(float a, float b) {
+    return a > b ? a : b;
+}
+
+static inline float GhostClamp(float v, float lo, float hi) {
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
+
 // Per-frame ghost model/effect update driven by the serialisation message
 // stream; returns 1 when the message was handled.
 extern "C" int GhostActorStreamMsg(void* streamPtr, int mode)
@@ -2007,22 +2022,11 @@ extern "C" int GhostActorStreamMsg(void* streamPtr, int mode)
         }
         if (HasCondition(a->cond, 9) != 0) {
             if (*(int*)a->msgCtx == (int)0xFE14BFB5) {
-                f0 = beh->progress - 4e+03f;
-                if (f0 < 0.0f) {
-                    f0 = 0.0f;
-                }
-                f0 = f0 / 1e+03f;
+                f0 = 1.0f - GhostMax(0.0f, beh->progress - 4e+03f) / 1e+03f;
             } else {
-                f0 = beh->progress / 2.5e+03f;
+                f0 = 1.0f - beh->progress / 2.5e+03f;
             }
-            f0 = 1.0f - f0;
-            if (f0 < 0.0f) {
-                f = 0.0f;
-            } else if (f0 > 1.0f) {
-                f = 1.0f;
-            } else {
-                f = f0;
-            }
+            f = GhostClamp(f0, 0.0f, 1.0f);
         }
         fn_8003F15C(hnd, node, a->unk0d0, (int*)((char*)streamPtr + 0x10), 0,
                     f);

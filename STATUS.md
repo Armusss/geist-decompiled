@@ -188,6 +188,20 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2027-01-02 sonnet-1 p143 (Sonnet; exact matches first, then shape; no unit flipped)
+- Matching now: fn_8017B7A4 (angle written as i * 30), fn_800C2514 (two node bits set in a loop).
+- Better: fn_80190018 98.3, fn_8002AD50 98.1 / fn_8002CD5C 96.2 (slot-data test inline on &table[i]),
+  PlayerGroundMove 79.6 and GhostActorStreamMsg 97.6 (two-return min/max inlines), ClockComputeViewTransform 72.9
+  (min/max inlines, side vector after first angle), fn_800C411C 98.0 / fn_800C451C 98.8 (`a || b` early return gives
+  retail's `bne; b`), RivetMsg 99.2 (StrHash(name, seed)), fn_802C01E8 98.8 (q->owner->msg), fn_80028A98 98.3
+  (asset local). ClockBuildPageEntries: description source is group+0x3C, not 0x38 (still memberwise desc copy).
+- RivetUpdate: retail zeroes the player offset before min(elapsed/duration, 1) (two-return inline); that form gives
+  the retail shape but lowers the score 69.0 -> 68.0, so not kept.
+- No gain: SplineQuatRotateRamp, fn_8001CE28, GunSlotUpdate, Crc32Compute, SpawnEffectParticleTinted,
+  RideApplyDamage, HostBehaviourEnterFlinchState, ItemColorApply, AramAllocPageBuffer, PoolAlloc, fn_800345BC,
+  fn_801BE690, HostTypeEnter0B, fn_800B93DC, fn_8028A4BC, fn_80202728, ActorAttachOwnerObjects, RivetCreate,
+  SplineAssetResolve, RicoUpdateState4, fn_801E58BC, fn_8003C008, fn_80035A84, CrabMsg, PlayerPoseUpdate.
+
 ### 2027-01-02 lead
 - EmitterDescBlend__FfUlP5ActorP11EmitterDescP11EmitterDesc -> __FUlP5ActorP11EmitterDescP11EmitterDescf: its only
   caller fn_801D1054 is exact with the float last and 97.5% with it first.

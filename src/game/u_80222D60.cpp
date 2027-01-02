@@ -586,16 +586,16 @@ static inline void RivetAdd(RivetData* d, int id) {
     }
 }
 
-inline u32 StrHash(u32 h, const char* s) {
-    const char* p;
+inline u32 StrHash(const char* s, u32 h) {
+    int i;
+
     if (s == 0) {
         return 0;
     }
-    for (p = s; *p != 0; p++) {
-        h = h * 31 + (unsigned char)toupper(*s++);
+    for (i = 0; s[i] != 0; i++) {
+        h = h * 31 + (unsigned char)toupper(s[i]);
     }
-    h = h % 0xFFFFFFFF;
-    return h;
+    return h % 0xFFFFFFFF;
 }
 
 void TextSetSize(int n);
@@ -773,7 +773,7 @@ int RivetMsg(void* self, int msg, int* m, int arg) {
     case 4:
         return 0;
     case 0x40A: {
-        u32 h = StrHash(m[2], "QUERY");
+        u32 h = StrHash("QUERY", m[2]);
         a = (RivetActor*)m[0];
         if (ActorPlayAnim(a->handle, h, m[1]) != 0) {
             return 1;
