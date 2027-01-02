@@ -29,15 +29,15 @@ struct ChanState {
     int matSrc1;            // 0x10
     GXColor matColor;       // 0x14
 };
-extern ChanState gChanDefaults;  // 0x8039ECA8
+ChanState gChanDefaults = {1, 1, {0, 0, 0, 0xFF}, 1, 1, {0xFF, 0xFF, 0xFF, 0xFF}};  // 0x8039ECA8
 // Current values: two objects in retail (code addresses the material half from its own base, 0x8039ECCC).
 struct ChanPart {
     int src0;               // 0x00 colour channel source
     int src1;               // 0x04 alpha channel source
     GXColor color;          // 0x08
 };
-extern ChanPart lbl_8039ECC0;         // gAmbCur: ambient sources and colour
-extern ChanPart lbl_8039ECCC;         // gMatCur: material sources and colour
+ChanPart lbl_8039ECC0 = {1, 1, {0, 0, 0, 0xFF}};              // gAmbCur: ambient sources and colour
+ChanPart lbl_8039ECCC = {1, 1, {0xFF, 0xFF, 0xFF, 0xFF}};    // gMatCur: material sources and colour
 // 0x8039ECD8: distance attenuation names (GX_DA_OFF..GX_DA_STEEP), no code reference in retail.
 const char* gLightAttnNames[4] = {"Off", "Gentle", "Medium", "Steep"};
 extern int lbl_804D4C58;          // gGfxApplied
