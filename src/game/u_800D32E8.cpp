@@ -2765,10 +2765,10 @@ static inline void* EmitterBlock(u8* next, int remaining, int bytes)
 // and point every descriptor at its own slice of the two lists.
 extern "C" void fn_800D8664(u32 fileId, int* data, int size)
 {
+    int remaining;
     EmitterParticle* cursorA;
     EmitterParticle* cursorB;
     u8* next = (u8*)data;
-    int remaining;
     int bytes;
     int i;
     int j;
