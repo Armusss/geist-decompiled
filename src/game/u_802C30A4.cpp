@@ -165,19 +165,20 @@ extern float lbl_804D39F8;
 extern float lbl_804D39FC;
 
 int ModelAnimate(int model, char* bone, int b);
-extern "C" {
-Mtx34* fn_8003A1F0(int model, int pose, int map);
-int ModelBoneHitSweep(int from, int to, int model, int c, int* d, int* e, Vec3* point, Vec3* normal, u32* flags, int* hit);
-int fn_800AFD20(Boss* b);
+int ModelBoneHitSweep(int from, int to, int model, int c, int* d, int* e, Vec3* point, Vec3* normal, unsigned int* flags, int* hit);
 struct Skin;
 Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+void TextureLoad(s16* ids, int n);
+void ModelLoadIds(s16* ids, int n);
+int fn_8007EF48(int a, int b, const char* c, int d, int e, int f, int g, int h, int i, int j);
+void SetGlobalFloat8006DB74(float v);
+extern "C" {
+Mtx34* fn_8003A1F0(int model, int pose, int map);
+int fn_800AFD20(Boss* b);
 int fn_800BA84C(int i);
 void fn_8003F15C(int model, Mtx34* bones, int count, void* lights, int params, float alpha);
 void fn_8000F550(void* ids, int n);
-void TextureLoad(s16* ids, int n);
-void ModelLoadIds(s16* ids, int n);
 extern "C" void fn_8028C188(Buffer* self, char* text, int size);
-int fn_8007EF48(int a, int b, const char* c, int d, int e, int f, int g, int h, int i, int j);
 int FxStart(int a, int b, int c);
 int SendMsg(int to, int msg, void* data);
 void* memset(void* p, int c, u32 n);
@@ -207,7 +208,6 @@ void MtxGetEuler(Vec3* out, const Mtx34* m);
 void VFree(void* p);
 extern "C" {
 int fn_8016EEF4(int fx);
-void fn_8006DB74(double v);
 }
 void ConditionUpdateBit(void* set, int i, int v);
 int BossEnterIdleBase(Boss* b);
@@ -488,7 +488,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
         {
             Mtx34* c = fn_8003A1F0(b->model, b->bone, ModelAnimate(b->model, 0, 0));
             int* box = m->arg1;
-            u32 tmp;
+            unsigned int tmp;
             Vec3 normal;
             Vec3 out;
             Vec3 hi;
@@ -1072,7 +1072,7 @@ int BossEnterState(Boss* b, int next) {
     if (s->type == 6) {
         ConditionUpdateBit(&b->flags270, 10, 1);
         GetPlayer();
-        fn_8006DB74(lbl_804D3A48);
+        SetGlobalFloat8006DB74(lbl_804D3A48);
         s->stunHp = lbl_804D3A08;
     }
     return 0;
@@ -1442,7 +1442,7 @@ int BossEnterPhaseOut(Boss* b) {
         s->list.Erase(s->list.mUnk0C, 4);
     }
     GetPlayer();
-    fn_8006DB74(lbl_804D3A44);
+    SetGlobalFloat8006DB74(lbl_804D3A44);
     s->maxFloat70 = lbl_804DAEAC;
     ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CE60), 1, 1);
     ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CF1A), 1, 1);
