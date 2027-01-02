@@ -2196,3 +2196,12 @@ Percentages are report.json fuzzy match; 100 = byte match. No function got worse
 - fn_8008FBD8: entry pointer after the validity test gives retail size and 82 diffs (was 247) but fuzzy 97.5->95.1;
   reverted. Retail computes &t->entries[anim] before the t null test.
 - fn_801AEEF0: an inline VecNonZero(&pos) gives retail size but lowers fuzzy; reverted.
+
+### 2027-01-02 opus-1 p140 (call targets; no unit flipped)
+- Call targets in 33 units now use retail names, linkage and argument lists (blcheck). Real mistakes fixed:
+  MinigameAddBot(bot), ActorRender(model actor), HandleToPlayer(OwnerId()) in ItemSelectState, SaveCommand/BitsetCount
+  in WhiteOutMaskMsg, two-argument fn_80008790.
+- WhiteOutMaskMsg 60.9 -> 97.8, EffectEmitterInit 91.8 -> 99.0, fn_8014FA70 92.1 -> 96.4, FxEmitterAimUpdate 68.9 -> 71.0,
+  ImpThrowFireball 82.9 -> 83.0. fn_800391DC (bit-set inline) and FearRivetDraw (named fade): no change.
+- Left: TevNoop gets dt though the symbol is __Fv; EmitterDescBlend's float-first prototype costs 2 diffs in
+  fn_801D1054 (kept fn_800D37FC); BotEngineMsg__FiiPv is passed 4 args; ZoneWalkNodes callback type; fn_8007EF48.
