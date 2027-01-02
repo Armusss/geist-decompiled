@@ -58,13 +58,13 @@ extern "C" int fn_800D8BDC(int);
 extern "C" int fn_8003B98C(int);
 extern "C" int fn_80080864(int, void*, void*, int);
 extern "C" void fn_80080B50(int, int, int);
-extern "C" void* fn_800807C8(int, int);
+void* QueuePeek(unsigned long queue, int i);
 extern "C" int fn_80080E24(void* buf, int size, int count, int arg);
 extern "C" void fn_8001BB00(void);
 extern "C" int fn_80007138(void);
 extern "C" void fn_80008BC8(const char* msg);
 extern "C" void fn_8001BAA8(int);
-extern "C" void fn_80080714(int);
+void QueueClear(unsigned long queue);
 extern "C" int fn_8003C008(unsigned long queue, int id, const char* name, int block, int count);
 extern "C" void fn_8004FD70(void*);
 extern "C" void fn_8017BDC0(void);
@@ -495,7 +495,7 @@ void AnimTrackFrameUpdate(float dt) {
     }
 
     fn_80080B50(lbl_804D29C4, found, 0);
-    lbl_804D4620 = fn_800807C8(lbl_804D29C4, 0);
+    lbl_804D4620 = QueuePeek(lbl_804D29C4, 0);
     AnimTrackUpdateScene();
     if (lbl_804D4624 & 1) {
         lbl_804D4624 &= ~1;
@@ -627,7 +627,7 @@ void AnimTrackApplyPose(void) {
         }
     }
     if ((set->flags & 4) != 0 && lbl_804D4628[idx].index < 7) {
-        AnimScene* scene = (AnimScene*)fn_800807C8(lbl_804D29C4, lbl_804D4628[idx].index + 1);
+        AnimScene* scene = (AnimScene*)QueuePeek(lbl_804D29C4, lbl_804D4628[idx].index + 1);
         AnimTrackSet* next;
 
         if (scene == 0) {
@@ -737,7 +737,7 @@ void AnimTrackUpdateScene(void) {
             off += 4 * entry->count;
         }
         i++;
-        node = (i == 8) ? 0 : (AnimScene*)fn_800807C8(lbl_804D29C4, i);
+        node = (i == 8) ? 0 : (AnimScene*)QueuePeek(lbl_804D29C4, i);
     } while (node != 0 && node->id == nodeId);
     trig = lbl_804D463C;
     for (i = 0; i < lbl_804D4638->count; i++) {
@@ -839,11 +839,11 @@ void AnimTrackStop(char* level, int handle, int arg, int flags) {
     if (flags) {
         ActorPlayAnim(0x4E000000, 0xDC649061, 0x4E000000);
     }
-    fn_80080714(lbl_804D29C4);
+    QueueClear(lbl_804D29C4);
     if (arg == 0 || fn_8003C008(lbl_804D29C4, 0x52, level, handle, arg) != 0) {
         ANIM_TRACK_STOP_CLEANUP();
     } else {
-        lbl_804D4620 = fn_800807C8(lbl_804D29C4, 0);
+        lbl_804D4620 = QueuePeek(lbl_804D29C4, 0);
         if (lbl_804D4620 == 0) {
             ANIM_TRACK_STOP_CLEANUP();
         } else {
@@ -880,7 +880,7 @@ void AnimTrackStop(char* level, int handle, int arg, int flags) {
                     lbl_804D4650++;
                 }
             }
-            fn_80080714(lbl_804D29C4);
+            QueueClear(lbl_804D29C4);
             ANIM_TRACK_STOP_CLEANUP();
         }
     }
@@ -987,7 +987,7 @@ int AnimTrackAnimate(int actor, int model, int count, void* out) {
             chained = 0;
         } else if ((set->flags & 4) != 0 && slot->index < 7) {
             AnimScene* node =
-                (AnimScene*)fn_800807C8(lbl_804D29C4, slot->index + 1);
+                (AnimScene*)QueuePeek(lbl_804D29C4, slot->index + 1);
 
             if (node != 0) {
                 set = (AnimTrackSet*)((char*)node + 0x10);

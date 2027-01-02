@@ -164,8 +164,8 @@ extern float lbl_804D39F4;
 extern float lbl_804D39F8;
 extern float lbl_804D39FC;
 
-extern "C" {
 int ModelAnimate(int model, char* bone, int b);
+extern "C" {
 Mtx34* fn_8003A1F0(int model, int pose, int map);
 int ModelBoneHitSweep(int from, int to, int model, int c, int* d, int* e, Vec3* point, Vec3* normal, u32* flags, int* hit);
 int fn_800AFD20(Boss* b);
@@ -386,8 +386,9 @@ int fn_8008EA9C(int anim, int a);
 float fn_800CC2D0(Boss* b, int a, int c, int d);
 void fn_800A0168(void* a, void* b);
 void fn_800A0030(void* out, void* a, void* b);
-void ActorGetMatrix(Mtx34* m, const Boss* a);
 }
+struct Actor;
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void Vec3Set(Vec3* v, float x, float y, float z);
 void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 void MtxSetEuler(Mtx34* m, const Vec3* rot);
@@ -1627,7 +1628,7 @@ void BossRefreshStates(Boss* b) {
         if (__fabsf(in1) > 1.1920929e-07f)
             b->unk258 = b->unk2B0;
         if (HasCondition(&b->flags270, 0) != 0) {
-            ActorGetMatrix(&rot, b);
+            ActorGetMatrix(&rot, (Actor*)b);
             fn_800A0168(&rot, &rot);
             fn_800A0030(&delta, &rot, &delta);
             BossSetVelocity(b, &delta);
@@ -1640,7 +1641,7 @@ void BossRefreshStates(Boss* b) {
         place.m[2][2] = (float)b->ipos[1];
         place.m[2][3] = (float)b->ipos[2];
         PlacementToMatrix((Mtx34*)b, (PlaceF*)&place);
-        ActorGetMatrix(&rot, b);
+        ActorGetMatrix(&rot, (Actor*)b);
         fn_800A0168(&rot, &rot);
         delta.y = 0.0f;
         delta.z = 0.0f;
@@ -1683,7 +1684,7 @@ void BossRefreshStates(Boss* b) {
             ((BossBone*)b->bone)->pos.z = 0.0f;
         }
         b->ipos[2] = (int)b->pos.z;
-        ActorGetMatrix(&rot2, b);
+        ActorGetMatrix(&rot2, (Actor*)b);
         fn_800A0168(&rot2, &rot2);
         fn_800A0030(&delta, &rot2, &delta);
         BossSetVelocity(b, &delta);

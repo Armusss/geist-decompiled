@@ -4,6 +4,7 @@
 
 #include <dolphin/gx.h>
 #include <dolphin/mtx.h>
+extern "C" double sin(double x);   // MSL's sin has C linkage
 #include <math.h>
 
 void GfxSetVtxDesc(int desc);

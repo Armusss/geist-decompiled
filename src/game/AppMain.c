@@ -454,7 +454,13 @@ void SystemPoll(void);
 void PadUpdateAll(float dt);
 void fn_8007F0D4(float dt);
 int AssetFind(unsigned long a, unsigned long b);
+#ifdef __cplusplus
+extern "C" {
+#endif
 int fn_80142E94(void);
+#ifdef __cplusplus
+}
+#endif
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -887,7 +893,6 @@ extern const float lbl_804D6888;
 
 extern int lbl_804D46F4;             // cleared when the splash starts
 
-int fn_80142E94(void);               // picture variant (0-2, else default)
 float LoadingTime(void);
 void fn_80007158(void);
 int fn_80007138(void);

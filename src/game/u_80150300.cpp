@@ -211,11 +211,15 @@ void VFree(void* p);                                    // 0x8009DA3C
 int AssetFind(u32 table, u32 name);                     // 0x8007EB34
 int ModelFindBone(int model, int id);                   // 0x80018AD4
 int ModelBoneName(int model, int bone);                         // 0x80018B44
-int OwnerId(Actor* a);                                  // 0x800A3A40
+struct Owner;
+int OwnerId(Owner* o);                                  // 0x800A3A40
 int TrailCreate(TrailDesc* desc);                       // 0x801DE960
 void TrailDestroy(int trail);                           // 0x801DE904
 void ActorPlayAnim(int actor, u32 anim, int a);         // 0x800C5654
-void TalkPlay(int actor, int id);                       // 0x800DDA24
+void TalkPlay(void* owner, int id);                     // 0x800DDA24
+
+int ModelBoneNodeChain(int model, int name, int* out, int max);// 0x80018814
+void StatSet(int stat, int kind, int index, float value); // 0x80120AC0
 
 extern "C" {
 String operator+(const String& a, const String& b);   // 0x800225C8
@@ -237,12 +241,10 @@ void fn_80162610(Actor* actor, void* obj, u32 hash);    // 0x80162610
 int fn_8016325C(void* obj);                             // 0x8016325C
 int fn_80212730(int id);                                // 0x80212730
 void fn_8008DE4C(int a, int b, int c, int d);           // 0x8008DE4C
-int fn_80018814(int model, int bone, void* table, int n);// 0x80018814
 void SendMsg(int to, int msg, void* data);              // 0x800265D4
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);  // 0x800A1BC8
 void fn_80090974(int id, int a, int b, float t, int c,
                  HostMsgFunc cb, Actor* actor);         // 0x80090974
-void StatSet(int stat, int kind, int index, float value); // 0x80120AC0
 void fn_800FC764(int actor, int flag);                  // 0x800FC764
 int fn_802A1D04(void);                                  // 0x802A1D04
 void fn_800CDD10(void);                                 // 0x800CDD10
@@ -915,7 +917,7 @@ int HostTypeUpdateK(Actor* a) {
         int text = Query(0x4B000000, 0x41E, 0x1512C7);
 
         if (text != 0) {
-            StatSet(0x7BFB940D, 3, OwnerId(a) & 0xFFFFFF, 0.0f);
+            StatSet(0x7BFB940D, 3, OwnerId((Owner*)a) & 0xFFFFFF, 0.0f);
         }
         if (fn_80116E08(a) != 0) {
             Actor* o = fn_80116DC4(a);
@@ -924,7 +926,7 @@ int HostTypeUpdateK(Actor* a) {
             }
         }
         if (fn_802A1D04() != 3) {
-            int id = OwnerId(a);
+            int id = OwnerId((Owner*)a);
             fn_800FC764(id, 0);
         }
     }
@@ -1156,7 +1158,7 @@ static inline int HostBoneIndex(Actor* a) {
     if (n == -1) {
         return 8;
     }
-    n = fn_80018814(a->iCC, ModelBoneName(a->iCC, n), lbl_8046DDA8, 0x10);
+    n = ModelBoneNodeChain(a->iCC, ModelBoneName(a->iCC, n), lbl_8046DDA8, 0x10);
     if (n == -1) {
         return 8;
     }
@@ -1181,15 +1183,15 @@ int HostTypeEnter0B(void* p) {
     if (a->p5F0 == 0 || fn_80212730(a->i38) != -1) {
         fn_801537E8(a, HostBoneIndex(a));
     }
-    id = OwnerId(a);
-    int obj = OwnerId(a);
+    id = OwnerId((Owner*)a);
+    int obj = OwnerId((Owner*)a);
     if (obj != -1) {
         msg.unk08 = id;
         msg.hash = 0x274B01CB;
         msg.unk04 = 0;
         SendMsg(obj, 0xC14, &msg);
     }
-    TalkPlay(OwnerId(a), 8);
+    TalkPlay((void*)OwnerId((Owner*)a), 8);
     return 1;
 }
 
@@ -1384,7 +1386,7 @@ static inline float HostGroundHeight(Actor* a) {
     ray[0].z = a->i2C;
     ray[1] = ray[0];
     ray[1].z -= 25000;
-    SendMsg(OwnerId(a), 0x400, &info);
+    SendMsg(OwnerId((Owner*)a), 0x400, &info);
     list.hash = 0x381B348D;
     list.max = 8;
     list.list = ids;

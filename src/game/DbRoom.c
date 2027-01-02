@@ -1177,14 +1177,14 @@ typedef struct ActorRoomMsg {
 } ActorRoomMsg;
 
 int StreamSlotIdle(int index);
-int BitsetToIndices(int* out, int outMax, u32* bits, int n);
+int BitsetToIndices(long* out, int outMax, u32* bits, int n);
 void BitClear(u32* bits, int n);
 
 // Sends 0x7207 to the actors of each room whose portal streams have all gone idle, once all of an actor's rooms
 // are loaded, and marks the room as no longer resident.
 extern "C" void fn_8001BC84(void) {
     int idx[0x400];
-    int count = BitsetToIndices(idx, 0x400, sRoomsResident, 0x400);
+    int count = BitsetToIndices((long*)idx, 0x400, sRoomsResident, 0x400);
     int i;
 
     for (i = 0; i < count; i++) {
@@ -1236,7 +1236,7 @@ extern "C" void fn_8001BC84(void) {
 
 extern "C" float fn_800E1020(Vec3* v);                          // length
 void BitsetCopy(void* dst, void* src, int n);
-int BitsetToIndices(int* out, int outMax, u32* bits, int n);
+int BitsetToIndices(long* out, int outMax, u32* bits, int n);
 
 static inline void BitSetAt(u32* bits, int i) { bits[i / 32] |= 1 << (i & 31); }
 
@@ -1249,7 +1249,7 @@ extern "C" void fn_8001BE34(u32* outAround, u32* bits, int n, Vec3* pos) {
     if (outAround != 0) {
         BitsetCopy(outAround, bits, n);
     }
-    if (BitsetToIndices(idx, 0x400, bits, n) > 0) {
+    if (BitsetToIndices((long*)idx, 0x400, bits, n) > 0) {
         int i;
         float best;
         RoomBlock* block;
@@ -1402,7 +1402,7 @@ extern "C" void fn_8001C6F4(u32* bits, u32* covered, int n) {
     int count;
     int i;
 
-    count = BitsetToIndices(rooms, 0x400, bits, n);
+    count = BitsetToIndices((long*)rooms, 0x400, bits, n);
     for (i = 0; i < count; i++) {
         int index = rooms[i];
         Room* room;
@@ -1459,7 +1459,7 @@ extern "C" void fn_8001C8D0(u32* bits, u32* loaded, int n) {
     int count;
     int i;
 
-    count = BitsetToIndices(rooms, 0x400, bits, n);
+    count = BitsetToIndices((long*)rooms, 0x400, bits, n);
     for (i = 0; i < count; i++) {
         int index = rooms[i];
         Room* room;
@@ -1759,7 +1759,7 @@ void RoomsSelectCurrent(void) {
     int idx[0x400];
 
     fn_8001C23C(bits, 0x400, (Vec3*)((char*)fn_800C6448() + 0x24));
-    if (BitsetToIndices(idx, 0x400, bits, 0x400) != 0) {
+    if (BitsetToIndices((long*)idx, 0x400, bits, 0x400) != 0) {
         lbl_804D4230 = &lbl_804D41D4[idx[0]];
         lbl_804D4234 = (int)(lbl_804D4230->fogNear / 8.0f);
         lbl_804D4238 = (int)(lbl_804D4230->fogFar / 8.0f);
@@ -1994,38 +1994,43 @@ void ClockCheckProximityTrigger(struct ClockProximitySource* source, struct Cloc
 int* ViewOctahedronBounds(int* model, const void* actor);
 extern "C" void fn_80021D64(Room* room, void* probe);
 
-// RoomsTickViews: for every view, checks the proximity triggers (actor flag 0x1000) of the actors in the view's
-// room that the view can see, giving them their lights.
-extern "C" void fn_8001CE28(void) {
+// Inline: retail starts this loop with "li r31,0; mr r27,r31", the zero copy of an inlined body.
+static inline void RoomsLightViewActors(void) {
     int i;
 
-    lbl_804D41F8++;
-    if (lbl_804D41D4 != 0) {
-        for (i = 0; i < lbl_804D4200; i++) {
-            Room* room = &lbl_804D41D4[lbl_804D4204[i].room];
-            Frustum* probe = &lbl_804D4204[i].probe;
+    for (i = 0; i < lbl_804D4200; i++) {
+        Room* room = &lbl_804D41D4[lbl_804D4204[i].room];
+        Frustum* probe = &lbl_804D4204[i].probe;
 
-            if (lbl_804D4228 == 0) {
-                for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
-                    Actor* actor = lbl_804D41EC[n].actor;
+        if (lbl_804D4228 == 0) {
+            for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+                Actor* actor = lbl_804D41EC[n].actor;
 
-                    if ((actor->flags & 0x1000) && actor->objIndex2 != lbl_804D41F8) {
-                        Box b;
+                if ((actor->flags & 0x1000) && actor->objIndex2 != lbl_804D41F8) {
+                    Box b;
 
-                        fn_8016D864(&b, ViewOctahedronBounds((int*)actor->model, actor));
-                        if (HuntBotHit(probe, &b.min.x) != -1) {
-                            ActorLights lights;
+                    fn_8016D864(&b, ViewOctahedronBounds((int*)actor->model, actor));
+                    if (HuntBotHit(probe, &b.min.x) != -1) {
+                        ActorLights lights;
 
-                            ActorMarkLights(actor, 0x20);
-                            fn_80026B50(&lights, 0x20, 0);
-                            ClockCheckProximityTrigger((struct ClockProximitySource*)actor,
-                                                       (struct ClockProximityTarget*)&lights,
-                                                       (void*)(room - lbl_804D41D4));
-                        }
+                        ActorMarkLights(actor, 0x20);
+                        fn_80026B50(&lights, 0x20, 0);
+                        ClockCheckProximityTrigger((struct ClockProximitySource*)actor,
+                                                   (struct ClockProximityTarget*)&lights,
+                                                   (void*)(room - lbl_804D41D4));
                     }
                 }
             }
         }
+    }
+}
+
+// RoomsTickViews: for every view, checks the proximity triggers (actor flag 0x1000) of the actors in the view's
+// room that the view can see, giving them their lights.
+extern "C" void fn_8001CE28(void) {
+    lbl_804D41F8++;
+    if (lbl_804D41D4 != 0) {
+        RoomsLightViewActors();
     }
 }
 

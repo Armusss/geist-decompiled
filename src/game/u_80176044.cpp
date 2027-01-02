@@ -683,12 +683,12 @@ struct GunAimBeh80176F14 {
     int field34;                        // 0x34
 };
 
-void BehDone(void* beh);
-void BehReset(void* beh);
+void BehDone(Beh* beh);
+void BehReset(Beh* beh);
 void* FollowGetTargetObj(void* follow);
 extern "C" void fn_800A0168(Mtx34* out, const Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, const Mtx34* m, const Vec3* v);
-float Fn800AA050(void* actor, void* target);
+float OwnerValue(Owner* o, void* target);
 
 
 // Scales a 3-vector to unit length; a vector shorter than the epsilon is set to
@@ -727,8 +727,8 @@ void GunAimTargetUpdate80176F14(void* ownerArg, void* behArg) {
         return;
     }
     beh = (GunAimBeh80176F14*)behArg;
-    BehDone(beh);
-    BehReset(beh);
+    BehDone((Beh*)beh);
+    BehReset((Beh*)beh);
     target = (GunAimTarget80176F14*)FollowGetTargetObj(&owner->follow);
     if (target == 0) {
         return;
@@ -754,7 +754,7 @@ void GunAimTargetUpdate80176F14(void* ownerArg, void* behArg) {
         0.5f) {
         beh->flags |= 0x100;
     } else {
-        angle = Fn800AA050(owner, target);
+        angle = OwnerValue((Owner*)owner, target);
         if (angle <= (float)beh->field16 &&
             (float)beh->field14 <= angle) {
             beh->flags |= 1;
@@ -796,7 +796,7 @@ extern "C" void fn_801772D8(void* owner, void* beh) {
     }
     b = o->flags;
     b->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Placeholder name kept: called from a behaviour table. Same body as
@@ -809,7 +809,7 @@ extern "C" void fn_80177310(void* owner, void* beh) {
     }
     b = o->flags;
     b->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Placeholder name kept: called from a behaviour table. Same body as
@@ -822,7 +822,7 @@ extern "C" void fn_80177348(void* owner, void* beh) {
     }
     b = o->flags;
     b->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Placeholder name kept: called from a behaviour table. Same body as
@@ -835,7 +835,7 @@ extern "C" void fn_80177380(void* owner, void* beh) {
     }
     b = o->flags;
     b->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Aim behaviour of the state callbacks below: its aim flags at +0x2c and the
@@ -856,7 +856,7 @@ void GunAimStateDone801773B8(void* ownerArg, void* behArg) {
         GunAimBeh801773B8* beh = (GunAimBeh801773B8*)behArg;
 
         beh->block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
         if (Fn800F7DEC(((GunAimOwner80176D4C*)o)->field8EC, ((GunAimOwner80176D4C*)o)->field8F0, 0xe6b71bcc, OwnerId(o), 0) == 0x04a3e183) {
             beh->flags |= 0x10;
         }
@@ -1334,7 +1334,7 @@ void GunFlagStateDone80177DD0(void* owner, void* beh) {
     }
     b = (GunFlagOwner80176CF4*)beh;
     b->flags->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Name is a guess: same body as GunFlagStateDone80177DD0, used by a second
@@ -1346,7 +1346,7 @@ void GunFlagStateDone80177E08(void* owner, void* beh) {
     }
     b = (GunFlagOwner80176CF4*)beh;
     b->flags->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Name is a guess: same body as GunFlagStateDone80177DD0, used by a further
@@ -1359,7 +1359,7 @@ void GunFlagStateDone80177E40(void* owner, void* beh) {
     }
     b = (GunFlagOwner80176CF4*)beh;
     b->flags->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Name is a guess: same body as GunFlagStateDone80177DD0, used by a further
@@ -1372,7 +1372,7 @@ void GunFlagStateDone80177E78(void* owner, void* beh) {
     }
     b = (GunFlagOwner80176CF4*)beh;
     b->flags->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Name is a guess: ends the behaviour's current state, then asks the owner
@@ -1384,7 +1384,7 @@ void GunAimBothFlagsDone80177EB0(void* ownerArg, void* behArg) {
         GunAimBeh801773B8* beh = (GunAimBeh801773B8*)behArg;
 
         beh->block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
         if (Fn800F7DEC(((GunAimOwner80176D4C*)o)->field8EC, ((GunAimOwner80176D4C*)o)->field8F0, 0xe6b71bcc, OwnerId(o), 0) == 0x04a3e183) {
             beh->flags |= 0x10;
         }
@@ -1563,8 +1563,8 @@ extern "C" int fn_80178270(void* ownerArg, void* behArg) {
         ModelNodeSetup(o->fieldCC, o->fieldE4, 0, 1);
         d->flags = 0;
         d->time = 0.0f;
-        BehReset(b);
-        BehDone(b);
+        BehReset((Beh*)b);
+        BehDone((Beh*)b);
     } else {
         if (d->time >= 0.0f) {
             d->time = d->time - o->field138;
@@ -1892,7 +1892,7 @@ void GunAimBehReset80178BE0(void* ownerArg, void* behArg) {
     if (behArg != 0) {
         beh = (GunFxBeh80177A2C*)behArg;
         beh->block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
     }
 }
 
@@ -1905,7 +1905,7 @@ void GunAimBehReset80178C18(void* ownerArg, void* behArg) {
     if (behArg != 0) {
         beh = (GunFxBeh80177A2C*)behArg;
         beh->block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
     }
 }
 
@@ -1918,7 +1918,7 @@ void GunAimBehReset80178C50(void* ownerArg, void* behArg) {
     if (behArg != 0) {
         beh = (GunFxBeh80177A2C*)behArg;
         beh->block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
     }
 }
 
@@ -1931,7 +1931,7 @@ void GunAimBehReset80178C88(void* ownerArg, void* behArg) {
     if (behArg != 0) {
         beh = (GunFxBeh80177A2C*)behArg;
         beh->block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
     }
 }
 
@@ -1947,7 +1947,7 @@ void GunAimBehCheck80178CC0(void* ownerArg, void* behArg) {
         beh = (GunFxBeh80177A2C*)behArg;
         owner = (GunAimOwner80176D4C*)ownerArg;
         beh->block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
         result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xe6b71bcc,
                             OwnerId((Owner*)owner), 0);
         if (result == 0x04a3e183) {
@@ -2119,8 +2119,8 @@ extern "C" int fn_80178FA0(void* ownerArg, void* behArg) {
         ModelNodeSetup(o->fieldCC, o->fieldE4, 0, 1);
         d->flags = 0;
         d->time = 0.0f;
-        BehReset(b);
-        BehDone(b);
+        BehReset((Beh*)b);
+        BehDone((Beh*)b);
     } else {
         if (lbl_803A8200[d->state].update) {
             lbl_803A8200[d->state].update(ownerArg, behArg);
@@ -2772,8 +2772,8 @@ void GunAimTargetUpdate80179F08(void* ownerArg, void* behArg) {
     }
     beh = (GunAimBeh80179F08*)behArg;
     block = beh->block;
-    BehDone(beh);
-    BehReset(beh);
+    BehDone((Beh*)beh);
+    BehReset((Beh*)beh);
     target = (GunAimTarget80179F08*)FollowGetTargetObj(&owner->follow);
     beh->flags |= 1;
     beh->flags |= 2;
@@ -2881,7 +2881,7 @@ void GunAimStateDone8017A424(void* owner, void* beh) {
     }
     b = o->flags;
     b->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
 }
 
 // Per-behaviour block: the state/flag word at 0x08 and the live effect handle
@@ -2908,7 +2908,7 @@ void GunSpawnStateDone8017A45C(void* ownerArg, void* behArg) {
         beh = (GunSpawnBeh8017A45C*)behArg;
         block = beh->block;
         block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
     }
 }
 
@@ -3001,7 +3001,7 @@ void GunSpawnStart8017A494(void* ownerArg, void* behArg) {
         GunSpawnBlock8017A45C* block = beh->block;
 
         block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
         GunLightStart(owner, block);
     }
 }
@@ -3082,7 +3082,7 @@ void GunSpawnStart8017A698(void* ownerArg, void* behArg) {
         GunSpawnBlock8017A45C* block = beh->block;
 
         block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
         GunLightRestart((GunSpawnOwner8017A494*)o, block);
         if (Fn800F7DEC(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x20ee36, OwnerId(o), 0) == 0x04a3e183) {
             unsigned char payload[0x60];
@@ -3129,7 +3129,7 @@ void GunSpawnTimer8017A918(void* ownerArg, void* behArg) {
     beh = (GunSpawnTimerBeh8017A918*)behArg;
     block = beh->block;
     block->flags = 0;
-    BehDone(beh);
+    BehDone((Beh*)beh);
     block->time = ((float)rand() / 32767.0f) * (float)(block->max - block->min);
     block->time += (float)block->min;
     if (Fn800F7DEC(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x96224fcc, OwnerId(o),
@@ -3157,7 +3157,7 @@ void GunAimFlagsDone8017AA48(void* ownerArg, void* behArg) {
         GunAimBeh8017AA48* beh = (GunAimBeh8017AA48*)behArg;
 
         beh->block->flags = 0;
-        BehDone(beh);
+        BehDone((Beh*)beh);
         if (Fn800F7DEC(owner->field8EC, owner->field8F0, 0xe6b71bcc,
                        OwnerId((Owner*)owner), 0) == 0x04a3e183) {
             beh->flags |= 0x10;

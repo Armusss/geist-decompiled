@@ -1103,24 +1103,24 @@ struct ClockPageHandle
     ClockPageEntry entries[2]; // 0x08
 };
 
-// Draw parameters handed to the page renderer (0xEC bytes).
-struct ClockPageEmitParams
+// Emitter description handed to EmitterCreate (0xEC bytes; the same view as in u_8029E714).
+struct EmitterDesc
 {
-    Vec3  pos;       // 0x00
-    Vec3  dir;       // 0x0C
-    float dirZ;      // 0x18
-    u8    unk1C[0x18];
+    float pos[3];    // 0x00
+    float color[4];  // 0x0C
+    u8    unk1C[0x28 - 0x1C];
+    int   groupCount;  // 0x28
     struct
     {
-        int sample;  // 0x00
-        int pad;     // 0x04
-    } sides[8];      // 0x34
-    u8    unk74[0x2C];
-    void* entry;     // 0xA0
+        int texture;  // 0x00
+        int pad;      // 0x04
+    } groups[8];     // 0x2C
+    u8    unk6C[0x34];
+    void* owner;     // 0xA0
     u8    unkA4[0x48];
 };
 
-extern "C" int fn_800D3D88(void* params);
+int EmitterCreate(EmitterDesc* desc);
 
 // Emit the page entries for one particle-group table: build the renderer's
 // draw parameters for every group and record the texture it hands back.
@@ -1130,7 +1130,7 @@ int ClockBuildPageEntries(void* handle_, int index, float* pos, void* dir_)
     ClockPageHandle*    handle = (ClockPageHandle*)handle_;
     u8*                 table = (u8*)&lbl_803C0D90[index];
     u8*                 group = table + 8;
-    ClockPageEmitParams params;
+    EmitterDesc params;
     int                 i;
     int                 j;
 
@@ -1154,14 +1154,14 @@ int ClockBuildPageEntries(void* handle_, int index, float* pos, void* dir_)
         entry->common.unk14 = 0.0f;
         entry->common.unk18 = 0.0f;
 
-        params = *(ClockPageEmitParams*)(group + 0x38);
-        params.pos.x = pos[0];
-        params.pos.y = pos[1];
-        params.pos.z = pos[2];
-        params.dir.x = dir[0];
-        params.dir.y = dir[1];
-        params.dir.z = dir[2];
-        params.dirZ = dir[3];
+        params = *(EmitterDesc*)(group + 0x38);
+        params.pos[0] = pos[0];
+        params.pos[1] = pos[1];
+        params.pos[2] = pos[2];
+        params.color[0] = dir[0];
+        params.color[1] = dir[1];
+        params.color[2] = dir[2];
+        params.color[3] = dir[3];
 
         count = *(int*)(group + 0x64);
         for (j = 0; j != count; j++)
@@ -1171,13 +1171,13 @@ int ClockBuildPageEntries(void* handle_, int index, float* pos, void* dir_)
 
             if (id >= 0 && id < 3)
                 sample = lbl_803C0D78[id].sample;
-            params.sides[j].sample = sample;
+            params.groups[j].texture = sample;
         }
 
         if (*(int*)(group + 0xDC) != 0)
-            params.entry = entry;
+            params.owner = entry;
 
-        entry->texId = fn_800D3D88(&params);
+        entry->texId = EmitterCreate(&params);
         if (entry->texId != -1)
             handle->count++;
     }

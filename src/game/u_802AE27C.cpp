@@ -145,7 +145,7 @@ void* GetPlayer();
 void EulerNormalize(Vec3* out, Vec3* in);
 void MtxSetEuler(Mtx34* mtx, const Vec3* vec);
 void* OwnerGetInfo(unsigned long id);
-void PlacementToMatrix(Place* place, const Mtx34* mtx);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);   // 0x8009EF04; here the first argument is the placement
 
 // Lazy name hash used to tag the serialised behaviour block: h = h * 31 + upper(c).
 static inline unsigned int BehNameHash(const char* str)
@@ -590,7 +590,7 @@ int BehParamsSpawnGhost(void* actorPtr)
                 MtxSetEuler(&mtx, &euler);
                 info = (Place*)OwnerGetInfo(slot->emitter);
                 if (info != 0) {
-                    PlacementToMatrix(info, &mtx);
+                    PlacementToMatrix((Mtx34*)info, (PlaceF*)&mtx);
                     info->unk24 = a->unk24;
                     info->unk28 = a->unk28;
                     info->unk2c = a->unk2c;
@@ -1692,7 +1692,8 @@ void BoneGetMatrix(Mtx34* mtx, void* node);
 void MtxGetEuler(Vec3* out, const Mtx34* mtx);
 void Vec3Set(Vec3* v, float x, float y, float z);
 void ModelSetMatrix(int model, Mtx34* mtx, char* node);
-extern "C" void ActorGetMatrix(Mtx34* mtx, const void* actor);
+struct Actor;
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);  // MtxTransformVec3 (u_8009DE94)
 extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int column);    // one column of the rotation
@@ -1728,7 +1729,7 @@ static inline void GhostPlaceMatrix(BehActor* a, Mtx34* mtx)
     trans[0] = (float)a->unk24;
     trans[1] = (float)a->unk28;
     trans[2] = (float)a->unk2c;
-    PlacementToMatrix((Place*)a, mtx);
+    PlacementToMatrix((Mtx34*)a, (PlaceF*)mtx);
 }
 
 // Per-frame ghost update: advances the behaviour timers, integrates the
@@ -1786,7 +1787,7 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
         if (HasCondition(a->cond, 0) != 0) {
             Mtx34 inv;
 
-            ActorGetMatrix(&inv, a);
+            ActorGetMatrix(&inv, (Actor*)a);
             fn_800A0168(&inv, &inv);
             fn_800A0030(&move, &inv, &move);
             a->unk240 = move.x;
@@ -1870,7 +1871,7 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
             if (HasCondition(a->cond, 0xc) != 0) {
                 BoneGetMatrix(&mtx, a->unk0f0);
                 MtxGetEuler(&a->angles, &mtx);
-                PlacementToMatrix((Place*)a, &mtx);
+                PlacementToMatrix((Mtx34*)a, (PlaceF*)&mtx);
                 Vec3* offset = (Vec3*)((unsigned char*)a->unk0f0 + 0x10);
                 a->unk84 = offset->x;
                 a->unk88 = offset->y;
@@ -1894,7 +1895,7 @@ extern "C" void GhostActorFrameUpdate(void* actorPtr)
         }
         a->unk2c = (int)a->unk8c;
         GhostNodeClearOffset(a->unk0f0);
-        ActorGetMatrix(&inv, a);
+        ActorGetMatrix(&inv, (Actor*)a);
         fn_800A0168(&inv, &inv);
         fn_800A0030(&move, &inv, &move);
         a->unk240 = move.x;
@@ -1927,7 +1928,7 @@ extern "C" int fn_800AFD20(void* actor);
 extern "C" int fn_80162940(void* ctx, int flag);
 void ModelNodeSetup(int model, int node, int a, int b);
 int ModelFindBone(int model, int bone);
-extern "C" void Mtx34SetTranslation(Mtx34* mtx, Vec3* v);
+void Mtx34SetTranslation(Mtx34* mtx, const Vec3* v);
 extern "C" void fn_8009FC6C(void* node, void* node2, Mtx34* mtx);
 extern "C" void fn_8003F15C(int handle, int node, int arg, int* stream,
                             void* desc, float f);
@@ -1972,7 +1973,7 @@ extern "C" int GhostActorStreamMsg(void* streamPtr, int mode)
             beh->unk58);
     EulerNormalize(&v, &v);
     MtxSetEuler(&mtx, &v);
-    PlacementToMatrix(&place, &mtx);
+    PlacementToMatrix((Mtx34*)&place, (PlaceF*)&mtx);
     place.unk24 = a->unk24;
     place.unk28 = a->unk28;
     place.unk2c = a->unk2c;

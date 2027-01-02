@@ -96,7 +96,7 @@ int AssetFind(u32 group, u32 name);
 void DeferAdd(int layer, Vec3* pos, void (*fn)(void*), void* arg);
 void* ScratchAAlloc(int size);
 void TrailBufferInit(TrailBuffer* tb, float* points, unsigned long count, unsigned long a, unsigned long b,
-                     unsigned long c, unsigned long d, unsigned long e, unsigned char r, unsigned char g,
+                     unsigned long c, unsigned long d, unsigned char r, unsigned char g,
                      unsigned char bl, unsigned char al);
 void Draw3DBeginLine(int texture, void* xf, float width);
 void DrawTrailRing(TrailBuffer* tb, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
@@ -338,7 +338,7 @@ void fn_8017DCBC(void* p) {
         VecLerp(pt, &a, &c, w);
         pt++;
     }
-    TrailBufferInit(&tb, (float*)pts, n, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF);
+    TrailBufferInit(&tb, (float*)pts, n, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF);
     tb.count = n;
     pass = b->def.pass;
     for (i = 0; i < b->def.passes; i++) {

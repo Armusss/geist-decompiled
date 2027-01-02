@@ -1,6 +1,8 @@
 // u_800886C8.cpp: screen FX: screen records, ring and strip-wave effects, texture binding (0x800886C8-0x8008DCDC).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+extern "C" double sin(double x);   // MSL's sin/cos have C linkage
+extern "C" double cos(double x);
 #include <math.h>
 #include <dolphin/gx.h>
 #include "game/types.h"

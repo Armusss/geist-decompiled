@@ -37,8 +37,6 @@ void* memset(void* p, int c, u32 n);
 void* VAlloc(int size);
 void VFree(void* p);
 int fn_80019F88(void* m, void* actor);
-int PlayerInHost(void* player);
-int ActorDefaultMsg(void* a, int msg, void* data, int arg);
 void fn_802A2078(float f);
 void fn_802A2054(float f);
 void fn_802A209C(int mode);
@@ -62,9 +60,12 @@ void MarkLookupEntryFlag(int id);
 int OwnerGetInfo(u32 id);
 void fn_8009F63C(void* m, int a);
 void fn_8009F44C(void* out, void* m, void* in);
-int fn_800E6444(void* a);
 void fn_80038474(int model, int node, int a, int b);
 }
+struct Actor;
+int PlayerInHost(Actor* player);
+int ActorDefaultMsg(Actor* a, int msg, void* data, int arg);
+int ActorInitBase(Actor* a);
 void PlayerSetHeldSlotMode(void* p, int v);
 void PlayerResetGunTimer(void* p);
 void ModelNodeSetup(int model, int node, int a, int b);
@@ -123,24 +124,22 @@ struct RivetActor {
 extern int lbl_804D5400;      // gRivetBusyFlag
 extern "C" {
 void fn_8006811C(void* p, u32 hash);
-int TimerAdd(float t, void* fn, void* arg, float f);
 int fn_800498D0(void* p);
-void ActorUpdate(void* a, float dt);
-void fn_800A0AC4(float* q, void* m);
-void fn_800A0EF0(void* m, float* q);
-void MtxGetEuler(float* e, const void* m);
 void C_QUATSlerp(float* a, float* b, float* out, float t);
-void fn_8009FAC0(void* m, float* e);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 int FxStart(int a, int b, int c);
-void PlacementToMatrix(void* a, const void* m);
-void fn_8009ED70(void* out, void* in);
 int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int e);
 void fn_8016D440(float* out, float* v);
 }
 void LinkInfoInit(void* m);
 void ActorGetMatrix(Mtx34* m, const Actor* a);
 void MtxSetEuler(Mtx34* m, const Vec3* rot);
+void MtxGetEuler(Vec3* rot, const Mtx34* m);
+void BoneGetMatrix(Mtx34* m, void* bone);
+void BoneSetMatrix(void* outQuat, Mtx34* m);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
+void ActorUpdate(Actor* a, float dt);
+int TimerAdd(int id, float (*func)(void*), void* user, float delay);
 void PlayerSetHeldSlotMode(void* p, int v);
 void PlayerResetGunTimer(void* p);
 void* PlayerGetPossessor(int i);
@@ -169,7 +168,7 @@ static inline void RivetNodesReset(RivetData* d, RivetActor* a) {
 static inline void RivetReleasePlayer(char* pl) {
     PlayerSetHeldSlotMode(pl, 9);
     fn_8006811C(pl, 0x1F309F82);
-    TimerAdd(1000.0f, (void*)RivetPlayerBusy, pl, 0.0f);
+    TimerAdd(0, RivetPlayerBusy, pl, 1000.0f);
 }
 
 // Eases the controlled player toward the target pose; returns 0 when finished.
@@ -204,21 +203,21 @@ static inline int RivetEasePlayer(RivetData* d, float dt) {
             *(float*)(pl + 0x654) = 0.0f;
             *(float*)(pl + 0x658) = 0.0f;
             inv = 1.0f - k;
-            fn_800A0AC4(qa, &d->start);
-            fn_800A0AC4(qb, &d->target);
+            BoneSetMatrix(qa, (Mtx34*)&d->start);
+            BoneSetMatrix(qb, (Mtx34*)&d->target);
             C_QUATSlerp(qa, qb, qc, k);
             *(float*)(pl + 0x67C) = d->start.pos.x * inv + d->target.pos.x * k;
             *(float*)(pl + 0x680) = d->start.pos.y * inv + d->target.pos.y * k;
             *(float*)(pl + 0x684) = d->start.pos.z * inv + d->target.pos.z * k;
-            fn_800A0EF0(m, qc);
-            MtxGetEuler(e, m);
+            BoneGetMatrix((Mtx34*)m, qc);
+            MtxGetEuler((Vec3*)e, (Mtx34*)m);
             *(float*)(pl + 0x1F0) = e[0];
             *(float*)(pl + 0x690) = e[2];
-            fn_8009FAC0(m, (float*)(pl + 0x688));
+            MtxSetEuler((Mtx34*)m, (Vec3*)(pl + 0x688));
             m[9] = *(float*)(pl + 0x67C);
             m[10] = *(float*)(pl + 0x680);
             m[11] = *(float*)(pl + 0x684);
-            PlacementToMatrix(pl, m);
+            PlacementToMatrix((Mtx34*)pl, (PlaceF*)m);
             return 1;
         }
     }
@@ -239,13 +238,13 @@ static inline void RivetStartEase(RivetData* d, RivetActor* a, char* pl, int idx
     if (SendMsg(a->handle, 0x411, &q) == 0) {
         LinkInfoInit(from);
     } else {
-        fn_8009ED70(from, &q);
+        ActorGetMatrix((Mtx34*)from, (Actor*)&q);
     }
     q.hash = AssetFind(0xF1754BF2, toNode);
     if (SendMsg(a->handle, 0x411, &q) == 0) {
         LinkInfoInit(to);
     } else {
-        fn_8009ED70(to, &q);
+        ActorGetMatrix((Mtx34*)to, (Actor*)&q);
     }
     fb[0] = (int)to[9];
     fb[1] = (int)to[10];
@@ -258,7 +257,7 @@ static inline void RivetStartEase(RivetData* d, RivetActor* a, char* pl, int idx
     delta[1] = from[10] - to[10];
     delta[2] = from[11] - to[11];
     fn_8016D440(to, delta);
-    fn_8009FAC0(&d->target, to);
+    MtxSetEuler((Mtx34*)&d->target, (Vec3*)to);
     d->target.pos.x = to[9];
     d->target.pos.y = to[10];
     d->target.pos.z = to[11];
@@ -516,7 +515,7 @@ void RivetUpdate(float dt, RivetActor* a) {
             }
         }
     }
-    ActorUpdate(a, dt);
+    ActorUpdate((Actor*)a, dt);
 }
 
 // Sets the "busy" flag of a player object (0x26D8) and returns 0.
@@ -615,9 +614,7 @@ extern const RivetGrid gRivetPos;
 extern double gRivetBias;       // 0x804D9608
 extern "C" {
 int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int e);
-void fn_8009ED70(void* out, void* in);
 void fn_8016D440(float* out, float* v);
-void fn_8009FAC0(void* m, float* e);
 }
 void LinkInfoInit(void* m);
 void* PlayerGetPossessor(int i);                                    // 0x80049888
@@ -816,7 +813,7 @@ int RivetMsg(void* self, int msg, int* m, int arg) {
         }
         break;
     }
-    return ActorDefaultMsg(self, msg, m, arg);
+    return ActorDefaultMsg((Actor*)self, msg, m, arg);
 }
 
 // Retail loads the message value before testing the actor's state in all three cases below.
@@ -881,7 +878,7 @@ extern "C" void fn_80038474(int model, int node, int a, int b);
 // Creates the rivet state: resets it, pre-places the rivets whose bones exist and shows
 // the base node.
 int RivetCreate(RivetActor* a) {
-    if (fn_800E6444(a) == 0) {
+    if (ActorInitBase((Actor*)a) == 0) {
         a->unk88 = 0;
         return 0;
     }
@@ -1016,7 +1013,7 @@ int CamTuneSet(CamMsg* m) {
         lbl_8049EE68.active = m->value;
         return 1;
     case -0x444AA7B3:
-        if (PlayerInHost(actor) == 0) {
+        if (PlayerInHost((Actor*)actor) == 0) {
             lbl_8049EE68.cur0 = lbl_8049EE68.a0;
             lbl_8049EE68.cur1 = lbl_8049EE68.a4;
             lbl_8049EE68.delay0 = lbl_8049EE68.a1;
@@ -1058,7 +1055,7 @@ void CamTuneUpdate(float dt) {
     char* p = (char*)ActorGet(0);
     fn_802A209C(lbl_8049EE68.active);
     if (lbl_8049EE68.active == 1 && p != NULL && fn_80049940() == 0 && (*(u32*)(p + 0x4C) & 1) == 0) {
-        if (PlayerInHost(p) == 0) {
+        if (PlayerInHost((Actor*)p) == 0) {
             if (lbl_8049EE68.mode == 1) {
                 lbl_8049EE68.cur0 = lbl_8049EE68.a0;
                 lbl_8049EE68.cur1 = lbl_8049EE68.a4;

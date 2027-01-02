@@ -1487,13 +1487,16 @@ void VFree(void* p);
 extern u32* lbl_804D434C;     // per model: the flags of its textures, -1 until collected
 
 // Releases every model: ends the stream slots, runs the release pass and drops the shadows.
-extern "C" void fn_8004065C(void) {
-    int i;
-
-    lbl_804D4358 = 1;
-    for (i = 0; i < lbl_804D4350; i++) {
+// Inline: retail starts this loop with "li r29,0; mr r30,r29", the zero copy of an inlined body.
+static inline void ModelGunsFinish() {
+    for (int i = 0; i < lbl_804D4350; i++) {
         GunStateFinish8017BC5C(&lbl_804D4340[i].state);
     }
+}
+
+extern "C" void fn_8004065C(void) {
+    lbl_804D4358 = 1;
+    ModelGunsFinish();
     fn_8003CF98();
     ShadowResetAll();
     if (lbl_804D434C != 0) {
@@ -1630,7 +1633,7 @@ void FxSetScrollType(unsigned int type);
 unsigned int* FxResolveScrollEntry(unsigned int* key);
 unsigned int FxApplyEntryFlags(unsigned int key, int value);
 int IsEntryFlagSet(unsigned int param);
-extern int fn_8000FECC(int tex);
+extern "C" int fn_8000FECC(int tex);
 
 extern "C" {
 void fn_80112D84(void* record, int mode, void* out, float scale);

@@ -60,8 +60,6 @@ extern unsigned char __upper_map[256];
 float fn_802A2080(void);
 void fn_80026660(int msg, void* fn, int arg);
 int fn_800F1138(int a, void* pos, void* fn, void* arg);
-void ActorGetMatrix(void* m, const void* actor);
-void HazardDestroy(int hazard);
 void fn_8021284C(int id);
 void fn_8000F874(int tex);
 void fn_8013A30C(int tex, Mtx34* mtx);
@@ -99,6 +97,10 @@ inline u32 StrHash(const char* s) {
 }
 
 // Functions called from other units under their placeholder names (names in comments).
+void HazardDestroy(int hazard);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
+void BoneGetMatrix(Mtx34* m, void* bone);
+void BoneSetMatrix(void* outQuat, Mtx34* m);
 extern "C" void fn_80233848(void);
 extern "C" void fn_80233928(void);
 extern "C" void fn_80233A20(float dt);
@@ -826,7 +828,7 @@ void fn_80233848(void) {
     delete lbl_804D544C;
 }
 
-int ShardUpdate(float dt, float floorZ, void* shards, int count, int n, void* owner, u32 flags,
+int ShardUpdate(float dt, void* shards, int stride, int count, float floorZ, void* owner, u32 flags,
                 u32* hit);
 void ShardRender(void* shards, int stride, int count, Mtx34* m, int r, int g, int b, int a, u32 flags);
 void ShardDrawFn(void* pool);
@@ -845,7 +847,7 @@ void fn_80233928(void) {
             if ((p->flags & 1) != 0) {
                 if (lbl_804D4084 == 0) {
                     Mtx34 m;
-                    ActorGetMatrix(&m, p);
+                    ActorGetMatrix(&m, (Actor*)p);
                     ShardRender(p->shards, 0xEC, p->count, &m, 0xFF, 0xFF, 0xFF, 0xFF, p->flags);
                 }
             } else {
@@ -871,7 +873,7 @@ void fn_80233A20(float dt) {
         }
         p->life -= dt;
         if (p->life > 0.0f &&
-            ShardUpdate(dt, p->step, shards, 0xEC, p->count, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
+            ShardUpdate(dt, shards, 0xEC, p->count, p->step, p, p->flags, (u32*)((char*)p + 0x5C)) != 0) {
             it++;
         } else {
             if (((ShardPool*)*it)->unk74 != -1) {
@@ -927,16 +929,14 @@ void C_QUATSlerp(float* a, float* b, float* out, float t);          // 0x8030D4D
 void PSQUATMultiply(float* a, float* b, float* out);                // 0x8030D420
 void fn_800A0030(float* out, void* m, float* v);
 void fn_800A025C(float* out, void* m, int col);
-void fn_800A0AC4(float* a, void* m);
 void fn_800A039C(float f, float* out, float* axis);
 void fn_800A0168(void* out, void* m);
-void fn_800A0EF0(void* m, float* q);
 int rand(void);
 }
 
 // Advances `count` shards (stride `stride`) by dt: gravity, spin, bounce on the floor `floorZ`
 // and merge-back when the pool is `flags & 1` (attached).  Returns the number still alive.
-int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, void* owner,
+int ShardUpdate(float dt, void* shards, int stride, int count, float floorZ, void* owner,
                 u32 flags, u32* hit) {
     float zero = lbl_804D9848;
     char* sh = (char*)shards;
@@ -948,7 +948,7 @@ int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, voi
     {
         float damp = -(0.35f * ((float)rand() / 32767.0f));
         float m[12];
-        ActorGetMatrix(m, owner);
+        ActorGetMatrix((Mtx34*)m, (Actor*)owner);
         for (k = 0; k < count; k++) {
             float* f = (float*)sh;
             if (zero < f[0x34]) {
@@ -993,7 +993,7 @@ int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, voi
                             float q[4];
                             C_QUATSlerp(&f[0x2A], &f[0x2E], q, f[0x32]);
                             f[0x32] += dt / 1000.0f;
-                            fn_800A0EF0(f, q);
+                            BoneGetMatrix((Mtx34*)f, q);
                             if (lbl_804D9838 <= f[0x32]) {
                                 sh[0xD7] &= ~2;
                                 sh[0xD7] |= 4;
@@ -1023,7 +1023,7 @@ int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, voi
                                 side = (axis[1] <= zero) ? -1.0f : 1.0f;
                                 f[0x32] = zero;
                                 fn_800A025C(axis, f, 0);
-                                fn_800A0AC4(&f[0x2A], f);
+                                BoneSetMatrix(&f[0x2A], (Mtx34*)f);
                                 fn_800A039C(zero, q, axis);
                                 fn_800A039C(90.0f * side, q, axis);
                                 PSQUATMultiply(q, &f[0x2A], &f[0x2E]);
@@ -1055,7 +1055,7 @@ int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, voi
 void ShardDrawFn(void* pool) {
     ShardPool* p = (ShardPool*)pool;
     Mtx34 m;
-    ActorGetMatrix(&m, p);
+    ActorGetMatrix(&m, (Actor*)p);
     ShardRender(p->shards, 0xEC, p->count, &m, 0xFF, 0xFF, 0xFF, 0xFF, p->flags);
 }
 

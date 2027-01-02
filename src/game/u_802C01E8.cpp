@@ -916,12 +916,12 @@ struct PossessedTargetPos {
     int z;                                     // 0x2C
 };
 
-extern "C" void FollowGetTargetPos(void* follow, float* pos);      // 0x800A794C
-extern "C" float ActorAngleToPos(void* owner, void* pos);          // 0x800AA9FC
+void FollowGetTargetPos(void* follow, Vec3* pos);      // 0x800A794C
+float ActorAngleToPos(void* owner, Vec3* pos);          // 0x800AA9FC
 extern "C" void fn_8016D440(float* out, float* in);                // 0x8016D440
 extern "C" void fn_800E1098(float* out, float* in, float angle);   // 0x800E1098
-extern "C" void Vec3Set(float* dst, float x, float y, float z);    // 0x8016D67C
-extern "C" void EulerNormalize(float* dst, float* src);            // 0x8016D55C
+void Vec3Set(Vec3* dst, float x, float y, float z);    // 0x8016D67C
+void EulerNormalize(Vec3* dst, Vec3* src);            // 0x8016D55C
 int FollowOffsetUpdate(void* p);
 
 // Per-frame follow/position update installed as owner->unk10C: tracks the
@@ -937,8 +937,8 @@ int PossessedFollowUpdate(Owner* owner)
         float target[3];
         float angle;
 
-        FollowGetTargetPos(owner->conditions, target);
-        angle = ActorAngleToPos(owner, target);
+        FollowGetTargetPos(owner->conditions, (Vec3*)target);
+        angle = ActorAngleToPos(owner, (Vec3*)target);
         owner->f2B0 = angle;
         if (owner->f2B0 < -60.0f)
             owner->f2B0 = -60.0f;
@@ -988,7 +988,7 @@ int PossessedFollowUpdate(Owner* owner)
         }
 
         if (MemFlagIsSet(owner->conditions, 4) != 0)
-            FollowGetTargetPos(owner->conditions, target);
+            FollowGetTargetPos(owner->conditions, (Vec3*)target);
 
         target[0] = target[0] - x;
         target[1] = target[1] - y;
@@ -996,15 +996,15 @@ int PossessedFollowUpdate(Owner* owner)
 
         if (((__fabsf(target[0]) > 1.1920929e-7f) + (__fabsf(target[1]) > 1.1920929e-7f) +
              (__fabsf(target[2]) > 1.1920929e-7f)) == 0) {
-            Vec3Set((float*)(owner->conditions + 0x0C), 0.0f, 0.0f, 0.0f);
+            Vec3Set((Vec3*)(owner->conditions + 0x0C), 0.0f, 0.0f, 0.0f);
         } else {
             float res[3];
 
             fn_8016D440(res, target);
-            Vec3Set((float*)(owner->conditions + 0x0C),
+            Vec3Set((Vec3*)(owner->conditions + 0x0C),
                     res[2] - owner->f254, res[0] - owner->f24C, 0.0f);
-            EulerNormalize((float*)(owner->conditions + 0x0C),
-                           (float*)(owner->conditions + 0x0C));
+            EulerNormalize((Vec3*)(owner->conditions + 0x0C),
+                           (Vec3*)(owner->conditions + 0x0C));
         }
 
         av[0] = owner->f240;
@@ -1054,9 +1054,9 @@ int PossessedFollowUpdate(Owner* owner)
             __fabsf(owner->f2B0 - owner->f258) < 10.0f)
             return 1;
         owner->unk288 = owner->unk218;
-        Vec3Set((float*)(owner->conditions + 0x0C), dx, dy, 0.0f);
-        EulerNormalize((float*)(owner->conditions + 0x0C),
-                       (float*)(owner->conditions + 0x0C));
+        Vec3Set((Vec3*)(owner->conditions + 0x0C), dx, dy, 0.0f);
+        EulerNormalize((Vec3*)(owner->conditions + 0x0C),
+                       (Vec3*)(owner->conditions + 0x0C));
         owner->f2AC = *(float*)(owner->unkC4 + 0xF4);
         owner->f2A8 = *(float*)(owner->unkC4 + 0xE4);
         owner->f28C = *(float*)(owner->unkC4 + 0xE4);

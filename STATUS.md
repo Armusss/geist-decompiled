@@ -199,6 +199,12 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 - ModInfo: ModelSlotSetNode callers, the (u16)model map lookups and fn_800390F4 (85.3->99.7) improved.
 - u_8020B77C FxEmitterDrawText 107->25 diffs at retail size; fuzzy 95.4->94.7 kept on purpose.
 - u_8018424C fn_80184BCC, u_800C5028 fn_800C5B6C/fn_800C6834: declaration/statement order, no change.
+### 2027-01-02 sonnet-1 p139 (Sonnet; near misses and callee names; no unit flipped)
+- Exact: fn_80233A20, fn_8004065C, fn_800B8D68, GhostHintUpdate (HudTimerTick takes dt). fn_8001CE28 28->16.
+- ShardUpdate__FffPviiPvUlPUl -> ShardUpdate__FfPviifPvUlPUl: its caller loads r5 before f2 and is exact with it.
+- The fuzzy % does not compare call targets: many wrong or old callee names fixed. u_8028865C ClockBuildPageEntries
+  called fn_800D3D88 for EmitterCreate. u_8017D794 fn_8017DCBC passed one 0xFF too many to TrailBufferInit
+  (93.26->92.12 with the right call, kept because the arguments are right).
 
 ### 2026-12-28 sonnet-1 p136 (Sonnet; near misses; no unit flipped)
 - Matched: u_80176044 fn_8017744C; u_802C01E8 fn_802C0564, PossessedStatusInitState (now __FPv, void* owner +

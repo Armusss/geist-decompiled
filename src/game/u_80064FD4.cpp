@@ -254,6 +254,7 @@ struct ModelCtx {
 };
 
 struct Actor;
+void* ZoneGetLinked(Actor* a);   // 0x800D1BE0
 
 void MtxSetEuler(Mtx34* m, const Vec3* rot);                     // 0x8009FAC0
 void BoneSetMatrix(void* bone, Mtx34* m);                  // 0x800A0AC4
@@ -287,7 +288,6 @@ void fn_800C9830(void* p);                                 // 0x800C9830
 void fn_800C97EC(void* p);                                 // 0x800C97EC
 void fn_8001BA6C(void* p);                                 // 0x8001BA6C
 float fn_800D8BE4(int, int, int, int);                     // 0x800D8BE4
-void* fn_800D1BE0(void* p);                                // 0x800D1BE0
 void fn_800A0168(Mtx34* out, Mtx33* m);                    // 0x800A0168
 void fn_800A0030(Vec3* out, void* m, Vec3* v);             // 0x800A0030
 float fn_800A1394(float x);                                // 0x800A1394
@@ -596,7 +596,7 @@ void PlayerGroundMove(Player* p, float dt) {
         u32 bit = p->flags & 0x100000;
         if (p->unk1DCC != 0) {
             speed *= 0.5f;
-        } else if (fn_800D1BE0(p) != 0) {
+        } else if (ZoneGetLinked((Actor*)p) != 0) {
             int go = 0;
             if (p->unk1DC0 != 0) {
                 if (bit == 0) {
@@ -752,7 +752,7 @@ void PlayerGroundMove(Player* p, float dt) {
 
     if (p->unk274 != 0 && p->unk1CB0 == 0) {
         int hit = 0;
-        QueryObj* q = (QueryObj*)fn_800D1BE0(p);
+        QueryObj* q = (QueryObj*)ZoneGetLinked((Actor*)p);
         if (q != 0) {
             u32 type = ((u32)q->id) >> 24;
             if (type == 2 || type == 0x13) {
