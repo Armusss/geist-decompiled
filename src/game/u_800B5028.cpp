@@ -735,13 +735,13 @@ extern float lbl_8039B6F8[];
 extern "C" int    fn_800BAF40(void);
 extern "C" void   fn_800BB8B8(int owner, float* out);
 extern "C" float  fn_800E1020(float* v);
-extern "C" void   fn_800A7CB4(int owner, void* pos, float* target, float* frac,
-                              int* hitActor, float* offset, int flags);
+int ZoneFindNearestHit(void* owner, Vec3* pos, Vec3* target, float* frac,
+                       int* hitActor, float* offset, int flags);
 extern "C" int    fn_800BA7FC(int index);
 extern "C" void   fn_800090BC(void* from, void* to, int r, int g, int b);
-extern "C" float  fn_800AA9FC(int owner, float* pos);
+float ActorAngleToPos(void* owner, Vec3* pos);
 extern "C" float  fn_800A109C(void);
-extern "C" void   fn_8009F9BC(float angle, void* out, void* table);
+void MtxSetAxisAngle(Mtx34* out, Vec3* axis, float angle);
 extern "C" void   fn_800A0030(float* out, void* mtx, float* vec);
 extern "C" void   fn_800E1098(float* src, float* dst, float scale);
 extern "C" void   fn_800BB218(int owner, u32 unk, void* pos, void* point,
@@ -784,7 +784,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
     float frac;
     int hitActor;
     float offset;
-    fn_800A7CB4(ownerPtr, pos, target, &frac, &hitActor, &offset, -1);
+    ZoneFindNearestHit((void*)ownerPtr, (Vec3*)pos, (Vec3*)target, &frac, &hitActor, &offset, -1);
 
     if (fn_800BA7FC(0x2f) != 0) {
         if (lbl_804D6DB0 <= frac || hitActor == 0) {
@@ -813,7 +813,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
     hitPos[1] = (float)*(s32*)(hitActor + 0x28);
     hitPos[2] = (float)*(s32*)(hitActor + 0x2c);
 
-    float angle = fn_800AA9FC(ownerPtr, hitPos);
+    float angle = ActorAngleToPos((void*)ownerPtr, (Vec3*)hitPos);
     if (__fabsf(angle) > lbl_804D6DB4) {
         ConditionSetBit((void*)(o + 0x270), 0x40, 0);
         return lbl_804D6DA8;
@@ -916,7 +916,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
         u8 angBuf[52];
         float scale;
 
-        fn_8009F9BC(spread, angBuf, lbl_8039B6F8);
+        MtxSetAxisAngle((Mtx34*)angBuf, (Vec3*)lbl_8039B6F8, spread);
         fn_800A0030(vec, angBuf, toHit);
         scale = lbl_804D6DC8 * *(float*)(o + 0x900);
         if (dirLen < scale) {
@@ -929,7 +929,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
         pt[1] = vec[1] + pos[1];
         pt[2] = vec[2] + pos[2];
 
-        fn_8009F9BC(-spread, angBuf, lbl_8039B6F8);
+        MtxSetAxisAngle((Mtx34*)angBuf, (Vec3*)lbl_8039B6F8, -spread);
         fn_800A0030(vec + 3, angBuf, toHit);
         scale = lbl_804D6DC8 * *(float*)(o + 0x900);
         if (dirLen < scale) {
@@ -948,7 +948,7 @@ extern "C" float fn_800B5028(int ownerPtr, float* out)
         for (int i = 0; i < 2; i++) {
             float value;
             int a, b;
-            fn_800A7CB4(ownerPtr, pos, pt + i * 3, &score[i], &side[i],
+            ZoneFindNearestHit((void*)ownerPtr, (Vec3*)pos, (Vec3*)(pt + i * 3), &score[i], &side[i],
                         &offset, *(int*)(hitActor + 0x38));
             fn_800BB218(ownerPtr,
                         *(u32*)(o + 0x2c4), pos, pt + i * 3, ownerPtr,

@@ -151,8 +151,6 @@ int fn_80142E94(void);
 int fn_800B705C(void);
 int fn_80153B9C(int id);                                    // 0x80153B9C
 void fn_80140984(void);
-void fn_801289D0(GameType* t);
-void HudRefreshSlots(void* hud);                            // 0x800FE518
 void fn_800094D8(int a, int b);
 void fn_802A1D0C(void);
 void fn_802D1D7C(int a);
@@ -335,8 +333,12 @@ int fn_802A1D04(void);
 u32 fn_800B8B64(int a, int b, int c, void* fn, int d);
 u32 fn_800B8D68(u32 a, u32 b, int c);
 void fn_8009F190(void* out, void* in);
-void VecSwapXY2(void* a, void* b);                                  // 0x8016D18C
 }
+struct IVec3;
+struct HudState;
+void BotEngineStart(const char** names);
+void HudRefreshSlots(HudState* hud);                          // 0x800FE518
+void VecSwapXY2(IVec3* a, IVec3* b);                              // 0x8016D18C
 int HuntBotPickable(u32 who);                                       // 0x80142864
 int MinigameIsArenaMap(void);
 
@@ -435,7 +437,7 @@ int fn_800FC764(u32 who, int arg) {
         SendMsg(pick, 0x402, info);
         msg[3] = 3;
         fn_8009F190(v, mtx);
-        VecSwapXY2(v, v);
+        VecSwapXY2((IVec3*)v, (IVec3*)v);
         SendMsg(who, 0xC07, msg);
         SetVarInt(who, 0x7C18FE9E, pick);
         SetVarInt(pick, 0x7C18FE9E, who);
@@ -759,7 +761,7 @@ void fn_800FDA90(void) {
     int n;
     int i;
     lbl_8039E748.state = 1;
-    fn_801289D0(lbl_8039E730[lbl_8039E748.type]);
+    BotEngineStart((const char**)lbl_8039E730[lbl_8039E748.type]);
     n = ActorCount();
     lbl_8039E748.count = lbl_8039E748.bots + n;
     for (i = 0; i < n; i++) {
@@ -767,7 +769,7 @@ void fn_800FDA90(void) {
         SetVarInt(lbl_8039E748.handle[i], 0x99E99508, i);
         sprintf(lbl_8039E748.name[i], StrFindKeySkip(0x1B149A29), i + 1);
     }
-    HudRefreshSlots(&lbl_8039E748);
+    HudRefreshSlots((HudState*)&lbl_8039E748);
     if (lbl_8039E748.type >= 0 && lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) && lbl_8039E730[lbl_8039E748.type] != NULL &&
         lbl_8039E730[lbl_8039E748.type]->reset != NULL) {
         lbl_8039E730[lbl_8039E748.type]->reset(&lbl_8039E748);
