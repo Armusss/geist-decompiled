@@ -50,7 +50,7 @@ extern "C" void fn_800BBCA8(int actor);
 extern "C" int fn_80019F88(int* p, void* actor);
 extern "C" u32 fn_800A3A40(int actor);
 extern "C" int fn_800C5654(u32, u32, int);
-extern "C" int fn_800A7B78(int, int);
+int MemFlagIsSet(void* flags, int bit);
 extern "C" int fn_80049940(void);
 extern "C" void fn_800A7B08(int, int, int);
 extern "C" void fn_800A7A54(int, int, int);
@@ -134,7 +134,7 @@ static inline int GeistA28A4Query(int* p)
         p[3] = 0;
         return 1;
     }
-    if (fn_800A7B78(actor + 0x270, 0xB) != 0)
+    if (MemFlagIsSet((void*)(actor + 0x270), 0xB) != 0)
         return 1;
     if (*(float*)(actor + 0x904) > 0.0f) {
         if (p[2] == 0x3CA34BD6 && (arg.flags & 1) == 0) {
@@ -372,7 +372,7 @@ int GeistA28A4DogFetchCheck(int actor)
     char* self = (char*)actor;
     char* state = *(char**)(self + 0x130);
 
-    if (fn_800A7B78((int)self + 0x270, 5) == 0) {
+    if (MemFlagIsSet((void*)((int)self + 0x270), 5) == 0) {
         fn_800B2E34((int)self, 0, 0);
         fn_800B3164((int)self, 0, 0);
 

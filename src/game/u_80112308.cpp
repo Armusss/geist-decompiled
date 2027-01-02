@@ -51,7 +51,7 @@ extern GXColor gGfxMatDefault;   // 0x804D2DF0
 extern int lbl_804D2DE8;      // gGfxAmbientOnly
 
 extern "C" void fn_80114EC8(void);    // applies the colour channel setup
-extern void GfxFlushState(void);      // 0x8010F7C0
+extern "C" void fn_8010F7C0(void);      // 0x8010F7C0
 
 // A hardware light of a material with the id it was built for.
 struct TevLightObj {
@@ -130,7 +130,7 @@ extern "C" int SendMsg(int to, int msg, void* data);   // 0x800265D4
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 struct Actor;
 void ActorGetMatrix(Mtx34* m, const Actor* a);
-int fn_802A1D04();
+extern "C" int fn_802A1D04();
 extern float lbl_804D2DD0;       // marker fade rate
 extern float lbl_804D2DD4;       // squared range in split screen mode 3
 extern float lbl_804D2DD8;       // squared range otherwise
@@ -1119,7 +1119,7 @@ void GfxSetChannelEnables(int chan0, int chan1, int* out) {
     if (lbl_804D4C58 != lbl_804D4C5C) {
         lbl_804D4C58 = lbl_804D4C5C;
         fn_80114EC8();
-        GfxFlushState();
+        fn_8010F7C0();
     }
 }
 
@@ -1137,7 +1137,7 @@ void GfxSetLightingEnable(int on, int* out) {
     if (lbl_804D4C58 != bits) {
         lbl_804D4C58 = bits;
         fn_80114EC8();
-        GfxFlushState();
+        fn_8010F7C0();
     }
 }
 
@@ -1355,7 +1355,7 @@ int GfxSetMaterial(void* p) {
     }
     lbl_804D4C58 = lbl_804D4C5C;
     fn_80114EC8();
-    GfxFlushState();
+    fn_8010F7C0();
     return GfxBlendNeeded();
 }
 
