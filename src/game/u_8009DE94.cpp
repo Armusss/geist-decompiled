@@ -1622,7 +1622,7 @@ int AlwaysTrue(void)
     return 1;
 }
 
-extern int FileAddHandler(int id, int (*handler)(void*, void*), void* data);
+extern int FileAddHandler(int id, int (*handler)(void*, int, void*), void* data);
 extern struct AnimBank* lbl_804D4790;
 
 bool AnimBankInit(short* data, int size);
@@ -1631,7 +1631,7 @@ bool AnimBankInit(short* data, int size);
 int ActorFileHandlerInit(void)
 {
     lbl_804D4790 = 0;
-    FileAddHandler(0x2c, (int (*)(void*, void*))AnimBankInit, 0);
+    FileAddHandler(0x2c, (int (*)(void*, int, void*))AnimBankInit, 0);
     return 1;
 }
 

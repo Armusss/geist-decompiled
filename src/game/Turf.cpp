@@ -55,7 +55,7 @@ struct StreamEntry;
 extern "C" void MemFree(void* p, const char* file, int line);
 extern "C" void* MemAlloc(int size, const char* file, int line);
 extern "C" void fn_80008C00(const char* msg);
-extern "C" void fn_800050B4(void* p, int value, int size);
+#include <string.h>
 extern u8 lbl_803ADFA0[];         // was gTurfTable
 struct TurfDef {
     int w[9];
@@ -359,11 +359,12 @@ void GfxSetLightingEnable(int on, int* out);
 int GfxSetColorSrcs(int amb0, int amb1, int mat0, int mat1, GfxMaterial* out);
 int GfxSetAmbColor(GXColor* color, GfxMaterial* out);
 int GfxSetMatColor(GXColor* color, GfxMaterial* out);
-TurfItem* FxDispatchScrollSource(u32* source);
+TurfItem* FxDispatchScrollSource(unsigned int* source);
 int HuntBotHit(void* obj, float* box);
-void DeferAdd(int priority, Vec* pos, void (*draw)(void*), void* arg);
+struct Vec3;  // same layout as Vec
+void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
 void* ScratchBAlloc(int size);
-void fn_80008AD8(void* state);   // save render state
+extern "C" void fn_80008AD8(void* state);   // save render state
 extern "C" void fn_800092CC(void);
 extern "C" void fn_8000895C(void* p);
 extern "C" u32 fn_80010000(int id);
@@ -422,7 +423,7 @@ static inline void TurfDeferItem(TurfItem* item, GfxMaterial* material, int para
     Vec center;
     PSVECAdd(&item->max, &item->min, &center);
     PSVECScale(&center, &center, 0.5f);
-    DeferAdd(priority, &center, fn_80013FBC, obj);
+    DeferAdd(priority, (Vec3*)&center, fn_80013FBC, obj);
 }
 
 // 0x800137DC draws the items of a region; translucent ones are deferred.
@@ -531,7 +532,7 @@ extern "C" void fn_800137DC(int index, int flag, void* lights) {
                 }
                 break;
             case 8:
-                item = FxDispatchScrollSource((u32*)item);
+                item = FxDispatchScrollSource((unsigned int*)item);
                 if (item == 0) {
                     break;
                 }
@@ -613,7 +614,7 @@ extern "C" void fn_80013FBC(void* arg) {
         if (fn_80010330(obj->item->id, 1) != 8) {
             TurfDrawItem(obj->item);
         } else {
-            TurfItem* source = FxDispatchScrollSource((u32*)item);
+            TurfItem* source = FxDispatchScrollSource((unsigned int*)item);
             if (source != 0) {
                 TurfDrawItem(source);
             }
@@ -640,7 +641,7 @@ int TurfFileHandler(void* data, int size, void* unused) {
     lbl_804D417C = lbl_804D4168[1];
     lbl_804D416C = (TurfZone*)TurfCarve(mem, avail, lbl_804D417C * sizeof(TurfZone));
     lbl_804D4184 = (TurfFlag*)MemAlloc(lbl_804D417C << 3, "Turf.cpp", 0x229);
-    fn_800050B4(lbl_804D4184, 0, lbl_804D417C << 3);
+    memset(lbl_804D4184, 0, lbl_804D417C << 3);
     lbl_804D4180 = lbl_804D4168[2];
     lbl_804D4170 = (void*)TurfCarve(mem, avail, lbl_804D4180 * 0x20);
     lbl_804D4174 = (int)TurfCarve(mem, avail, lbl_804D4168[3] * 2);

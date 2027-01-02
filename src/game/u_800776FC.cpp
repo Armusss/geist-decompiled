@@ -854,7 +854,7 @@ extern int lbl_804D4578;
 extern FxList* lbl_804D457C;
 
 extern "C" {
-int fn_80022D80(void* actor);
+int ActorIsActive(Actor* a);                    // 0x80022D80
 void fn_80022D98(void* actor, int v);
 void fn_8009F028(void* m, void* euler);
 }
@@ -883,7 +883,7 @@ inline void FxInstUpdate(FxInst* inst, float dt) {
         return;
     if ((inst->base.flags4C & 0x400) != 0) {
         inst->base.flags4C &= ~0x400;
-    } else if (fn_80022D80(inst) != 0) {
+    } else if (ActorIsActive(&inst->base) != 0) {
         struct { Actor* a; int unused; float dt; int unkC; } msg;
         msg.dt = dt;
         msg.unused = 0;
