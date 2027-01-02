@@ -387,7 +387,7 @@ void GunSlotUpdate(void* p, float dt) {
     rec->fieldD8 = pathBuffer;
     rec->fieldDC = rec->dist;
     GunRefreshAimBasis(rec);
-    rec->field34 = 117278375936.0;
+    rec->field34 = 46.8265f;
 }
 
 // Reply buffer of the "slot info" message (0x1c01): the caller sets `flags` to
