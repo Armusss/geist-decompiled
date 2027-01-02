@@ -1525,7 +1525,7 @@ void TextSetStyle(int red, int green, int blue, int alpha, int size, int align,
 void TextStateInit(void)
 {
     TextSavedState* cur = &lbl_8049C228.cur;
-    TextSavedState* base = &lbl_8049C294[0];
+    TextSavedState* base = lbl_8049C294;
     GXColor* color = (GXColor*)&cur->w[2];
     int size;
 

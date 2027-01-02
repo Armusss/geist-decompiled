@@ -1700,6 +1700,23 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
 - Read only: ActorStateTick802B7FD0, ZoneLineFilter, fn_80184BCC, GeistA9484EnterState8, fn_80159C0C,
   BarrierActorMsg, fn_80142E9C, Distance2D/3D, OwnerValue, fn_800092CC/800097F0, fn_8003B400, EffectEmitterInit.
 
+- 2027-01-02 (p142, Sonnet). Main.dol unchanged. Changed:
+  u_800D32E8 fn_800D8664 11 -> 5 (`remaining` r28/r30 left); EmitterBuildFromSub 14 -> 8 (half/-half r0/r10);
+  PadChannelUpdate 569 -> 553 (PadStickAxis takes the sign after the magnitudes); EmitterMsgHandler 3.3% -> 94.2%
+  (retail case order, Placement struct copies instead of memcpy, state switches, fn_802A2080 takes no argument);
+  fn_800D4754 47.6% -> 95.3% (inlines for wants-particles, buffer alloc and free; tail stores of fieldBC left);
+  EmitterSlotRefresh 228 -> 188 (colour bytes through em->bank->sub).
+  ModInfo fn_80037930 MATCH; ModelNodeSetup 144 -> 33. u_801EA880 TextStateInit MATCH; saved text states are their
+  own symbol lbl_8049C294. u_800D14A8 ZoneDashNode delta from mtx.pos; ZoneLinkedUpdate 258 -> 247 (frame still
+  16 bytes short). u_8006C604 PlayerInitGunState 46.9% -> 99.2% (auto_inline off on PlayerSetSlotCallbacks; left:
+  StrHash h/i order).
+  Tried, no gain (reverted): PossessedEffectUpdate, ActorAimOffset3D, EmitterSubScaleParams, Msx fn_8016F818 and
+  fn_8016F120, fn_800376F0, RideInit/RideUpdate (switch forms), fn_802E2C30, fn_80235114, fn_8005F590,
+  FearRivetDraw, ModelBoneNodeChain, TextSetColor, PlayerItemBegin, TextDebugFlush, TextDrawFlatQuad, Cube
+  fn_80006D2C/fn_800067F8, fn_800F825C, BarrierActorMsg, AnimBankActivate, HostFleeEnterState, fn_800E8760.
+  Not tried: EmitterSpawnAccumForce, AimBehPick, ActorAimAngleToPos use the VecNormalize asm form (allowed only in
+  units that then fully match).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
