@@ -188,6 +188,11 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2027-01-02 lead
+- EmitterDescBlend__FfUlP5ActorP11EmitterDescP11EmitterDesc -> __FUlP5ActorP11EmitterDescP11EmitterDescf: its only
+  caller fn_801D1054 is exact with the float last and 97.5% with it first.
+- Call targets: `blcheck.py` (lead tools) compares the callees of every function with retail; the score ignores them.
+
 ### 2027-01-02 opus-1 p138 (Sonnet; near misses and large low functions; no unit flipped)
 - u_800D32E8: EmitterBuildFromSub 169->14 (EmitterBankAlloc/EmitterAlloc inlines), fn_800D8664 107->11 (EmitterBlock),
   SampleEmitterCurve 72->91% (table is xKeys[4], yKeys[4], grid[4][4]), EmitterDescBlend 37->38%, EmitterSpawnSample

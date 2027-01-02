@@ -99,6 +99,8 @@ struct SplineNameEntry {
     int unkC;
 };
 
+void EmitterDescBlend(u32 handle, Actor* actor, EmitterDesc* from, EmitterDesc* to, float t);  // 0x800D37FC
+
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 int fn_800C8198();
@@ -108,9 +110,6 @@ int fn_8001ED98(IVec3* center, int radius, int (*cb)(Actor*, FireGroup**), void*
 int fn_8016F120(int sound, IVec3* pos);
 void fn_8016EEF4(int sound);
 void fn_8016EDD8(int sound, IVec3* pos);
-// 0x800D37FC is EmitterDescBlend__FfUlP5Actor... (float first): that prototype swaps two argument loads in
-// fn_801D1054, so the old one stays for now.
-void fn_800D37FC(int emitter, Actor* a, EmitterDesc* desc, void* fade, float t);
 void fn_80027690(int light);
 int fn_80027A58(int a, Vec3* pos, Vec4* color, int radius, int b);
 void fn_800277B0(int light, Vec3* pos, int a, int* radius);
@@ -377,7 +376,7 @@ extern "C" void fn_801D1054(Actor* actor, float dt) {
             max = 1.0f - f->life / 4800.0f;
             f->fade = f->fade < max ? f->fade : max;
             for (i = 0; i < 4; i++) {
-                fn_800D37FC(f->emitters[i], actor, &lbl_803AD420[i], lbl_803AD7D0[i], f->fade);
+                EmitterDescBlend(f->emitters[i], actor, &lbl_803AD420[i], (EmitterDesc*)lbl_803AD7D0[i], f->fade);
             }
         }
         {

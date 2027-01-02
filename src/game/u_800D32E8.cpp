@@ -516,8 +516,8 @@ void EmitterDestroy(int handle)
 // snapshots: from at t=0 and to at t<max>. t is clamped to the configured
 // range, the position is placed through the actor matrix and the remaining
 // fields are lerped component-wise.
-void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
-                      EmitterDesc* to)
+void EmitterDescBlend(u32 handle, Actor* actor, EmitterDesc* from,
+                      EmitterDesc* to, float t)
 {
     Emitter* em;
     EmitterSub* sub;
