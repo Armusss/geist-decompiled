@@ -258,7 +258,7 @@ int TextLayoutMeasure(const char* str, int id)
     strcpy(buf, str);
 
     if (lbl_804D5298 < 0x20) {
-        lbl_8049C228.saved[lbl_804D5298] = lbl_8049C228.cur;
+        lbl_8049C294[lbl_804D5298] = lbl_8049C228.cur;
         lbl_804D5298++;
     }
     lbl_8049C228.cur.w[9] = 0;
@@ -273,7 +273,7 @@ int TextLayoutMeasure(const char* str, int id)
 
     if (1 < lbl_804D5298) {
         lbl_804D5298--;
-        lbl_8049C228.cur = lbl_8049C228.saved[lbl_804D5298];
+        lbl_8049C228.cur = lbl_8049C294[lbl_804D5298];
         lbl_804D52A0 = 0;
     }
     return width / 16;
@@ -478,7 +478,7 @@ void TextProcessCommands(u8* buffer)
         case 1:
             buffer++;
             if (lbl_804D5298 < 0x20) {
-                lbl_8049C228.saved[lbl_804D5298] = *cur;
+                lbl_8049C294[lbl_804D5298] = *cur;
                 lbl_804D5298++;
             }
             break;
@@ -487,7 +487,7 @@ void TextProcessCommands(u8* buffer)
             buffer++;
             if (1 < lbl_804D5298) {
                 lbl_804D5298--;
-                *cur = lbl_8049C228.saved[lbl_804D5298];
+                *cur = lbl_8049C294[lbl_804D5298];
                 lbl_804D52A0 = 0;
             }
             break;
@@ -498,7 +498,7 @@ void TextProcessCommands(u8* buffer)
                               (int)cur->w[20], (int)cur->w[21], (int)cur->w[22],
                               (int)cur->w[0] / 16, (int)cur->w24);
             }
-            *cur = lbl_8049C228.saved[0];
+            *cur = lbl_8049C294[0];
             lbl_804D5298 = 1;
             lbl_804D52A0 = 0;
             break;
@@ -607,7 +607,7 @@ void TextProcessCommands(u8* buffer)
 
         case 13:
             if (lbl_804D5298 < 0x20) {
-                lbl_8049C228.saved[lbl_804D5298] = *cur;
+                lbl_8049C294[lbl_804D5298] = *cur;
                 lbl_804D5298++;
             }
             // fall through
@@ -669,7 +669,7 @@ void TextProcessCommands(u8* buffer)
                 if (1 < lbl_804D5298) {
                     lbl_804D5298--;
                     lbl_804D52A0 = 0;
-                    *cur = lbl_8049C228.saved[lbl_804D5298];
+                    *cur = lbl_8049C294[lbl_804D5298];
                 }
                 i = (int)(next - buffer);
                 memcpy(text, buffer, i);
@@ -758,7 +758,7 @@ restart:
         case 11:
             str++;
             if (lbl_804D5298 < 0x20) {
-                lbl_8049C228.saved[lbl_804D5298] = *cur;
+                lbl_8049C294[lbl_804D5298] = *cur;
                 lbl_804D5298++;
             }
             break;
@@ -767,7 +767,7 @@ restart:
             str++;
             if (1 < lbl_804D5298) {
                 lbl_804D5298--;
-                *cur = lbl_8049C228.saved[lbl_804D5298];
+                *cur = lbl_8049C294[lbl_804D5298];
                 lbl_804D52A0 = 0;
             }
             break;
@@ -921,7 +921,7 @@ void TextDrawRun(short x, int y, char* text)
         case 11:
             str++;
             if (lbl_804D5298 < 0x20) {
-                lbl_8049C228.saved[lbl_804D5298] = *cur;
+                lbl_8049C294[lbl_804D5298] = *cur;
                 lbl_804D5298++;
             }
             break;
@@ -930,7 +930,7 @@ void TextDrawRun(short x, int y, char* text)
             str++;
             if (1 < lbl_804D5298) {
                 lbl_804D5298--;
-                *cur = lbl_8049C228.saved[lbl_804D5298];
+                *cur = lbl_8049C294[lbl_804D5298];
                 lbl_804D52A0 = 0;
             }
             break;
