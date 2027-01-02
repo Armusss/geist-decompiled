@@ -463,7 +463,7 @@ void  SendMsg(int to, int msg, void* data);
 int   rand(void);
 }
 
-void ViewBezierPoint(double t, int* curve, Vec3* out);
+void ViewBezierPoint(float t, int* curve, Vec3* out);
 
 // x if it is positive, else 0.
 static inline f32 PosOrZero(f32 x)

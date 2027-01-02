@@ -231,8 +231,8 @@ static int CardVerifyCrc(u32* data, u32 size) {
 static inline CardMsg* CardMsgFind(int id) {
     int i = 0;
     CardMsg* tbl = gCardMsgs[OSGetFontEncode() & 0xFFFF];
-    for (; tbl[i].id != -0x80; i++) {
-        if (id == tbl[i].id) {
+    for (CardMsg* msg = tbl; msg->id != -0x80; msg++, i++) {
+        if (id == msg->id) {
             return &tbl[i];
         }
     }

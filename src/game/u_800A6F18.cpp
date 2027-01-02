@@ -154,6 +154,16 @@ struct FollowState {
     FollowTarget  target;   // 0x44
 };
 
+// The part of the owner's description (at +0xc4 of the owner) that the follow block reads.
+struct FollowDesc {
+    char  pad00[0xc];
+    int   type;       // 0x0c
+    char  pad10[0xd4];
+    float unkE4[3];   // 0xe4
+    float unkF0;      // 0xf0
+    float unkF4[3];   // 0xf4
+};
+
 // A mode-2 target keeps integer coordinates at +0x24.
 struct FollowTargetObj {
     char pad[0x24];
@@ -185,27 +195,92 @@ struct AssetActorMsg {
     int   pos[3];    // 0x34
 };
 
+// True when every component of a vector is inside the zero tolerance.
+static inline int Vec3IsZero(const Vec3* v)
+{
+    float z = fabsf(v->z);
+    float y = fabsf(v->y);
+    float x = fabsf(v->x);
+
+    return (x > 1.1920929e-07f) + (y > 1.1920929e-07f) + (z > 1.1920929e-07f) == 0;
+}
+
+// Accessors of the follow block. Inlines: retail repeats the null test of each one after the block
+// is already known, and builds each flag test as a 0/1 value.
+static inline int FollowTest(FollowState* st, unsigned long mask) {
+    if (st == 0) {
+        return 0;
+    }
+    if ((st->flags & mask) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static inline int FollowTest30(FollowState* st, unsigned long mask) {
+    if (st == 0) {
+        return 0;
+    }
+    if ((st->flags30 & mask) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static inline void FollowGetTargetPos(FollowState* st, Vec3* out) {
+    if (st != 0 && st->mode != 0) {
+        if (st->mode == 1) {
+            *out = st->target.vec;
+        } else if (st->mode == 2) {
+            FollowTargetObj* t = (FollowTargetObj*)st->target.obj;
+            if (t != 0) {
+                out->x = (float)t->pos[0];
+                out->y = (float)t->pos[1];
+                out->z = (float)t->pos[2];
+            }
+        }
+    }
+}
+
+static inline float FollowClamp(float x, float lo, float hi) {
+    if (x < lo) {
+        return lo;
+    }
+    if (x > hi) {
+        return hi;
+    }
+    return x;
+}
+
+static inline void* FollowGetTargetObj(FollowState* st) {
+    if (st == 0 || st->mode != 2) {
+        return 0;
+    }
+    return st->target.obj;
+}
+
 // Advance the follow target one frame; false for a null owner.
 int FollowOffsetUpdate(void* self)
 {
     FollowState* st;
+    char* actor;
     Vec3 base;
-    Vec3 pos;
-    Vec3 ang;
-    Vec3 euler;
-    Vec3 delta;
     Vec3 tmp;
+    Vec3 pos;
+    Vec3 euler;
+    Vec3 ang;
+    Vec3 delta;
     Mtx34 mtx;
     AssetActorMsg msg;
-    void* desc;
     int mode;
 
     if (self == 0) {
         return 0;
     }
 
-    base = *(Vec3*)((char*)self + 0x84);
-    st = (FollowState*)((char*)self + 0x270);
+    actor = (char*)self;
+    base = *(Vec3*)(actor + 0x84);
+    st = (FollowState*)(actor + 0x270);
 
     fn_800BB8B8(self, &pos);
     st->offset.x = pos.x - base.x;
@@ -213,30 +288,23 @@ int FollowOffsetUpdate(void* self)
     st->offset.z = pos.z - base.z;
 
     mode = st->mode;
-    if (mode != 0 && (st->flags & 0x200000) != 0) {
-        unsigned long type = *(unsigned long*)*(void**)((char*)self + 0xc4);
+    if (mode != 0 && FollowTest(st, 0x400000)) {
+        unsigned long type = *(unsigned long*)*(void**)(actor + 0xc4);
 
         if (type == 0x8FA05C1A || type == 0x00013C05 || type == 0xE0AB9B4F ||
             type == 0x0000FFF5 || type == 0x04624485 || type == 0x04A86D09) {
             st->angle = 0.0f;
         } else {
-            if (mode == 1) {
-                ang = st->target.vec;
-            } else if (mode == 2 && st->target.obj != 0) {
-                FollowTargetObj* t = (FollowTargetObj*)st->target.obj;
-                ang.x = (float)t->pos[0];
-                ang.y = (float)t->pos[1];
-                ang.z = (float)t->pos[2];
-            }
+            FollowGetTargetPos(st, &ang);
 
             st->angle = ActorAngleToPos(self, &ang);
 
             msg.asset = AssetFind(0xf1754bf2, 0x8c73dfa9);
-            SendMsg(*(int*)((char*)self + 0x38), 0x411, &msg);
+            SendMsg(*(int*)(actor + 0x38), 0x411, &msg);
 
-            ActorGetMatrix(&mtx, (Actor*)msg.actor);
+            ActorGetMatrix(&mtx, (Actor*)&msg.actor);
             MtxGetEuler(&euler, &mtx);
-            euler.y -= *(float*)((char*)self + 0x254);
+            euler.y -= *(float*)(actor + 0x254);
             EulerNormalize(&euler, &euler);
 
             while (st->angle < -180.0f) {
@@ -248,23 +316,16 @@ int FollowOffsetUpdate(void* self)
 
             float lo = euler.y - 60.0f;
             float hi = euler.y + 60.0f;
-            if (st->angle < lo) {
-                st->angle = lo;
-            } else if (st->angle > hi) {
-                st->angle = hi;
-            }
+            st->angle = FollowClamp(st->angle, lo, hi);
 
-            void* target = 0;
-            if (mode == 2) {
-                target = st->target.obj;
-            }
+            void* target = FollowGetTargetObj(st);
             if (target != 0) {
                 int ax;
                 int ay;
                 int az;
 
                 msg.asset = AssetFind(0xf1754bf2, 0x21c5e0);
-                SendMsg(*(int*)((char*)self + 0x38), 0x411, &msg);
+                SendMsg(*(int*)(actor + 0x38), 0x411, &msg);
 
                 ax = msg.pos[0];
                 ay = msg.pos[1];
@@ -282,24 +343,12 @@ int FollowOffsetUpdate(void* self)
         st->angle = 0.0f;
     }
 
-    if ((st->flags & 0x10) != 0) {
-        if ((st->flags & 0x200000) == 0 ||
-            fabs(st->angle - *(float*)((char*)self + 0x258)) < 20.0f) {
-            switch (mode) {
-            case 1:
-                pos = st->target.vec;
-                break;
-            case 2:
-                if (st->target.obj != NULL) {
-                    FollowTargetObj* t = (FollowTargetObj*)st->target.obj;
-                    pos.x = (float)t->pos[0];
-                    pos.y = (float)t->pos[1];
-                    pos.z = (float)t->pos[2];
-                }
-                break;
-            }
+    if (FollowTest(st, 0x10)) {
+        if (!FollowTest(st, 0x400000) ||
+            fabs(st->angle - *(float*)(actor + 0x258)) < 20.0f) {
+            FollowGetTargetPos(st, &pos);
         }
-    } else if (fn_800E1020((char*)self + 0x240) < 1.1920929e-07f) {
+    } else if (fn_800E1020(actor + 0x240) < 1.1920929e-07f) {
         pos = base;
     }
 
@@ -307,30 +356,28 @@ int FollowOffsetUpdate(void* self)
     pos.y -= base.y;
     pos.z -= base.z;
 
-    if (fabs(pos.z) > 1.1920929e-07f || fabs(pos.x) > 1.1920929e-07f ||
-        fabs(pos.y) > 1.1920929e-07f) {
+    if (!Vec3IsZero(&pos)) {
         fn_8016D440(&tmp, &pos);
-        Vec3Set(&st->rot, tmp.z - *(float*)((char*)self + 0x254),
-                          tmp.x - *(float*)((char*)self + 0x24c), 0.0f);
-        if ((st->flags30 & 0x02000000) != 0) {
+        Vec3Set(&st->rot, tmp.z - *(float*)(actor + 0x254),
+                          tmp.x - *(float*)(actor + 0x24c), 0.0f);
+        if (FollowTest30(st, 0x01000000)) {
             st->rot.z += 180.0f;
         }
         EulerNormalize(&st->rot, &st->rot);
     } else {
-        Vec3Set(&st->rot, 0.0f, -*(float*)((char*)self + 0x24c), 0.0f);
+        Vec3Set(&st->rot, 0.0f, -*(float*)(actor + 0x24c), 0.0f);
     }
 
-    if ((st->flags & 0x10) == 0 && (st->flags & 0x200000) == 0) {
-        st->rot.x = -*(float*)((char*)self + 0x24c);
+    if (!FollowTest(st, 0x10) && !FollowTest(st, 0x400000)) {
+        st->rot.x = -*(float*)(actor + 0x24c);
     }
 
-    desc = *(void**)((char*)self + 0xc4);
-    st->unk3C = *(float*)((char*)desc + st->index * 4 + 0xf4);
-    st->unk38 = *(float*)((char*)desc + 0xf0);
-    st->scale = *(float*)((char*)desc + st->index * 4 + 0xe4);
+    st->unk3C = (*(FollowDesc**)(actor + 0xc4))->unkF4[((FollowState*)(actor + 0x270))->index];
+    st->unk38 = (*(FollowDesc**)(actor + 0xc4))->unkF0;
+    st->scale = (*(FollowDesc**)(actor + 0xc4))->unkE4[((FollowState*)(actor + 0x270))->index];
 
-    if (*(int*)((char*)desc + 0xc) == 0x00012EC1) {
-        if (st->flags & 0x10) {
+    if ((*(FollowDesc**)(actor + 0xc4))->type == 0x00012EC1) {
+        if (FollowTest((FollowState*)(actor + 0x270), 0x10)) {
             st->scale *= 0.6666f;
         }
     }
@@ -657,16 +704,6 @@ struct Msg400Info {
     unsigned int  mask;      // 0x18
     unsigned char pad_1c[0x04];
 };
-
-// True when every component of a vector is inside the zero tolerance.
-static inline int Vec3IsZero(const Vec3* v)
-{
-    float z = fabsf(v->z);
-    float y = fabsf(v->y);
-    float x = fabsf(v->x);
-
-    return (x > 1.1920929e-07f) + (y > 1.1920929e-07f) + (z > 1.1920929e-07f) == 0;
-}
 
 static inline float Vec3Dot(const Vec3* a, const Vec3* b)
 {

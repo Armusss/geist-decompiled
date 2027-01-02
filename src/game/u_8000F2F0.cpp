@@ -595,27 +595,17 @@ void TextureSystemInit() {
     lbl_804D25C8 = -1;
     lbl_804D4140 = 0;
     lbl_804D4144 = 0;
+    // 8x8 RGBA8: four 4x4 tiles of 32 entries (16 AR, then 16 GB), cleared line by line.
     for (int i = 0; i < 8; i++) {
+        int line = i % 4;
         int row = i / 4;
-        int col = (i % 4) * 4;
-        int a = row * 0x40 + col;
-        int b = (row * 2 + 1) * 0x20 + col;
-        lbl_803DA940[a] = 0;
-        lbl_803DA940[a + 0x20] = 0;
-        lbl_803DA940[a + 1] = 0;
-        lbl_803DA940[a + 0x21] = 0;
-        lbl_803DA940[a + 2] = 0;
-        lbl_803DA940[a + 0x22] = 0;
-        lbl_803DA940[a + 3] = 0;
-        lbl_803DA940[a + 0x23] = 0;
-        lbl_803DA940[b] = 0;
-        lbl_803DA940[b + 0x20] = 0;
-        lbl_803DA940[b + 1] = 0;
-        lbl_803DA940[b + 0x21] = 0;
-        lbl_803DA940[b + 2] = 0;
-        lbl_803DA940[b + 0x22] = 0;
-        lbl_803DA940[b + 3] = 0;
-        lbl_803DA940[b + 0x23] = 0;
+
+        for (int k = 0; k < 4; k++) {
+            lbl_803DA940[row * 0x40 + (line * 4 + k)] = 0;
+            lbl_803DA940[row * 0x40 + (line * 4 + k) + 16] = 0;
+            lbl_803DA940[(row * 2 + 1) * 0x20 + (line * 4 + k)] = 0;
+            lbl_803DA940[(row * 2 + 1) * 0x20 + (line * 4 + k) + 16] = 0;
+        }
     }
     GXInitTexObj(&lbl_803DA920, lbl_803DA940, 8, 8, GX_TF_RGBA8, GX_REPEAT, GX_REPEAT, 0);
     GXInitTexObjLOD(&lbl_803DA920, GX_NEAR, GX_NEAR, lbl_804D6018, lbl_804D6018, lbl_804D6018, 0, 0,

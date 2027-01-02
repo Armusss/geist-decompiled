@@ -910,6 +910,17 @@ extern "C" void  fn_8001F928(void* owner, void* box, u32 flags,
                              void (*callback)(void*), void* out);
 extern "C" void  fn_80294548(void*);
 
+// The vertical trace box under a drop position. An inline: retail reads z, y, x (argument order).
+static inline void HostDropBoxSet(HostTraceBox* box, int x, int y, int z)
+{
+    box->topX = x;
+    box->topY = y;
+    box->topZ = z + 300;
+    box->bottomX = x;
+    box->bottomY = y;
+    box->bottomZ = z - 9700;
+}
+
 // 0x80292044: drop the carried object onto the ground. The actor is moved to
 // the traced floor height and the fall is reported to the effect helper.
 int HostCarrierDropUpdate(void* owner)
@@ -946,12 +957,7 @@ int HostCarrierDropUpdate(void* owner)
 
     s32 hit = -0x7fffffff - 1;
     HostTraceBox box;
-    box.topX = position.x;
-    box.topY = position.y;
-    box.topZ = position.z + 300;
-    box.bottomX = position.x;
-    box.bottomY = position.y;
-    box.bottomZ = position.z - 9700;
+    HostDropBoxSet(&box, position.x, position.y, position.z);
 
     fn_8001F928(host, &box, 0x20000000, fn_80294548, &hit);
 
