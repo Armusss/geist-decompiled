@@ -162,7 +162,7 @@ extern "C" float fn_800A1394(float angle);
 void GunSlotUpdate(void* record, float dt);
 void GunRefreshAimBasis(void* record);
 extern "C" float sqrtf(float x);
-extern "C" float fabsf(float x);
+#define fabsf(x) __fabsf(x)  // as <math.h> defines it; retail never calls fabsf
 extern "C" void fn_800E1098(float* out, const float* in, float scale);
 extern "C" void fn_800A02C0(void* record, float* row, int index);
 
@@ -301,16 +301,16 @@ extern "C" void fn_801764F0(void) {
 // hands the record to the path update.
 void GunSlotUpdate(void* p, float dt) {
     GunActiveRecord* rec = (GunActiveRecord*)p;
-    unsigned char pathBuffer[0x58];
+    unsigned char pathBuffer[0x48];
 
-    if (rec->value != 0) {
+    if ((int)rec->value != 0) {
         return;
     }
 
     float diff = rec->aimPitch - rec->pitch;
+    float range = rec->fieldE4 - rec->fieldCC;
     float mag = fabsf(diff);
     float scale = (diff < 0.0f) ? -1.0f : 1.0f;
-    float range = rec->fieldE4 - rec->fieldCC;
     if (mag <= 180.0f) {
         scale = scale * (1000.0f * (mag / range));
     } else {
@@ -326,9 +326,9 @@ void GunSlotUpdate(void* p, float dt) {
         rec->rateElev = 1000.0f * (s * (m / (10.0f * dt)));
     } else {
         float d = rec->aimElev - rec->dist;
+        float r = rec->fieldE4 - rec->fieldCC;
         float m = fabsf(d);
         float s = (d < 0.0f) ? -1.0f : 1.0f;
-        float r = rec->fieldE4 - rec->fieldCC;
         rec->rateElev = 3.0f * (1000.0f * (s * (m / r)));
     }
 
@@ -355,10 +355,10 @@ void GunSlotUpdate(void* p, float dt) {
     }
 
     if (fabsf(rec->aimYaw - newYaw) <= fabsf(deltaYaw)) {
+        newYaw = rec->aimYaw;
         rec->rateYaw = 0.0f;
         rec->value = 1;
         fn_8001BAA8(1);
-        newYaw = rec->aimYaw;
     }
     if (rec->fieldCC > 4000.0f) {
         rec->rateYaw = 0.0f;
