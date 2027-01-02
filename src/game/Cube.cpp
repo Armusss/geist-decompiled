@@ -1754,6 +1754,14 @@ extern "C" int fn_800094D8(int id, int value);
 
 // The float form of GfxSetting (below): gets (value -2) or sets the fog distances and the field of view; other
 // settings are passed on as integers.
+// The larger of two values: retail compares with the bound already loaded in the result register.
+static inline float FovAtLeast(float lo, float fov) {
+    if (lo > fov) {
+        return lo;
+    }
+    return fov;
+}
+
 extern "C" float fn_80009398(float value, int id) {
     switch (id) {
     case 3:
@@ -1779,8 +1787,7 @@ extern "C" float fn_80009398(float value, int id) {
             return lbl_804D2540;
         }
         {
-            float fov = 1.0f > value ? 1.0f : value;
-            fov *= lbl_804D2558;
+            float fov = FovAtLeast(1.0f, value) * lbl_804D2558;
             fov = fov * gAspectScale < 159.0f ? fov : 159.0f / gAspectScale;
             lbl_804D2540 = fov;
             lbl_804D2544 = 3.1415927f * fov / 180.0f;
