@@ -529,16 +529,15 @@ void ModelNodeSetup(int handle, int texture, int value, int children) {
             } else {
                 ModelNode* n = &lbl_804D4300->nodes[s->model];
                 ModelTexNode* tex = &lbl_804D4300->array2C[n->field32];
-                int count = n->field34;
                 u32 done[8];
                 int i;
+                int count = n->field34;
 
                 BitsetClear(done, 0xFE);
                 done[e / 32] |= 1 << (e & 31);
                 ModelSlotShowTexture(s, e, value);
-                tex += e;
-                for (i = e; i < count; i++, tex++) {
-                    int parent = tex->parent;
+                for (i = e; i < count; i++) {
+                    int parent = tex[i].parent;
                     if (parent >= 0 && (done[parent / 32] & (1 << (parent & 31)))) {
                         done[i / 32] |= 1 << (i & 31);
                         ModelSlotShowTexture(s, i, value);
