@@ -2952,7 +2952,9 @@ struct PadRuntimeChannel {
 
 // One 0x60-byte curve table handed to fn_800DD714.
 struct EmitterCurveTable {
-    float value[24];
+    float xKeys[4];       // 0x00
+    float yKeys[4];       // 0x10
+    float grid[4][4];     // 0x20, [x key][y key]
 };
 
 extern "C" EmitterChannel lbl_80452560[4];
@@ -4074,25 +4076,27 @@ float SampleEmitterCurve(float x, float y, EmitterCurveTable* table, int idx,
         y = -y;
     }
 
-    if (ax <= table->value[0]) {
+    if (ax <= table->xKeys[0]) {
         return 0.0f;
     }
-    if (ax >= table->value[3]) {
-        if (x <= 0.0f) {
-            return -1.0f * scale;
+    if (ax >= table->xKeys[3]) {
+        if (x > 0.0f) {
+            return scale;
         }
-        return scale;
+        return -1.0f * scale;
     }
 
     int xi = 0;
     int x0 = 0;
+
+    for (; xi <= 3 && ax >= table->xKeys[xi]; xi++) {
+        x0 = xi;
+    }
+
     int yi = 0;
     int y0 = 0;
 
-    for (; xi < 4 && table->value[xi] <= ax; xi++) {
-        x0 = xi;
-    }
-    for (; yi < 4 && table->value[yi + 4] <= y; yi++) {
+    for (; yi <= 3 && y >= table->yKeys[yi]; yi++) {
         y0 = yi;
     }
 
@@ -4105,7 +4109,7 @@ float SampleEmitterCurve(float x, float y, EmitterCurveTable* table, int idx,
         frac = 0.0f;
     } else {
         xb = x0 + 1;
-        frac = (ax - table->value[x0]) / (table->value[xb] - table->value[x0]);
+        frac = (ax - table->xKeys[x0]) / (table->xKeys[xb] - table->xKeys[x0]);
         xa = x0;
     }
 
@@ -4119,15 +4123,13 @@ float SampleEmitterCurve(float x, float y, EmitterCurveTable* table, int idx,
         yb = y0 + 1;
     }
 
-    float v00 = table->value[xa * 4 + ya + 8];
-    float lo = frac * (table->value[xa * 4 + yb + 8] - v00) + v00;
-    float v10 = table->value[xb * 4 + ya + 8];
-    float hi = frac * (table->value[xb * 4 + yb + 8] - v10) + v10;
+    float v00 = table->grid[xa][ya];
+    float lo = frac * (table->grid[xa][yb] - v00) + v00;
+    float v10 = table->grid[xb][ya];
+    float hi = frac * (table->grid[xb][yb] - v10) + v10;
     float result = frac * (hi - lo) + lo;
 
-    if (x <= 0.0f) {
-        result = -result;
-    }
+    result = (x > 0.0f) ? result : -result;
     if (ax > 0.988f) {
         result *= scale;
     }
