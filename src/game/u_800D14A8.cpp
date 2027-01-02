@@ -1028,15 +1028,15 @@ int ZoneDashNode(u32 unused, Actor* actor, float value, Actor* owner) {
         actorPos = boneQuery.pos;
     }
     if (bone == -1) {
-        delta.x = actor->x - zonePos.x;
-        delta.y = actor->y - zonePos.y;
-        delta.z = actor->z - zonePos.z;
+        delta.x = actor->x - mtx.pos[0];
+        delta.y = actor->y - mtx.pos[1];
+        delta.z = actor->z - mtx.pos[2];
     } else {
         boneQuery.bone = (short)bone;
         SendMsg(actor->unk38, 0x402, &boneQuery);
-        delta.x = boneQuery.pos.x - zonePos.x;
-        delta.y = boneQuery.pos.y - zonePos.y;
-        delta.z = boneQuery.pos.z - zonePos.z;
+        delta.x = boneQuery.pos.x - mtx.pos[0];
+        delta.y = boneQuery.pos.y - mtx.pos[1];
+        delta.z = boneQuery.pos.z - mtx.pos[2];
     }
     fn_800E0CB8(&delta, &delta);
     ActorAim((int*)&aim, (Actor*)&mtx, 1);
