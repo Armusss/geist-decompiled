@@ -555,6 +555,21 @@ void PlayerStepMove(Player* p, float dt) {
     }
 }
 
+// Retail's "bge; b; fmr" shape after storing the new speed: inlines with two returns.
+static inline float SpeedCap(float v, float max) {
+    if (v < max) {
+        return v;
+    }
+    return max;
+}
+
+static inline float SpeedFloor(float v, float min) {
+    if (v > min) {
+        return v;
+    }
+    return min;
+}
+
 // Ground movement: picks a speed target from the stick and the state, moves the player
 // forward and clamps it against the walkable bounds.
 void PlayerGroundMove(Player* p, float dt) {
@@ -732,15 +747,11 @@ void PlayerGroundMove(Player* p, float dt) {
         if (cur < target) {
             float acc = (p->unk218 * dt) * (diff * 7.0f + 0.5f);
             p->unk214 = cur + acc;
-            if (p->unk214 >= target) {
-                p->unk214 = target;
-            }
+            p->unk214 = SpeedCap(p->unk214, target);
         } else if (cur > target) {
             float acc = (p->unk218 * dt) * (diff * 7.0f - 0.5f);
             p->unk214 = cur + acc;
-            if (p->unk214 <= target) {
-                p->unk214 = target;
-            }
+            p->unk214 = SpeedFloor(p->unk214, target);
         }
         p->offset.x = p->unk214 * dt + p->offset.x;
     }
