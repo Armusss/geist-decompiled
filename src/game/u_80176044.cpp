@@ -3598,6 +3598,9 @@ extern "C" void fn_8017B488(float dt) {
     int angle;
     int frames;
     int i;
+    int* offsets = lbl_80491760.angleOffsets;
+    float* scaleY = lbl_80491760.scaleY;
+    float* scaleXZ = lbl_80491760.scaleXZ;
 
     slot = (GunTrailBlock8017B060**)lbl_804D5048->data;
     if (lbl_804D5050 == 0) {
@@ -3606,13 +3609,13 @@ extern "C" void fn_8017B488(float dt) {
     }
     lbl_804D504C += (int)(2.0f * dt);
     for (i = 0; i < 12; i++) {
-        counter = lbl_804D504C + lbl_80491760.angleOffsets[i];
+        counter = lbl_804D504C + offsets[i];
         angle = counter % 360 - 180;
-        lbl_80491760.scaleY[i] = -4.0f * (float)angle / 360.0f;
-        lbl_80491760.scaleY[i] *= lbl_80491760.scaleY[i] < 0.0f ? 4.0f : 0.25f;
+        scaleY[i] = -4.0f * (float)angle / 360.0f;
+        scaleY[i] *= scaleY[i] < 0.0f ? 4.0f : 0.25f;
         sinValue = fn_800A1394(0.25f * (float)counter);
         cosValue = fn_800A1394(0.5f * (float)counter);
-        lbl_80491760.scaleXZ[i] = cosValue * sinValue;
+        scaleXZ[i] = cosValue * sinValue;
     }
     frames = (int)dt;
     while (slot != (GunTrailBlock8017B060**)((unsigned char*)lbl_804D5048->data +
