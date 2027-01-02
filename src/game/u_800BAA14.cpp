@@ -2696,8 +2696,10 @@ extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
     lbl_804D4858->frontTries = 0;
     lbl_804D4858->backTries = 0;
     lbl_804D4858->dir = 1;
-    gPathNodeBits[0] |= 1;
-    gPathNodeBits[0] |= 2;
+    // Both end nodes are taken. A loop: retail keeps the address of the node bits in a register.
+    for (i = 0; i < 2; i++) {
+        gPathNodeBits[i / 32] |= 1 << (i & 31);
+    }
     gPathBits[0] |= 1;
 }
 
