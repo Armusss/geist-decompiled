@@ -3698,21 +3698,18 @@ public:
 // Builds the shared trail geometry table (12 base vectors at 30-degree steps as
 // (sin, 1, cos), plus their offsets into the source table) and allocates the
 // live-effect list container (address 0x8017B7A4). Name is a guess.
-// fn_8017B7A4
+// fn_8017B7A4; the angles are written as i * 30, which strength-reduces as retail does.
 extern "C" void fn_8017B7A4(void) {
     GunTrailList* list;
-    int angle;
     int i;
 
     list = new GunTrailList;
     lbl_804D5048 = (GunTrailList8017B060*)list;
-    angle = 0;
     for (i = 0; i < 12; i++) {
-        lbl_80491760.points[i * 3 + 0] = fn_800A1418((float)angle);
+        lbl_80491760.points[i * 3 + 0] = fn_800A1418((float)(i * 30));
         lbl_80491760.points[i * 3 + 1] = 1.0f;
-        lbl_80491760.points[i * 3 + 2] = fn_800A1394((float)angle);
-        lbl_804917F0[i] = (i % 3) * 120 + angle;
-        angle += 30;
+        lbl_80491760.points[i * 3 + 2] = fn_800A1394((float)(i * 30));
+        lbl_804917F0[i] = (i % 3) * 120 + i * 30;
     }
 }
 
