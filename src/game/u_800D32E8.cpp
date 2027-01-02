@@ -1056,7 +1056,7 @@ void EmitterParticleUpdate(Emitter* em, float t)
             delta.y = desc->posY - sub->pos.y;
             delta.z = desc->posZ - sub->pos.z;
             BoneGetMatrix(&subMtx, sub->rot);
-            fn_800A0030((Vec3*)basis[i].m[3], &subMtx, &delta);
+            fn_800A0030(&((PlaceF*)&basis[i])->pos, &subMtx, &delta);
         }
 
         for (i = 0; i < sub->countA4; i++) {
@@ -1072,7 +1072,7 @@ void EmitterParticleUpdate(Emitter* em, float t)
             delta.y = desc->posY - sub->pos.y;
             delta.z = desc->posZ - sub->pos.z;
             BoneGetMatrix(&subMtx, sub->rot);
-            fn_800A0030((Vec3*)lbl_80451F00[i].m[3], &subMtx, &delta);
+            fn_800A0030(&((PlaceF*)&lbl_80451F00[i])->pos, &subMtx, &delta);
         }
 
         for (i = 0; i < bank->field10; i++) {
