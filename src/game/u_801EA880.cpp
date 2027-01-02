@@ -68,6 +68,7 @@ struct FontHeader {
 };
 
 extern TextState lbl_8049C228;
+extern TextSavedState lbl_8049C294[32];   // the saved copies (a symbol of their own in retail)
 extern u8 gTextCmdBuffer[];       // text command buffer
 extern u8* gTextCmdCursor;        // command buffer cursor
 extern char lbl_803B8284[];     // debug string buffer
@@ -1524,10 +1525,9 @@ void TextSetStyle(int red, int green, int blue, int alpha, int size, int align,
 void TextStateInit(void)
 {
     TextSavedState* cur = &lbl_8049C228.cur;
-    TextSavedState* base = &lbl_8049C228.saved[0];
+    TextSavedState* base = &lbl_8049C294[0];
     GXColor* color = (GXColor*)&cur->w[2];
-    u32 size;
-    s32 scaled;
+    int size;
 
     color->r = 0xFF;
     color->g = 0xFF;
@@ -1537,10 +1537,9 @@ void TextStateInit(void)
     cur->w[4] = 0x280;
     cur->w[5] = 0;
     cur->w[6] = 0x1E0;
-    size = (u32)gTextFont->cellWidth * 12;
+    size = gTextFont->cellWidth * 12;
     cur->w[8] = size;
-    scaled = (s32)((f32)size * 1.33f /
-                   gAspectScale);
+    cur->w[7] = (s32)((f32)size * 1.33f / gAspectScale);
     cur->w[9] = 0;
     cur->w[10] = 0;
     cur->w[11] = 0;
@@ -1556,7 +1555,6 @@ void TextStateInit(void)
     cur->w[22] = 0;
     cur->callback = 0;
     cur->w24 = 0;
-    cur->w[7] = scaled;
     cur->w[0] = 0x1E0;
     cur->w[1] = 1;
     cur->w25 = (u32)&TextDrawBeginFrame;
@@ -1569,7 +1567,7 @@ void TextStateInit(void)
     base->w[4] = 0x280;
     base->w[5] = 0;
     base->w[6] = 0x1E0;
-    base->w[7] = scaled;
+    base->w[7] = cur->w[7];
     base->w[8] = size;
     base->w[9] = 0;
     base->w[10] = 0;
