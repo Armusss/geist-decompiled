@@ -879,65 +879,23 @@ void EmitterSystemShutdown(void)
 // Step one emitter's animation clocks: grow or release the particle banks when
 // the emitter enters or leaves the active state, advance the lifetime counters
 // and emit the particles that have come due.
-void fn_800D4754(Emitter* em, float t)
+// Whether an emitter keeps its particle buffers: retail materialises the answer as a
+// byte (li 0 / li 1 / clrlwi.) after testing the emitter for null again.
+static inline u8 EmitterWantsParticles(Emitter* em)
 {
-    EmitterBank* bank = em->bank;
-    EmitterSub* sub;
-    int grew = 0;
-
-    if (bank->field0C == 0) {
-        return;
-    }
+    u8 wanted = 0;
     if (em != 0 &&
         ((em->field4C & 0x40) != 0 || (em->field4C & 1) != 0 ||
-         (em->field38 >> 24) == 0xC)) {
-        if ((em->flags & 0x10) != 0) {
-            if ((em->flags & 1) != 0) {
-                if (bank->field10 == 0) {
-                    sub = bank->sub;
-                    bank->field10 = sub->field7C;
-                    bank->field04 = VAlloc(sub->field7C * 0x2C);
-                    if (bank->field04 == 0) {
-                        bank->field10 = 0;
-                    } else {
-                        bank->field08 = VAlloc(sub->field7C * 0x14);
-                        if (bank->field08 == 0) {
-                            VFree(bank->field04);
-                            bank->field04 = 0;
-                            bank->field10 = 0;
-                        }
-                    }
-                    if (bank->field10 > 0) {
-                        grew = 1;
-                    }
-                }
-            } else if (bank->field10 > 0) {
-                em->fieldA8 = em->fieldA8 + t;
-                if (1000.0f * bank->sub->field90 < em->fieldA8 &&
-                    em->state < 2 && em->state >= 0 && bank->field10 > 0) {
-                    bank->field10 = 0;
-                    if (bank->field04 != 0) {
-                        VFree(bank->field04);
-                        bank->field04 = 0;
-                    }
-                    if (bank->field08 != 0) {
-                        VFree(bank->field08);
-                        bank->field08 = 0;
-                    }
-                }
-            }
-        } else if (bank->field10 > 0 && em->state < 2 && em->state >= 0) {
-            bank->field10 = 0;
-            if (bank->field04 != 0) {
-                VFree(bank->field04);
-                bank->field04 = 0;
-            }
-            if (bank->field08 != 0) {
-                VFree(bank->field08);
-                bank->field08 = 0;
-            }
-        }
-    } else if (bank->field10 > 0 && em->state < 2 && em->state >= 0) {
+         (int)((u32)em->field38 >> 24) == 0xC)) {
+        wanted = 1;
+    }
+    return wanted;
+}
+
+// Frees a bank's particle buffers; retail repeats the block, count test included.
+static inline void BankFreeParticles(EmitterBank* bank)
+{
+    if (bank->field10 > 0) {
         bank->field10 = 0;
         if (bank->field04 != 0) {
             VFree(bank->field04);
@@ -948,37 +906,86 @@ void fn_800D4754(Emitter* em, float t)
             bank->field08 = 0;
         }
     }
+}
+
+// Allocates a bank's particle buffers; retail tests the count again inside the block.
+static inline void BankAllocParticles(EmitterBank* bank, EmitterSub* sub)
+{
+    if (bank->field10 != 0) {
+        return;
+    }
+    bank->field10 = sub->field7C;
+    bank->field04 = VAlloc(sub->field7C * 0x2C);
+    if (bank->field04 == 0) {
+        bank->field10 = 0;
+    } else {
+        bank->field08 = VAlloc(sub->field7C * 0x14);
+        if (bank->field08 == 0) {
+            VFree(bank->field04);
+            bank->field04 = 0;
+            bank->field10 = 0;
+        }
+    }
+}
+
+void fn_800D4754(Emitter* em, float t)
+{
+    EmitterBank* bank = em->bank;
+    int grew = 0;
+
+    if (bank->field0C == 0) {
+        return;
+    }
+    if (!EmitterWantsParticles(em) || (em->flags & 0x10) == 0) {
+        if (bank->field10 > 0) {
+            switch (em->state) {
+            case 0:
+            case 1:
+                BankFreeParticles(bank);
+                break;
+            }
+        }
+    } else if ((em->flags & 1) != 0) {
+        if (bank->field10 == 0) {
+            BankAllocParticles(bank, bank->sub);
+            if (bank->field10 > 0) {
+                grew = 1;
+            }
+        }
+    } else if (bank->field10 > 0) {
+        em->fieldA8 = em->fieldA8 + t;
+        if (em->fieldA8 > 1000.0f * bank->sub->field90) {
+            switch (em->state) {
+            case 0:
+            case 1:
+                BankFreeParticles(em->bank);
+                break;
+            }
+        }
+    }
 
     em->flags &= ~4u;
     if (bank->field10 == 0) {
         em->fieldBC = em->fieldBC + t;
     } else {
         em->fieldB8 = t;
-        if (1.1920929e-07f <= em->fieldBC ||
-            0.0f < bank->sub->field8C) {
-            if (bank->sub->field8C <= em->fieldBC + t) {
-                if (grew) {
-                    float next = em->fieldBC + t;
-
-                    em->fieldBC = next;
-                    t = 1000.0f * bank->sub->field90;
-                } else {
-                    em->fieldBC = em->fieldBC + t;
-                }
-            } else {
-                em->fieldBC = em->fieldBC + t;
-                t = 0.0f;
-            }
-        } else {
-            float absValue = bank->sub->field8C;
+        float step;
+        if (em->fieldBC < 1.1920929e-07f && bank->sub->field8C <= 0.0f) {
+            float delay = bank->sub->field8C;
 
             em->fieldBC = t;
-            if (absValue < 0.0f) {
-                absValue = -absValue;
-            }
-            t = t + absValue;
+            step = t + __fabsf(delay);
+        } else if (em->fieldBC + t < bank->sub->field8C) {
+            em->fieldBC = em->fieldBC + t;
+            step = 0.0f;
+        } else if (grew) {
+            em->fieldBC = em->fieldBC + t;
+            step = 1000.0f * bank->sub->field90;
+        } else {
+            em->fieldBC = em->fieldBC + t;
+            step = t;
         }
-        fn_800D4A58(em, t);
+        fn_800D4A58(em, step);
     }
 }
 
