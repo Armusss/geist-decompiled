@@ -24,7 +24,7 @@ double pow(double x, double y);
 void fn_8009F44C(int* out, const void* mtx, const int* in);   // 0x8009F44C
 void fn_8009F5B0(const void* mtx);                            // 0x8009F5B0
 void fn_8009F50C(int* out, const int* in);                    // 0x8009F50C
-void fn_800E1020(float* sums);                                // 0x800E1020
+float fn_800E1020(float* sums);                               // 0x800E1020
 int lbl_803DAA70[6];                                          // 0x803DAA70
 }
 
@@ -404,79 +404,70 @@ int* ViewOctahedronBounds(int* verts, const void* mtx) {
     return lbl_803DAA70;
 }
 
+// The de Casteljau evaluation. An inline: retail repeats it twice in ViewBezierSweepLen. ViewBezierPoint (defined
+// after it in retail, so not auto-inlined there) holds the same body: calling this inline from it changes its
+// registers.
+static inline void BezierEval(float t, int* path, Vec3* out) {
+    Vec3 pts[33];
+    int last = path[1] - 1;
+    float s = 1.0f - t;
+    int i, k;
+
+    for (i = 0; i <= last; i++) {
+        pts[i].x = ((Vec3*)path[0])[i].x;
+        pts[i].y = ((Vec3*)path[0])[i].y;
+        pts[i].z = ((Vec3*)path[0])[i].z;
+    }
+    for (i = 1; i <= last; i++) {
+        for (k = 0; k <= last - i; k++) {
+            pts[k].x = s * pts[k].x + t * pts[k + 1].x;
+            pts[k].y = s * pts[k].y + t * pts[k + 1].y;
+            pts[k].z = s * pts[k].z + t * pts[k + 1].z;
+        }
+    }
+    *out = pts[0];
+}
+
 // Sweeps the parameter of a Bezier control polygon from 0 to 1 in 1000 steps, accumulating the
 // per-axis motion of the resulting curve point, then hands the sums to fn_800E1020.
-void ViewBezierSweepLen(int* path) {
-    Vec3 pts[33];
-    Vec3 tmp[33];
+float ViewBezierSweepLen(int* path) {
+    Vec3 first;
+    Vec3 cur;
     float acc[3];
-    Vec3* src = (Vec3*)path[0];
-    int n = path[1];
-    int i, j, k;
+    float px, py, pz;
+    int i;
 
     acc[0] = 0.0f;
     acc[1] = 0.0f;
     acc[2] = 0.0f;
-    for (i = 0; i < n; i++) {
-        pts[i] = src[i];
-    }
+    BezierEval(0.0f, path, &first);
+    px = first.x;
+    py = first.y;
+    pz = first.z;
+    for (i = 1; i < 1000; i++) {
+        float dx, dy, dz;
 
-    i = 1;
-    for (;;) {
-        if (n - 1 < i) {
-            float px = pts[0].x;
-            float py = pts[0].y;
-            float pz = pts[0].z;
-            u32 u;
-
-            for (u = 1;; u++) {
-                float t = (float)u / 1000.0f;
-                float s = 1.0f - t;
-                float dx, dy, dz;
-
-                for (j = 0; j < n; j++) {
-                    tmp[j] = src[j];
-                }
-                for (j = 1; j <= n - 1; j++) {
-                    for (k = 0; k < n - j; k++) {
-                        tmp[k].x = s * tmp[k].x + t * tmp[k + 1].x;
-                        tmp[k].y = s * tmp[k].y + t * tmp[k + 1].y;
-                        tmp[k].z = s * tmp[k].z + t * tmp[k + 1].z;
-                    }
-                }
-
-                dx = tmp[0].x - px;
-                dy = tmp[0].y - py;
-                dz = tmp[0].z - pz;
-                if (dx < 0.0f) {
-                    dx = -dx;
-                }
-                if (dy < 0.0f) {
-                    dy = -dy;
-                }
-                if (dz < 0.0f) {
-                    dz = -dz;
-                }
-                acc[0] += dx;
-                acc[2] += dz;
-                acc[1] += dy;
-                px = tmp[0].x;
-                py = tmp[0].y;
-                pz = tmp[0].z;
-                if ((int)u > 999) {
-                    fn_800E1020(acc);
-                    return;
-                }
-            }
+        BezierEval((float)i / 1000.0f, path, &cur);
+        dx = cur.x - px;
+        dy = cur.y - py;
+        dz = cur.z - pz;
+        if (dx < 0.0f) {
+            dx = -dx;
         }
-
-        for (j = 0; j < n - i; j++) {
-            pts[j].x = 1.0f * pts[j].x + 0.0f * pts[j + 1].x;
-            pts[j].y = 1.0f * pts[j].y + 0.0f * pts[j + 1].y;
-            pts[j].z = 1.0f * pts[j].z + 0.0f * pts[j + 1].z;
+        if (dy < 0.0f) {
+            dy = -dy;
         }
-        i++;
+        if (dz < 0.0f) {
+            dz = -dz;
+        }
+        acc[0] += dx;
+        acc[1] += dy;
+        acc[2] += dz;
+        px = cur.x;
+        py = cur.y;
+        pz = cur.z;
     }
+    return fn_800E1020(acc);
 }
 
 // Evaluates the Bezier curve defined by the control polygon at parameter t (de Casteljau).
