@@ -1079,16 +1079,12 @@ extern "C" int fn_80289EB4(int* a, int* b, u8 type)
 struct ClockPageEntryCommon
 {
     float pos[3];      // 0x00
-    float unk0C;       // 0x0C
-    float unk10;       // 0x10
-    float unk14;       // 0x14
-    float unk18;       // 0x18
+    float unk0C[4];    // 0x0C: retail copies these by words, so an array
     int   unk1C;       // 0x1C
     float radius;      // 0x20
     float unk24;       // 0x24
     int   unk28;       // 0x28
 };
-
 // One 0x30-byte page entry inside the 0x68-byte page handle.
 struct ClockPageEntry
 {
@@ -1106,21 +1102,29 @@ struct ClockPageHandle
 // Emitter description handed to EmitterCreate (0xEC bytes; the same view as in u_8029E714).
 struct EmitterDesc
 {
-    float pos[3];    // 0x00
-    float color[4];  // 0x0C
-    u8    unk1C[0x28 - 0x1C];
+    Vec3  pos;         // 0x00
+    float color[4];    // 0x0C
+    char  pad1C[0x28 - 0x1C];
     int   groupCount;  // 0x28
     struct
     {
         int texture;  // 0x00
         int pad;      // 0x04
-    } groups[8];     // 0x2C
-    u8    unk6C[0x34];
-    void* owner;     // 0xA0
-    u8    unkA4[0x48];
+    } groups[8];       // 0x2C
+    char  pad6C[0xA0 - 0x6C];
+    void* owner;       // 0xA0
+    char  padA4[0xEC - 0xA4];
 };
 
 int EmitterCreate(EmitterDesc* desc);
+
+// One emitter of a particle class, the same layout as u_8029E714's effect templates.
+struct ClockEmitter
+{
+    ClockPageEntryCommon data;        // 0x00
+    int                  texture[4];  // 0x2C: index into lbl_803C0D78
+    EmitterDesc          desc;        // 0x3C
+};
 
 // Emit the page entries for one particle-group table: build the renderer's
 // draw parameters for every group and record the texture it hands back.
@@ -1128,56 +1132,52 @@ int ClockBuildPageEntries(void* handle_, int index, float* pos, void* dir_)
 {
     float*              dir = (float*)dir_;
     ClockPageHandle*    handle = (ClockPageHandle*)handle_;
-    u8*                 table = (u8*)&lbl_803C0D90[index];
-    u8*                 group = table + 8;
-    EmitterDesc params;
-    int                 i;
-    int                 j;
+    ClockParticleTable* table = &lbl_803C0D90[index];
+    EmitterDesc         desc;
 
     if (lbl_804D37B0 == 0)
         return 0;
 
     memset(handle, 0, 0x68);
-    handle->unk00 = *(float*)table;
+    handle->unk00 = table->unk00;
 
-    for (i = 0; i != *(int*)(table + 4); i++, group += 0x128)
+    for (int i = 0; i != table->groupCount; i++)
     {
+        ClockEmitter*   e = (ClockEmitter*)&table->groups[i];
         ClockPageEntry* entry = &handle->entries[handle->count];
-        int count;
 
-        entry->common = *(ClockPageEntryCommon*)group;
+        entry->common = e->data;
         entry->common.pos[0] = pos[0];
         entry->common.pos[1] = pos[1];
         entry->common.pos[2] = pos[2];
-        entry->common.unk0C = -1.0f;
-        entry->common.unk10 = 0.0f;
-        entry->common.unk14 = 0.0f;
-        entry->common.unk18 = 0.0f;
+        entry->common.unk0C[0] = -1.0f;
+        entry->common.unk0C[1] = 0.0f;
+        entry->common.unk0C[2] = 0.0f;
+        entry->common.unk0C[3] = 0.0f;
 
-        params = *(EmitterDesc*)(group + 0x38);
-        params.pos[0] = pos[0];
-        params.pos[1] = pos[1];
-        params.pos[2] = pos[2];
-        params.color[0] = dir[0];
-        params.color[1] = dir[1];
-        params.color[2] = dir[2];
-        params.color[3] = dir[3];
+        desc = e->desc;
+        desc.pos.x = pos[0];
+        desc.pos.y = pos[1];
+        desc.pos.z = pos[2];
+        desc.color[0] = dir[0];
+        desc.color[1] = dir[1];
+        desc.color[2] = dir[2];
+        desc.color[3] = dir[3];
 
-        count = *(int*)(group + 0x64);
-        for (j = 0; j != count; j++)
+        for (int j = 0; j != e->desc.groupCount; j++)
         {
-            short id = *(short*)(group + 0x2C + j * 4);
+            short id = e->texture[j];
             int   sample = -1;
 
-            if (id >= 0 && id < 3)
+            if (id >= 0 && (u32)id < 3)
                 sample = lbl_803C0D78[id].sample;
-            params.groups[j].texture = sample;
+            desc.groups[j].texture = sample;
         }
 
-        if (*(int*)(group + 0xDC) != 0)
-            params.owner = entry;
+        if (e->desc.owner != 0)
+            desc.owner = entry;
 
-        entry->texId = EmitterCreate(&params);
+        entry->texId = EmitterCreate(&desc);
         if (entry->texId != -1)
             handle->count++;
     }
