@@ -308,6 +308,18 @@ inline float NoiseValue(u32 seed) {
     return 1.0f - (float)h / 1073741824.0f;
 }
 
+// The value noise averaged with its two neighbours. An inline: retail runs it twice (the shared hashes merge).
+static inline float SmoothNoise(int i) {
+    return 0.25f * NoiseValue(NoiseSeed(i - 1)) + 0.5f * NoiseValue(NoiseSeed(i)) +
+           0.25f * NoiseValue(NoiseSeed(i + 1));
+}
+
+static inline float CosineLerp(float a, float b, float frac) {
+    float t = 0.5f * (1.0f - (float)cos(3.14159274f * frac));
+
+    return a * (1.0f - t) + b * t;
+}
+
 float fn_8001715C(float angle);
 
 // Applies the power-of-two gain pair to the angle noise (both exponents are zero here).
@@ -327,14 +339,10 @@ float fn_80017084(float angle) {
 // Smooth (raised-cosine) interpolation of hashed values around the integer part of angle.
 float fn_8001715C(float angle) {
     int i = (int)angle;
-    float t = 0.5f * (1.0f - (float)cos(3.14159274f * (angle - (float)i)));
-    float nm1 = NoiseValue(NoiseSeed(i - 1));
-    float n0 = NoiseValue(NoiseSeed(i));
-    float np1 = NoiseValue(NoiseSeed(i + 1));
-    float np2 = NoiseValue(NoiseSeed(i + 2));
+    float v1 = SmoothNoise(i);
+    float v2 = SmoothNoise(i + 1);
 
-    return (0.25f * np1 + 0.5f * n0 + 0.25f * nm1) * (1.0f - t) +
-           (0.25f * np2 + 0.5f * np1 + 0.25f * n0) * t;
+    return CosineLerp(v1, v2, angle - (float)i);
 }
 
 // Stores a plane (normal n, offset d = -n.p) at out.
