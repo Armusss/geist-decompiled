@@ -2555,7 +2555,7 @@ extern float lbl_804D3870;
 extern float lbl_804D3874;
 int StructCopy18(u32* src, u32* dst);
 extern "C" int fn_800201E4(void* actor, Vec3* seg, u32 mask, int (*callback)(u32*, u32*), void* context);
-void ViewBezierPoint(double t, int* path, Vec3* out);
+void ViewBezierPoint(float t, int* path, Vec3* out);
 extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
 extern "C" float fn_800E1020(Vec3* v);
 extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);

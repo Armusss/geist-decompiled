@@ -3742,7 +3742,7 @@ void ZoneUpdate(void* zone, IVec3* pos);
 void HudGaugesSubtract(Hud* hud, float amount);
 void ZoneDashUpdate(ZoneDash* dash, Actor* actor);
 void ZoneDashInit(ZoneDash* dash);
-void ViewBezierPoint(double t, int* path, Vec3* out);
+void ViewBezierPoint(float t, int* path, Vec3* out);
 float ViewBezierSweepLen(int* path);
 extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
 int Fn800F7DEC(int emitter, int id, int msg, int who, void* data);

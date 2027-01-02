@@ -480,27 +480,25 @@ void ViewBezierSweepLen(int* path) {
 }
 
 // Evaluates the Bezier curve defined by the control polygon at parameter t (de Casteljau).
-void ViewBezierPoint(double t, int* path, Vec3* out) {
+void ViewBezierPoint(float t, int* path, Vec3* out) {
     Vec3 pts[33];
-    Vec3* src = (Vec3*)path[0];
-    int n = path[1];
-    float s = (float)(1.0 - t);
-    int i, j, k;
+    int last = path[1] - 1;
+    float s = 1.0f - t;
+    int i, k;
 
-    for (i = 0; i < n; i++) {
-        pts[i] = src[i];
+    for (i = 0; i <= last; i++) {
+        pts[i].x = ((Vec3*)path[0])[i].x;
+        pts[i].y = ((Vec3*)path[0])[i].y;
+        pts[i].z = ((Vec3*)path[0])[i].z;
     }
-    for (j = 1;; j++) {
-        if (n - 1 < j) {
-            *out = pts[0];
-            return;
-        }
-        for (k = 0; k < n - j; k++) {
-            pts[k].x = s * pts[k].x + (float)(t * (double)pts[k + 1].x);
-            pts[k].y = s * pts[k].y + (float)(t * (double)pts[k + 1].y);
-            pts[k].z = s * pts[k].z + (float)(t * (double)pts[k + 1].z);
+    for (i = 1; i <= last; i++) {
+        for (k = 0; k <= last - i; k++) {
+            pts[k].x = s * pts[k].x + t * pts[k + 1].x;
+            pts[k].y = s * pts[k].y + t * pts[k + 1].y;
+            pts[k].z = s * pts[k].z + t * pts[k + 1].z;
         }
     }
+    *out = pts[0];
 }
 
 // ---------------------------------------------------------------------------
