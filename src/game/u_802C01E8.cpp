@@ -844,37 +844,37 @@ int PossessedApplyRangeProperty(void* data)
     PropertyAnimMsg* q = (PropertyAnimMsg*)data;
     Owner* owner = q->owner;
     BehaviorState* state = owner->state;
-    u32 tick;
+    int tick;
     float limit;
 
-    if ((q->type >> 24) != 2) {
+    if ((int)(q->type >> 24) != 2) {
         q->unk58 = 1;
         return 1;
     }
-    tick = *(u32*)(owner->unkC4 + 0x30);
     if (q->name == 0x403548D0)
-        q->value = (float)tick * 0.0125f;
+        q->value = (float)*(int*)(owner->unkC4 + 0x30) * 0.0125f;
     if (q->name == 0xB9FC42F5) {
-        q->value = (float)tick * lbl_804D39E0;
+        q->value = (float)*(int*)(owner->unkC4 + 0x30) * lbl_804D39E0;
         ActorPlayAnim(owner->id, 0xEC365A5E, q->type);
     }
     if (q->name == 0x75715902)
         q->value *= 0.1f;
 
-    limit = (float)tick * 0.75f;
-    if (owner->f904 > limit && limit >= owner->f904 - q->value) {
+    tick = *(int*)(owner->unkC4 + 0x30);
+    limit = 0.75f * (float)tick;
+    if (owner->f904 > limit && owner->f904 - q->value <= limit) {
         ActorPlayAnim(owner->id, 0x24AE8385, q->type);
         state->unk4C = 0;
         state->unk48 = 1;
     } else {
-        limit = (float)tick * 0.5f;
-        if (owner->f904 > limit && limit >= owner->f904 - q->value) {
+        limit = 0.5f * (float)tick;
+        if (owner->f904 > limit && owner->f904 - q->value <= limit) {
             ActorPlayAnim(owner->id, 0xECC78791, q->type);
             state->unk4C = 1;
             state->unk48 = 2;
         } else {
-            limit = (float)tick * 0.25f;
-            if (limit < owner->f904 && owner->f904 - q->value <= limit) {
+            limit = 0.25f * (float)tick;
+            if (owner->f904 > limit && owner->f904 - q->value <= limit) {
                 ActorPlayAnim(owner->id, 0x96BCC25A, q->type);
                 state->unk4C = 1;
                 state->unk48 = 2;
