@@ -1300,8 +1300,8 @@ void EmitterSpawnSample(float t, Emitter* em, EmitterBank* bank, EmitterSub* sub
         spare->field04 = sub->field80;
         spare->field08 = sub->field80;
         spare->byte0C = sub->colorA[0];
-        spare->byte0D = em->bank->sub->colorA[1];
-        spare->byte0E = em->bank->sub->colorA[2];
+        spare->byte0D = sub->colorA[1];
+        spare->byte0E = sub->colorA[2];
         spare->byte0F = group->byte04;
     }
     if (sub->state == 0) {
