@@ -819,7 +819,6 @@ void FxTextRectUpdate(short start, int line, int lines, int unused6, int page, i
     }
 }
 
-extern "C" float fabsf(float value);
 extern "C" float sqrtf(float value);
 void Vec3Set(Vec3* out, float x, float y, float z);
 extern "C" void fn_8009F7A8(Mtx34* out, Vec3* dir);
@@ -839,8 +838,8 @@ void WhiteOutEffectQuery(int arg);
 // Normalises the vector, or clears it when it has no usable direction.
 static inline void NormalizeFxVector(Vec3* v)
 {
-    if (fabsf(v->x) > 0.0f || fabsf(v->y) > 0.0f ||
-        fabsf(v->z) > 0.0f) {
+    if (__fabsf(v->x) > 0.0f || __fabsf(v->y) > 0.0f ||
+        __fabsf(v->z) > 0.0f) {
         float inv = 1.0f / sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
 
         v->x *= inv;
@@ -889,7 +888,7 @@ int FxEmitterAimUpdate(float dt, FxActor* actor)
         MtxGetEuler(&euler, &mtx);
         BoneSetMatrix(&dirQuat, &mtx);
 
-        if (fabsf(euler.x) > threshold) {
+        if (__fabsf(euler.x) > threshold) {
             actor->cfg.unk94C = 0.0f;
             return 1;
         }
@@ -924,7 +923,7 @@ int FxEmitterAimUpdate(float dt, FxActor* actor)
         mtx.m[2][3] = (float)actor->unk2c;
         PlacementToMatrix((Mtx34*)actor, (const PlaceF*)&mtx);
 
-        if (fabsf(dirQuat.x - blended.x + dirQuat.y - blended.y +
+        if (__fabsf(dirQuat.x - blended.x + dirQuat.y - blended.y +
                   dirQuat.z - blended.z + dirQuat.w - blended.w) > 0.001f) {
             WhiteOutEffectQuery(actor->unk38);
             return 0;

@@ -978,7 +978,6 @@ extern "C" void fn_800C5E00(int handle, int a, int b, int c, int zero);
 extern "C" void fn_800B4C50(Vec3* pos, int id, int one, int zero, float f1, float f2);
 extern "C" int rand(void);
 extern "C" float sqrtf(float value);
-extern "C" float fabsf(float value);
 extern "C" void* memset(void* dst, int value, unsigned long size);
 
 Vec3* PlayerGetGunVec(void* owner);
@@ -1095,7 +1094,7 @@ void ImpThrowFireball802B8A24(int id, int phase, int* payload, void* owner, floa
         speed = (length / (drop + root)) * 0.9f;
         fn_800E1098(&delta, &delta, speed);
 
-        if (fabsf(ActorAimAngleToPos(target, (Vec3*)((char*)reply[0] + 0x84))) >
+        if (__fabsf(ActorAimAngleToPos(target, (Vec3*)((char*)reply[0] + 0x84))) >
             60.0f) {
             int sign;
 
