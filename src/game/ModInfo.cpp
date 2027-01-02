@@ -294,9 +294,9 @@ extern "C" int fn_80037930(int model, int id) {
             ModelMapNodes((u16)model);
             int e = gModInfoBits1[id];
             if (e != 0xFF) {
-                ModelBone* bone = &lbl_804D4300->array30[n->field3E + e];
-                if (bone->parent != -1) {
-                    return nodes[bone->parent];
+                int parent = lbl_804D4300->array30[n->field3E + e].parent;
+                if (parent != -1) {
+                    return nodes[parent];
                 }
             }
         }
