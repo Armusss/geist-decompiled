@@ -2154,9 +2154,9 @@ extern "C" void fn_800D72CC(void* param)
     fn_80019A0C();
     ActorGetMatrix(&mtx, (Actor*)em);
     cam = fn_800C64AC();
-    rel.x = mtx.m[3][0] - *(float*)(cam + 0x24);
-    rel.y = mtx.m[3][1] - *(float*)(cam + 0x28);
-    rel.z = mtx.m[3][2] - *(float*)(cam + 0x2C);
+    rel.x = ((PlaceF*)&mtx)->pos.x - *(float*)(cam + 0x24);
+    rel.y = ((PlaceF*)&mtx)->pos.y - *(float*)(cam + 0x28);
+    rel.z = ((PlaceF*)&mtx)->pos.z - *(float*)(cam + 0x2C);
     cam = fn_800C64AC();
     fn_800A0030(&rel, (const Mtx34*)cam, &rel);
 
@@ -2190,9 +2190,9 @@ extern "C" void fn_800D72CC(void* param)
         if ((sub->field88 & 2) == 0 && (sub->field88 & 8) == 0) {
             fn_800A0168(&basis, &mtx);
             start = 0;
-            origin.x = mtx.m[3][0];
-            origin.y = mtx.m[3][1];
-            origin.z = mtx.m[3][2];
+            origin.x = ((PlaceF*)&mtx)->pos.x;
+            origin.y = ((PlaceF*)&mtx)->pos.y;
+            origin.z = ((PlaceF*)&mtx)->pos.z;
             speed = 1000.0f;
             group = sub->groups;
             for (g = 0; g < groupCount; g++) {
@@ -2707,9 +2707,9 @@ extern "C" void fn_800D72CC(void* param)
                                 0.0f, 0.0f);
                         MtxSetEuler(&eulerMtx, &euler);
                         fn_8009FC6C(&eulerMtx, &eulerMtx, &mtx);
-                        eulerMtx.m[3][0] = mtx.m[3][0];
-                        eulerMtx.m[3][1] = mtx.m[3][1];
-                        eulerMtx.m[3][2] = mtx.m[3][2];
+                        ((PlaceF*)&eulerMtx)->pos.x = ((PlaceF*)&mtx)->pos.x;
+                        ((PlaceF*)&eulerMtx)->pos.y = ((PlaceF*)&mtx)->pos.y;
+                        ((PlaceF*)&eulerMtx)->pos.z = ((PlaceF*)&mtx)->pos.z;
                         fn_8013A30C(handle, &eulerMtx);
                     }
                     GXBegin(0x98, 2, 4);

@@ -191,8 +191,8 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 ### 2027-01-02 opus-1 p138 (Sonnet; near misses and large low functions; no unit flipped)
 - u_800D32E8: EmitterBuildFromSub 169->14 (EmitterBankAlloc/EmitterAlloc inlines), fn_800D8664 107->11 (EmitterBlock),
   SampleEmitterCurve 72->91% (table is xKeys[4], yKeys[4], grid[4][4]), EmitterDescBlend 37->38%, EmitterSpawnSample
-  33->35%. Bug: `.m[3][k]` on float[3][4] read offset 48, the position is at 0x24 (PlaceF); fixed except fn_800D72CC
-  (~2157, ~2193, ~2710; the fix lowered its fuzzy 19.88->19.74). Same or worse: EmitterCreate, EmitterResolveHandle,
+  33->35%. Bug: `.m[3][k]` on float[3][4] read offset 48, the position is at 0x24 (PlaceF); fixed everywhere (in
+  fn_800D72CC the fix lowers the fuzzy % 19.88->19.74, kept because the offset is right). Same or worse: EmitterCreate, EmitterResolveHandle,
   EmitterSubLookup, PadUpdateAll (looked only).
 - u_8027D3EC: PossessedEffectUpdate 218->10 (actor->ac bit is 0x00800000, was 0x80000000), WhiteOutInit 474->17.
 - u_80153C10: GhostPossessEnd 96->16, GhostPossessTick 137->84.
