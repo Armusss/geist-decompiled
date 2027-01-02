@@ -298,7 +298,7 @@ extern "C" void EmitterParticleSpawnCommit(Emitter* em, Mtx34* mtx,
 extern "C" int EmitterParticleStep(Emitter* em, EmitterParticleState* particle,
                                    EmitterSlotData* spare, float t);
 extern "C" void EmitterSpawnAccumForce(EmitterSpawnData* data, EmitterParticle* descs,
-                            Mtx34* basis, int count);
+                            PlaceF* basis, int count);
 void EmitterSlotRefresh(Emitter* em, EmitterParticleState* particle,
                         EmitterSlotData* spare);
 void EmitterSpawnAccumDir(EmitterSpawnData* data, EmitterParticle* descs,
@@ -521,15 +521,15 @@ void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
 {
     Emitter* em;
     EmitterSub* sub;
-    Mtx34 mtx;
+    PlaceF mtx;
     Vec3 v;
     float tt;
     float s;
 
-    if (handle == 0xFFFFFFFF) {
+    if ((int)handle == -1) {
         return;
     }
-    if ((handle >> 24) != 0x14) {
+    if ((int)(handle >> 24) != 0x14) {
         return;
     }
     if ((int)(handle & 0xFFFFFF) >= lbl_804D4964) {
@@ -544,24 +544,21 @@ void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
     }
 
     sub = em->bank->sub;
-    ActorGetMatrix(&mtx, actor);
+    ActorGetMatrix((Mtx34*)&mtx, actor);
 
-    tt = 0.0f;
-    if (t >= 0.0f) {
-        tt = 1.0f;
-        if (t <= 1.0f) {
-            tt = t;
-        }
-    }
+    tt = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
     s = 1.0f - tt;
 
-    v.x = from->pos.x * s + to->pos.x * tt;
-    v.y = from->pos.y * s + to->pos.y * tt;
-    v.z = from->pos.z * s + to->pos.z * tt;
-    fn_800A0030(&v, &mtx, &v);
-    sub->pos.x = v.x + mtx.m[3][0];
-    sub->pos.y = v.y + mtx.m[3][1];
-    sub->pos.z = v.z + mtx.m[3][2];
+    v.x = from->pos.x * s;
+    v.y = from->pos.y * s;
+    v.z = from->pos.z * s;
+    v.x += to->pos.x * tt;
+    v.y += to->pos.y * tt;
+    v.z += to->pos.z * tt;
+    fn_800A0030(&v, (Mtx34*)&mtx, &v);
+    sub->pos.x = v.x + mtx.pos.x;
+    sub->pos.y = v.y + mtx.pos.y;
+    sub->pos.z = v.z + mtx.pos.z;
 
     C_QUATSlerp(from->rot, to->rot, sub->rot, tt);
 
@@ -1059,7 +1056,7 @@ void EmitterParticleUpdate(Emitter* em, float t)
             delta.y = desc->posY - sub->pos.y;
             delta.z = desc->posZ - sub->pos.z;
             BoneGetMatrix(&subMtx, sub->rot);
-            fn_800A0030((Vec3*)basis[i].m[3], &subMtx, &delta);
+            fn_800A0030(&((PlaceF*)&basis[i])->pos, &subMtx, &delta);
         }
 
         for (i = 0; i < sub->countA4; i++) {
@@ -1075,13 +1072,13 @@ void EmitterParticleUpdate(Emitter* em, float t)
             delta.y = desc->posY - sub->pos.y;
             delta.z = desc->posZ - sub->pos.z;
             BoneGetMatrix(&subMtx, sub->rot);
-            fn_800A0030((Vec3*)lbl_80451F00[i].m[3], &subMtx, &delta);
+            fn_800A0030(&((PlaceF*)&lbl_80451F00[i])->pos, &subMtx, &delta);
         }
 
         for (i = 0; i < bank->field10; i++) {
             if (particles[i].clock > 1.1920929e-07f) {
                 EmitterSlotRefresh(em, &particles[i], &spare[i]);
-                EmitterSpawnAccumForce(&particles[i].data, sub->listA0, basis, sub->count9C);
+                EmitterSpawnAccumForce(&particles[i].data, sub->listA0, (PlaceF*)basis, sub->count9C);
                 spawned++;
             }
         }
@@ -1131,7 +1128,7 @@ void EmitterParticleUpdate(Emitter* em, float t)
                     EmitterSpawnSample(interval, em, bank, sub, &sub->groups[g],
                                        &particles[p], &spare[p], basis);
                     EmitterSlotRefresh(em, &particles[p], &spare[p]);
-                    EmitterSpawnAccumForce(&particles[p].data, sub->listA0, basis,
+                    EmitterSpawnAccumForce(&particles[p].data, sub->listA0, (PlaceF*)basis,
                                 sub->count9C);
                     EmitterParticleSpawnCommit(em, &mtx, &particles[p],
                                                &spare[p],
@@ -1218,7 +1215,7 @@ void EmitterSpawnSample(float t, Emitter* em, EmitterBank* bank, EmitterSub* sub
                         EmitterSlotData* spare, Mtx34* basis)
 {
     EmitterSpawnData data;
-    Mtx34 matrix;
+    PlaceF matrix;
     Vec3 dir;
     Vec3 off;
 
@@ -1277,14 +1274,14 @@ void EmitterSpawnSample(float t, Emitter* em, EmitterBank* bank, EmitterSub* sub
     }
 
     if (sub->field88 & 0x40) {
-        ActorGetMatrix(&matrix, (Actor*)em);
+        ActorGetMatrix((Mtx34*)&matrix, (Actor*)em);
         fn_800A0168(&matrix, &matrix);
-        fn_800A0030(&data.pos, &matrix, &data.pos);
-        data.pos.x += matrix.m[3][0];
-        data.pos.y += matrix.m[3][1];
-        data.pos.z += matrix.m[3][2];
-        fn_800A0030(&data.dir, &matrix, &data.dir);
-        fn_800A0030(&data.field18, &matrix, &data.field18);
+        fn_800A0030(&data.pos, (Mtx34*)&matrix, &data.pos);
+        data.pos.x += matrix.pos.x;
+        data.pos.y += matrix.pos.y;
+        data.pos.z += matrix.pos.z;
+        fn_800A0030(&data.dir, (Mtx34*)&matrix, &data.dir);
+        fn_800A0030(&data.field18, (Mtx34*)&matrix, &data.field18);
     }
 
     if (particle != 0) {
@@ -1314,7 +1311,7 @@ void EmitterSpawnSample(float t, Emitter* em, EmitterBank* bank, EmitterSub* sub
 // transform translation or supplied by the descriptor) scaled by its decay and
 // by an exponential distance falloff.  The sum lands in data->field18.
 extern "C" void EmitterSpawnAccumForce(EmitterSpawnData* data, EmitterParticle* descs,
-                            Mtx34* basis, int count)
+                            PlaceF* basis, int count)
 {
     float sx = 0.0f;
     float sy = sx;
@@ -1336,9 +1333,9 @@ extern "C" void EmitterSpawnAccumForce(EmitterSpawnData* data, EmitterParticle* 
 
         switch (descs->field1C) {
         case 1:
-            dir.x = (basis->m[3][0] - data->pos.x) * 0.125f;
-            dir.y = (basis->m[3][1] - data->pos.y) * 0.125f;
-            dir.z = (basis->m[3][2] - data->pos.z) * 0.125f;
+            dir.x = (basis->pos.x - data->pos.x) * 0.125f;
+            dir.y = (basis->pos.y - data->pos.y) * 0.125f;
+            dir.z = (basis->pos.z - data->pos.z) * 0.125f;
             if (fabsf(dir.x) > 1.1920929e-07f ||
                 fabsf(dir.y) > 1.1920929e-07f ||
                 fabsf(dir.z) > 1.1920929e-07f) {
@@ -1362,14 +1359,14 @@ extern "C" void EmitterSpawnAccumForce(EmitterSpawnData* data, EmitterParticle* 
             dir.z *= decay;
             break;
         case 0:
-            fn_800A025C(&dir, basis, 2);
+            fn_800A025C(&dir, (Mtx34*)basis, 2);
             if (dist > 1.1920929e-07f) {
                 decay *= exp(-dist *
-                             (dir.y * (data->pos.y - basis->m[3][1]) *
+                             (dir.y * (data->pos.y - basis->pos.y) *
                                   0.125f +
-                              dir.x * (data->pos.x - basis->m[3][0]) *
+                              dir.x * (data->pos.x - basis->pos.x) *
                                   0.125f +
-                              dir.z * (data->pos.z - basis->m[3][2]) *
+                              dir.z * (data->pos.z - basis->pos.z) *
                                   0.125f));
             }
             dir.x *= decay;
@@ -1677,9 +1674,9 @@ void EmitterSpawnTracePick(float t, EmitterSpawnData* data, Vec3* pos,
 
         slot->basis = lbl_80451F00[i];
         fn_800A0168(&slot->basisCopy, &slot->basis);
-        slot->basisCopy.m[3][0] = slot->basis.m[3][0];
-        slot->basisCopy.m[3][1] = slot->basis.m[3][1];
-        slot->basisCopy.m[3][2] = slot->basis.m[3][2];
+        ((PlaceF*)&slot->basisCopy)->pos.x = ((PlaceF*)&slot->basis)->pos.x;
+        ((PlaceF*)&slot->basisCopy)->pos.y = ((PlaceF*)&slot->basis)->pos.y;
+        ((PlaceF*)&slot->basisCopy)->pos.z = ((PlaceF*)&slot->basis)->pos.z;
         a = 0.5f * descs[i].field20;
         b = 0.5f * descs[i].field24;
         slot->corners[0].x = -a;
@@ -1706,9 +1703,9 @@ void EmitterSpawnTracePick(float t, EmitterSpawnData* data, Vec3* pos,
         EmitterTraceSlot* slot = &slots[i];
         float len;
 
-        slot->pos.x = data->pos.x - slot->basis.m[3][0];
-        slot->pos.y = data->pos.y - slot->basis.m[3][1];
-        slot->pos.z = data->pos.z - slot->basis.m[3][2];
+        slot->pos.x = data->pos.x - ((PlaceF*)&slot->basis)->pos.x;
+        slot->pos.y = data->pos.y - ((PlaceF*)&slot->basis)->pos.y;
+        slot->pos.z = data->pos.z - ((PlaceF*)&slot->basis)->pos.z;
         fn_800A0030(&slot->pos, &slot->basis, &slot->pos);
         if (fabsf(data->dir.x) > 1.1920929e-07f ||
             fabsf(data->dir.y) > 1.1920929e-07f ||
@@ -2157,9 +2154,9 @@ extern "C" void fn_800D72CC(void* param)
     fn_80019A0C();
     ActorGetMatrix(&mtx, (Actor*)em);
     cam = fn_800C64AC();
-    rel.x = mtx.m[3][0] - *(float*)(cam + 0x24);
-    rel.y = mtx.m[3][1] - *(float*)(cam + 0x28);
-    rel.z = mtx.m[3][2] - *(float*)(cam + 0x2C);
+    rel.x = ((PlaceF*)&mtx)->pos.x - *(float*)(cam + 0x24);
+    rel.y = ((PlaceF*)&mtx)->pos.y - *(float*)(cam + 0x28);
+    rel.z = ((PlaceF*)&mtx)->pos.z - *(float*)(cam + 0x2C);
     cam = fn_800C64AC();
     fn_800A0030(&rel, (const Mtx34*)cam, &rel);
 
@@ -2193,9 +2190,9 @@ extern "C" void fn_800D72CC(void* param)
         if ((sub->field88 & 2) == 0 && (sub->field88 & 8) == 0) {
             fn_800A0168(&basis, &mtx);
             start = 0;
-            origin.x = mtx.m[3][0];
-            origin.y = mtx.m[3][1];
-            origin.z = mtx.m[3][2];
+            origin.x = ((PlaceF*)&mtx)->pos.x;
+            origin.y = ((PlaceF*)&mtx)->pos.y;
+            origin.z = ((PlaceF*)&mtx)->pos.z;
             speed = 1000.0f;
             group = sub->groups;
             for (g = 0; g < groupCount; g++) {
@@ -2710,9 +2707,9 @@ extern "C" void fn_800D72CC(void* param)
                                 0.0f, 0.0f);
                         MtxSetEuler(&eulerMtx, &euler);
                         fn_8009FC6C(&eulerMtx, &eulerMtx, &mtx);
-                        eulerMtx.m[3][0] = mtx.m[3][0];
-                        eulerMtx.m[3][1] = mtx.m[3][1];
-                        eulerMtx.m[3][2] = mtx.m[3][2];
+                        ((PlaceF*)&eulerMtx)->pos.x = ((PlaceF*)&mtx)->pos.x;
+                        ((PlaceF*)&eulerMtx)->pos.y = ((PlaceF*)&mtx)->pos.y;
+                        ((PlaceF*)&eulerMtx)->pos.z = ((PlaceF*)&mtx)->pos.z;
                         fn_8013A30C(handle, &eulerMtx);
                     }
                     GXBegin(0x98, 2, 4);
@@ -2726,57 +2723,57 @@ extern "C" void fn_800D72CC(void* param)
     }
 }
 
+// Where a list of the loaded file starts, or 0 when the file holds none of it. Retail builds the flag as a
+// bool and tests it (clrlwi.) three times, as an inlined helper does.
+static inline void* EmitterBlock(u8* next, int remaining, int bytes)
+{
+    bool present = remaining > 0 && bytes > 0;
+
+    return present ? next : 0;
+}
+
 // Parse the emitter sub-descriptor pool out of a loaded asset chunk: validate
 // the header, carve the descriptor and spawn-list arrays out of the raw buffer
 // and point every descriptor at its own slice of the two lists.
 extern "C" void fn_800D8664(u32 fileId, int* data, int size)
 {
-    EmitterSubList* hdr;
-    EmitterSub* sub;
     EmitterParticle* cursorA;
     EmitterParticle* cursorB;
-    int baseSize;
+    u8* next = (u8*)data;
     int remaining;
+    int bytes;
     int i;
     int j;
 
     if (size > 0) {
-        lbl_804D4950 = (EmitterSubList*)data;
+        lbl_804D4950 = (EmitterSubList*)next;
     } else {
         lbl_804D4950 = 0;
     }
-    data += 8;
-    baseSize = size - 0x20;
+    next += 0x20;
+    remaining = size - 0x20;
     FileFlushBuffer(lbl_804D4950, 0x20);
     if (lbl_804D4950->magic != 0xD) {
         lbl_804D4950 = 0;
         return;
     }
-    hdr = lbl_804D4950;
-    if (baseSize > 0 && hdr->count * 0xEC > 0) {
-        hdr->subs = (EmitterSub*)data;
-    } else {
-        hdr->subs = 0;
-    }
-    remaining = baseSize - hdr->count * 0xEC;
-    if (remaining > 0 && hdr->countA * 0x2C > 0) {
-        hdr->listA = (EmitterParticle*)(data + hdr->count * 0x3B);
-    } else {
-        hdr->listA = 0;
-    }
-    FileFlushBuffer(hdr->listA, hdr->countA * 0x2C);
-    if (remaining - hdr->countA * 0x2C > 0 && hdr->countB * 0x2C > 0) {
-        hdr->listB = (EmitterParticle*)(data + hdr->count * 0x3B +
-                                        hdr->countA * 0xB);
-    } else {
-        hdr->listB = 0;
-    }
-    FileFlushBuffer(hdr->listB, hdr->countB * 0x2C);
+    bytes = lbl_804D4950->count * 0xEC;
+    lbl_804D4950->subs = (EmitterSub*)EmitterBlock(next, remaining, bytes);
+    next += bytes;
+    remaining -= bytes;
+    bytes = lbl_804D4950->countA * 0x2C;
+    lbl_804D4950->listA = (EmitterParticle*)EmitterBlock(next, remaining, bytes);
+    next += bytes;
+    remaining -= bytes;
+    FileFlushBuffer(lbl_804D4950->listA, bytes);
+    bytes = lbl_804D4950->countB * 0x2C;
+    lbl_804D4950->listB = (EmitterParticle*)EmitterBlock(next, remaining, bytes);
+    FileFlushBuffer(lbl_804D4950->listB, bytes);
 
-    cursorA = hdr->listA;
-    cursorB = hdr->listB;
-    for (i = 0; i < hdr->count; i++) {
-        sub = hdr->subs + i;
+    cursorA = lbl_804D4950->listA;
+    cursorB = lbl_804D4950->listB;
+    for (i = 0; i < lbl_804D4950->count; i++) {
+        EmitterSub* sub = lbl_804D4950->subs + i;
         FileFlushBuffer(sub, 0xEC);
         for (j = 0; j < 8; j++) {
             fn_800070C0(&sub->groups[j].byte04);
@@ -2790,6 +2787,40 @@ extern "C" void fn_800D8664(u32 fileId, int* data, int size)
     }
 }
 
+// Claim a free bank / emitter slot and clear it; 0 when all are in use. Retail shows them inlined: the zero
+// result is set after the loop falls through, not before it.
+static inline EmitterBank* EmitterBankAlloc()
+{
+    int i;
+
+    if (lbl_804D4954 != 0) {
+        for (i = 0; i < lbl_804D4958; i++) {
+            if (lbl_804D4954[i].field0C == 0) {
+                memset(&lbl_804D4954[i], 0, 0x20);
+                lbl_804D4954[i].field0C = 1;
+                return &lbl_804D4954[i];
+            }
+        }
+    }
+    return 0;
+}
+
+static inline Emitter* EmitterAlloc()
+{
+    int i;
+
+    if (lbl_804D4960 != 0) {
+        for (i = 0; i < lbl_804D4964; i++) {
+            if (lbl_804D4960[i].field98 == 0) {
+                memset(&lbl_804D4960[i], 0, 0xC0);
+                lbl_804D4960[i].field98 = 1;
+                return &lbl_804D4960[i];
+            }
+        }
+    }
+    return 0;
+}
+
 // Builds a live emitter from one emitter sub-descriptor: claims a bank slot
 // and an instance slot from the two global pools, seeds the runtime state from
 // the descriptor, places and registers the actor and looks up its assets.
@@ -2800,37 +2831,15 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     Emitter* em;
     float fade;
     Mtx34 placement;
-    Mtx34 matrix;
+    PlaceF matrix;
     int half;
     int first;
-    int second;
-    int i;
 
-    bank = 0;
-    if (lbl_804D4954 != 0) {
-        for (i = 0; i < lbl_804D4958; i++) {
-            if (lbl_804D4954[i].field0C == 0) {
-                memset(&lbl_804D4954[i], 0, 0x20);
-                lbl_804D4954[i].field0C = 1;
-                bank = &lbl_804D4954[i];
-                break;
-            }
-        }
-    }
+    bank = EmitterBankAlloc();
     if (bank == 0) {
         return 0;
     }
-    em = 0;
-    if (lbl_804D4960 != 0) {
-        for (i = 0; i < lbl_804D4964; i++) {
-            if (lbl_804D4960[i].field98 == 0) {
-                memset(&lbl_804D4960[i], 0, 0xC0);
-                lbl_804D4960[i].field98 = 1;
-                em = &lbl_804D4960[i];
-                break;
-            }
-        }
-    }
+    em = EmitterAlloc();
     if (em == 0) {
         int index = bank - lbl_804D4954;
 
@@ -2844,24 +2853,16 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     em->bank = bank;
     em->fieldB0 = sub->field78;
     em->fieldB4 = 1.0f;
-    if (sub->field98 == 0) {
-        fade = sub->field94;
-    } else {
-        fade = 0.0f;
-        if (sub->field90 > 1.1920929e-07f) {
-            fade = (float)sub->field7C / sub->field90;
-        }
-    }
-    fade *= em->fieldB4;
+    fade = EmitterSubPeriod(sub, em->fieldB4);
     bank->field14 =
         (fade > 1.1920929e-07f) ? 1000.0f / fade : lbl_804D7064;
     em->fieldA8 = 0.0f;
 
-    BoneGetMatrix(&matrix, sub->rot);
-    matrix.m[3][0] = sub->pos.x;
-    matrix.m[3][1] = sub->pos.y;
-    matrix.m[3][2] = sub->pos.z;
-    PlacementToMatrix(&placement, (PlaceF*)&matrix);
+    BoneGetMatrix((Mtx34*)&matrix, sub->rot);
+    matrix.pos.x = sub->pos.x;
+    matrix.pos.y = sub->pos.y;
+    matrix.pos.z = sub->pos.z;
+    PlacementToMatrix(&placement, &matrix);
     fn_800A0168(em->matrix, &matrix);
 
     half = (int)(em->bank->sub->field90 *
@@ -2881,8 +2882,7 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     ActorFn80022D98((Actor*)em, 1);
     em->flags |= 1;
     first = AssetFind(0xFFFFFFFF, em->bank->sub->fieldE0);
-    second = AssetFind(0xF1754BF2, em->bank->sub->fieldE4);
-    fn_80212814(em->field38, first, second, 1, 0, 0);
+    fn_80212814(em->field38, first, AssetFind(0xF1754BF2, em->bank->sub->fieldE4), 1, 0, 0);
     if (SelectionSetTest(bank->sub->fieldE8) == 0) {
         int index = em->field38 & 0xFFFFFF;
 
@@ -2952,7 +2952,9 @@ struct PadRuntimeChannel {
 
 // One 0x60-byte curve table handed to fn_800DD714.
 struct EmitterCurveTable {
-    float value[24];
+    float xKeys[4];       // 0x00
+    float yKeys[4];       // 0x10
+    float grid[4][4];     // 0x20, [x key][y key]
 };
 
 extern "C" EmitterChannel lbl_80452560[4];
@@ -4074,25 +4076,27 @@ float SampleEmitterCurve(float x, float y, EmitterCurveTable* table, int idx,
         y = -y;
     }
 
-    if (ax <= table->value[0]) {
+    if (ax <= table->xKeys[0]) {
         return 0.0f;
     }
-    if (ax >= table->value[3]) {
-        if (x <= 0.0f) {
-            return -1.0f * scale;
+    if (ax >= table->xKeys[3]) {
+        if (x > 0.0f) {
+            return scale;
         }
-        return scale;
+        return -1.0f * scale;
     }
 
     int xi = 0;
     int x0 = 0;
+
+    for (; xi <= 3 && ax >= table->xKeys[xi]; xi++) {
+        x0 = xi;
+    }
+
     int yi = 0;
     int y0 = 0;
 
-    for (; xi < 4 && table->value[xi] <= ax; xi++) {
-        x0 = xi;
-    }
-    for (; yi < 4 && table->value[yi + 4] <= y; yi++) {
+    for (; yi <= 3 && y >= table->yKeys[yi]; yi++) {
         y0 = yi;
     }
 
@@ -4105,7 +4109,7 @@ float SampleEmitterCurve(float x, float y, EmitterCurveTable* table, int idx,
         frac = 0.0f;
     } else {
         xb = x0 + 1;
-        frac = (ax - table->value[x0]) / (table->value[xb] - table->value[x0]);
+        frac = (ax - table->xKeys[x0]) / (table->xKeys[xb] - table->xKeys[x0]);
         xa = x0;
     }
 
@@ -4119,15 +4123,13 @@ float SampleEmitterCurve(float x, float y, EmitterCurveTable* table, int idx,
         yb = y0 + 1;
     }
 
-    float v00 = table->value[xa * 4 + ya + 8];
-    float lo = frac * (table->value[xa * 4 + yb + 8] - v00) + v00;
-    float v10 = table->value[xb * 4 + ya + 8];
-    float hi = frac * (table->value[xb * 4 + yb + 8] - v10) + v10;
+    float v00 = table->grid[xa][ya];
+    float lo = frac * (table->grid[xa][yb] - v00) + v00;
+    float v10 = table->grid[xb][ya];
+    float hi = frac * (table->grid[xb][yb] - v10) + v10;
     float result = frac * (hi - lo) + lo;
 
-    if (x <= 0.0f) {
-        result = -result;
-    }
+    result = (x > 0.0f) ? result : -result;
     if (ax > 0.988f) {
         result *= scale;
     }
