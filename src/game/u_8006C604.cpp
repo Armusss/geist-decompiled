@@ -757,6 +757,8 @@ extern "C" PlayerSlotDef lbl_80394190[];
 
 // Installs the callback set of the held item `id` for the given slot kind
 // (1 = no item, otherwise a weapon). Returns 1 when a row matched, 0 if not.
+// auto_inline off: retail calls it from PlayerInitGunState instead of inlining.
+#pragma auto_inline off
 int PlayerSetSlotCallbacks(void* owner, int kind, const void* id)
 {
     Player* p = (Player*)owner;
@@ -787,6 +789,7 @@ int PlayerSetSlotCallbacks(void* owner, int kind, const void* id)
 
     return 0;
 }
+#pragma auto_inline on
 
 extern "C" void* memset(void*, int, unsigned long);
 extern "C" u8 __upper_map[256];
@@ -872,10 +875,11 @@ struct PlayerGunState
 // calls are transcribed from retail).
 void PlayerInitGunState(void* owner)
 {
+    PlayerGunState* state;
     Player* p = (Player*)owner;
-    PlayerGunState* state = (PlayerGunState*)&p->state;
     int i;
 
+    state = (PlayerGunState*)&p->state;
     memset(state, 0, 0x88);
 
     state->flags = 0;
