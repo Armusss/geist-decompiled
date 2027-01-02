@@ -183,7 +183,7 @@ struct DbgTri {
     u16 pad;
 };
 
-struct DbgList {
+struct Mesh {
     s32 field0;
     void* verts;
     void* tris;
@@ -191,7 +191,7 @@ struct DbgList {
     u16 ntris;
 };
 
-extern "C" void fn_80044948(DbgList*);
+void MeshDefer(Mesh* mesh);
 extern "C" void fn_800A0100(void*);
 extern "C" void fn_800A0094(Vec3*, Vec3*);
 
@@ -217,13 +217,13 @@ void DebugDrawSphere(f32 cx, f32 cy, f32 cz, f32 rad, int r, int g, int b, int a
         tris[i].i1 = (u16)lbl_803422E0[i * 3 + 1];
         tris[i].i2 = (u16)lbl_803422E0[i * 3 + 2];
     }
-    DbgList list;
+    Mesh list;
     list.tris = tris;
     list.ntris = 32;
     list.verts = verts;
     list.nverts = 20;
     list.field0 = 0;
-    fn_80044948(&list);
+    MeshDefer(&list);
 }
 
 void DebugDrawBoneBox(Vec3* p, void* bonep, int cr, int cg, int cb) {

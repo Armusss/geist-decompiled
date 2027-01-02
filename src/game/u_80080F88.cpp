@@ -19,7 +19,7 @@ extern int lbl_804D29CC;
 extern int lbl_804D4624;
 
 extern "C" int fn_800C64E4(void);
-extern "C" void fn_80080D88(void);
+void QueueFree(u32 queue);
 extern "C" int SendMsg(int to, int msg, void* data);
 extern u32 AssetFind(u32 id, u32 asset);
 extern int ActorPlayAnim(int actor, u32 anim, int flags);
@@ -54,12 +54,12 @@ extern RenderConfig lbl_8043CA90;
 extern "C" int fn_800C6664(int);
 extern "C" void fn_800C6834(int);
 extern "C" int fn_800C69B8(void* config, int arg1, int arg2);
-extern "C" int fn_800D8BDC(int);
+int EmitterFeatureEnabled(int feature);
 extern "C" int fn_8003B98C(int);
-extern "C" int fn_80080864(int, void*, void*, int);
+int QueueForEach(u32 queue, void* user, int (*func)(void* elem, void* user), u32 flags);
 extern "C" void fn_80080B50(int, int, int);
 void* QueuePeek(unsigned long queue, int i);
-extern "C" int fn_80080E24(void* buf, int size, int count, int arg);
+int QueueCreate(unsigned char* buffer, int size, int capacity, u32 flags);
 extern "C" void fn_8001BB00(void);
 extern "C" int fn_80007138(void);
 extern "C" void fn_80008BC8(const char* msg);
@@ -329,7 +329,7 @@ int Fn80080FA8(void) {
 // No animation track active: tear the track state down.
 void AnimTrackReset(void) {
     if ((u32)lbl_804D29C4 != (u32)-1) {
-        fn_80080D88();
+        QueueFree(lbl_804D29C4);
     }
 }
 
@@ -413,13 +413,13 @@ void AnimTrackFrameUpdate(float dt) {
     float delta = dt * lbl_804D29D4;
     int found;
 
-    if (fn_800D8BDC(0x5A) == 1) {
+    if (EmitterFeatureEnabled(0x5A) == 1) {
         DebugPrintf("Preload:\n");
         SltUnloadAll();
         lbl_804D4668 = 1;
         SltLoadIndex(lbl_804D465C, 0x80);
     }
-    if (fn_800D8BDC(0x58) == 1) {
+    if (EmitterFeatureEnabled(0x58) == 1) {
         DebugPrintf("Play it..\n");
         if (lbl_804D4668 == 0) {
             SltUnloadAll();
@@ -473,7 +473,7 @@ void AnimTrackFrameUpdate(float dt) {
             q.b = 0;
             q.c = 1;
 
-            found = fn_80080864(lbl_804D29C4, &q, (void*)AnimTrackQueryCallback, 8);
+            found = QueueForEach(lbl_804D29C4, &q, (int (*)(void*, void*))AnimTrackQueryCallback, 8);
             if (found == -1) {
                 if (q.a != -1) {
                     found = 0;
@@ -539,7 +539,7 @@ void AnimTrackTimerStart(void) {
 // Set up the animation-track pool, clear the shared state and register the
 // two file message handlers.
 void AnimTrackInit(void) {
-    lbl_804D29C4 = fn_80080E24(lbl_8042DA90, 0x800, 0x1E, 1);
+    lbl_804D29C4 = QueueCreate((unsigned char*)lbl_8042DA90, 0x800, 0x1E, 1);
     lbl_804D4618 = lbl_804D681C;
     lbl_804D4624 = 0;
     lbl_804D461C = 0;
