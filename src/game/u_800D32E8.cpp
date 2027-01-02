@@ -1674,9 +1674,9 @@ void EmitterSpawnTracePick(float t, EmitterSpawnData* data, Vec3* pos,
 
         slot->basis = lbl_80451F00[i];
         fn_800A0168(&slot->basisCopy, &slot->basis);
-        slot->basisCopy.m[3][0] = slot->basis.m[3][0];
-        slot->basisCopy.m[3][1] = slot->basis.m[3][1];
-        slot->basisCopy.m[3][2] = slot->basis.m[3][2];
+        ((PlaceF*)&slot->basisCopy)->pos.x = ((PlaceF*)&slot->basis)->pos.x;
+        ((PlaceF*)&slot->basisCopy)->pos.y = ((PlaceF*)&slot->basis)->pos.y;
+        ((PlaceF*)&slot->basisCopy)->pos.z = ((PlaceF*)&slot->basis)->pos.z;
         a = 0.5f * descs[i].field20;
         b = 0.5f * descs[i].field24;
         slot->corners[0].x = -a;
@@ -1703,9 +1703,9 @@ void EmitterSpawnTracePick(float t, EmitterSpawnData* data, Vec3* pos,
         EmitterTraceSlot* slot = &slots[i];
         float len;
 
-        slot->pos.x = data->pos.x - slot->basis.m[3][0];
-        slot->pos.y = data->pos.y - slot->basis.m[3][1];
-        slot->pos.z = data->pos.z - slot->basis.m[3][2];
+        slot->pos.x = data->pos.x - ((PlaceF*)&slot->basis)->pos.x;
+        slot->pos.y = data->pos.y - ((PlaceF*)&slot->basis)->pos.y;
+        slot->pos.z = data->pos.z - ((PlaceF*)&slot->basis)->pos.z;
         fn_800A0030(&slot->pos, &slot->basis, &slot->pos);
         if (fabsf(data->dir.x) > 1.1920929e-07f ||
             fabsf(data->dir.y) > 1.1920929e-07f ||
