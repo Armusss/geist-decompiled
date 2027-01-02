@@ -163,13 +163,13 @@ struct Player;
 void PlayerAnimOffUpdate(Player* player, float amount);
 void ActorAim(int* out, const struct Actor* actor, int flag);
 extern "C" void fn_8016EDD8(int handle, int* pos);
-int fn_800F7D28(int emitter, int id);
+extern "C" int fn_800F7D28(int emitter, int id);
 void* PlayerGetGunVec(void* owner);
 void* FollowGetTargetObj(void* range);
-float fn_800CC2D0(struct AsrShooter* actor, int b, int c, int d);
-int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* ctx);
-int fn_80049940();
-int fn_8015B2A0(float dist, void* shot, u8 r0, u8 g0, u8 b0, u8 r1, u8 g1, u8 b1);
+extern "C" float fn_800CC2D0(struct AsrShooter* actor, int b, int c, int d);
+extern "C" int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* ctx);
+extern "C" int fn_80049940();
+extern "C" int fn_8015B2A0(float dist, void* shot, u8 r0, u8 g0, u8 b0, u8 r1, u8 g1, u8 b1);
 extern "C" double __frsqrte(double);
 extern "C" float __fres(float);
 
@@ -643,7 +643,7 @@ void fn_80163824(int player, u32 id, int a, int b, int c);
 void fn_80163854(int player, int elem, int texture);
 void fn_8000F550(short* ids, int count);
 }
-int fn_800F825C(int emitter, int id, int count);
+extern "C" int fn_800F825C(int emitter, int id, int count);
 int Fn800F7F5C(int a, int b, int msg, int arg, void* data, float dt);
 int PlayerGetPossessor(int arg);
 int AssetFind(u32 table, u32 key);

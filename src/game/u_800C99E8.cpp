@@ -263,7 +263,7 @@ void fn_800BAF78(Vec3* out, u32 mask, int cell, int side);
 }
 float __fabsf(float x);
 int NeoAgentIsCurrent(int value);
-float fn_800A109C(float x);
+extern "C" float fn_800A109C(float x);
 void BitClear(u32* bits, int bit);
 struct Owner;
 void OwnerUpdateSlots(Owner* owner);
