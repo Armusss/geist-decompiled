@@ -188,6 +188,13 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 ## 5. Units blocked for a known reason
 
+### 2027-01-02 sonnet-1 p139 (Sonnet; near misses and callee names; no unit flipped)
+- Exact: fn_80233A20, fn_8004065C, fn_800B8D68, GhostHintUpdate (HudTimerTick takes dt). fn_8001CE28 28->16.
+- ShardUpdate__FffPviiPvUlPUl -> ShardUpdate__FfPviifPvUlPUl: its caller loads r5 before f2 and is exact with it.
+- The fuzzy % does not compare call targets: many wrong or old callee names fixed. u_8028865C ClockBuildPageEntries
+  called fn_800D3D88 for EmitterCreate. u_8017D794 fn_8017DCBC passed one 0xFF too many to TrailBufferInit
+  (93.26->92.12 with the right call, kept because the arguments are right).
+
 ### 2026-12-28 sonnet-1 p136 (Sonnet; near misses; no unit flipped)
 - Matched: u_80176044 fn_8017744C; u_802C01E8 fn_802C0564, PossessedStatusInitState (now __FPv, void* owner +
   PossessedWantedState inline); u_8028DA1C HostDriveInit2.
