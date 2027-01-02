@@ -171,6 +171,11 @@ static inline void RivetReleasePlayer(char* pl) {
     TimerAdd(0, RivetPlayerBusy, pl, 1000.0f);
 }
 
+// Retail's "bge; b; fmr" on the ease ratio: a two-value inline.
+static inline float RivetMin(float a, float b) {
+    return a < b ? a : b;
+}
+
 // Eases the controlled player toward the target pose; returns 0 when finished.
 static inline int RivetEasePlayer(RivetData* d, float dt) {
     float dur = d->duration;
@@ -188,20 +193,17 @@ static inline int RivetEasePlayer(RivetData* d, float dt) {
             return 0;
         }
         {
-            float k = 1.0f;
             float qa[4];
             float qb[4];
             float qc[4];
             float m[12];
             float e[3];
-            float r = d->elapsed / d->duration;
+            float k;
             float inv;
-            if (r < k) {
-                k = r;
-            }
             *(float*)(pl + 0x650) = 0.0f;
             *(float*)(pl + 0x654) = 0.0f;
             *(float*)(pl + 0x658) = 0.0f;
+            k = RivetMin(d->elapsed / d->duration, 1.0f);
             inv = 1.0f - k;
             BoneSetMatrix(qa, (Mtx34*)&d->start);
             BoneSetMatrix(qb, (Mtx34*)&d->target);
