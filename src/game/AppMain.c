@@ -306,10 +306,6 @@ void fn_8000AFB0(int arg);
 void fn_80020280(void);
 void fn_80020694(void);
 void fn_80026660(int tag, void* handler, int arg);
-int ModInfoHandlersClear();
-int ModInfoHandlersInit();
-int LightsInit();
-void LightsShutdown();
 void fn_80049F70(void);
 void fn_8004BD64(void);
 void fn_8007CA44(void);
@@ -735,6 +731,13 @@ int fn_800880F8(int from, int msg, int* data, int arg);
 }
 #endif
 extern "C" void fn_80085490(void);
+// u_800265C8
+int ModInfoHandlersClear();
+int ModInfoHandlersInit();
+int LightsInit();
+int LightsRefresh();
+void LightsShutdown();
+void LightsBroadcast();
 void PadRecordStart(int pad);
 void ActorPlayAnim(int a, u32 b, int c);
 static int sPadRecord;
@@ -758,8 +761,6 @@ int fn_8000AEF4(void);
 void SoundSetsAlloc(void);
 void fn_800071AC(void);
 void fn_80020F58(void);
-int LightsRefresh();
-void LightsBroadcast();
 void fn_8004B2A8(void);
 void fn_8004B378(void);
 void fn_800848F4(void);
@@ -777,7 +778,7 @@ void fn_801D8168(void);
 void fn_801D81F4(void);
 void fn_801D9028(void);
 void fn_801E08CC(void);
-extern "C" void ObjLoadTextures(void);
+void ObjLoadTextures(void);
 #ifdef __cplusplus
 }
 #endif
