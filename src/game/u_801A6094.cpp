@@ -183,10 +183,11 @@ int FxFind(const char* name);
 extern "C" void fn_800B5004(Vec3* out, Vec3* in);
 void MemCopyVec3(float* dest, float* src);
 extern "C" void fn_800BBCA8(Actor* actor);
-void ExtraTrailAttach(void* holder);
+struct ExtraHolder;
+void ExtraTrailAttach(ExtraHolder* holder);
 extern "C" void fn_801D55CC(void* effect);
-void fn_800A7B08(void* cond, int a, int b);
-void fn_800A7A54(void* cond, int a, int b);
+void ConditionUpdateBit(void* cond, int a, int b);
+void ConditionSetBit(void* cond, int a, int b);
 
 void ModelSetMatrix(int anim, Mtx34* mtx, char* placement);
 int ModelAnimate(int anim, char* placement, int flag);
@@ -1094,7 +1095,7 @@ int GeistA8370EnterState18(void* owner) {
     ai->unk0C = 0;
 
     if (actor->unk5F0 != 0) {
-        ExtraTrailAttach(actor->unk5F0);
+        ExtraTrailAttach((ExtraHolder*)actor->unk5F0);
         if (actor->unk5F4 != 0) {
             fn_801D55CC(actor->unk5F4);
             actor->unk5F4 = 0;
@@ -1104,8 +1105,8 @@ int GeistA8370EnterState18(void* owner) {
         DogActorPlayStateAnim(actor, 0, 0, 1);
     }
 
-    fn_800A7B08(&actor->conditions, 4, 0);
-    fn_800A7A54(&actor->conditions, 0x0b, 1);
+    ConditionUpdateBit(&actor->conditions, 4, 0);
+    ConditionSetBit(&actor->conditions, 0x0b, 1);
     ai->unk2C = actor->unk0FC;
     actor->unk0FC = 0;
     return 1;
