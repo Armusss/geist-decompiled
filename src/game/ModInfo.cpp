@@ -686,12 +686,11 @@ extern "C" void fn_80039958(u32 handle, Mtx34* root, Mtx34* matrices, IBox* boun
         PlaceF place;
         Vec3 corners[8];
         int i;
-        Mtx34* mat = matrices;
 
-        for (i = 0; i < count; boxes++, mat++, ids++, i++) {
+        for (i = 0; i < count; i++) {
             Box box;
 
-            ShortBoxToBox(&box, boxes);
+            ShortBoxToBox(&box, &boxes[i]);
             corners[0].x = box.min.x;
             corners[0].y = box.min.y;
             corners[0].z = box.min.z;
@@ -716,14 +715,14 @@ extern "C" void fn_80039958(u32 handle, Mtx34* root, Mtx34* matrices, IBox* boun
             corners[7].x = box.min.x;
             corners[7].y = box.max.y;
             corners[7].z = box.max.z;
-            fn_800A0168((Mtx34*)&place, mat);
+            fn_800A0168((Mtx34*)&place, &matrices[i]);
             fn_8009FC6C((Mtx34*)&place, root, (Mtx34*)&place);
-            place.pos.x = ((PlaceF*)mat)->pos.x - ((PlaceF*)root)->pos.x;
-            place.pos.y = ((PlaceF*)mat)->pos.y - ((PlaceF*)root)->pos.y;
-            place.pos.z = ((PlaceF*)mat)->pos.z - ((PlaceF*)root)->pos.z;
+            place.pos.x = ((PlaceF*)&matrices[i])->pos.x - ((PlaceF*)root)->pos.x;
+            place.pos.y = ((PlaceF*)&matrices[i])->pos.y - ((PlaceF*)root)->pos.y;
+            place.pos.z = ((PlaceF*)&matrices[i])->pos.z - ((PlaceF*)root)->pos.z;
             fn_800A0030(&place.pos, root, &place.pos);
             lbl_80449068 = place;
-            if (fn_80038230(handle, *ids)) {
+            if (fn_80038230(handle, ids[i])) {
                 int j;
 
                 for (j = 0; j < 8; j++) {
