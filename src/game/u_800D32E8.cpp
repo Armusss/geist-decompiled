@@ -2726,57 +2726,57 @@ extern "C" void fn_800D72CC(void* param)
     }
 }
 
+// Where a list of the loaded file starts, or 0 when the file holds none of it. Retail builds the flag as a
+// bool and tests it (clrlwi.) three times, as an inlined helper does.
+static inline void* EmitterBlock(u8* next, int remaining, int bytes)
+{
+    bool present = remaining > 0 && bytes > 0;
+
+    return present ? next : 0;
+}
+
 // Parse the emitter sub-descriptor pool out of a loaded asset chunk: validate
 // the header, carve the descriptor and spawn-list arrays out of the raw buffer
 // and point every descriptor at its own slice of the two lists.
 extern "C" void fn_800D8664(u32 fileId, int* data, int size)
 {
-    EmitterSubList* hdr;
-    EmitterSub* sub;
     EmitterParticle* cursorA;
     EmitterParticle* cursorB;
-    int baseSize;
+    u8* next = (u8*)data;
     int remaining;
+    int bytes;
     int i;
     int j;
 
     if (size > 0) {
-        lbl_804D4950 = (EmitterSubList*)data;
+        lbl_804D4950 = (EmitterSubList*)next;
     } else {
         lbl_804D4950 = 0;
     }
-    data += 8;
-    baseSize = size - 0x20;
+    next += 0x20;
+    remaining = size - 0x20;
     FileFlushBuffer(lbl_804D4950, 0x20);
     if (lbl_804D4950->magic != 0xD) {
         lbl_804D4950 = 0;
         return;
     }
-    hdr = lbl_804D4950;
-    if (baseSize > 0 && hdr->count * 0xEC > 0) {
-        hdr->subs = (EmitterSub*)data;
-    } else {
-        hdr->subs = 0;
-    }
-    remaining = baseSize - hdr->count * 0xEC;
-    if (remaining > 0 && hdr->countA * 0x2C > 0) {
-        hdr->listA = (EmitterParticle*)(data + hdr->count * 0x3B);
-    } else {
-        hdr->listA = 0;
-    }
-    FileFlushBuffer(hdr->listA, hdr->countA * 0x2C);
-    if (remaining - hdr->countA * 0x2C > 0 && hdr->countB * 0x2C > 0) {
-        hdr->listB = (EmitterParticle*)(data + hdr->count * 0x3B +
-                                        hdr->countA * 0xB);
-    } else {
-        hdr->listB = 0;
-    }
-    FileFlushBuffer(hdr->listB, hdr->countB * 0x2C);
+    bytes = lbl_804D4950->count * 0xEC;
+    lbl_804D4950->subs = (EmitterSub*)EmitterBlock(next, remaining, bytes);
+    next += bytes;
+    remaining -= bytes;
+    bytes = lbl_804D4950->countA * 0x2C;
+    lbl_804D4950->listA = (EmitterParticle*)EmitterBlock(next, remaining, bytes);
+    next += bytes;
+    remaining -= bytes;
+    FileFlushBuffer(lbl_804D4950->listA, bytes);
+    bytes = lbl_804D4950->countB * 0x2C;
+    lbl_804D4950->listB = (EmitterParticle*)EmitterBlock(next, remaining, bytes);
+    FileFlushBuffer(lbl_804D4950->listB, bytes);
 
-    cursorA = hdr->listA;
-    cursorB = hdr->listB;
-    for (i = 0; i < hdr->count; i++) {
-        sub = hdr->subs + i;
+    cursorA = lbl_804D4950->listA;
+    cursorB = lbl_804D4950->listB;
+    for (i = 0; i < lbl_804D4950->count; i++) {
+        EmitterSub* sub = lbl_804D4950->subs + i;
         FileFlushBuffer(sub, 0xEC);
         for (j = 0; j < 8; j++) {
             fn_800070C0(&sub->groups[j].byte04);
