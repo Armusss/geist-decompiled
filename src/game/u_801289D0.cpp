@@ -172,7 +172,7 @@ extern "C" int fn_800A2DE8(void* desc, int a, int b, int c);
 extern "C" void* fn_800A3990(int id);
 extern "C" int fn_800A31A0(void* agent);
 extern "C" void fn_8016D6A8(void* m);
-int MinigameAddBot();
+int MinigameAddBot(int actor);
 void MinigameRemovePlayer(int id);
 
 // Rule (b) candidate, needs a Lead/user decision: retail keeps the string pointer below h/i, which GC/1.3.2 only
@@ -203,7 +203,7 @@ void BotEngineStart(const char** names) {
             }
             bot = fn_800A2DE8(&spawn, 0, 0, 0);
             if (bot != -1) {
-                if (MinigameAddBot() == -1) {
+                if (MinigameAddBot(bot) == -1) {
                     fn_800A31A0(fn_800A3990(bot));
                 } else {
                     lbl_8039F788.slot[lbl_8039F788.count++] = bot;

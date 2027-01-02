@@ -650,11 +650,13 @@ extern LevelGate gLevelGates[13];       // 0x8034B0D8
 extern int gProgressLevel;              // 0x804D55F8
 extern u32 gRepeatTimer;                // 0x804D5600
 
+struct Actor;
+struct Vec3;
+void Vec3Set(Vec3* v, float x, float y, float z);                   // 0x8016D67C
+void ActorRender(Actor* actor);                                     // 0x800C7CE8
 extern "C" {
-void Vec3Set(float* v, float x, float y, float z);                  // 0x8016D67C
 int fn_800C7E80(struct ExtrasSpawn* spawn);
-void fn_800C7B14(int model);
-void ActorRender(void);                                             // 0x800C7CE8
+Actor* fn_800C7B14(int model);
 void fn_80093424(void);
 }
 void AnimRef(int id);
@@ -739,8 +741,7 @@ static inline void ExtrasRemoveModel(int model) {
     int msg[4];
     msg[1] = 0;
     SendMsg(model, 6, msg);
-    fn_800C7B14(model);
-    ActorRender();
+    ActorRender(fn_800C7B14(model));
 }
 
 static inline void ExtrasUpdateModel(int model, float dt) {
@@ -764,7 +765,7 @@ static inline int ExtrasSpawnEntry(u32 table, int sel) {
         spawn.unk2C = 0;
         spawn.unk30 = 0;
         ExtrasSetPos(spawn.pos, VarGetFloat(table, sel, 0x58), VarGetFloat(table, sel, 0x59), VarGetFloat(table, sel, 0x5A));
-        Vec3Set(spawn.rot, VarGetFloat(table, sel, 0x5A3309E2), VarGetFloat(table, sel, 0x489CB20), 0.0f);
+        Vec3Set((Vec3*)spawn.rot, VarGetFloat(table, sel, 0x5A3309E2), VarGetFloat(table, sel, 0x489CB20), 0.0f);
         int act = fn_800C7E80(&spawn);
         if (act != 0) {
             ExtrasShowArgs args;
@@ -1069,8 +1070,7 @@ static inline void ExtrasRemoveWeapon(int model) {
     msg[1] = 0;
     SendMsg(model, 6, msg);
     AnimUnref(Fn800DF3B8(0x5E130113, gBonusSel, 0x6F9E1166));
-    fn_800C7B14(model);
-    ActorRender();
+    ActorRender(fn_800C7B14(model));
 }
 
 void ExtrasBonusPage(float dt) {
@@ -1147,7 +1147,7 @@ void ExtrasBonusPage(float dt) {
             spawn.unk2C = 0;
             spawn.unk30 = 0;
             ExtrasSetPos(spawn.pos, VarGetFloat(0x5E130113, sel, 0x58), VarGetFloat(0x5E130113, sel, 0x59), VarGetFloat(0x5E130113, sel, 0x5A));
-            Vec3Set(spawn.rot, VarGetFloat(0x5E130113, sel, 0x5A3309E2), VarGetFloat(0x5E130113, sel, 0x489CB20), 0.0f);
+            Vec3Set((Vec3*)spawn.rot, VarGetFloat(0x5E130113, sel, 0x5A3309E2), VarGetFloat(0x5E130113, sel, 0x489CB20), 0.0f);
             act = fn_800C7E80(&spawn);
             if (act != 0) {
                 ExtrasShowArgs args;
@@ -1656,8 +1656,8 @@ void fn_802845CC(void) {
     }
 }
 
+void SaveGetOptions(int* p, int n);                                 // 0x800DEC54
 extern "C" {
-void SaveGetOptions(void* p, int n);                                // 0x800DEC54
 void* memset(void* p, int c, u32 n);
 float fn_800D8BE4(int a, int b, int axis, int c);
 }
@@ -1768,7 +1768,7 @@ void fn_802846F0(void) {
         if (gMovieBits != NULL) {
             memset(gMovieBits, 0, bytes);
         }
-        SaveGetOptions(gMovieBits, bytes);
+        SaveGetOptions((int*)gMovieBits, bytes);
     }
     if (gSecretBits == NULL && VarExists(0x5EB7A22E, 0, 0) != 0) {
         gSecretCount = VarGroupObjCount(0x5EB7A22E);

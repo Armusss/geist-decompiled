@@ -378,7 +378,7 @@ void TextFontInit(void)
     }
 }
 
-int FileLoadInto(const char* name, void* buf, u32 size);
+int FileLoadInto(const char* name, void* buf, unsigned long size);
 
 // Reloads the text system from fonts/%s.bin, falling back to the built-in font
 // when the file cannot be read (guessed: TextFontLoad). main.cpp still calls
@@ -1652,7 +1652,7 @@ extern "C" int fn_80183DD0(void* ctx, void* hit);
 extern "C" void fn_8018424C(s32* from, s32* to, int value, int type);
 extern "C" int rand(void);
 void ModelBoneName(int model, int bone);
-void AssetFind(u32 hash, u32 id);
+void AssetFind(unsigned long hash, unsigned long id);
 f32 Distance3D(f32* a, f32* b);
 
 // An integer vector (world units).
@@ -1784,7 +1784,7 @@ struct PlayerModeState {
 
 extern "C" void fn_800769A0(void);
 void PlayerSelectCollisionUpdate(void* self, f32 dt);
-void PlayerSetValue4(int* value, int mode);
+void PlayerSetValue4(void* value, int mode);
 
 // Clears the per-frame state, updates selection collision and selects the
 // next player action (guessed: PlayerModeUpdate).
