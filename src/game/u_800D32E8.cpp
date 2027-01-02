@@ -2841,11 +2841,7 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     }
     em = EmitterAlloc();
     if (em == 0) {
-        int index = bank - lbl_804D4954;
-
-        if (index >= 0 && index < lbl_804D4958) {
-            lbl_804D4954[index].field0C = 0;
-        }
+        BankRelease(bank);
         return 0;
     }
 
