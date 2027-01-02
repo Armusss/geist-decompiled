@@ -179,6 +179,30 @@ void* FollowGetTargetObj(void* follow);        // 0x800A7A18
 void FollowSetTargetObj(void* follow, void* obj);    // 0x800A78A0
 void ConditionSetBit(void* mem, int bit, int value); // 0x800A7A54
 
+// Message 0x40A. Inline: retail reads the owner through a second copy in this case only.
+static inline int PossessedQueryAnim(Owner* owner, QueryAnswer* q)
+{
+    QueryAnswer a;
+
+    a.owner = owner;
+    a.id = OwnerId(owner);
+    owner->msg(0x400, &a, owner);
+    u32 hash = q->hash;
+    StrHash(hash, "QUERY");
+    if (ActorPlayAnim(OwnerId(owner), hash, q->id) != 0) {
+        q->valid = 0;
+        return 1;
+    }
+    if (MemFlagIsSet(owner->conditions, 0xB) != 0)
+        return 1;
+    if (owner->f904 > 0.0f && HasCondition(owner->conditions, 0xA) == 0 &&
+        (a.flags & 2) != 0 && q->hash == 0x3CA34BD6) {
+        q->valid = 0x1379C466;
+        return 1;
+    }
+    return 0;
+}
+
 extern "C" int fn_802C01E8(int msg, void* data)
 {
     QueryAnswer* q = (QueryAnswer*)data;
@@ -216,27 +240,8 @@ extern "C" int fn_802C01E8(int msg, void* data)
         return PossessedApplyStateProperty(data);
     case 0x407:
         return PossessedApplyRangeProperty(data);
-    case 0x40A: {
-        QueryAnswer a;
-
-        a.owner = owner;
-        a.id = OwnerId(owner);
-        owner->msg(0x400, &a, owner);
-        u32 hash = q->hash;
-        StrHash(hash, "QUERY");
-        if (ActorPlayAnim(OwnerId(owner), hash, q->id) != 0) {
-            q->valid = 0;
-            return 1;
-        }
-        if (MemFlagIsSet(owner->conditions, 0xB) != 0)
-            return 1;
-        if (owner->f904 > 0.0f && HasCondition(owner->conditions, 0xA) == 0 &&
-            (a.flags & 2) != 0 && q->hash == 0x3CA34BD6) {
-            q->valid = 0x1379C466;
-            return 1;
-        }
-        return 0;
-    }
+    case 0x40A:
+        return PossessedQueryAnim(owner, q);
     case 0x409:
         return ActorPlayAnim(OwnerId(owner), (u32)q->valid, q->hash) != 0;
     case 0x1800:
