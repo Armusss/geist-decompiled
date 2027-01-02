@@ -550,14 +550,14 @@ inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, f
     SweepBox(box, start, delta);
 }
 
-// 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
-// the swept box and stores every contact (up to max); returns their number.
-// Is the stream slot's collision data resident?  Retail's address arithmetic (slwi; addi r0,r3,12; lwzx) and
-// the test repeated on one compare come from an inline.
+// Is the stream slot's collision data resident?  Retail's address arithmetic (slwi; addi r0,r3,12; lwzx) on
+// &lbl_804D42E4[index] comes from an inline taking the slot.
 static inline bool StreamSlotHasData(const StreamSlot* s) {
     return s->buffer != 0;
 }
 
+// 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
+// the swept box and stores every contact (up to max); returns their number.
 extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, float radius, CollHit* out, int max) {
     Vec3 tri[3];
     CollBox box;
