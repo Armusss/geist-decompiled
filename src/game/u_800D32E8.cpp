@@ -2781,8 +2781,8 @@ extern "C" void fn_800D8664(u32 fileId, int* data, int size)
         fn_800070C0(sub->colorA);
         fn_800070C0(sub->colorB);
         sub->listA0 = cursorA;
-        sub->listA8 = cursorB;
         cursorA += sub->count9C;
+        sub->listA8 = cursorB;
         cursorB += sub->countA4;
     }
 }
