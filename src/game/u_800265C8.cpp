@@ -1042,7 +1042,8 @@ extern "C" void fn_80028A98(int index) {
     }
     lbl_804D4280[index].unk7C = -1;
     model = AssetFind(0xFFFFFFFF, a->field1BC);
-    fn_80212814(a->id, model, AssetFind(0xF1754BF2, a->field1C0), 1, 0, 0);
+    int anim = AssetFind(0xF1754BF2, a->field1C0);
+    fn_80212814(a->id, model, anim, 1, 0, 0);
     {
         LightRender* r = &lbl_804D4284[index];
         r->luma = GfxLuma(lbl_804D4280[index].color);
