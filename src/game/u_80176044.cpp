@@ -3478,6 +3478,8 @@ struct GunTrailGeometry8017B488 {
 };
 
 extern GunTrailGeometry8017B488 lbl_80491760;
+// The angle offsets have their own symbol; fn_8017B7A4 addresses them apart from the points.
+extern int lbl_804917F0[12];
 
 void LinkInfoInit(void* info);
 void TrailBufferInit(TrailBuffer* buffer, float* points, unsigned long max,
@@ -3706,7 +3708,7 @@ extern "C" void fn_8017B7A4(void) {
         lbl_80491760.points[i * 3 + 0] = fn_800A1418((float)angle);
         lbl_80491760.points[i * 3 + 1] = 1.0f;
         lbl_80491760.points[i * 3 + 2] = fn_800A1394((float)angle);
-        lbl_80491760.angleOffsets[i] = (i % 3) * 120 + angle;
+        lbl_804917F0[i] = (i % 3) * 120 + angle;
         angle += 30;
     }
 }
