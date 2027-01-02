@@ -521,15 +521,15 @@ void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
 {
     Emitter* em;
     EmitterSub* sub;
-    Mtx34 mtx;
+    PlaceF mtx;
     Vec3 v;
     float tt;
     float s;
 
-    if (handle == 0xFFFFFFFF) {
+    if ((int)handle == -1) {
         return;
     }
-    if ((handle >> 24) != 0x14) {
+    if ((int)(handle >> 24) != 0x14) {
         return;
     }
     if ((int)(handle & 0xFFFFFF) >= lbl_804D4964) {
@@ -544,24 +544,21 @@ void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
     }
 
     sub = em->bank->sub;
-    ActorGetMatrix(&mtx, actor);
+    ActorGetMatrix((Mtx34*)&mtx, actor);
 
-    tt = 0.0f;
-    if (t >= 0.0f) {
-        tt = 1.0f;
-        if (t <= 1.0f) {
-            tt = t;
-        }
-    }
+    tt = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
     s = 1.0f - tt;
 
-    v.x = from->pos.x * s + to->pos.x * tt;
-    v.y = from->pos.y * s + to->pos.y * tt;
-    v.z = from->pos.z * s + to->pos.z * tt;
-    fn_800A0030(&v, &mtx, &v);
-    sub->pos.x = v.x + mtx.m[3][0];
-    sub->pos.y = v.y + mtx.m[3][1];
-    sub->pos.z = v.z + mtx.m[3][2];
+    v.x = from->pos.x * s;
+    v.y = from->pos.y * s;
+    v.z = from->pos.z * s;
+    v.x += to->pos.x * tt;
+    v.y += to->pos.y * tt;
+    v.z += to->pos.z * tt;
+    fn_800A0030(&v, (Mtx34*)&mtx, &v);
+    sub->pos.x = v.x + mtx.pos.x;
+    sub->pos.y = v.y + mtx.pos.y;
+    sub->pos.z = v.z + mtx.pos.z;
 
     C_QUATSlerp(from->rot, to->rot, sub->rot, tt);
 
