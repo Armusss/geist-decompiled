@@ -1733,6 +1733,20 @@ u_80100EB0/u_80153C10 hash-first; u_8023B96C fn_800A3990(handle).
   Not tried: EmitterSpawnAccumForce, AimBehPick, ActorAimAngleToPos use the VecNormalize asm form (allowed only in
   units that then fully match).
 
+- 2027-01-02 (p144, Sonnet, agent opus-1). Main.dol unchanged. Changed:
+  MATCH fn_800D8664 (declaration order), SkinnedActorUpdateModel (`/ 2.0f`), fn_80159C0C (passA declared first),
+  ViewBezierPoint (float t; name now __FfPiP4Vec3). ViewBezierSweepLen 473 -> 143 (returns float, BezierEval
+  inline; registers left). fn_8001715C 115 -> 105 (SmoothNoise/CosineLerp inlines; one extra int->float).
+  FollowOffsetUpdate 73.8% -> 96.6% (follow-block accessor inlines, flag masks 0x400000/0x01000000; self/st
+  r30/r31 and clamp result register left). TextureSystemInit 101 -> 98 (4x4 tile loop). HostCarrierDropUpdate
+  9 -> 3. fn_80039958 451 -> 54 (indexed loop). HudNotifyDraw 73.8% -> 75.0% (needs a String-holding query
+  struct). fn_802DE64C 97.6% -> 98.2% (CardMsgFind walks by pointer; one reload left). fn_80009398 48 -> 15 at
+  retail size (report % fell 94.1 -> 89.6; FovAtLeast inline).
+  Tried, no gain (reverted): EmitterResolveHandle, fn_80051ADC, MenuEnter, fn_802A5C5C, fn_80060B7C, fn_80060CF0,
+  fn_8004F5C0, ModelNodeFind, ShellRollDustStart, CardGuide1SaveFile, HuntBotMsg, PlayerItemBegin, TurfZoneStart,
+  BarrierActorMsg, RideUpdate, RideInit, GhostFlashNotify, EffectTablesLoad, fn_8004BDB4, fn_80234BE0, fn_800B22F8,
+  BotEngineStart, ActorAimOffset3D, fn_8000C030, fn_800C7E80, fn_800059D0, HostFleeEnterState, fn_80159D48.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
