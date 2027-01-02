@@ -155,7 +155,9 @@ void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 void BoneGetMatrix(Mtx34* mtx, void* bone);
 void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
-void PlacementToMatrix(Place* place, const Mtx34* mtx);
+struct PlaceF;
+// Writes a placement (first argument, fixed point) from a float matrix (second); the names are misleading.
+void PlacementToMatrix(Mtx34* mtx, const PlaceF* place);
 void Vec3Set(Vec3* v, float x, float y, float z);
 void EulerNormalize(Vec3* out, Vec3* in);
 void SkinnedActorUpdateModel(Actor* actor);
@@ -1292,7 +1294,7 @@ void SkinnedActorUpdateModel(Actor* actor)
             if (HasCondition(actor->mCondition, 0xC) != 0) {
                 BoneGetMatrix(&mtx, (void*)actor->mUnkF0);
                 MtxGetEuler(&actor->mAngles, &mtx);
-                PlacementToMatrix((Place*)actor, &mtx);
+                PlacementToMatrix((Mtx34*)actor, (const PlaceF*)&mtx);
                 placePos = (float*)((u8*)actor->mUnkF0 + 0x10);
                 actor->mPos.x = placePos[0];
                 actor->mPos.y = placePos[1];
@@ -1308,7 +1310,7 @@ void SkinnedActorUpdateModel(Actor* actor)
                 mtx.mTranslation.x = (float)ipos[0];
                 mtx.mTranslation.y = (float)ipos[1];
                 mtx.mTranslation.z = (float)ipos[2];
-                PlacementToMatrix((Place*)actor, &mtx);
+                PlacementToMatrix((Mtx34*)actor, (const PlaceF*)&mtx);
             }
         }
         ModelSetMatrix(actor->mSkin, (Mtx34*)0, (char*)actor->mUnkF0);
@@ -1331,7 +1333,7 @@ void SkinnedActorUpdateModel(Actor* actor)
         mtx.mTranslation.x = (float)ipos[0];
         mtx.mTranslation.y = (float)ipos[1];
         mtx.mTranslation.z = (float)ipos[2];
-        PlacementToMatrix((Place*)actor, &mtx);
+        PlacementToMatrix((Mtx34*)actor, (const PlaceF*)&mtx);
         placePos = (float*)((u8*)actor->mUnkF0 + 0x10);
         placePos[0] = 0.0f;
         placePos[1] = 0.0f;
@@ -1378,7 +1380,7 @@ void SkinnedActorUpdateModel(Actor* actor)
     mtx.mTranslation.x = (float)ipos[0];
     mtx.mTranslation.y = (float)ipos[1];
     mtx.mTranslation.z = (float)ipos[2];
-    PlacementToMatrix((Place*)actor, &mtx);
+    PlacementToMatrix((Mtx34*)actor, (const PlaceF*)&mtx);
 
     ActorGetMatrix(&actorMtx, actor);
     fn_800A0168(&actorMtx, &actorMtx);

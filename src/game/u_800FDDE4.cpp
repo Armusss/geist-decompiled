@@ -162,7 +162,8 @@ int ActorGet(int id);                           // ActorGet__Fi   0x802A2024
 extern "C" float fn_802A2080(void);                        // 0x802A2080
 extern "C" void fn_802A1DA4(void);                         // 0x802A1DA4
 extern "C" float fn_800A1394(void);                        // 0x800A1394
-int PlayerInHost(void* actor);                  // PlayerInHost__FP5Actor 0x80049750
+struct Actor;
+int PlayerInHost(Actor* actor);                  // PlayerInHost__FP5Actor 0x80049750
 void ActorPlayAnim(int handle, u32 hash, int arg); // ActorPlayAnim__FiUli 0x800C5654
 const char* StrFindKey(u32 key, u32* len);             // StrFindKey__FUlPUl 0x80086234
 
@@ -1076,7 +1077,7 @@ void HudNotifyCheck(int owner, int arg) {
             }
         }
         SendMsg(*(int*)(owner + 0x24 + arg * 4), 0x400, buf);
-        HudNotifyDraw(PlayerInHost((void*)buf[0]));
+        HudNotifyDraw(PlayerInHost((Actor*)buf[0]));
     }
 }
 

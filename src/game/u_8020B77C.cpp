@@ -833,7 +833,7 @@ void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 void BoneSetMatrix(void* out, Mtx34* mtx);
 void BoneGetMatrix(Mtx34* mtx, void* in);
-void PlacementToMatrix(PlaceF* place, const Mtx34* mtx);
+void PlacementToMatrix(Mtx34* mtx, const PlaceF* place);
 void WhiteOutEffectQuery(int arg);
 
 // Normalises the vector, or clears it when it has no usable direction.
@@ -922,7 +922,7 @@ int FxEmitterAimUpdate(float dt, FxActor* actor)
         mtx.m[2][1] = (float)actor->unk24;
         mtx.m[2][2] = (float)actor->unk28;
         mtx.m[2][3] = (float)actor->unk2c;
-        PlacementToMatrix((PlaceF*)actor, &mtx);
+        PlacementToMatrix((Mtx34*)actor, (const PlaceF*)&mtx);
 
         if (fabsf(dirQuat.x - blended.x + dirQuat.y - blended.y +
                   dirQuat.z - blended.z + dirQuat.w - blended.w) > 0.001f) {
