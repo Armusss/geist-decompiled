@@ -1349,7 +1349,7 @@ void SkinnedActorUpdateModel(Actor* actor)
 
     angle = actor->mUnk284;
     if (actor->mUnk26C == 1) {
-        speed = 0.5f * actor->mDataC4->mUnkC0;
+        speed = actor->mDataC4->mUnkC0 / 2.0f;
     } else if (angle > 80.0f || angle < -80.0f) {
         speed = 3.0f * actor->mDataC4->mUnkC0;
     } else {
