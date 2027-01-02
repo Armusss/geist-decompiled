@@ -71,7 +71,7 @@ extern "C" int fn_800A3854();
 extern "C" void fn_8028C500(void* str);
 extern "C" void fn_8028B9C0(void* str, int a);
 u32 StrFindKeySkip(u32 hash);
-extern "C" void fn_80120C80(float a, int b, int c, int d);
+void StatAdd(int stat, int kind, int index, float value);   // 0x80120C80
 int HandleToPlayer(int id);
 int PlayerTeam(int player);
 float StatGet(int b, int c, int d);
@@ -90,7 +90,7 @@ void TextSetMode(int mode);
 void TextSetBox(int x0, int x1, int y0, int y1);
 void DebugText(const char* fmt, ...);
 extern "C" int fn_80116DC4(int owner);
-extern "C" void fn_8012E5A8(int a);
+void MineSlotsNotifyEither(u32 id);                         // 0x8012E5A8
 void StatRank(int a, int b, int* out, int c, int d);
 extern "C" int fn_800FD334(int a);
 int FxFind(const char* s);
@@ -599,8 +599,8 @@ int SplineMsg(int owner, int msg, void* p) {
             } else {
                 HudMessagePush(p2, (const char*)StrFindKeySkip(0x0ceffe6b), 1.0f, 1.0f, 1.0f, 22.0f);
             }
-            fn_80120C80(-1.0f, 0xe2d6a9c0, 0, p2);
-            fn_80120C80(-1.0f, 0xe2d6a9c0, 1, team);
+            StatAdd(0xe2d6a9c0, 0, p2, -1.0f);
+            StatAdd(0xe2d6a9c0, 1, team, -1.0f);
             return 1;
         }
         case 0x7c3f4e3e: {
@@ -1156,8 +1156,8 @@ int SplineEntryLink(int owner, int a, int b) {
             } else {
                 time = (float)v;
             }
-            fn_80120C80(time, 0xe2d6a9c0, 1, t2);
-            fn_80120C80(time, 0xe2d6a9c0, 0, p2);
+            StatAdd(0xe2d6a9c0, 1, t2, time);
+            StatAdd(0xe2d6a9c0, 0, p2, time);
         }
         return 1;
     }
@@ -1182,7 +1182,7 @@ int SplineEntryLink(int owner, int a, int b) {
             id = fn_80153B28(id);
         }
         if ((int)(id >> 24) == 0x13) {
-            fn_80120C80(time, 0x7bfb940d, 0, p2);
+            StatAdd(0x7bfb940d, 0, p2, time);
         }
     }
     return 1;
@@ -1199,7 +1199,7 @@ int SplineEntryAttach(int owner, int a, int b) {
     int i;
 
     h = HandleToPlayer(b);
-    fn_8012E5A8(b);
+    MineSlotsNotifyEither(b);
     team = PlayerTeam(h);
     if (lbl_8039F6B0[4] != 0 && lbl_8039F6B0[7] != 0 && StatGet(0x7bfb940d, 0, h) == 0.0f) {
         return 0;
@@ -1218,9 +1218,9 @@ int SplineEntryAttach(int owner, int a, int b) {
         if (cur + add > lbl_8039F6B0[0]) {
             add = lbl_8039F6B0[0] - cur;
         }
-        fn_80120C80((float)add, 0xe2d6a9c0, 0, h);
+        StatAdd(0xe2d6a9c0, 0, h, (float)add);
         StatSet(0x7bfb940d, 0, h, 0.0f);
-        fn_80120C80((float)add, 0xe2d6a9c0, 1, team);
+        StatAdd(0xe2d6a9c0, 1, team, (float)add);
         SplineSetVar(a, 0x372c8784, 1, 0);
         if (add > 0) {
             color = fn_800FD424(team);
@@ -1236,7 +1236,7 @@ int SplineEntryAttach(int owner, int a, int b) {
             FxStart(AssetFind(0x92234d44, 0xbbd48fcc), 0, 0);
         }
     } else {
-        fn_80120C80((float)add, 0xe2d6a9c0, 1, team);
+        StatAdd(0xe2d6a9c0, 1, team, (float)add);
         SplineSetVar(a, 0x372c8784, 1, 0);
     }
     return 1;
