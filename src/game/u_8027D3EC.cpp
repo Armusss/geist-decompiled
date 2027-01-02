@@ -1321,12 +1321,12 @@ const char* SaveGetSlotName(int slot);
 void* VarObjData(u32 asset, int index);
 int GameEvent(int a, int b);
 
-extern u32 lbl_8034B0D8[];
+extern s32 lbl_8034B0D8[];
 extern u8  lbl_804A3218[];
 
 extern u32 lbl_804D55F0;
 extern u32 lbl_804D55F4;
-extern u32 lbl_804D55F8;
+extern s32 lbl_804D55F8;
 extern u32 lbl_804D55FC;
 extern u32 lbl_804D5578;
 extern u32 lbl_804D5594;
@@ -1348,7 +1348,7 @@ static inline int WhiteOutLayerScan(u32* mask, int count, u32 asset, u32 hash) {
     char* data;
     int level;
 
-    for (i = count; i >= 0; i--) {
+    for (i = count; i > -1; i--) {
         if (mask[i / 32] & (1 << (i & 31))) {
             found = 1;
         } else if (found == 1) {
@@ -1368,11 +1368,11 @@ static inline int WhiteOutLayerScan(u32* mask, int count, u32 asset, u32 hash) {
 
 // Looks for the object whose level id matches this save slot's level and
 // records its animation index (index + 1, or -1 while there is no match).
-static inline void WhiteOutFindSlotObject(u32 asset, u32 hash, int count,
+static inline void WhiteOutFindSlotObject(u32 asset, u32 hash, const u32* count,
                                           u32* out) {
     int i;
 
-    for (i = 0; i < count; i++) {
+    for (i = 0; i < (s32)*count; i++) {
         if (GameEvent(0xbaa22e62, Fn800DF3B8(asset, i, hash)) ==
             lbl_8034B0D8[lbl_804D55FC * 2]) {
             *out = i + 1;
@@ -1405,9 +1405,7 @@ void WhiteOutInit(void) {
         }
         level = WhiteOutLayerScan((u32*)gWhiteOutMask1, (s32)gWhiteOutMask1Bits,
                                   0x5e130113, 0x198917dc);
-        if ((s32)lbl_804D55F8 < level) {
-            lbl_804D55F8 = level;
-        }
+        lbl_804D55F8 = level > lbl_804D55F8 ? level : lbl_804D55F8;
     }
 
     if (gWhiteOutMask4 != 0) {
@@ -1416,17 +1414,13 @@ void WhiteOutInit(void) {
         }
         level = WhiteOutLayerScan((u32*)gWhiteOutMask4, (s32)gWhiteOutMask4Bits,
                                   0x80edd05c, 0x198917dc);
-        if ((s32)lbl_804D55F8 < level) {
-            lbl_804D55F8 = level;
-        }
+        lbl_804D55F8 = level > lbl_804D55F8 ? level : lbl_804D55F8;
     }
 
     if (gWhiteOutMask6 != 0) {
         level = WhiteOutLayerScan((u32*)gWhiteOutMask6, (s32)gWhiteOutMask6Bits,
                                   0x5eb7a22e, 0x273d2d);
-        if ((s32)lbl_804D55F8 < level) {
-            lbl_804D55F8 = level;
-        }
+        lbl_804D55F8 = level > lbl_804D55F8 ? level : lbl_804D55F8;
     }
 
     if (gWhiteOutMask8 != 0) {
@@ -1435,9 +1429,7 @@ void WhiteOutInit(void) {
         }
         level = WhiteOutLayerScan((u32*)gWhiteOutMask8, (s32)gWhiteOutMask8Bits,
                                   0x258124ce, 0x273d2d);
-        if ((s32)lbl_804D55F8 < level) {
-            lbl_804D55F8 = level;
-        }
+        lbl_804D55F8 = level > lbl_804D55F8 ? level : lbl_804D55F8;
     }
 
     if (gWhiteOutMask9 != 0) {
@@ -1446,9 +1438,7 @@ void WhiteOutInit(void) {
         }
         level = WhiteOutLayerScan((u32*)gWhiteOutMask9, (s32)gWhiteOutMask9Bits,
                                   0xd8e68ab7, 0x273d2d);
-        if ((s32)lbl_804D55F8 < level) {
-            lbl_804D55F8 = level;
-        }
+        lbl_804D55F8 = level > lbl_804D55F8 ? level : lbl_804D55F8;
     }
 
     fn_8000F874(AssetFind(0xf2e2beb8, 0x52be59c3));
@@ -1457,23 +1447,23 @@ void WhiteOutInit(void) {
 
     lbl_804D55F0 = 0;
     lbl_804D55F4 = 0;
-    WhiteOutFindSlotObject(0x5e130113, 0x198917dc, (s32)gWhiteOutMask1Aux,
+    WhiteOutFindSlotObject(0x5e130113, 0x198917dc, &gWhiteOutMask1Aux,
                            &lbl_804D5574);
     lbl_804D5578 = 0;
     lbl_804D557C = 0;
-    WhiteOutFindSlotObject(0x80edd05c, 0x198917dc, (s32)gWhiteOutMask4Bits,
+    WhiteOutFindSlotObject(0x80edd05c, 0x198917dc, &gWhiteOutMask4Bits,
                            &lbl_804D5594);
     lbl_804D5598 = 0;
     lbl_804D559C = 0;
-    WhiteOutFindSlotObject(0x258124ce, 0x273d2d, (s32)gWhiteOutMask8Bits,
+    WhiteOutFindSlotObject(0x258124ce, 0x273d2d, &gWhiteOutMask8Bits,
                            &lbl_804D55AC);
     lbl_804D55B0 = 0;
     lbl_804D55B4 = 0;
-    WhiteOutFindSlotObject(0xd8e68ab7, 0x273d2d, (s32)gWhiteOutMask9Bits,
+    WhiteOutFindSlotObject(0xd8e68ab7, 0x273d2d, &gWhiteOutMask9Bits,
                            &lbl_804D55C4);
     lbl_804D55C8 = 0;
     lbl_804D55CC = 0;
-    WhiteOutFindSlotObject(0x5eb7a22e, 0x273d2d, (s32)gWhiteOutMask6Bits,
+    WhiteOutFindSlotObject(0x5eb7a22e, 0x273d2d, &gWhiteOutMask6Bits,
                            &lbl_804D55DC);
     lbl_804D55E0 = 0;
 }
