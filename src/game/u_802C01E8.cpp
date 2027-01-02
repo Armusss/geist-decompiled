@@ -196,7 +196,7 @@ static inline int PossessedQueryAnim(Owner* owner, QueryAnswer* q)
 
     a.owner = owner;
     a.id = OwnerId(owner);
-    owner->msg(0x400, &a, owner);
+    q->owner->msg(0x400, &a, q->owner);
     u32 hash = q->hash;
     StrHash(hash, "QUERY");
     if (ActorPlayAnim(OwnerId(owner), hash, q->id) != 0) {
