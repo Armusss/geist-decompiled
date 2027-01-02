@@ -301,24 +301,24 @@ extern "C" {
 
 int fn_80116E08(void* owner);
 int fn_801409EC(int index);
-int fn_800FD424(int team);
+float* fn_800FD424(int team);
 int fn_800F7C64(int state, unsigned long hash);
-void fn_8012071C(unsigned long type, int arg, int* out, int a, int b);
-double fn_80120C14(unsigned long type, int arg, int handle);
 }
+void StatRank(int stat, int index, int* out, int count, int order);
+float StatGet(int stat, int index, int who);
 
 struct Actor;
 Actor* GetPlayer();
 int PlayerInHost(Actor* actor);
 int HasCondition(void* owner, int condition);
-int ItemColorDrawQuad(int index, float* pos, int width, int height, int color);
-int ItemColorDrawQuadRange(int index, float* pos, int width, int height, int color);
+void ItemColorDrawQuad(int index, int pos, int width, int height, float* color);
+void ItemColorDrawQuadRange(int index, int pos, int width, int height, float* color);
 
 // The mark in a team's colour (retail repeats the block in all eight branches and takes the texture first).
 static inline void DrawTeamMark(float* pos, int team)
 {
     int texture = fn_801409EC(3);
-    ItemColorDrawQuadRange(texture, pos, 0xC0, 0xC0, fn_800FD424(team));
+    ItemColorDrawQuadRange(texture, (int)pos, 0xC0, 0xC0, fn_800FD424(team));
 }
 
 // Draws the owner's item icons on the HUD: the carried item, the highlight
@@ -329,7 +329,7 @@ void DrawItemStatusIcons(void* arg)
     HudOwner* owner = (HudOwner*)arg;
     float pos[3];
     int player;
-    int color;
+    float* color;
     int value;
 
     if (fn_80116E08(owner) == 0) {
@@ -349,13 +349,13 @@ void DrawItemStatusIcons(void* arg)
     pos[2] += 450.0f;
 
     if (QueryName(0x4B000000, 0x896F8C7F) == 0) {
-        ItemColorDrawQuad(fn_801409EC(5), pos, 0x60, 0x60, color);
+        ItemColorDrawQuad(fn_801409EC(5), (int)pos, 0x60, 0x60, color);
     }
     if (QueryName(0x4B000000, 0xBDEDC248) != 0) {
-        fn_8012071C(0xE2D6A9C0, 0, &value, 1, 1);
-        double mine = fn_80120C14(0xE2D6A9C0, 0, player);
-        if (mine == fn_80120C14(0xE2D6A9C0, 0, value)) {
-            ItemColorDrawQuadRange(fn_801409EC(2), pos, 0xC0, 0xC0, color);
+        StatRank(0xE2D6A9C0, 0, &value, 1, 1);
+        double mine = StatGet(0xE2D6A9C0, 0, player);
+        if (mine == StatGet(0xE2D6A9C0, 0, value)) {
+            ItemColorDrawQuadRange(fn_801409EC(2), (int)pos, 0xC0, 0xC0, color);
         }
     }
 
@@ -582,13 +582,13 @@ struct AssetQuery {
     int posZ;               // 0x3C
 };
 
+int FindItemTarget(void* arg, int mode);
 extern "C" {
 
 void fn_80116E30(void* owner);
 int fn_80162940(void* p, int arg);
 int fn_800B26B8(void* owner);
 int fn_800B1ED4(void* owner, int arg = 0);
-unsigned long fn_8011D7E4(void* owner, int arg);
 void fn_800CE75C();
 void fn_800CEE08();
 int fn_80117D80(void* owner);
@@ -623,7 +623,6 @@ extern "C" void fn_8028C188(Buffer* b, char* data, int len);
 int Rand();
 void* AssetFind(unsigned long type, unsigned long id);
 float OwnerValue(Owner* owner, void* value);
-float StatGet(int a, int b, int c);
 extern "C" int fn_8001F928(void* owner, TwoPositions* pos, unsigned long id,
                            TargetFilter filter, void* target);
 
@@ -675,7 +674,7 @@ static inline int ItemUseRoll(EventOwner* owner, int percent)
     if (percent >= 10) {
         return 0;
     }
-    handle = fn_8011D7E4(owner, 0);
+    handle = FindItemTarget(owner, 0);
     if ((int)(handle >> 24) == 0x13 && SendMsg(handle, 0x400, &reply) != 0 &&
         reply.actor != 0 && OwnerIsFollowing(reply.actor) == 0) {
         return 1;
@@ -1368,7 +1367,7 @@ int ItemSetupFromHandle(void* arg)
     info = owner->info;
     info->unk0 = 0xB;
     info->type = 0;
-    result = fn_8011D7E4(arg, 4);
+    result = FindItemTarget(arg, 4);
     info->target = result;
     if (info->target == -1) {
         SetupItemDrop((int)owner);
@@ -1391,7 +1390,7 @@ int ItemSetupFromHandleType2(void* arg)
 
     info->unk0 = 0xA;
     info->type = 0;
-    result = fn_8011D7E4(arg, 2);
+    result = FindItemTarget(arg, 2);
     info->target = result;
     if (info->target == -1) {
         SetupItemDrop((int)owner);
@@ -1418,7 +1417,7 @@ int ItemSetupFromHandleType3(void* arg)
     info = owner->info;
     info->unk0 = 9;
     info->type = 0;
-    result = fn_8011D7E4(arg, 3);
+    result = FindItemTarget(arg, 3);
     info->target = result;
     if (info->target == -1) {
         SetupItemDrop((int)owner);
@@ -1446,7 +1445,7 @@ int ItemSetupFromHandleType1(void* arg)
     info = owner->info;
     info->unk0 = 8;
     info->type = 0;
-    result = fn_8011D7E4(arg, 1);
+    result = FindItemTarget(arg, 1);
     info->target = result;
     if (info->target == -1) {
         SetupItemDrop((int)owner);
@@ -2060,11 +2059,7 @@ int ItemStorePickClosestHandle(void* arg)
     return result;
 }
 
-extern "C" {
-void fn_800A3A40(void* owner);
-int fn_800FD720();
-int fn_8011D610(void* owner, int handle);
-}
+int ItemRankCode(void* arg, void* other);
 
 // Picks the item state implied by the owner's item kind and condition.
 static inline int ItemStateFromKind(EventOwner* owner)
@@ -2123,27 +2118,26 @@ int ItemSelectState(void* arg)
         if (kind < 4 && (fn_800B1ED4(owner, kind) & 0x80) != 0) {
             return 7;
         }
-        handle = (int)fn_8011D7E4(owner, 0);
+        handle = (int)FindItemTarget(owner, 0);
         if (handle == -1) {
-            fn_800A3A40(owner);
-            handle = fn_800FD720();
-            if ((int)fn_80120C14(0x7BFB940D, 0, handle) < 1) {
+            handle = HandleToPlayer(OwnerId((Owner*)owner));
+            if ((int)StatGet(0x7BFB940D, 0, handle) < 1) {
                 return 0xD;
             }
             return 0xC;
         }
-        return fn_8011D610(owner, handle);
+        return ItemRankCode(owner, (void*)handle);
     }
     if (ItemCanUse(owner)) {
         if (kind < 4 && (fn_800B1ED4(owner, kind) & 0x80) != 0) {
             return 7;
         }
-        if ((int)fn_8011D7E4(owner, 1) != -1) {
+        if ((int)FindItemTarget(owner, 1) != -1) {
             return 8;
         }
-        handle = (int)fn_8011D7E4(owner, 0);
+        handle = (int)FindItemTarget(owner, 0);
         if (handle != -1) {
-            return fn_8011D610(owner, handle);
+            return ItemRankCode(owner, (void*)handle);
         }
         found = FindLiveItemHandle();
         return (found == -1) ? 6 : 5;
@@ -2152,7 +2146,7 @@ int ItemSelectState(void* arg)
     if (found != -1) {
         return 5;
     }
-    handle = (int)fn_8011D7E4(owner, 1);
+    handle = (int)FindItemTarget(owner, 1);
     if (handle == -1) {
         return 6;
     }
